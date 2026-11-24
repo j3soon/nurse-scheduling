@@ -183,7 +183,7 @@ export function ChatTranscriptView({
                   type="button"
                   onClick={() => void downloadOptimizationResult(message.optimizerJob?.jobId ?? '')}
                   disabled={downloadingOptimizationId !== null}
-                  className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                  className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#047857] px-3 py-2 text-sm font-medium text-white! enabled:hover:bg-[#065f46] disabled:cursor-not-allowed disabled:bg-[#4b5563]"
                 >
                   <FiDownload aria-hidden="true" className="h-4 w-4" />
                   {downloadingOptimizationId === message.optimizerJob.jobId ? t("Downloading...") : t("Download schedule")}

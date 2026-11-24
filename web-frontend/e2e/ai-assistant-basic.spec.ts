@@ -1199,11 +1199,16 @@ test('downloads a completed background optimization from chat', async ({ page })
     { type: 'optimization', data: { job_id: 'opt-browser', state: 'running', terminal: false, downloadable: false } },
     { type: 'optimization', data: completedRun },
   ]);
-  await page.route('**/ai/v1/sessions/browser-session/optimizations/opt-browser/xlsx', route => route.fulfill({
-    status: 200,
-    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    body: workbookBytes,
-  }));
+  let finishDownload!: () => void;
+  const downloadReady = new Promise<void>(resolve => { finishDownload = resolve; });
+  await page.route('**/ai/v1/sessions/browser-session/optimizations/opt-browser/xlsx', async route => {
+    await downloadReady;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      body: workbookBytes,
+    });
+  });
 
   await page.goto('/ai-assistant');
   await page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }).fill('Optimize it.');
@@ -1224,8 +1229,21 @@ test('downloads a completed background optimization from chat', async ({ page })
   await page.setViewportSize({ width: 1280, height: 720 });
   const downloadButton = page.getByRole('button', { name: 'Download schedule' });
   await expect(downloadButton).toBeVisible();
+  await expect(downloadButton).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(downloadButton).toHaveCSS('background-color', 'rgb(4, 120, 87)');
+  await downloadButton.hover();
+  await expect(downloadButton).toHaveCSS('background-color', 'rgb(6, 95, 70)');
+
   const downloadEvent = page.waitForEvent('download');
-  await downloadButton.click();
+  try {
+    await downloadButton.click();
+    const pending = summary.getByRole('button', { name: 'Downloading...' });
+    await expect(pending).toBeDisabled();
+    await expect(pending).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(pending).toHaveCSS('background-color', 'rgb(75, 85, 99)');
+  } finally {
+    finishDownload();
+  }
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('optimized-schedule--browser.xlsx');
   expect(await readFile(await download.path())).toEqual(workbookBytes);

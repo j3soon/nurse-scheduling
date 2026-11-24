@@ -117,6 +117,8 @@ or shared-style changes. It compares the current page and Python exporter from
 one event scenario, including disclosure behavior and browser screenshots.
 Extend the scenario or its variants when adding a transcript activity kind.
 Use `core/nurse_scheduling/ai/chat_styles.css` for their shared appearance.
+Style live-only transcript controls in the frontend. The Python exporter
+embeds the shared stylesheet in saved chat HTML.
 The browser tests require the core Python runtime dependencies. Activate the
 core environment on a host, or set `AI_EXPORT_PYTHON` to its Python executable.
 Install them in every frontend E2E workflow, including macOS and Windows.
