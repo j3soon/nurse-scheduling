@@ -156,9 +156,10 @@ def read_file_chunk(connection, session_id: str, file_id: str, offset: int, leng
 
 def _documents(snapshot, files):
     if files:
-        # Point uploaded-file entries at the copies inside this archive. Render
+        # Point transcript downloads at the copies inside this archive. Render
         # from a copy so the links stay out of chat.json's exported snapshot.
         urls = {}
+        workbook_urls = {}
         for file in files:
             if file["kind"] == "upload":
                 url = quote(file["path"], safe="/")
@@ -168,7 +169,10 @@ def _documents(snapshot, files):
                 # The current file list has only filenames. A later upload of an active filename
                 # is renamed, so the newest version of a filename is the active one.
                 urls[file["filename"]] = url
-        snapshot = {**snapshot, "metadata": {**(snapshot.get("metadata") or {}), "file_urls": urls}}
+            elif file["kind"] == "optimizer-workbook":
+                workbook_urls[file["source_id"]] = quote(file["path"], safe="/")
+        metadata = {**(snapshot.get("metadata") or {}), "file_urls": urls, "optimizer_workbook_urls": workbook_urls}
+        snapshot = {**snapshot, "metadata": metadata}
     html = build_saved_chat_export(snapshot, "html")
     markdown = build_saved_chat_export(snapshot, "markdown")
     if files:

@@ -20,9 +20,12 @@
 // This test is mostly AI generated.
 
 import { expect, test as base, type Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import JSZip from 'jszip';
 import reference from '../../core/tests/ai_fixtures/chat-export-archive.json';
 
 const archiveBytes = Buffer.from(reference.zip_base64, 'base64');
@@ -194,6 +197,9 @@ test('bundled Python HTML remains readable at desktop and phone widths', async (
     await page.setViewportSize({ width, height: 900 });
     const optimizer = page.locator('article.optimizer').first();
     await expect(optimizer).toContainText('Final score:');
+    const download = optimizer.getByRole('link', { name: 'Download schedule', exact: true });
+    await expect(download).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(download).toHaveCSS('background-color', 'rgb(4, 120, 87)');
     expect(await optimizer.locator('dl').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     for (const timestamp of await page.locator('article time').all()) {
@@ -212,4 +218,25 @@ test('bundled Python HTML remains readable at desktop and phone widths', async (
     }
     await expect(optimizer.getByText('Final score:', { exact: true })).toHaveCSS('font-weight', '600');
   }
+});
+
+test('downloads the archived schedule from the exported HTML offline', async ({ page }, testInfo) => {
+  const archive = await JSZip.loadAsync(archiveBytes);
+  const htmlPath = testInfo.outputPath('chat.html');
+  await mkdir(dirname(htmlPath), { recursive: true });
+  await writeFile(htmlPath, await archive.file('chat.html')!.async('nodebuffer'));
+  await page.goto(pathToFileURL(htmlPath).href);
+
+  const link = page.getByRole('link', { name: 'Download schedule', exact: true });
+  const href = await link.getAttribute('href');
+  expect(href).toMatch(/^attachments\/optimizer-workbook\/.+\.xlsx$/);
+  const archivePath = decodeURIComponent(href!);
+  const workbookPath = join(dirname(htmlPath), archivePath);
+  const workbook = await archive.file(archivePath)!.async('nodebuffer');
+  await mkdir(dirname(workbookPath), { recursive: true });
+  await writeFile(workbookPath, workbook);
+  const downloadEvent = page.waitForEvent('download');
+  await link.click();
+  const download = await downloadEvent;
+  expect(await readFile(await download.path())).toEqual(workbook);
 });

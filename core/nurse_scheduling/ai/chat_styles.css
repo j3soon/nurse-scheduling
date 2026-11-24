@@ -118,6 +118,10 @@
 .chat .optimizer-detail { min-width: 0; overflow-wrap: anywhere; }
 .chat .optimizer-label { display: inline; font-weight: 600; }
 .chat .optimizer-value { display: inline; white-space: pre-wrap; }
+.chat .optimizer-download { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: #047857; color: #fff; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
+.chat .optimizer-download svg { width: 16px; height: 16px; }
+.chat .optimizer-download:not(:disabled):hover { background: #065f46; }
+.chat .optimizer-download:disabled { background: #4b5563; cursor: not-allowed; }
 .chat .thinking { display: inline-flex; align-items: center; gap: 8px; color: #4b5563; }
 .chat .thinking-dots { display: inline-flex; gap: 4px; }
 .chat .thinking-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; }

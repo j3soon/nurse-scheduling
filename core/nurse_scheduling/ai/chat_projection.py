@@ -142,6 +142,7 @@ def project_saved_chat(snapshot: dict[str, Any]) -> tuple[list[dict], dict]:
         "error",
         "stale",
     }
+    workbook_urls = snapshot["metadata"].get("optimizer_workbook_urls", {})
     for raw in snapshot["events"]:
         kind, data, at = raw["type"], raw["data"], raw["occurred_at"]
         if kind == "optimization":
@@ -150,9 +151,15 @@ def project_saved_chat(snapshot: dict[str, Any]) -> tuple[list[dict], dict]:
                     optimization = None
                 identity = "optimizer-" + data["job_id"]
                 if not any(message.get("id") == identity for message in messages):
-                    messages.append(
-                        {"id": identity, "role": "optimizer", "content": _optimization_text(data), "createdAt": at}
-                    )
+                    message = {
+                        "id": identity,
+                        "role": "optimizer",
+                        "content": _optimization_text(data),
+                        "createdAt": at,
+                    }
+                    if workbook_url := workbook_urls.get(data["job_id"]):
+                        message["optimizerWorkbookUrl"] = workbook_url
+                    messages.append(message)
             else:
                 optimization = data
             continue
