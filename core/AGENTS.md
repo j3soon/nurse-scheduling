@@ -139,21 +139,16 @@ stderr. Do not replace an explicitly selected file with a fallback.
 - Initialize Sentry with the application build version, not the API version.
   Standalone services use `version.get_app_version()` and keep a distinct `app`
   tag. API services also pass their API version for event tags and log attributes.
-- Services that re-read raw request bodies with a custom `Request` wrapper, such
-  as the AI upload endpoint, must initialize Sentry with
-  `fastapi_integration=False`. The SDK's FastApiIntegration reads
-  `request.json()`/`request.form()` before the handler, which drains the body
-  stream and hangs the re-read.
-- `_should_enable_sentry()` disables Sentry under pytest, so integration
-  wiring bugs only surface in deployed environments. After changing
-  `init_sentry` options or integration flags, smoke-test the affected
-  endpoints on a staging deploy.
+- `_should_enable_sentry()` disables Sentry under pytest. Test integration
+  wiring with the real SDK and a local transport in a subprocess. After
+  changing `init_sentry` options or integration flags, smoke-test the
+  affected endpoints on a staging deploy.
   Use `configure_service_logging` for the shared service logging defaults.
   Short-lived services flush Sentry in a `finally` block before exit.
 - Log a caught failure with its exception through `logger.exception` or
   `exc_info`. Do not drop the exception or keep only its type to keep data out
   of logs, because sending that data to Sentry is acceptable. Keep credentials
-  out with the `event_scrubber` in `init_sentry` instead.
+  out with the event and span callbacks in `init_sentry` instead.
 
 ## Server Job Processes
 - `run_optimization_process` owns its optimization process tree through
