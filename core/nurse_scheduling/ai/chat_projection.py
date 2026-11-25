@@ -160,6 +160,8 @@ def project_saved_chat(snapshot: dict[str, Any]) -> tuple[list[dict], dict]:
                     }
                     if workbook_url := workbook_urls.get(data["job_id"]):
                         message["optimizerWorkbookUrl"] = workbook_url
+                    if score_curve := data.get("score_curve"):
+                        message["optimizerScoreCurve"] = score_curve
                     messages.append(message)
             else:
                 optimization = data

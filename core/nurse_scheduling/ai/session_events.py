@@ -221,6 +221,11 @@ class OptimizerTiming(TypedDict):
     finish_now_requested_by: Literal["user", "assistant"] | None
 
 
+class OptimizerScorePoint(TypedDict):
+    elapsedSeconds: float
+    currentBestScore: float
+
+
 class OptimizerStateUpdate(OptimizerTiming):
     """Job state shared by the optimizer callback and the public session event."""
 
@@ -233,6 +238,7 @@ class OptimizerStateUpdate(OptimizerTiming):
     error: dict[str, Any] | None
     downloadable: bool
     controls: dict[str, Any]
+    score_curve: NotRequired[list[OptimizerScorePoint]]
 
 
 class OptimizerProgressUpdate(TypedDict):

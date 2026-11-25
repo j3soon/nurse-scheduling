@@ -29,6 +29,7 @@ import { FiDownload } from 'react-icons/fi';
 import { AssistantActivity, CompactionSummary } from './AssistantActivity';
 import { CostDetails } from './CostDetails';
 import CollapsedText from './CollapsedText';
+import { OptimizationSparkline } from './OptimizationSparkline';
 import ScheduleSnapshot from './ScheduleSnapshot';
 import { characterCount, messageLabel, messageUploadedFileLines, transcriptConversation } from './chatPresentation';
 import { formatResponseDuration, formatResponseTime, formatSessionExpiration, retentionLabel } from './chatPresentation';
@@ -165,6 +166,7 @@ export function ChatTranscriptView({
               ) : optimizer ? (
                 <>
                   <p className="plain-content">{optimizer.summary}</p>
+                  <OptimizationSparkline points={message.optimizerJob?.scoreCurve ?? []} />
                   {optimizer.details.length > 0 && (
                     <dl className="optimizer-details">
                       {optimizer.details.map(({ label, value }, index) => (

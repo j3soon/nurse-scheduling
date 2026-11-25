@@ -59,7 +59,7 @@ export interface ChatMessage extends ChatMessageContent {
   costSummary?: import('./costs').CostSummary;
   // These files did not finish uploading, so the question was not sent. Confirmed uploads stay in the chat.
   unsentFiles?: string[];
-  optimizerJob?: Pick<OptimizationActivity, 'jobId' | 'downloadable'>;
+  optimizerJob?: Pick<OptimizationActivity, 'jobId' | 'downloadable' | 'scoreCurve'>;
 }
 
 // Show the request messages added since the last reply, in the order the model receives them:

@@ -34,6 +34,7 @@ from markdown_it.tree import SyntaxTreeNode
 
 from ..version import REPOSITORY_ROOT
 from .chat_projection import project_saved_chat
+from .session_events import OptimizerScorePoint
 
 MAX_MARKDOWN_DEPTH = 64
 
@@ -56,6 +57,27 @@ def _number(value) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+def _optimizer_score_curve_html(points: list[OptimizerScorePoint]) -> str:
+    if len(points) < 2:
+        return ""
+    first_time = points[0]["elapsedSeconds"]
+    duration = points[-1]["elapsedSeconds"] - first_time
+    minimum = min(point["currentBestScore"] for point in points)
+    score_range = max(point["currentBestScore"] for point in points) - minimum
+    coordinates = []
+    for index, point in enumerate(points):
+        time_fraction = (point["elapsedSeconds"] - first_time) / duration if duration else index / (len(points) - 1)
+        x = 2 + time_fraction * 108
+        y = 26 - (point["currentBestScore"] - minimum) / score_range * 24 if score_range else 14
+        coordinates.append(f"{x:.3f},{y:.3f}")
+    return (
+        '<svg role="img" aria-label="Optimization score trend" viewBox="0 0 112 28" width="112" height="28" '
+        'style="display:block">'
+        f'<polyline points="{" ".join(coordinates)}" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linejoin="round" /></svg>'
+    )
 
 
 def _fixed(value: float, places: int) -> str:
@@ -1021,6 +1043,7 @@ def build_html_chat(messages, metadata):
                 '<p class="plain-content">'
                 + escape_html(summary or "[No message text]")
                 + "</p>"
+                + _optimizer_score_curve_html(message.get("optimizerScoreCurve", []))
                 + ('<dl class="optimizer-details">' + rows + "</dl>" if rows else "")
             )
             if workbook_url := message.get("optimizerWorkbookUrl"):

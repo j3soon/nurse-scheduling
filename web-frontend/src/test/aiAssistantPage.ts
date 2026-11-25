@@ -89,6 +89,7 @@ vi.mock('@/app/ai-assistant/aiClient', async importOriginal => {
   getSessionStatus: mockGetSessionStatus,
   normalizeAiEndpoint: mockNormalizeAiEndpoint,
   isAuthenticationError: awaitClient.isAuthenticationError,
+  isOptimizationScorePoint: awaitClient.isOptimizationScorePoint,
   isOfficialAiEndpoint: (endpoint: string) => (
     endpoint === '/ai' || mockNormalizeAiEndpoint(endpoint) === 'https://api.nursescheduling.org/ai'
   ),

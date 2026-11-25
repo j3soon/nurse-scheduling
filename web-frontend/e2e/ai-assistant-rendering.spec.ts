@@ -95,7 +95,13 @@ function scenario(variant: typeof variants[number]): Snapshot {
   if (variant === 'rich') {
     const completion = snapshot.events.find(event => event.type === 'optimization')!;
     Object.assign(completion.data, { elapsed_seconds: 83, finish_now_requested_by: 'user',
-      started_at: '2026-10-30T00:00:10Z', finished_at: '2026-10-30T00:01:33Z' });
+      started_at: '2026-10-30T00:00:10Z', finished_at: '2026-10-30T00:01:33Z',
+      score_curve: [
+        { elapsedSeconds: 2, currentBestScore: 26 },
+        { elapsedSeconds: 22, currentBestScore: 34 },
+        { elapsedSeconds: 82, currentBestScore: 42 },
+      ],
+    });
     return snapshot;
   }
   const run = snapshot.runs[0];
@@ -304,6 +310,7 @@ async function contentState(page: Page) {
     return {
       text: copy.textContent?.replace(/\s+/g, ''),
       raw: Array.from(copy.querySelectorAll('pre')).map(element => element.textContent),
+      scoreTrend: copy.querySelector('svg[aria-label="Optimization score trend"] polyline')?.getAttribute('points'),
       disclosures: Array.from(copy.querySelectorAll('details')).map(details => ({
         label: details.querySelector('summary')?.textContent?.trim(), open: details.open,
       })),
@@ -462,6 +469,9 @@ for (const variant of variants) test(`current Python export follows the live tra
     await exported.setContent(await exportHtml(snapshot));
     if (variant === 'rich') {
       for (const current of [page, exported]) {
+        const trend = current.locator('article.optimizer').getByRole('img', { name: 'Optimization score trend' });
+        await expect(trend).toBeVisible();
+        await expect(trend.locator('polyline')).toHaveAttribute('points', '2.000,26.000 29.000,14.000 110.000,2.000');
         const saved = current.locator('article.schedule').first();
         await saved.getByText('View Schedule Spec YAML', { exact: true }).click();
         const yaml = snapshot.events.find(event => event.type === 'model_input')!.data.schedule_spec_yaml as string;

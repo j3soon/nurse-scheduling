@@ -39,7 +39,7 @@ import { ChangeEvent, DragEvent, FormEvent, useCallback, useEffect, useLayoutEff
 import { FiArrowDown, FiArrowUp, FiChevronDown, FiDownload, FiMic, FiPlus, FiSquare } from 'react-icons/fi';
 import AppVersionText from '@/components/AppVersionText';
 import BackendTokenField, { isValidBackendToken } from '@/components/BackendTokenField';
-import type { OptimizationProgressPoint } from '@/components/OptimizationProgressChart';
+import { OptimizationSparkline } from './OptimizationSparkline';
 import PageDocumentationLink from '@/components/PageDocumentationLink';
 import { DOCUMENTATION_URLS, FIREFOX_NIGHTLY_URL, FIREFOX_SPEECH_RECOGNITION_STATUS_URL, GITHUB_AI_BETA_ACCESS_URL, GITHUB_PRIVACY_URL, GITHUB_TAGS_URL } from '@/constants/urls';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
@@ -185,29 +185,6 @@ function isTouchOnlyPointer(): boolean {
 function fileExtension(filename: string): string {
   const lastDot = filename.lastIndexOf('.');
   return lastDot < 0 ? '' : filename.slice(lastDot).toLowerCase();
-}
-
-function OptimizationSparkline({ points }: { points: OptimizationProgressPoint[] }) {
-  const { t } = useI18n();
-  const firstTime = points[0].elapsedSeconds;
-  const lastTime = points[points.length - 1].elapsedSeconds;
-  let minimum = points[0].currentBestScore;
-  let maximum = minimum;
-  for (const point of points) {
-    minimum = Math.min(minimum, point.currentBestScore);
-    maximum = Math.max(maximum, point.currentBestScore);
-  }
-  const path = points.map((point, index) => {
-    const x = lastTime === firstTime ? 2 + index * 108 / Math.max(points.length - 1, 1)
-      : 2 + (point.elapsedSeconds - firstTime) * 108 / (lastTime - firstTime);
-    const y = maximum === minimum ? 14 : 26 - (point.currentBestScore - minimum) * 24 / (maximum - minimum);
-    return `${x},${y}`;
-  }).join(' ');
-  return (
-    <svg role="img" aria-label={t("Optimization score trend")} viewBox="0 0 112 28" className="h-7 w-28 shrink-0">
-      <polyline points={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
 }
 
 export default function AiAssistantPage() {

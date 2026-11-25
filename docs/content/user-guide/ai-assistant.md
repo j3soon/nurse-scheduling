@@ -57,8 +57,10 @@ you can continue chatting while it solves.
   indicator above the message box is reserved for optimizer runs.
 - When the run ends, the chat records its elapsed time, who requested early
   completion, its termination reason, outcome, score, solver and timeout,
-  backend URL and version, and any claimed performance. It offers the result
-  workbook as a download. The
+  backend URL and version, and any claimed performance. When the solver reports
+  enough score points, the result block keeps the score trend. The exported HTML
+  chat shows the same curve, and the exported JSON includes its sampled points.
+  The result block offers the workbook as a download. The
   assistant receives the score and a copy of the workbook in its workspace. It
   can inspect relevant spreadsheet sections to answer questions about the result,
   including in later chat turns while the result remains available.

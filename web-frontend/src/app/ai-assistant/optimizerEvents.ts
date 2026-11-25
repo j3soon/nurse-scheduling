@@ -74,6 +74,7 @@ export function appendOptimizationResult(
     role: 'optimizer',
     createdAt: occurredAt,
     content: optimizationMessage(activity),
-    optimizerJob: { jobId: activity.jobId, downloadable: activity.downloadable },
+    optimizerJob: { jobId: activity.jobId, downloadable: activity.downloadable,
+      ...(activity.scoreCurve ? { scoreCurve: activity.scoreCurve } : {}) },
   }];
 }

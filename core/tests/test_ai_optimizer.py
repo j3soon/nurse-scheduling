@@ -633,7 +633,7 @@ def test_start_returns_immediately_and_completion_wakes_the_agent() -> None:
     asyncio.run(scenario())
 
 
-def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() -> None:
+def test_progress_reaches_browser_and_completion_without_entering_the_assistant_prompt() -> None:
     class ProgressBackend(FakeOptimizerBackend):
         progress_addresses: list[str | None]
 
@@ -643,6 +643,10 @@ def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() ->
             self.progress_addresses.append(client_address)
             yield {"currentBestScore": 23, "elapsedSeconds": 2, "source": "solver"}
             await self.release.wait()
+            # A long stretch with sparse improvements is followed by a dense burst.
+            for index in range(1, 751):
+                elapsed = 2 + index if index <= 250 else 252 + (index - 250) / 1000
+                yield {"currentBestScore": 23 + index, "elapsedSeconds": elapsed}
 
     async def scenario() -> None:
         backend = ProgressBackend()
@@ -674,6 +678,14 @@ def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() ->
 
         backend.release.set()
         await asyncio.wait_for(completed.wait(), timeout=2)
+        assert all("score_curve" not in update for update in updates[:-1])
+        curve = updates[-1]["score_curve"]
+        assert updates[-1]["terminal"] is True
+        assert len(curve) <= 500
+        assert curve[0] == {"currentBestScore": 23, "elapsedSeconds": 2}
+        assert curve[-1] == {"currentBestScore": 773, "elapsedSeconds": 252.5}
+        assert sum(point["elapsedSeconds"] < 252 for point in curve) >= 200
+        assert curve == sorted(curve, key=lambda point: point["elapsedSeconds"])
         assert "currentBestScore" not in prompts[0]
         await optimizer.close()
 

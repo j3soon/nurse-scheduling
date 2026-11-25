@@ -92,6 +92,9 @@ def seed_files(history):
 
 def test_zip_contains_documents_state_and_every_archived_file(postgres_history):
     session, payload = seed_files(postgres_history)
+    curve = [{"elapsedSeconds": 1, "currentBestScore": 5}, {"elapsedSeconds": 3, "currentBestScore": 8}]
+    completion = {"job_id": "job", "state": "completed", "terminal": True, "downloadable": True, "score_curve": curve}
+    postgres_history.append_events(session.id, [(1, 1, None, "optimization", completion)])
     with create_chat_archive(postgres_history, session.id, owner=session.owner_token) as output:
         assert not isinstance(output, io.BytesIO)
         with ZipFile(output) as archive:
@@ -105,7 +108,9 @@ def test_zip_contains_documents_state_and_every_archived_file(postgres_history):
             assert snapshot["session_state"]["uploads"] == []
             assert snapshot["session_id"] == session.id
             assert snapshot["snapshot_at"] == manifest["snapshot_at"]
+            assert snapshot["events"][0]["data"]["score_curve"] == curve
             html, markdown = archive.read("chat.html").decode(), archive.read("chat.md").decode()
+            assert 'aria-label="Optimization score trend"' in html
             for file in manifest["files"]:
                 data = archive.read(file["path"])
                 assert len(data) == file["bytes"]

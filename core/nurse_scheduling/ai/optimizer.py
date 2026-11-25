@@ -35,11 +35,12 @@ from pydantic import BaseModel, Field
 from .config import MAX_OPTIMIZER_RESULT_BYTES, MAX_OPTIMIZER_RUNS_PER_SESSION, MAX_SCHEDULE_BYTES
 from .optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
 from .result_context import build_request_audit, build_result_context
-from .session_events import OptimizerTiming, OptimizerUpdate
+from .session_events import OptimizerScorePoint, OptimizerStateUpdate, OptimizerTiming, OptimizerUpdate
 
 OPTIMIZER_TOOL = "optimizer"
 WORKSPACE_OPTIMIZER_RESULT = "/workspace/optimizer-results/optimized-schedule.xlsx"
 TERMINAL_STATES = frozenset({"completed", "cancelled", "failed"})
+OPTIMIZER_SCORE_CURVE_LIMIT = 500
 MAX_REJECTION_DETAIL_CHARS = 300
 logger = logging.getLogger("nurse_scheduling.ai.optimizer")
 
@@ -149,6 +150,30 @@ class SessionOptimization:
     deleted: bool = False
     finish_now_requested_by: Literal["user", "assistant"] | None = None
     control_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    score_curve: list[OptimizerScorePoint] = field(default_factory=list)
+
+    def record_progress(self, progress: dict[str, Any]) -> None:
+        point = OptimizerScorePoint(
+            elapsedSeconds=progress["elapsedSeconds"], currentBestScore=progress["currentBestScore"]
+        )
+        if self.score_curve:
+            last = self.score_curve[-1]
+            if point == last or point["elapsedSeconds"] < last["elapsedSeconds"]:
+                return
+        self.score_curve.append(point)
+        if len(self.score_curve) <= OPTIMIZER_SCORE_CURVE_LIMIT:
+            return
+
+        # Keep the first reported score in each elapsed-time bucket, plus the newest point.
+        # Thinning in batches leaves room for incoming points without continually resampling.
+        first_time = self.score_curve[0]["elapsedSeconds"]
+        duration = point["elapsedSeconds"] - first_time
+        bucket_count = OPTIMIZER_SCORE_CURVE_LIMIT // 2
+        buckets: dict[int, OptimizerScorePoint] = {}
+        for sample in self.score_curve[:-1]:
+            bucket = int((sample["elapsedSeconds"] - first_time) / duration * bucket_count) if duration else 0
+            buckets.setdefault(bucket, sample)
+        self.score_curve = [*buckets.values(), point]
 
     def completion_details(self) -> OptimizerTiming:
         """Keep timing and early-completion attribution in events, reviews, and archives."""
@@ -588,6 +613,7 @@ class SessionOptimizer:
             async for progress in self._backend.progress_events(job.remote_id, job.client_address):
                 if self._jobs.get(job.id) is not job:
                     return
+                job.record_progress(progress)
                 if self._on_update is not None:
                     await self._on_update(job.session_id, {"job_id": job.id, "progress": progress})
         except asyncio.CancelledError:
@@ -651,7 +677,8 @@ class SessionOptimizer:
         }
         if (job.artifact is not None or job.artifact_saved) and request_audit is not None:
             result_data["request_audit"] = request_audit
-        await self._notify_update(job)
+        score_curve, job.score_curve = job.score_curve, []
+        await self._notify_update(job, score_curve=score_curve)
         if job.payload.state == "cancelled":
             return
         prompt = optimizer_completion_message(result_data)
@@ -677,24 +704,26 @@ class SessionOptimizer:
             self._artifact_order.append(job.id)
             self._cached_artifact_bytes += artifact.retained_bytes
 
-    async def _notify_update(self, job: SessionOptimization) -> None:
+    async def _notify_update(
+        self, job: SessionOptimization, *, score_curve: list[OptimizerScorePoint] | None = None
+    ) -> None:
         if self._on_update is None or self._jobs.get(job.id) is not job:
             return
-        await self._on_update(
-            job.session_id,
-            {
-                **job.completion_details(),
-                "job_id": job.id,
-                "state": job.payload.state,
-                "terminal": _is_terminal(job.payload),
-                "backend": job.backend,
-                "request": job.request,
-                "result": job.payload.result,
-                "error": job.payload.error,
-                "downloadable": job.artifact is not None or job.artifact_saved,
-                "controls": job.payload.controls,
-            },
-        )
+        update: OptimizerStateUpdate = {
+            **job.completion_details(),
+            "job_id": job.id,
+            "state": job.payload.state,
+            "terminal": _is_terminal(job.payload),
+            "backend": job.backend,
+            "request": job.request,
+            "result": job.payload.result,
+            "error": job.payload.error,
+            "downloadable": job.artifact is not None or job.artifact_saved,
+            "controls": job.payload.controls,
+        }
+        if score_curve:
+            update["score_curve"] = score_curve
+        await self._on_update(job.session_id, update)
 
     def _latest(self, session_id: str) -> SessionOptimization | None:
         owner = self._sessions.get(session_id)
