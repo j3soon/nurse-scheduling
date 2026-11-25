@@ -58,6 +58,34 @@ def test_completion_reports_existing_download_only_when_available(available) -> 
     assert ("Download schedule button" in message) == available
 
 
+@pytest.mark.parametrize(
+    ("requested_by", "result", "opening"),
+    [
+        (
+            "user",
+            {"termination_reason": "user_requested"},
+            "The optimizer finished early after the user clicked Finish now.",
+        ),
+        (
+            "user",
+            {"termination_reason": "optimality_proven"},
+            "The optimizer finished and proved the schedule optimal.",
+        ),
+        (None, {"termination_reason": "optimality_proven"}, "The optimizer finished and proved the schedule optimal."),
+        ("assistant", {"termination_reason": "user_requested"}, "Optimizer job finished."),
+        ("user", {"termination_reason": "solver_timeout"}, "Optimizer job finished."),
+        ("user", None, "Optimizer job finished."),
+    ],
+)
+def test_completion_opening_distinguishes_user_finish_now_from_other_outcomes(requested_by, result, opening) -> None:
+    result_data = {"download_available": False, "result": result, "finish_now_requested_by": requested_by}
+
+    message = optimizer_completion_message(result_data)
+
+    assert message.splitlines()[0] == f"{opening} Schedule: unavailable."
+    assert json.loads(message.split("Optimizer result JSON:\n", 1)[1]) == result_data
+
+
 @pytest.mark.parametrize("score", [0, -20, 20, None])
 def test_completion_reports_score_direction_without_mutating_input(score) -> None:
     result = {"download_available": False, "result": {"score": score}}

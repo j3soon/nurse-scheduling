@@ -46,7 +46,15 @@ logger = logging.getLogger("nurse_scheduling.ai.optimizer")
 
 def optimizer_completion_message(result_data: dict[str, Any]) -> str:
     """Render the completion turn shared by production and controlled evaluations."""
-    if (result_data.get("result") or {}).get("score") is not None:
+    result = result_data.get("result") or {}
+    termination_reason = result.get("termination_reason")
+    if termination_reason == "optimality_proven":
+        opening = "The optimizer finished and proved the schedule optimal."
+    elif termination_reason == "user_requested" and result_data.get("finish_now_requested_by") == "user":
+        opening = "The optimizer finished early after the user clicked Finish now."
+    else:
+        opening = "Optimizer job finished."
+    if result.get("score") is not None:
         result_data = {
             **result_data,
             "score_direction": "maximize",
@@ -59,7 +67,7 @@ def optimizer_completion_message(result_data: dict[str, Any]) -> str:
         else ""
     )
     return (
-        f"Optimizer job finished. Schedule: {result_path}.\n"
+        f"{opening} Schedule: {result_path}.\n"
         f"{download_status}"
         f"Optimizer result JSON:\n{json.dumps(result_data, ensure_ascii=False)}"
     )

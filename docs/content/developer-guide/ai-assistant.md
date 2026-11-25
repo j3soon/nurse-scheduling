@@ -225,7 +225,9 @@ that same transport. The assistant uses `optimizer(action="finish_now")`. Both p
 record `finish_now_requested_by` as `user` or `assistant`. The optimizer summary
 in the chat and its exports displays `assistant` as **AI Assistant**. The
 solver's `termination_reason` remains authoritative, including when it finishes
-before the control request returns.
+before the control request returns. The completion message sent to the assistant
+opens with the user's **Finish now** click only when the solver reports early
+completion. If the solver proves optimality, the opening reports that outcome.
 A failed request allows a retry. Repeated requests do not resubmit an accepted
 control.
 
