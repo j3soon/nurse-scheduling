@@ -1098,7 +1098,7 @@ export default function AiAssistantPage() {
         {(authRequired || authToken !== null) && (
           <div className="mt-1 max-w-md rounded-lg border border-gray-200 bg-white px-3 py-2">
             <BackendTokenField
-              endpoint="AI assistant"
+              endpoint={t("AI Assistant")}
               token={authToken}
               rememberToken={rememberAuthToken}
               isEditing={isEditingAuthToken}

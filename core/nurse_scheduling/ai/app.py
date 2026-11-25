@@ -1010,7 +1010,7 @@ def create_app(
         http_request: Request,
         owner: str | None = Cookie(default=None, alias=OWNER_COOKIE),
     ) -> Response:
-        """Queue a follow-up for the next boundary in an active agent run."""
+        """Queue a follow-up for the next model-loop boundary in an active run."""
         message = _validate_question(request.message)
         session = store.require_owned(session_id, owner)
         session.observe_frontend_version(request.frontend_version, app.state.app_version)

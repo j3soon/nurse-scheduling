@@ -170,7 +170,8 @@ export function ChatTranscriptView({
                       {optimizer.details.map(({ label, value }, index) => (
                         <div key={`${label}-${index}`} className="optimizer-detail">
                           <dt className="optimizer-label">{label}:</dt>{' '}
-                          <dd className="optimizer-value">{value}</dd>
+                          <dd className="optimizer-value">{label === 'Finish now requested by' && value === 'assistant'
+                            ? t("AI Assistant") : value}</dd>
                         </div>
                       ))}
                     </dl>

@@ -1537,7 +1537,7 @@ def test_shutdown_during_followup_does_not_delete_the_remote_job_twice() -> None
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("actor", ["user", "agent"])
+@pytest.mark.parametrize("actor", ["user", "assistant"])
 @pytest.mark.parametrize("late_error", [False, True])
 def test_finish_now_preserves_trigger_timing_and_actual_reason_during_completion(actor, late_error) -> None:
     async def scenario() -> None:
@@ -1590,7 +1590,7 @@ def test_finish_now_preserves_trigger_timing_and_actual_reason_during_completion
             backend, poll_interval_seconds=0.001, on_completion=on_completion, on_update=on_update
         )
         job = await optimizer.start("session-1", TEST_SCHEDULE, None)
-        if actor == "agent":
+        if actor == "assistant":
             assert (
                 await asyncio.wait_for(
                     execute_optimizer_tool(optimizer, "session-1", "ignored", '{"action":"finish_now"}'), timeout=2

@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: 2026 Johnson Sun -->
 
 # AI runtime limits and Pi comparison
 
-Normal agent behavior follows Pi v1.0.0 at
+Normal AI Assistant behavior follows Pi v1.0.0 at
 [`a13d35a742c6ef8462812a28fbe1d8c8b7431c32`][pi]. Separate defensive limits
 protect the hosted service from malformed streams, runaway work, and resource
 exhaustion. These limits have substantial headroom for schedule workflows.
@@ -50,7 +50,7 @@ Model token limits bound generated text and reasoning.
 
 ### Integration differences
 
-Pi's design guides the whole agent. These implementation differences remain:
+Pi's design guides the AI Assistant backend. These implementation differences remain:
 
 - The provider adapter uses OpenAI-compatible messages. Fallback estimates use
   characters divided by four, count readable reasoning and tool arguments,
@@ -99,7 +99,7 @@ Pi's design guides the whole agent. These implementation differences remain:
 | Tool rounds and calls per run | N/A | 2,000 tool rounds, 6,000 tool calls |
 | Parallel tool executions | Parallel by default | `AI_AGENT_MAX_PARALLEL_TOOLS=16` |
 | Command deadline | Optional tool timeout, no default | `AI_SANDBOX_COMMAND_TIMEOUT_SECONDS=60`. A tool can request a shorter deadline. |
-| Agent run deadline | N/A | `AI_SANDBOX_TURN_TIMEOUT_SECONDS=21600` (6 hours) |
+| Run deadline | N/A | `AI_SANDBOX_TURN_TIMEOUT_SECONDS=21600` (6 hours) |
 | Default sandbox file read | N/A | 64 MiB. Schedule Spec and ZIP reads use their specific limits. |
 | Captured command output | Bounded tail in memory, full output saved to a file | Same. Capture runs inside the sandbox. The model receives at most 2,000 lines or 50 KiB and the full log path when truncated. |
 | JSON request body | N/A | 64 MiB, counted before JSON parsing. |
@@ -171,8 +171,8 @@ overhead below the proxy request bound when changing upload capacity.
 | `AI_OPTIMIZER_MAX_RUNS_PER_SESSION` | 1,000 | Optimizer runs per chat. |
 | `AI_OPTIMIZER_MAX_RESULT_BYTES` | 64,000,000 | Bytes per optimizer workbook. |
 | Merged cells in an optimizer workbook | 1,000,000 | Total declared merged area across all worksheets, checked before loading. |
-| `AI_AGENT_MAX_TOOL_ROUNDS` | 2,000 | Tool rounds per agent run. |
-| `AI_AGENT_MAX_TOOL_CALLS` | 6,000 | Tool calls per agent run. |
+| `AI_AGENT_MAX_TOOL_ROUNDS` | 2,000 | Tool rounds per run. |
+| `AI_AGENT_MAX_TOOL_CALLS` | 6,000 | Tool calls per run. |
 
 For failure ordering, persistence, and event behavior, see
 [AI Assistant Backend](ai-assistant.md). The environment example and both backend

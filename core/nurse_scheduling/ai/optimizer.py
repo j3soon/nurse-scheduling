@@ -139,7 +139,7 @@ class SessionOptimization:
     artifact_saved: bool = False
     retired: asyncio.Event = field(default_factory=asyncio.Event)
     deleted: bool = False
-    finish_now_requested_by: Literal["user", "agent"] | None = None
+    finish_now_requested_by: Literal["user", "assistant"] | None = None
     control_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def completion_details(self) -> OptimizerTiming:
@@ -468,7 +468,7 @@ class SessionOptimizer:
         job.deleted = True
 
     async def finish_now(
-        self, session_id: str, job_id: str | None = None, *, requested_by: Literal["user", "agent"] = "agent"
+        self, session_id: str, job_id: str | None = None, *, requested_by: Literal["user", "assistant"] = "assistant"
     ) -> tuple[SessionOptimization, bool]:
         job = self._jobs.get(job_id) if job_id is not None else self._latest(session_id)
         if job_id is not None and (job is None or job.session_id != session_id):

@@ -5,8 +5,8 @@ ward schedule for November 2025 in the web UI and **why** the ward chose its
 groups, staffing levels, requests, and weights. The guide focuses on the
 rationale behind each step, including the ward's
 workload, staff qualifications, rest policies, and preference priorities. These
-explanations help users and AI assistants adapt the Schedule Spec to another
-ward. The steps start from an empty Schedule Spec.
+explanations help you adapt the Schedule Spec to another ward, on your own or
+with the **AI Assistant (AI 助理)**. The steps start from an empty Schedule Spec.
 **Save and Load (儲存與載入)** → **Download** produces the same Schedule Spec as the bundled
 example (`large-ward-with-87-people-2025-11.yaml`). The exported YAML is not
 byte-for-byte identical: the running app stamps `appVersion` and can write
@@ -122,8 +122,8 @@ rather than items created on a GUI tab.
 - **Source materials:** Everything a ward supplies, in whatever form: the
   monthly roster template, last month's schedule,
   natural-language staffing and fairness policies, and verbal instructions.
-  When the source materials are complete, a person or an AI assistant can
-  interpret them into Schedule Spec.
+  When the source materials are complete, a person or the assistant can
+  interpret them into a Schedule Spec.
 - **Monthly roster template:** The ward's roster document before
   daily assignments are completed, usually an Excel workbook. It contains
   dates, people, staffing requirements, and shift requests, and may include

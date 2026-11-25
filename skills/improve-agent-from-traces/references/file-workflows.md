@@ -14,7 +14,7 @@ For generated import files, grade the delivered file against the destination
 importer's row and field rules. Test malformed output with the real importer
 to detect silent conversions. Fix parser defects separately from model mistakes.
 Pair a summarized format with a full-history control. Keep its instruction
-scoped to that format so the agent preserves data in other formats.
+scoped to that format so the assistant preserves data in other formats.
 
 For workbook imports, validate an independent correct proposal with both the
 frontend validator and the grader before live runs. Check that each format
@@ -58,7 +58,7 @@ The same inspector reads uploaded and generated workbooks. Summary mode reports
 blanks, formulas and truncated groups. Omit `--summary` for individual cells. Keep value types distinct
 and missing formula caches unknown. Test a changed layout and contrasting formula
 case. Grade answers independently of helper use, then inspect generated commands
-before claiming that the agent avoided custom scripts.
+before claiming that the assistant avoided custom scripts.
 
 Separate a missing inspector feature from failure to select an available feature.
 Check the actual arguments and custom parsing in each repetition. A helper call
@@ -74,7 +74,7 @@ Test an official holiday and a makeup workday, not just an ordinary month.
 Reject unsupported dates instead of silently generating weekday-only groups.
 
 Measure helper use on a representative workload as well as a small control.
-A table that the agent can count directly may hide the value of a maintained
+A table that the assistant can count directly may hide the value of a maintained
 calculation. Report costs and adoption separately for each workload. Do not
 attribute a difference only to size when the question or other inputs differ.
 

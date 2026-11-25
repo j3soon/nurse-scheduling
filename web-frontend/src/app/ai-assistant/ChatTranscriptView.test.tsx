@@ -97,6 +97,14 @@ it('distinguishes model input from app notices with alignment and labels', () =>
   expect(screen.getByText('Not sent to AI.')).toBeVisible();
 });
 
+it('shows the product name for an optimizer finish request made by the assistant', () => {
+  renderTranscript([{
+    id: 'notice', role: 'optimizer', content: 'Optimization finished.\nFinish now requested by: assistant',
+  }]);
+  expect(screen.getByText('Finish now requested by:')).toBeVisible();
+  expect(screen.getByText('AI Assistant', { selector: 'dd' })).toBeVisible();
+});
+
 it('marks messages before the retained compaction tail as compacted out of context', () => {
   renderTranscript([
     { id: 'system', role: 'system', content: 'Instructions' },

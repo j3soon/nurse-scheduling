@@ -256,6 +256,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   Name the specific property of other values too, such as "normalized
   selector" or "compiled selector." `scripts/check_terminology.sh` rejects
   vague jargon that hides it, and CI runs the check.
+- Use **AI Assistant** for the web app's scheduling chat in UI text, docs, and
+  comments. Use **the assistant** as shorthand. Capitalization can follow the
+  context. Introduce the full name **AI Scheduling Assistant** in the user guide.
+  Use **coding agent** for tools that help develop the repository. Keep Pi
+  terminology where it describes details such as `AgentSession` and the agent loop.
 - Use **Schedule Spec** for input defining people, dates, shift types, constraints,
   preferences, and export settings. Use the same term in GUI labels and technical
   prose. Use `ScheduleSpec`, `schedule_spec`, and `scheduleSpec` in code.

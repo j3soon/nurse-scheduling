@@ -47,12 +47,14 @@ The hosted application anonymizes individual people IDs and removes descriptions
 
 ## AI Beta Access
 
-The AI assistant follows the agent/session boundaries and selected
-default tools of [Pi v1.0.0](https://github.com/earendil-works/pi/releases/tag/v1.0.0)
-(`a13d35a`). See the [architectural comparison](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/#mapping-to-pi)
+The **AI Assistant** is the web app's chat for asking scheduling questions and
+editing the current Schedule Spec. Its backend follows the execution and session
+boundaries of [Pi v1.0.0](https://github.com/earendil-works/pi/releases/tag/v1.0.0)
+(`a13d35a`) and uses ports of its default tools.
+See the [architectural comparison](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/#mapping-to-pi)
 for the sandbox, optimizer, and browser-specific differences.
 
-During the evaluation period, the hosted AI assistant is gated by an API key by default.
+During the evaluation period, the hosted AI Assistant is gated by an API key by default.
 
 To request access for experimentation, email [admin@nursescheduling.org](mailto:admin@nursescheduling.org) from your institution email address. Include your institution's name and a short description of how you plan to evaluate the assistant.
 
@@ -210,7 +212,7 @@ Use Git 2.48 or newer on the host and in the container. Both Ubuntu development
 images install Git through APT from `ppa:git-core/ppa`. The CPU image uses
 Ubuntu 24.04 and a uv-managed Python 3.14. Rebuild older images before using this workflow.
 
-Create a branch and checkout for each agent from the main clone. Use a prefix
+Create a branch and checkout for each coding agent from the main clone. Use a prefix
 that describes the change, such as `fix/`, `feat/`, or `docs/`.
 
 ```sh

@@ -189,7 +189,7 @@ and current session recovery working.
   references, and these transition instructions in the dedicated removal
   branch after this branch is merged.
 - Prioritize maintainability, readability, and simplicity. Avoid over-engineering.
-  Follow Pi agent v1.0.0 across all aspects of AI agent design and behavior.
+  Follow Pi v1.0.0 for the AI Assistant's design and behavior.
   Add a limit or restriction only when a concrete service requirement makes it
   necessary.
   Prefer the simplest implementation that preserves the upstream design.
@@ -405,7 +405,7 @@ and current session recovery working.
   exact paths when available.
 - Keep bundled attachment helpers general and optional. Preserve meaningful
   source data such as spreadsheet formulas and cached values, report truncation,
-  and let the agent write a focused sandbox parser when a helper is insufficient.
+  and let the assistant write a focused sandbox parser when a helper is insufficient.
   Check the helper catalog and `--help` before generating read-only parsing or
   counting code. Add recurring missing operations to a maintained inspector.
   Keep source inspection separate from Schedule Spec construction and policy audits.
@@ -421,8 +421,8 @@ and current session recovery working.
   schedule-specific calculations separate when they require schedule context.
   Group related schedule analyses in one inspector when they share an assignment
   reader and source context.
-- Keep the agent run deadline separate from the sandbox provider's continuous
-  runtime limit. Paused time still counts toward the agent run deadline.
+- Keep the run deadline separate from the sandbox provider's continuous
+  runtime limit. Paused time still counts toward the run deadline.
 - Separate command execution deadlines from provider connection timeouts. Reuse a
   sandbox after a command timeout only when process cleanup is verified. Keep
   shell commands single-attempt because a lost acknowledgement does not prove
@@ -489,7 +489,7 @@ and current session recovery working.
   both frontend validation and the case grader. Check cell-to-format associations
   and finite weights, not just whether the inspector reports colors.
 - Reuse production response formatters in controlled evaluations. Shortened mock
-  replies can change the agent's decisions.
+  replies can change the assistant's decisions.
 - Treat one provider pass as a smoke check. Before claiming a tuning improvement,
   repeat affected cases at least three times with the same concurrency and compare
   pass rate, infrastructure failures, turns, and tokens with a recorded baseline.
@@ -517,7 +517,7 @@ and current session recovery working.
   Missing health uses a conservative fallback of at most four jobs. Keep
   concurrency equal across variants when comparing performance.
 - Pair ambiguous-language cases with exact-target controls so clarification
-  guidance does not teach the agent to ask when the user already supplied a
+  guidance does not teach the assistant to ask when the user already supplied a
   unique ID. Keep structurally different fixtures under a `holdout` tag. Do not
   tune prompts directly against one held-out trajectory.
 - Keep `nurse_scheduling/ai/prompts/system-steps.json` aligned with the ordered
@@ -566,11 +566,11 @@ and current session recovery working.
   fragments. Strip their leading provenance comments during assembly, preserving
   instruction comments and the model-facing clause hashes.
 - Supply app identity and enabled capabilities from server-known facts. Test
-  whether the agent knows its role, rather than guessing from available tools
+  whether the assistant knows its role, rather than guessing from available tools
   or asking the user to inspect the UI. Keep navigation advice valid for someone
   on another page.
 - Set the sandbox `TZ` environment once at creation from the browser timezone.
-  Let the agent use `date` for the current instant. Do not inject automatic
+  Let the assistant use `date` for the current instant. Do not inject automatic
   status messages or reconstruct facts lost during compaction. Preserve historical
   status entries and ordinary app events. Test that
   separate provider requests preserve their shared prefix until compaction or trimming.
@@ -820,7 +820,7 @@ and current session recovery working.
   intended behavior. Do not weaken assertions to hide a live behavior failure.
   When only a judge rubric changes, use `tests.ai.judge.evaluate` to regrade
   saved replies first. Include known failures and valid alternatives before
-  starting new live agent runs.
+  starting new live AI Assistant runs.
   Before claiming that an edit to an existing testcase improves its pass rate,
   compare old and new results under the same model and settings. Regrade the
   same saved replies for rubric edits, then repeat live runs for prompt edits.

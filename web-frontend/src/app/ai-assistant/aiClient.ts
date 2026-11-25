@@ -66,7 +66,7 @@ export interface OptimizationActivity {
   startedAt?: string;
   finishedAt?: string;
   elapsedSeconds?: number;
-  finishNowRequestedBy?: 'user' | 'agent';
+  finishNowRequestedBy?: 'user' | 'assistant';
   earlyCompletionAvailable?: boolean;
   result?: { outcome?: string; score?: number; solverStatus?: string; terminationReason?: string };
   error?: { code?: string; message?: string };
@@ -524,7 +524,7 @@ function optimizationDetails(payload: SsePayload): Partial<OptimizationActivity>
     startedAt: timestamp(payload.started_at),
     finishedAt: timestamp(payload.finished_at),
     elapsedSeconds: numberField(payload.elapsed_seconds),
-    finishNowRequestedBy: payload.finish_now_requested_by === 'user' || payload.finish_now_requested_by === 'agent'
+    finishNowRequestedBy: payload.finish_now_requested_by === 'user' || payload.finish_now_requested_by === 'assistant'
       ? payload.finish_now_requested_by : undefined,
     earlyCompletionAvailable: record(payload.controls).early_completion_available === true,
     ...(payload.result ? { result: {

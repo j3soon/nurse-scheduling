@@ -74,7 +74,8 @@ def _optimization_text(data: dict) -> str:
         hours, remainder = divmod(total, 3600)
         minutes, seconds = divmod(remainder, 60)
         add("Elapsed time", f"{f'{hours}h ' if hours else ''}{f'{minutes}m ' if hours or minutes else ''}{seconds}s")
-    add("Finish now requested by", data.get("finish_now_requested_by"))
+    requested_by = data.get("finish_now_requested_by")
+    add("Finish now requested by", "AI Assistant" if requested_by == "assistant" else requested_by)
     for label, value in (
         ("Outcome", result.get("outcome")),
         ("Final score", result.get("score")),

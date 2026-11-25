@@ -61,14 +61,14 @@ threshold. Passes from different repetitions or cases are never pooled.
 `--diagnostic-attempts 3` runs three independent attempts when the first fails,
 even if the second passes. It also judges the same conversation twice more
 when an assertion's first judge verdict fails or errors. Judge retries do not
-rerun the agent or include earlier verdicts in the judge request. Every verdict
+rerun the assistant or include earlier verdicts in the judge request. Every verdict
 is saved with its attempt number. A failed judge keeps that conversation failed,
 even when later judges pass. CI uses this option. Cases without a fixed count
 stay failed after any failed conversation. A testcase `attempts` value greater
 than one overrides the diagnostic conversation count and always runs every
 attempt. Judge diagnostics still retain all failed verdicts within each conversation.
 
-Agent and judge requests use production provider retries, with at most five total
+Assistant and judge requests use production provider retries, with at most five total
 HTTP attempts per request. Transient HTTP errors such as 429 and 5xx, network
 failures, and request timeouts use exponential backoff with jitter and bounded
 `Retry-After` delays. The provider allows up to two minutes for recovery after
@@ -88,10 +88,10 @@ attempt, the case outcome, passed/total attempt counts, and required passes.
 Assertion failures do not stop later turns.
 Execution errors stop that attempt.
 
-Completion lines and the CI summary report total, agent, and judge wall-clock
-seconds for every attempt. Agent time covers workspace execution, including
+Completion lines and the CI summary report total, assistant, and judge wall-clock
+seconds for every attempt. Assistant time covers workspace execution, including
 sandbox setup, tools, provider requests, retries, and cleanup. Transcripts show
-agent time per turn and elapsed time for every judge attempt. Judge time includes
+assistant time per turn and elapsed time for every judge attempt. Judge time includes
 every verdict attempt and its provider retries. Attempt totals also include test
 preparation and assertions, but exclude queue wait and transcript writing.
 
@@ -192,7 +192,7 @@ Chinese-language users always receive Traditional Chinese with Taiwan vocabulary
 and phrasing, including when they use or request Simplified Chinese. Support for
 other Chinese scripts is deferred. English-language users receive English.
 The judge runs when the executed turn has a completed, nonempty assistant reply,
-even when phrase matching or a later agent operation fails. A turn without such
+even when phrase matching or a later assistant operation fails. A turn without such
 a reply fails locally and records why judging was skipped. It makes no judge
 requests or diagnostic judge retries. Earlier completed turns are still judged.
 The judge reads the conversation in a separate request with no tools and returns

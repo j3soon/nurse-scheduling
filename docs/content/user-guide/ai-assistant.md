@@ -9,7 +9,8 @@ The hosted assistant is an API-key-gated beta. See
 [AI Beta Access](https://github.com/j3soon/nurse-scheduling#ai-beta-access)
 to request access.
 
-This page answers questions about the Schedule Spec currently open in the browser.
+The **AI Scheduling Assistant**, called **AI Assistant** in the app, answers
+questions about the Schedule Spec currently open in the browser.
 A question can include files of any type when **Attach files** is available.
 The assistant can inspect common text, image, PDF, and spreadsheet formats in
 its temporary workspace. The assistant can change the Schedule Spec. A valid change

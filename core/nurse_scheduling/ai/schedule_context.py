@@ -23,5 +23,5 @@ from .candidate import SCHEDULE_SPEC_FILENAME
 
 
 def describe_schedule_spec(_schedule_text: str) -> str:
-    """Point to the working Schedule Spec without disclosing facts the agent should read."""
+    """Point to the working Schedule Spec without disclosing facts the assistant should read."""
     return f"{SCHEDULE_SPEC_FILENAME} is available at /workspace/{SCHEDULE_SPEC_FILENAME}. Read it for Schedule Spec facts."

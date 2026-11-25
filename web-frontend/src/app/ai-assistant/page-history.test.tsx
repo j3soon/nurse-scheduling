@@ -570,9 +570,9 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />);
 
     expect(await screen.findByText('Temporary session-status failure.')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Enter token for AI assistant' }));
-    await user.type(screen.getByLabelText('Token for AI assistant'), 'replacement-token');
-    await user.click(screen.getByRole('button', { name: 'Save token for AI assistant' }));
+    await user.click(await screen.findByRole('button', { name: 'Enter token for AI Assistant' }));
+    await user.type(screen.getByLabelText('Token for AI Assistant'), 'replacement-token');
+    await user.click(screen.getByRole('button', { name: 'Save token for AI Assistant' }));
 
     await waitFor(() => expect(mockGetSessionStatus).toHaveBeenCalledTimes(2));
     expect(mockGetSessionStatus).toHaveBeenLastCalledWith('restored-session', 'replacement-token', '/ai');

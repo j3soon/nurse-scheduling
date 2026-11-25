@@ -87,7 +87,7 @@ from .workspace import (
 from .workspace_tools import run_workspace
 
 CANDIDATE_VALIDATION_ERROR = (
-    "The candidate Schedule Spec failed trusted validation. All Schedule Spec changes made during this agent run were "
+    "The candidate Schedule Spec failed trusted validation. All Schedule Spec changes made during this run were "
     "discarded. The current Schedule Spec was not changed."
 )
 PROVIDER_ERROR = "The AI provider failed. Please try again."

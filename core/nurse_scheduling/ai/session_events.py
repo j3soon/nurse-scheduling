@@ -218,7 +218,7 @@ class OptimizerTiming(TypedDict):
     started_at: str | None
     finished_at: str | None
     elapsed_seconds: float | None
-    finish_now_requested_by: Literal["user", "agent"] | None
+    finish_now_requested_by: Literal["user", "assistant"] | None
 
 
 class OptimizerStateUpdate(OptimizerTiming):

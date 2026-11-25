@@ -1069,8 +1069,8 @@ test('reconnects an active AI reply after saving the same token again', async ({
   });
 
   await page.goto('/ai-assistant');
-  await expect(page.getByRole('textbox', { name: 'Token for AI assistant' })).toHaveValue(token);
-  await page.getByRole('button', { name: 'Save token for AI assistant' }).click();
+  await expect(page.getByRole('textbox', { name: 'Token for AI Assistant' })).toHaveValue(token);
+  await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
   await expect(page.getByText('Partial answer.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
@@ -1086,17 +1086,17 @@ test('authenticates AI session requests with an explicitly remembered token', as
 
   await page.goto('/ai-assistant');
   const composer = page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' });
-  await expect(page.getByRole('button', { name: 'Enter token for AI assistant' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enter token for AI Assistant' })).toBeVisible();
   await expect(composer).toBeEnabled();
   await composer.fill('Draft before authentication');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   await composer.press('Enter');
   await expect(composer).toHaveValue('Draft before authentication');
   expect(captured.messageBodies).toHaveLength(0);
-  await page.getByRole('button', { name: 'Enter token for AI assistant' }).click();
-  await page.getByRole('textbox', { name: 'Token for AI assistant' }).fill(authToken);
+  await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
+  await page.getByRole('textbox', { name: 'Token for AI Assistant' }).fill(authToken);
   await page.getByRole('checkbox', { name: /remember on this device/i }).check();
-  await page.getByRole('button', { name: 'Save token for AI assistant' }).click();
+  await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
 
   const versions = page.getByRole('group', { name: 'AI versions' });
   await expect(versions).toContainText('Frontend and backend versions do not match. If nothing breaks, you can continue.');
@@ -1273,10 +1273,10 @@ for (const touch of [false, true]) test.describe(touch ? 'phone optimizer contro
       await route.fulfill({ status: 202 });
     });
     await page.goto('/ai-assistant');
-    await page.getByRole('button', { name: 'Enter token for AI assistant' }).click();
-    await page.getByRole('textbox', { name: 'Token for AI assistant' }).fill('finish-token');
+    await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
+    await page.getByRole('textbox', { name: 'Token for AI Assistant' }).fill('finish-token');
     await page.getByRole('checkbox', { name: /remember on this device/i }).check();
-    await page.getByRole('button', { name: 'Save token for AI assistant' }).click();
+    await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
     await page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }).fill('Optimize this.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const finish = page.getByRole('button', { name: 'Finish now', exact: true });
@@ -1639,9 +1639,9 @@ test('places uploads beside desktop chat and below mobile controls and allows re
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/ai-assistant');
-  await page.getByRole('button', { name: 'Enter token for AI assistant' }).click();
-  await page.getByRole('textbox', { name: 'Token for AI assistant' }).fill('browser-ai-auth-token');
-  await page.getByRole('button', { name: 'Save token for AI assistant' }).click();
+  await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
+  await page.getByRole('textbox', { name: 'Token for AI Assistant' }).fill('browser-ai-auth-token');
+  await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
   await page.getByLabel('Attach files').setInputFiles({ name: 'ward.csv', mimeType: 'text/csv', buffer: Buffer.from('name,date\nAlex,2026-10-01\n') });
   await page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }).fill('Read this file');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -1670,7 +1670,7 @@ test('places uploads beside desktop chat and below mobile controls and allows re
   const mobilePanelBox = (await panel.boundingBox())!;
   const titleBox = (await page.getByRole('heading', { name: 'AI Assistant' }).boundingBox())!;
   const exportBox = (await page.getByRole('button', { name: 'Export Chat', exact: true }).boundingBox())!;
-  const tokenBox = (await page.getByRole('button', { name: 'Change token for AI assistant' }).boundingBox())!;
+  const tokenBox = (await page.getByRole('button', { name: 'Change token for AI Assistant' }).boundingBox())!;
   const mobileChatBox = (await page.getByRole('region', { name: 'Chat messages' }).boundingBox())!;
   expect(mobilePanelBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
   expect(mobilePanelBox.y).toBeGreaterThan(exportBox.y + exportBox.height);
@@ -1766,10 +1766,10 @@ for (const { interruption, steered } of (['network pause', 'reload', 'tab switch
     try {
       await page.addInitScript(value => localStorage.setItem('nurse-scheduling-ai-server', value), endpoint);
       await page.goto('/ai-assistant');
-      await page.getByRole('button', { name: 'Enter token for AI assistant' }).click();
-      await page.getByRole('textbox', { name: 'Token for AI assistant' }).fill(authToken);
+      await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
+      await page.getByRole('textbox', { name: 'Token for AI Assistant' }).fill(authToken);
       await page.getByRole('checkbox', { name: /remember on this device/i }).check();
-      await page.getByRole('button', { name: 'Save token for AI assistant' }).click();
+      await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
       await page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }).fill('Continue while disconnected');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       await expect(page.getByText('First part and', { exact: true })).toBeVisible();

@@ -29,4 +29,4 @@ def create_sandbox_factory(settings: AiSettings) -> SandboxFactory:
         from .e2b import E2BSandboxFactory
 
         return E2BSandboxFactory.from_settings(settings)
-    raise ValueError("A sandbox backend must be configured for the AI assistant")
+    raise ValueError("A sandbox backend must be configured for the AI Assistant")
