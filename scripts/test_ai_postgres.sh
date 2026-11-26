@@ -81,6 +81,8 @@ postgres_root="$(mktemp -d "$root_dir/artifacts/ai-postgres.XXXXXX")"
 socket_root="$(mktemp -d /tmp/nursched-pg.XXXXXX)"
 postgres_port=55432
 
+# The EXIT trap runs cleanup. ShellCheck misses that because the script ends with exit.
+# shellcheck disable=SC2329
 cleanup() {
   local result=$?
   trap - EXIT

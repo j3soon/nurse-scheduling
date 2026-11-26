@@ -111,6 +111,7 @@ if [[ "$affected_list" == true ]]; then
   echo "lint: scripts/check_terminology.sh"
   echo "lint: ruff format --check nurse_scheduling tests"
   echo "lint: ruff check nurse_scheduling tests"
+  # shellcheck disable=SC2016 # Print the command without expanding it.
   echo 'types: ty check --python "$(command -v python)"'
   if [[ -n "$real_replay" ]]; then
     printf 'test: %s\n' "$real_replay"

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# The scripts that source this file read these variables.
+# shellcheck disable=SC2034
 
 affected_base=HEAD
 affected_full=false

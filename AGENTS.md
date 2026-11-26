@@ -78,6 +78,10 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   check results against current code, configuration, and saved outputs. Treat
   the handoff summary as a lead to investigate.
 - Run affected tests and lint checks before finishing.
+- Check changed shell scripts with `shellcheck` and changed GitHub workflows
+  with `actionlint` from the repository root. Core's `lint` uv group installs
+  both tools. Disable a ShellCheck warning only on its line or file, with a
+  comment that gives the reason.
 - Avoid trailing spaces. End files with a newline.
 - Several docs pages are symbolic links. Edit the link target, because `sed -i`
   and similar in-place rewrites replace a link with a regular file.

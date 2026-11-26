@@ -1,6 +1,6 @@
 ---
 name: run-ci
-description: Run and fix the repository's local CI checks when asked to "Run CI", "Run all CI", or verify all CI locally. Runs offline vendor integrity checks, documentation link-checker and worktree helper tests, dependency pin checks, core lint and type checks, and the primary core pytest suite with coverage for CP-SAT and CBC, excluding optional backend sweeps and explicit real-scenario tests, then runs frontend lint, build, unit coverage, and Playwright E2E tests. Fix failures and rerun until the full script passes.
+description: Run and fix the repository's local CI checks when asked to "Run CI", "Run all CI", or verify all CI locally. Runs offline vendor integrity checks, documentation link-checker and worktree helper tests, dependency pin checks, ShellCheck and actionlint, core lint and type checks, and the primary core pytest suite with coverage for CP-SAT and CBC, excluding optional backend sweeps and explicit real-scenario tests, then runs frontend lint, build, unit coverage, and Playwright E2E tests. Fix failures and rerun until the full script passes.
 ---
 
 # Run CI
@@ -28,6 +28,8 @@ The script intentionally:
   dependency pin check, before the module checks.
   The Check Vendor Integrity workflow separately compares the pinned upstream
   npm package. Local CI does not require that network request.
+- Runs ShellCheck on tracked `*.sh` files and actionlint on the GitHub
+  workflows. Core's `lint` uv group installs both tools.
 - Uses `--solver-profile=primary` for the complete CP-SAT and CBC schedule
   fixture sweeps, CP-SAT workbook fixtures, and low-level OR-Tools adapters.
   Other backend sweeps remain available with `--solver-profile=all`.

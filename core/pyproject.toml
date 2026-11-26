@@ -53,7 +53,11 @@ sandbox = [
     "pypdfium2>=5.13.0", # For bounded PDF page rendering in the sandbox
     "ruamel.yaml",
 ]
-lint = ["ruff"]
+lint = [
+    "actionlint-py>=1.7.12.25",
+    "ruff",
+    "shellcheck-py>=0.11.0.1",
+]
 dev = [
     "pytest",
     "pytest-cov",
