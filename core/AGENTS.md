@@ -37,9 +37,10 @@ below from your local `core/` clone. Activate `.venv` with
 - `ruff format nurse_scheduling tests`
 - `ty check --python "$(command -v python)"`: type-check production Python
   using the same Python environment as the tests. Keep type fixes small and
-  testable. Use a file-specific exclusion when a fix needs a major refactor or
-  depends on behavior that cannot be tested adequately. Record the reason in
-  `pyproject.toml` and remove the exclusion when it can be resolved.
+  testable. When a fix needs a major refactor or depends on behavior that
+  cannot be tested adequately, ignore only the failing rules for that file with
+  a `[[tool.ty.overrides]]` entry instead of excluding the whole file. Record
+  the reason in `pyproject.toml` and remove the override when it can be resolved.
 
 After modifying core code, run Ruff, ty, and affected pytest suites before finishing.
 Prefer `../scripts/test_core_affected.sh` for routine validation. Pass explicit

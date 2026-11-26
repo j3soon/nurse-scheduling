@@ -482,6 +482,8 @@ def test_value_objective_and_statistics_accessors():
     solver = ORToolsLinearSolver(engine="cbc")
 
     assert solver.get_value(1.25) == 1.25
+    with pytest.raises(ValueError, match="no value"):
+        solver.get_value(None)
     assert solver.get_objective_value() == 0
 
     x = solver.new_bool_var("x")
