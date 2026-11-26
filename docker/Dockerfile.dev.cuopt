@@ -2,6 +2,10 @@
 # Ref: https://hub.docker.com/r/nvidia/cuopt/tags
 FROM nvidia/cuopt:26.8.0-cuda13.3-py3.14
 
+# Fail a RUN step when any command in a pipe fails. Otherwise a failed
+# download piped to an installer leaves the tool out of the image.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 ARG DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /app
