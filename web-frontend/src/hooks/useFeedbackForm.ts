@@ -69,10 +69,11 @@ export function useFeedbackForm() {
         opening = false;
       }
     };
-    element.addEventListener('click', open);
+    const handleClick = () => void open();
+    element.addEventListener('click', handleClick);
     return () => {
       disposed = true;
-      element.removeEventListener('click', open);
+      element.removeEventListener('click', handleClick);
       removeForm();
     };
   }, []);

@@ -18,14 +18,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   },
   rules: {
     "@typescript-eslint/no-floating-promises": "error",
-  },
-}, {
-  files: [
-    "src/compat/scheduleSpec.ts",
-    "src/hooks/{schedulingStorage,schedulingHistory,schedulingDataUpdate,schedulingReferenceUpdates}.ts",
-    "src/app/ai-assistant/{aiClient,chatHistory,sessionEventRouter}.ts",
-  ],
-  rules: {
+    "@typescript-eslint/no-misused-promises": "error",
     "@typescript-eslint/no-unsafe-argument": "error",
     "@typescript-eslint/no-unsafe-assignment": "error",
     "@typescript-eslint/no-unsafe-call": "error",

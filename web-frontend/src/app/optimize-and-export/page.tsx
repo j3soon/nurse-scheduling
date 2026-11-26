@@ -525,19 +525,28 @@ function downloadFileFromUrl(url: string, filename: string): void {
 
 async function getErrorDetail(response: Response): Promise<string> {
   const errorText = await response.text();
+  let errorJson: unknown;
   try {
-    const errorJson = JSON.parse(errorText);
-    if (typeof errorJson.error?.message === 'string') {
-      return errorJson.error.message;
+    errorJson = JSON.parse(errorText);
+  } catch {
+    return errorText;
+  }
+  if (errorJson === null || typeof errorJson !== 'object') {
+    return errorText;
+  }
+  if ('error' in errorJson) {
+    const { error } = errorJson;
+    if (error !== null && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+      return error.message;
     }
+  }
+  if ('detail' in errorJson) {
     if (typeof errorJson.detail === 'string') {
       return errorJson.detail;
     }
     if (errorJson.detail !== undefined) {
       return JSON.stringify(errorJson.detail);
     }
-  } catch {
-    return errorText;
   }
   return errorText;
 }
@@ -562,15 +571,19 @@ function formatCheckedTime(date: Date | null): string {
   });
 }
 
-function parseSseEventData(event: MessageEvent): unknown {
-  if (!event.data) {
+function parseSseEventData(event: MessageEvent<unknown>): unknown {
+  const { data } = event;
+  if (!data) {
     return null;
+  }
+  if (typeof data !== 'string') {
+    return data;
   }
 
   try {
-    return JSON.parse(event.data);
+    return JSON.parse(data) as unknown;
   } catch {
-    return event.data;
+    return data;
   }
 }
 
@@ -2173,7 +2186,7 @@ export default function OptimizeAndExportPage() {
 
             <div className="border-t border-gray-200 pt-5">
               <button
-                onClick={handleOptimizeAndDownload}
+                onClick={() => void handleOptimizeAndDownload()}
                 disabled={isOptimizeDisabled}
                 className={`inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
                   isOptimizeDisabled

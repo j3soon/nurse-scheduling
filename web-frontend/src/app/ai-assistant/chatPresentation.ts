@@ -242,7 +242,15 @@ export function formatResponseTime(timestamp: number, locale?: string): string {
     : { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function uploadedFileLines(files: { filename: string; bytes: number }[]): string[] {
+type UploadedFile = { filename: string; bytes: number };
+
+function isUploadedFile(value: unknown): value is UploadedFile {
+  return value !== null && typeof value === 'object'
+    && 'filename' in value && typeof value.filename === 'string'
+    && 'bytes' in value && typeof value.bytes === 'number' && Number.isFinite(value.bytes) && value.bytes >= 0;
+}
+
+function uploadedFileLines(files: UploadedFile[]): string[] {
   return files.map(file => `${file.filename} (${(file.bytes / 1000).toLocaleString('en-US')} KB)`);
 }
 
@@ -252,8 +260,7 @@ export function messageUploadedFileLines(message: ChatMessageContent): string[] 
   if (separator < 0) return [];
   try {
     const files: unknown = JSON.parse(message.content.slice(separator + 2));
-    if (!Array.isArray(files) || !files.every(file => file !== null && typeof file === 'object'
-      && typeof file.filename === 'string' && typeof file.bytes === 'number' && Number.isFinite(file.bytes) && file.bytes >= 0)) {
+    if (!Array.isArray(files) || !files.every(isUploadedFile)) {
       return [];
     }
     return uploadedFileLines(files);

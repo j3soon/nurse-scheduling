@@ -77,7 +77,7 @@ function anonymizePreference(pref: Preference, anonymizeIds: (ids: string[]) => 
 
 export function removeDescriptionFields<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map(item => removeDescriptionFields(item)) as T;
+    return (value as unknown[]).map(item => removeDescriptionFields(item)) as T;
   }
   if (value instanceof Date || value === null || typeof value !== 'object') {
     return value;

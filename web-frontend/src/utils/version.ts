@@ -172,6 +172,18 @@ export function getMajorMinor(version: string): string | null {
   return match ? match[1] : null;
 }
 
+/** Return the string `name` of each entry in a GitHub API list response. */
+function githubEntryNames(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry: unknown) => (
+    entry !== null && typeof entry === 'object' && 'name' in entry && typeof entry.name === 'string'
+      ? [entry.name]
+      : []
+  ));
+}
+
 /**
  * Fetch the latest tag from GitHub, sorted by semver (newest first).
  * Returns the latest tag name or null if fetch fails.
@@ -183,13 +195,12 @@ export async function fetchLatestTag(): Promise<string | null> {
       console.warn('Failed to fetch latest tag:', response.status);
       return null;
     }
-    const tags: { name: string }[] = await response.json();
-    if (tags.length === 0) {
+    const tagNames = githubEntryNames(await response.json());
+    if (tagNames.length === 0) {
       return null;
     }
     // Sort tags by semver (descending) and return the latest
-    const sortedTags = tags
-      .map((t) => t.name)
+    const sortedTags = tagNames
       .sort((a, b) => compareVersionsDescending(a, b) ?? 0);
     return sortedTags[0] || null;
   } catch (err) {
@@ -208,9 +219,8 @@ export async function fetchReleaseBranches(): Promise<BuildEntry[]> {
     if (!response.ok) {
       return [];
     }
-    const branches: { name: string }[] = await response.json();
-    const releases = branches
-      .map((b) => b.name.match(/^release\/(.+)$/))
+    const releases = githubEntryNames(await response.json())
+      .map((name) => name.match(/^release\/(.+)$/))
       .filter((m): m is RegExpMatchArray => m !== null)
       .map((m) => ({
         version: m[1],

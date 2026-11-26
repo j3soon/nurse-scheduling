@@ -29,10 +29,7 @@ interface ActiveOperation {
   token: Operation;
   phase: 'running' | 'stopping' | 'interrupted';
 }
-interface LifecycleState {
-  foreground: ActiveOperation | null;
-  background: ActiveOperation | null;
-}
+type LifecycleState = Record<Kind, ActiveOperation | null>;
 type Action =
   | { type: 'begin'; token: Operation; phase: ActiveOperation['phase'] }
   | { type: 'finish'; token: Operation }

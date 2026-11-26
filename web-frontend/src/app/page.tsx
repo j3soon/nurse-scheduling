@@ -269,7 +269,7 @@ export default function Home() {
               >
                 {t("Cancel")}</button>
               <button
-                onClick={confirmStartNew}
+                onClick={() => void confirmStartNew()}
                 disabled={isCreatingScheduleSpec}
                 className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:cursor-wait disabled:opacity-50"
               >

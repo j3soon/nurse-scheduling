@@ -364,7 +364,7 @@ export default function SaveAndLoadPage() {
             icon={<FiUpload className="h-4 w-4" />}
           />
           <button
-            onClick={handleCopyToClipboard}
+            onClick={() => void handleCopyToClipboard()}
             className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               copied
                 ? 'bg-indigo-700 text-white focus:ring-indigo-500'
