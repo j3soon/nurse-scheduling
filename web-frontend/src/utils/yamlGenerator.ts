@@ -65,12 +65,8 @@ export const CustomDumpType = new yaml.Type('!format', {
   kind: 'scalar',
   resolve: () => false,
   instanceOf: CustomDump,
-  represent: (data: object) => {
-    if (data instanceof CustomDump) {
-      return data.represent();
-    }
-    return String(data);
-  }
+  // js-yaml calls represent only for instances of CustomDump.
+  represent: (data: object) => (data as CustomDump).represent(),
 });
 
 // Custom schema with the flow type

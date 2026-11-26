@@ -58,7 +58,8 @@ import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { CURRENT_APP_VERSION, hasAppVersionMismatch } from '@/utils/version';
 
 type ServerStatus = 'unchecked' | 'checking' | 'online' | 'offline' | 'incompatible' | 'degraded' | 'unauthorized';
-type ServerSelection = 'auto' | string;
+// 'auto' or a server endpoint.
+type ServerSelection = string;
 
 type JsonFetchResult =
   | { kind: 'data'; data: unknown }
@@ -734,7 +735,7 @@ export default function OptimizeAndExportPage() {
 
   const initialServerOptions = useRef({
     servers: createDefaultServerEntries(),
-    selectedServerEndpoint: 'auto' as ServerSelection,
+    selectedServerEndpoint: 'auto',
   });
   const [serverEntries, setServerEntries] = useState<OptimizeServerEntry[]>(createDefaultServerEntries);
   const [selectedServerEndpoint, setSelectedServerEndpoint] = useState<ServerSelection>('auto');

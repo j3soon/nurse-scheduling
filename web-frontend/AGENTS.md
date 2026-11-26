@@ -369,8 +369,9 @@ do not discard a feedback draft.
   accepts numeric prefixes of dates and malformed values, so it cannot validate
   those counts.
 - ESLint uses `next/core-web-vitals` plus TypeScript rules from
-  `eslint.config.mjs`. Production TypeScript also checks for floating and
-  misused promises and for unsafe use of `any`. Mark intentional background
+  `eslint.config.mjs`. Production TypeScript also uses the type-checked rules
+  of typescript-eslint, which check for floating and misused promises and for
+  unsafe use of `any`. Mark intentional background
   calls with `void` when they handle their own errors, including async event
   handlers such as `onClick={() => void save()}`. Treat external JSON as
   `unknown` and validate it where it enters the app.

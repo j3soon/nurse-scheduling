@@ -31,7 +31,9 @@ export function recoverShiftRequestDescriptions(preferences: Preference[]): Pref
     }
     return {
       ...preference,
-      description: typeof description === 'object' ? JSON.stringify(description) : String(description),
+      description: typeof description === 'number' || typeof description === 'boolean'
+        ? String(description)
+        : JSON.stringify(description),
     };
   });
 }

@@ -27,7 +27,7 @@ import {
 } from '@/types/scheduling';
 import type { Preference } from '@/types/scheduling';
 import type { ScheduleSpecState } from '@/hooks/useScheduleSpec';
-import { mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
+import { mapReferenceIdTree } from '@/utils/referenceIds';
 
 export interface SchedulingAnonymizationOptions {
   anonymizePeopleItems: boolean;
@@ -68,8 +68,8 @@ function anonymizePreference(pref: Preference, anonymizeIds: (ids: string[]) => 
   if (pref.type === SHIFT_AFFINITY) {
     return {
       ...pref,
-      people1: mapReferenceIdTree(pref.people1 as ReferenceIdTree, anonymizeId) as typeof pref.people1,
-      people2: mapReferenceIdTree(pref.people2 as ReferenceIdTree, anonymizeId) as typeof pref.people2
+      people1: mapReferenceIdTree(pref.people1, anonymizeId) as typeof pref.people1,
+      people2: mapReferenceIdTree(pref.people2, anonymizeId) as typeof pref.people2
     };
   }
   return pref;

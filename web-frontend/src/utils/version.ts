@@ -151,7 +151,7 @@ export function compareVersionsDescending(a: string, b: string): number | null {
   if (versionA.minor! !== versionB.minor!) return versionB.minor! - versionA.minor!;
   if (versionA.patch! !== versionB.patch!) return versionB.patch! - versionA.patch!;
   if (versionA.commitsAfterTag !== versionB.commitsAfterTag) {
-    return versionB.commitsAfterTag! - versionA.commitsAfterTag!;
+    return versionB.commitsAfterTag - versionA.commitsAfterTag;
   }
 
   if (versionA.commitId?.toLowerCase() !== versionB.commitId?.toLowerCase()) {

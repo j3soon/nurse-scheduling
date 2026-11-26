@@ -122,10 +122,10 @@ export function transcriptMessages(message: ChatMessage): TranscriptMessage[] {
     part.activity!.push(entry);
     if (entry.kind === 'response') part.content += entry.text;
   };
-  if (content && (status !== 'failed' || content !== failureReason) && !activity!.some(entry => entry.kind === 'response')) {
+  if (content && (status !== 'failed' || content !== failureReason) && !activity.some(entry => entry.kind === 'response')) {
     append({ kind: 'response', text: content });
   }
-  for (const entry of activity!) {
+  for (const entry of activity) {
     if (entry.kind === 'compaction') {
       const { summary, ...progress } = entry;
       append(progress, 'notice');
@@ -136,12 +136,12 @@ export function transcriptMessages(message: ChatMessage): TranscriptMessage[] {
         content: entry.text.slice('Sent in future model context: '.length), presentation: 'context' });
     } else append(entry, entry.kind === 'notice' || entry.kind === 'schedule-spec-applied' ? 'notice' : undefined);
   }
-  if (status === 'pending' && parts.at(-1)?.presentation && !activity!.some(entry => (
+  if (status === 'pending' && parts.at(-1)?.presentation && !activity.some(entry => (
     entry.kind === 'compaction' && (entry.state === 'running' || entry.reason === 'manual')
   ))) parts.push({ ...base, content: '' });
   else if ((status === 'failed' || status === 'stopped')
     && !parts.some(part => part.role === 'assistant' && !part.presentation)
-    && !activity!.some(entry => entry.kind === 'compaction' && entry.reason === 'manual')) {
+    && !activity.some(entry => entry.kind === 'compaction' && entry.reason === 'manual')) {
     const contextIndex = parts.findIndex(part => part.presentation === 'context');
     parts.splice(contextIndex >= 0 ? contextIndex : parts.length, 0, { ...base, content: '' });
   }

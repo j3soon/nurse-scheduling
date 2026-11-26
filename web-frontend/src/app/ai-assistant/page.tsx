@@ -774,7 +774,7 @@ export default function AiAssistantPage() {
     const sessionId = session?.id;
     if (!sessionId) return;
     try {
-      const blob = await downloadGeneratedZip(sessionId, downloadId, authToken, session!.endpoint);
+      const blob = await downloadGeneratedZip(sessionId, downloadId, authToken, session.endpoint);
       const url = URL.createObjectURL(blob);
       if (optimizationDownloadUrlRef.current) URL.revokeObjectURL(optimizationDownloadUrlRef.current);
       optimizationDownloadUrlRef.current = url;
@@ -835,14 +835,14 @@ export default function AiAssistantPage() {
     const session = captureSession();
     const sessionId = session?.id;
     if (!sessionId || downloadingOptimizationId !== null) return;
-    const ownsConversation = session!.ownsConversation;
+    const ownsConversation = session.ownsConversation;
     setDownloadingOptimizationId(jobId);
     try {
       const blob = await downloadOptimization(
         sessionId,
         jobId,
         authToken,
-        session!.endpoint,
+        session.endpoint,
       );
       if (!ownsConversation()) return;
       const downloadUrl = URL.createObjectURL(blob);
