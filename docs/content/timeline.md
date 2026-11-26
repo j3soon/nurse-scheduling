@@ -2,6 +2,9 @@
 
 A list of major milestones in the development of the project. For a visual overview of codebase activity, see the [code frequency plot](https://github.com/j3soon/nurse-scheduling/graphs/code-frequency).
 
+- **2026-10-17**: The AI Assistant can automatically apply validated YAML changes without manual approval (PR [#120](https://github.com/j3soon/nurse-scheduling/pull/120)).
+- **2026-09-22**: The AI Assistant can run optimization, inspect results, and iteratively refine schedules (PR [#99](https://github.com/j3soon/nurse-scheduling/pull/99)).
+- **2026-09-05**: First AI Assistant with chat and YAML editing capabilities (PR [#91](https://github.com/j3soon/nurse-scheduling/pull/91)).
 - **2026-07-23**: Brought a lower-capacity secondary optimization server online as a backup. At this point, the primary server had accumulated more than 99.9% uptime.
 - **2026-07**: From 2025-11 through 2026-07, different non-developer assistants independently generated final schedules for real-world ward operations by learning the workflow and reusing existing templates, with little or no developer support.
 - **2026-06-08**: Brought the public, free-to-use optimization server online.
