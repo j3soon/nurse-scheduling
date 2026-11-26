@@ -204,6 +204,9 @@ Update every location that the inventory lists:
 - **Python:** `python-version` in the workflows, the API base images,
   `PYTHON_VERSION` in `netlify.toml`, and `--python` in `docker/Dockerfile.dev`,
   `scripts/setup_env.sh`, and the READMEs. A new Python minor version needs its own pull request.
+  The Test Core matrix also tests the `requires-python` minimum of
+  `core/pyproject.toml`. The script lists it as `python minimum`. Change the
+  matrix entry and `requires-python` together.
 
 ### GitHub Actions
 

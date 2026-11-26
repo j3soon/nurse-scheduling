@@ -59,6 +59,20 @@ jobs:
         with:
           node-version: '26'
 """,
+    ".github/workflows/c.yaml": """
+jobs:
+  test:
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+""",
+    "core/pyproject.toml": """[project]
+requires-python = ">=3.11"
+""",
     "docker/Dockerfile.dev": """FROM nvidia/cuopt:26.8.0a-cuda13.3-py3.14
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/
 RUN curl -fsSL https://bun.sh/install | bash
@@ -144,6 +158,24 @@ class DependencyInventoryTests(unittest.TestCase):
                 dependency_inventory.main(["--root", str(self.root), "--check"]), 1
             )
             self.assertEqual(dependency_inventory.main(["--root", str(self.root)]), 0)
+
+    def test_matrix_minimum_must_match_core_requires_python(self):
+        pins = dependency_inventory.collect(self.root)
+        self.assertEqual(
+            sorted((p.value, p.path) for p in pins if p.surface == "python minimum"),
+            [("3.11", ".github/workflows/c.yaml"), ("3.11", "core/pyproject.toml")],
+        )
+        self.assertIn(
+            ("python", "3.12", ".github/workflows/c.yaml"),
+            {(p.surface, p.value, p.path) for p in pins},
+        )
+
+        pyproject = self.root / "core/pyproject.toml"
+        pyproject.write_text(pyproject.read_text().replace(">=3.11", ">=3.10"))
+        errors, _ = dependency_inventory.problems(
+            dependency_inventory.collect(self.root)
+        )
+        self.assertIn("python minimum: conflicting pins 3.10, 3.11", errors)
 
     def test_consistent_pins_pass_the_check(self):
         (self.root / ".github/workflows/b.yaml").unlink()

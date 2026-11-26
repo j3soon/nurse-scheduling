@@ -55,6 +55,12 @@ FILE_RULES = [
         ],
         r"--python (\d+\.\d+)",
     ),
+    # A CI matrix also tests the oldest Python version that core supports.
+    (
+        "python minimum",
+        ["core/pyproject.toml"],
+        r"^requires-python\s*=\s*\">=\s*(\d+\.\d+)",
+    ),
     ("node", ["netlify.toml"], r"NODE_VERSION\s*=\s*\"(\d+)\""),
     ("node", ["docker/Dockerfile*"], r"nodesource\.com/setup_(\d+)\.x"),
 ]
@@ -90,6 +96,10 @@ def _lines(root: Path, globs: list[str]):
                     yield relative, number, line
 
 
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def _workflow_pins(root: Path) -> list[Pin]:
     pins = []
     current_path, action = "", ""
@@ -105,8 +115,12 @@ def _workflow_pins(root: Path) -> list[Pin]:
             pins.append(Pin("bun", match.group(1), path, number))
         elif match := re.search(r"node-version:\s*['\"]?(\d+)", line):
             pins.append(Pin("node", match.group(1), path, number))
-        elif match := re.search(r"python-version:\s*\[?\s*['\"](\d+\.\d+)['\"]", line):
-            pins.append(Pin("python", match.group(1), path, number))
+        elif match := re.search(r"python-version:\s*(.*)", line):
+            versions = re.findall(r"['\"](\d+\.\d+)['\"]", match.group(1))
+            newest = max(versions, key=_version_key, default="")
+            for version in versions:
+                surface = "python" if version == newest else "python minimum"
+                pins.append(Pin(surface, version, path, number))
         elif (
             match := re.search(r"^\s+version:\s*['\"]?([\w.]+)", line)
         ) and action == "astral-sh/setup-uv":
