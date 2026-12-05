@@ -1,0 +1,9 @@
+name: ${COMPOSE_PROJECT_NAME:-nurse-scheduling-backend}
+
+include:
+  - path:
+      - compose.backend.yml
+      - compose.gpu.override.yml
+    # Use template defaults for the included model. The chosen deployment
+    # environment takes precedence and supplies credentials.
+    env_file: .env.gpu.example

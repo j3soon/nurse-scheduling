@@ -1,0 +1,15 @@
+services:
+  api:
+    image: ${COMPOSE_PROJECT_NAME:-nurse-scheduling-backend}-api-gpu:local
+    build:
+      dockerfile: ${API_GPU_DOCKERFILE:-Dockerfile.api.gpu}
+    environment:
+      OPTIMIZE_SOLVERS: "${OPTIMIZE_SOLVERS:-ortools/cp-sat,pulp/cuopt}"
+      OPTIMIZE_DEFAULT_SOLVER: "${OPTIMIZE_DEFAULT_SOLVER:-pulp/cuopt}"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

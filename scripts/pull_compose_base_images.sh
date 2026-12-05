@@ -16,6 +16,12 @@ images=(
   "cloudflare/cloudflared:latest"
 )
 
+if [[ ${1:-} == --gpu ]]; then
+  images+=(
+    "nvidia/cuopt:26.8.0-cuda13.3-py3.14"
+  )
+fi
+
 for image in "${images[@]}"; do
   docker pull "$image"
 done

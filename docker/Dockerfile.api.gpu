@@ -1,0 +1,66 @@
+FROM python:3.14-slim AS source
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
+# This remote URL changes when the dev branch advances, which invalidates the
+# clone layer during normal Docker builds instead of reusing an older checkout.
+ADD https://api.github.com/repos/j3soon/nurse-scheduling/commits/dev /tmp/nurse-scheduling-dev-commit.json
+
+RUN git clone --branch dev https://github.com/j3soon/nurse-scheduling.git /app/nurse-scheduling \
+    && version="$(git -C /app/nurse-scheduling describe --tags --always --dirty)" \
+    && test -n "$version" \
+    && case "$version" in *dirty*) echo "ERROR: backend image version is dirty: $version" >&2; exit 1 ;; esac \
+    && printf '%s\n' "$version" > /app/nurse-scheduling/.app-version \
+    && rm -rf /app/nurse-scheduling/.git
+
+
+FROM nvidia/cuopt:26.8.0-cuda13.3-py3.14
+
+# cuDSS in cuOpt 26.8 needs the OpenMP runtime for large LP solves.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl libgomp1 redis-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -u 1000 user \
+    && mkdir -p /reports /app/nurse-scheduling \
+    && chown user:user /reports /app/nurse-scheduling
+
+WORKDIR /app/nurse-scheduling/core
+
+COPY --chown=user:user --from=source /app/nurse-scheduling/core/pyproject.toml /app/nurse-scheduling/core/uv.lock ./
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    PATH="/opt/venv/bin:${PATH}"
+# The virtual environment uses the cuOpt packages supplied by the base image.
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.9,source=/uv,target=/bin/uv \
+    --mount=type=cache,id=api-gpu-uv,target=/root/.cache/uv,sharing=locked \
+    uv venv --system-site-packages --python "$(command -v python)" /opt/venv \
+    && uv sync --locked --no-dev \
+    && python -c "from importlib.util import find_spec; assert find_spec('cuopt') is not None"
+
+COPY --chown=user:user --from=source /app/nurse-scheduling/core/ /app/nurse-scheduling/core/
+COPY --chown=user:user --from=source /app/nurse-scheduling/thirdparty/opencc/ /app/nurse-scheduling/thirdparty/opencc/
+COPY --chown=user:user --from=source /app/nurse-scheduling/docker/e2b/ /app/nurse-scheduling/docker/e2b/
+COPY --chown=user:user --from=source /app/nurse-scheduling/docs/content/user-guide/ /app/nurse-scheduling/docs/content/user-guide/
+COPY --chown=user:user --from=source /app/nurse-scheduling/web-frontend/public/examples/ /app/nurse-scheduling/web-frontend/public/examples/
+COPY --chown=user:user --from=source /app/nurse-scheduling/web-frontend/src/utils/taiwanHolidays.ts /app/nurse-scheduling/web-frontend/src/utils/taiwanHolidays.ts
+COPY --chown=user:user --from=source /app/nurse-scheduling/.app-version /app/nurse-scheduling/.app-version
+
+USER user
+
+# Images built for deployment authenticate by default, so a container that is given no
+# API or AI key refuses to start instead of serving openly. Running a service outside
+# these images leaves the settings unset, which keeps development unauthenticated.
+ENV API_AUTH_REQUIRED=true
+ENV AI_AUTH_REQUIRED=true
+
+EXPOSE 8000
+
+# Replace the inherited cuOpt server entrypoint to run Uvicorn directly.
+ENTRYPOINT []
+CMD ["uvicorn", "nurse_scheduling.serve:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
