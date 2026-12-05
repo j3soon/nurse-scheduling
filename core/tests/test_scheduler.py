@@ -566,6 +566,19 @@ def test_scheduler_model_build_stats_callback_reports_build_steps(monkeypatch):
     assert isinstance(events[-1].to_dict(), dict)
 
 
+def test_scheduler_bounds_preferred_staffing_shortfall_by_the_hard_minimum(monkeypatch):
+    def inspect_model(self, **kwargs):
+        shortfall = self.variables["pref_1_d_0_g_0_diff"]
+        assert (shortfall.lowBound, shortfall.upBound) == (0, 1)
+        return SolverStatus.UNKNOWN
+
+    monkeypatch.setattr("nurse_scheduling.solver_pulp_cbc.PuLPSolver.solve", inspect_model)
+    content = _load_valid_yaml_bytes().replace(
+        b"requiredNumPeople: 1", b"requiredNumPeople: 1\n    preferredNumPeople: 2\n    weight: -1"
+    )
+    scheduler.schedule(content, solver="pulp/cbc")
+
+
 def test_scheduler_passes_progress_callback_without_creating_solution_callback(monkeypatch):
     content = _load_valid_yaml_bytes()
     seen = {}
@@ -646,30 +659,49 @@ def test_scheduler_ortools_progress_includes_solution_index():
     assert all(isinstance(event.solutionIndex, int) for event in solver_events)
 
 
-def test_scheduler_prettify_forwards_cuopt_log_score_before_assignment(monkeypatch):
+@pytest.mark.parametrize(
+    ("solver", "solver_class", "line", "source", "score"),
+    [
+        (
+            "pulp/cuopt",
+            "solver_pulp_cuopt.PuLPCuOptSolver",
+            "S                             +4.478446e+12     +4.478447e+12      0.00%    104.00",
+            "subproblem",
+            4_478_446_000_000,
+        ),
+        (
+            "pulp/cbc",
+            "solver_pulp_cbc.PuLPSolver",
+            "Cbc0012I Integer solution of -21 found by feasibility pump after 0 iterations and 0 nodes (0.00 seconds)",
+            "integer-solution",
+            21,
+        ),
+    ],
+    ids=["cuopt", "cbc"],
+)
+def test_scheduler_prettify_forwards_pulp_log_score_before_assignment(
+    monkeypatch, solver, solver_class, line, source, score
+):
     events = []
 
     def fake_solve(self, *, progress_callback, **kwargs):
-        payload = self._parse_solver_log_progress(
-            "S                             +4.478446e+12     +4.478447e+12      0.00%    104.00",
-            start_time=0,
-        )
+        payload = self._parse_solver_log_progress(line, start_time=0)
         assert payload is not None
         progress_callback(payload)
         return SolverStatus.UNKNOWN
 
-    monkeypatch.setattr("nurse_scheduling.solver_pulp_cuopt.PuLPCuOptSolver.solve", fake_solve)
+    monkeypatch.setattr(f"nurse_scheduling.{solver_class}.solve", fake_solve)
     result = scheduler.schedule(
         _load_valid_yaml_bytes(),
-        solver="pulp/cuopt",
+        solver=solver,
         prettify=True,
         progress_callback=events.append,
     )
 
     assert result.solver_status == "UNKNOWN"
     [event] = [event for event in events if isinstance(event, SolverProgress)]
-    assert event.source == "pulp/cuopt:solver-log:subproblem"
-    assert event.currentBestScore == 4_478_446_000_000
+    assert event.source == f"{solver}:solver-log:{source}"
+    assert event.currentBestScore == score
     assert event.df is None
     assert event.cell_export_info is None
 

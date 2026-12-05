@@ -200,9 +200,9 @@ formulations. The exported models solved through `cuopt_cli` in 4.63 and
 same optimum of 2,461. These CLI runs measure a different solve path.
 
 On the 87-person ward, each application solve had a 120-second limit.
-All returned schedules replayed with the same exact score in both
-formulations. Time to the score target uses progress events for runs
-whose final replay reached the target. CP-SAT seed 1 hit the outer watchdog
+For each returned shift assignment, fixing and replaying that assignment
+produced the same exact score in both formulations. Time to the score target
+uses progress events for runs whose final replay reached the target. CP-SAT seed 1 hit the outer watchdog
 twice on the baseline. The paired CP-SAT results use seeds 2 through 4.
 The cuOpt results use seeds 1 through 3.
 
