@@ -12,7 +12,7 @@ Variables that must be set before the first start:
 
 - `CLOUDFLARE_TUNNEL_TOKEN`: the token of the Cloudflare Tunnel from the dashboard.
 - `API_AUTH_TOKEN` or `API_AUTH_TOKENS`: the deployment images require at least one backend key.
-- `AI_PROVIDER_BASE_URL`, `AI_PROVIDER_API_KEY`, and `E2B_API_KEY`: the AI service starts with both Compose variants and fails startup without its provider and sandbox settings. Set `AI_AUTH_TOKEN` or `AI_AUTH_TOKENS` before starting unless you explicitly set `AI_AUTH_REQUIRED=false`.
+- `AI_PROVIDER_BASE_URL`, `AI_PROVIDER_API_KEY`, and `E2B_API_KEY`: the AI service starts in every Compose deployment and fails startup without its provider and sandbox settings. Set `AI_AUTH_TOKEN` or `AI_AUTH_TOKENS` before starting unless you explicitly set `AI_AUTH_REQUIRED=false`.
 
 Notable optional variables: `SENTRY_BACKEND_DSN` (an unset DSN keeps the shared development project), `SENTRY_ENVIRONMENT`, `DISABLE_SENTRY`, `DIAGNOSTIC_TARGET_URL` and the other `DIAGNOSTIC_*` values, `USAGE_REPORT_TRANSPORT` with the Mailgun values, and the `OPTIMIZE_*` allowlist. Local optimization development needs no environment variables.
 
@@ -35,8 +35,8 @@ Notable optional variables: `SENTRY_BACKEND_DSN` (an unset DSN keeps the shared 
 ## API Authentication
 
 Compose deployments are internet-facing, so they authenticate by default.
-`Dockerfile.api` and `Dockerfile.api.staging` set `API_AUTH_REQUIRED=true` in the
-image, which makes an empty credential set a startup failure:
+The API Dockerfiles set `API_AUTH_REQUIRED=true` in the image, which makes an
+empty credential set a startup failure:
 
 ```text
 API_AUTH_REQUIRED is set, so API_AUTH_TOKEN or API_AUTH_TOKENS must not be empty
@@ -98,14 +98,14 @@ The diagnostic service reads `DIAGNOSTIC_AUTH_TOKEN`, which defaults to
 `API_AUTH_TOKEN`. When using only `API_AUTH_TOKENS`, set
 `DIAGNOSTIC_AUTH_TOKEN` to one of its keys.
 
-The AI service in both backend Compose files applies the same secure default
+The AI service in each backend Compose deployment applies the same default
 with `AI_AUTH_REQUIRED=true`. Set `AI_AUTH_TOKEN` or `AI_AUTH_TOKENS` before
 starting Compose. The latter uses a JSON object mapping IDs to keys. To
 deliberately serve without AI authentication, set `AI_AUTH_REQUIRED=false` in
 `docker/.env` and leave both settings empty. Native runs leave required mode
 disabled, although setting either one still enables bearer authentication.
 
-Both Compose variants enable AI session recovery through a fixed private PostgreSQL
+All Compose variants enable AI session recovery through a fixed private PostgreSQL
 service connection. The database uses the persistent `postgres-ai-data` volume
 and is not published on a host port. See
 [session recovery storage](https://github.com/j3soon/nurse-scheduling/blob/dev/docs/content/developer-guide/ai-assistant.md#session-recovery-storage) for
@@ -308,7 +308,15 @@ the deployment environment file to disable reporting for every Python service.
 
 ## Start
 
-Run these commands from the `docker/` directory.
+For a new CPU production deployment, create `.env` from the example.
+
+```sh
+cd docker
+cp .env.example .env
+```
+
+Fill in the settings described in [Environment](#environment) before starting
+Compose. Run the remaining commands from `docker/`.
 
 The production API image uses `Dockerfile.api` and clones the latest `dev`
 branch from GitHub in a temporary build stage. The build records a clean
@@ -317,7 +325,6 @@ branch from GitHub in a temporary build stage. The build records a clean
 binary are excluded from the final image.
 
 ```sh
-cd docker
 docker compose -f compose.backend.yml up -d --build
 ```
 
@@ -373,6 +380,57 @@ docker compose --env-file .env.staging -f compose.backend.yml logs -f
 docker compose --env-file .env.staging -f compose.backend.yml down
 ```
 
+## GPU deployment
+
+Use a Linux Docker host with an NVIDIA GPU, a driver compatible with CUDA 13.3,
+the NVIDIA Container Toolkit, and Docker Compose 2.20.3 or later. The GPU stack
+uses the Redis-backed configuration and assigns one NVIDIA GPU to the optimizer.
+The three Uvicorn workers share access to that GPU. The other services use the
+standard images.
+
+For a new GPU production deployment, run this command from `docker/`.
+
+```sh
+cp .env.gpu.example .env.gpu
+```
+
+Set the tunnel token, backend and AI credentials, and sandbox settings described
+in [Environment](#environment). When switching an existing production stack,
+carry over its settings from `.env`, keep its Compose project name, and set
+`OPTIMIZE_SOLVERS=ortools/cp-sat,pulp/cuopt` and `OPTIMIZE_DEFAULT_SOLVER=pulp/cuopt`
+in `.env.gpu`. Stop the existing stack with
+`docker compose --env-file .env -f compose.backend.yml down` before starting
+the GPU stack. The GPU stack defaults to the same production project name
+and reuses its Redis and PostgreSQL volumes.
+
+```sh
+docker compose --env-file .env.gpu -f compose.backend.gpu.yml up -d --build
+docker compose --env-file .env.gpu -f compose.backend.gpu.yml exec api \
+  curl -fsS http://127.0.0.1:8000/ready
+```
+
+The production GPU image builds from `dev` on GitHub. To build and test the
+current checkout, create `.env.gpu.staging` from the example.
+
+```sh
+cp .env.gpu.staging.example .env.gpu.staging
+```
+
+Fill in the staging credentials, including the staging-only tunnel token.
+The staging settings use a separate Compose project and E2B template alias
+from production.
+
+```sh
+APP_VERSION="$(git -C .. describe --tags --always --dirty)" \
+  docker compose --env-file .env.gpu.staging -f compose.backend.gpu.yml up -d --build
+```
+
+Use the same environment file and `compose.backend.gpu.yml` for `ps`, `logs`,
+and `down`. To prefetch the base images for a GPU build from the repository
+root, run `scripts/pull_compose_base_images.sh --gpu`.
+
+## Backend operation
+
 The default compose file starts Redis alongside the backend. The backend runs
 with:
 
@@ -406,15 +464,8 @@ running-job controls, and the prettify default. Configure the response with:
 - `OPTIMIZE_MAX_TIMEOUT_SECONDS`
 - `OPTIMIZE_DEFAULT_PRETTIFY`
 
-The safe default exposes only `ortools/cp-sat`. In an existing GPU-capable
-backend environment, copy the GPU settings template and set its tunnel token:
-
-```sh
-cp .env.gpu.example .env
-```
-
-This exposes both main solvers and selects `pulp/cuopt` by default. The template
-does not add GPU access or cuOpt to the included CPU-only Compose deployment.
+The CPU deployment exposes `ortools/cp-sat` by default. The [GPU deployment](#gpu-deployment)
+also exposes `pulp/cuopt` and selects it by default.
 
 The API refuses to start if any configured solver is unavailable or a default
 falls outside its advertised choices or range.
