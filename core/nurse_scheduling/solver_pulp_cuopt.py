@@ -42,9 +42,9 @@ class PuLPCuOptSolver(BasePuLPSolver):
     # TODO: May need to check for duplications
     _NUMBER_RE = r"([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
     _PROGRESS_PATTERNS = (
-        ("branch-and-bound", re.compile(rf"^[A-Z]\s+\d+\s+\d+\s+{_NUMBER_RE}")),
         ("heuristic", re.compile(rf"^H\s+{_NUMBER_RE}")),
         ("subproblem", re.compile(rf"^S\s+{_NUMBER_RE}")),
+        ("branch-and-bound", re.compile(rf"^[A-Z]\s+\d+\s+\d+\s+{_NUMBER_RE}")),
         (
             "primal-heuristic",
             re.compile(rf"New solution from (?:early )?primal heuristics(?: \([^)]+\))?\.\s+Objective\s+{_NUMBER_RE}"),

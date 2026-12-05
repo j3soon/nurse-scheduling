@@ -97,6 +97,8 @@ def test_pulp_cbc_progress_parser_keeps_final_objective_sign():
             -27,
         ),
         ("H +2.100000e+01 +2.100000e+01  0.00%      0.20", "heuristic", 21),
+        ("H 100 80 2", "heuristic", 100),
+        ("S 100 80 2", "subproblem", 100),
         ("New solution from primal heuristics. Objective +2.100000e+01. Time 0.20", "primal-heuristic", 21),
         (
             "New solution from early primal heuristics (CPUFJ). Objective +2.100000e+01. Time 0.05",
