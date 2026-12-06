@@ -63,7 +63,7 @@ dev = [
     "pytest-cov",
     "fakeredis",
     "pyyaml>=6.0.3", # For tests that read YAML with PyYAML
-    "ty==0.0.107",
+    "ty==1.2.0",
     { include-group = "lint" },
     { include-group = "sandbox" },
 ]
