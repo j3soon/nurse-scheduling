@@ -59,12 +59,15 @@ jobs:
         with:
           node-version: '26'
 """,
-    ".github/workflows/c.yaml": """
+    ".github/workflows/test-core.yaml": """
 jobs:
   test:
     strategy:
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", &deployment-python "3.12"]
+        include:
+          - python-version: *deployment-python
+            upload-coverage: true
     steps:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -163,10 +166,13 @@ class DependencyInventoryTests(unittest.TestCase):
         pins = dependency_inventory.collect(self.root)
         self.assertEqual(
             sorted((p.value, p.path) for p in pins if p.surface == "python minimum"),
-            [("3.11", ".github/workflows/c.yaml"), ("3.11", "core/pyproject.toml")],
+            [
+                ("3.11", ".github/workflows/test-core.yaml"),
+                ("3.11", "core/pyproject.toml"),
+            ],
         )
         self.assertIn(
-            ("python", "3.12", ".github/workflows/c.yaml"),
+            ("python", "3.12", ".github/workflows/test-core.yaml"),
             {(p.surface, p.value, p.path) for p in pins},
         )
 
@@ -176,6 +182,31 @@ class DependencyInventoryTests(unittest.TestCase):
             dependency_inventory.collect(self.root)
         )
         self.assertIn("python minimum: conflicting pins 3.10, 3.11", errors)
+
+    def test_rejects_removing_the_minimum_from_the_core_test_matrix(self):
+        workflow = self.root / ".github/workflows/test-core.yaml"
+        original = workflow.read_text()
+        for comment in ("", ' # Used to test "3.11"'):
+            with self.subTest(comment=comment):
+                workflow.write_text(
+                    original.replace(
+                        '["3.11", &deployment-python "3.12"]',
+                        '[&deployment-python "3.12"]' + comment,
+                    )
+                )
+                errors, _ = dependency_inventory.problems(
+                    dependency_inventory.collect(self.root)
+                )
+                self.assertIn("python minimum: conflicting pins 3.11, 3.12", errors)
+
+    def test_rejects_removing_the_core_test_matrix_pin(self):
+        (self.root / ".github/workflows/test-core.yaml").unlink()
+        errors, _ = dependency_inventory.problems(
+            dependency_inventory.collect(self.root)
+        )
+        self.assertIn(
+            "python minimum: missing pin in .github/workflows/test-core.yaml", errors
+        )
 
     def test_consistent_pins_pass_the_check(self):
         (self.root / ".github/workflows/b.yaml").unlink()
