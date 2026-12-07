@@ -50,6 +50,7 @@ export AI_PROVIDER_BASE_URL
 export AI_PROVIDER_MODEL="${AI_PROVIDER_MODEL:-local-model}"
 export AI_BACKEND_PORT="${AI_BACKEND_PORT:-8001}"
 export AI_COOKIE_SECURE="${AI_COOKIE_SECURE:-0}"
+export AI_OPTIMIZER_BASE_URL="${AI_OPTIMIZER_BASE_URL:-${AI_LOCAL_OPTIMIZER_URL:-}}"
 
 cd "${CORE_DIR}"
 exec uvicorn nurse_scheduling.ai_serve:app \

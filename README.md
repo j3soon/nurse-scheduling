@@ -186,7 +186,20 @@ After entering a container, use the [Core](#core) commands to run the CLI or
 the [Web Backend](#web-backend) commands to start a server. Use the GPU image
 for `pulp/cuopt`.
 
-For local AI chat export, configure the AI provider in `docker/.env` and run
+To run the full local app with AI chat export, configure the AI provider in
+`docker/.env` or point `AI_ENV_FILE` at another file, then run this inside the
+dev container:
+
+```sh
+./scripts/start_dev.sh
+```
+
+Open the printed frontend URL when the services are ready. Select the printed
+AI server URL in **AI Assistant**. Ctrl+C stops the app servers and leaves
+PostgreSQL running. Use `DEV_FRONTEND_PORT`, `DEV_OPTIMIZER_PORT`, and
+`DEV_AI_PORT` for a checkout that needs different ports.
+
+To launch only the AI backend with chat export, run
 `./scripts/start_ai_backend.sh --with-postgres`. The launcher uses
 `AI_HISTORY_POSTGRES_URL` when configured. Otherwise, it starts a checkout-local
 PostgreSQL database using `./scripts/start_postgres.sh`. Run that script directly
