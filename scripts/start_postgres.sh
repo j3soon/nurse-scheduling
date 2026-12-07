@@ -22,7 +22,6 @@ esac
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 postgres_dir="$root_dir/artifacts/dev-postgres"
-data_dir="$postgres_dir/data"
 database=nurse_scheduling_dev
 port=5432
 
@@ -33,6 +32,18 @@ for binary in initdb pg_ctl createuser createdb psql; do
     exit 1
   fi
 done
+
+# A cluster runs only with its own major version, and the CPU and GPU images
+# ship different versions. Keep one cluster for each version.
+major="$(pg_config --version)"
+major="${major#PostgreSQL }"
+major="${major%%[!0-9]*}"
+cluster_dir="$postgres_dir/$major"
+# Older launchers kept one cluster directly in artifacts/dev-postgres.
+if [[ ! -e $cluster_dir && "$(cat "$postgres_dir/data/PG_VERSION" 2>/dev/null)" == "$major" ]]; then
+  cluster_dir="$postgres_dir"
+fi
+data_dir="$cluster_dir/data"
 
 runner=()
 app_user="$(id -un)"
@@ -47,16 +58,17 @@ fi
   umask 022
   mkdir -p "$root_dir/artifacts"
 )
-mkdir -p "$postgres_dir"
+mkdir -p "$cluster_dir"
 # Serialize setup in case the standalone and AI launchers start together.
 exec 9>"$postgres_dir/start.lock"
 flock 9
 if ((EUID == 0)); then
-  chown postgres:postgres "$postgres_dir"
+  chown postgres:postgres "$postgres_dir" "$cluster_dir"
 fi
-cd "$postgres_dir"
+cd "$cluster_dir"
 
 if [[ ! -s "$data_dir/PG_VERSION" ]]; then
+  echo "Creating chat history for PostgreSQL $major in $data_dir." >&2
   "${runner[@]}" "$postgres_bin/initdb" -D "$data_dir" -E UTF8 --no-locale --auth-local=peer --auth-host=reject >&2
 fi
 
@@ -69,7 +81,7 @@ else
     chown postgres:postgres "$socket_dir"
   fi
   # The server must not inherit the setup lock.
-  "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$postgres_dir/server.log" \
+  "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
     -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2
 fi
 

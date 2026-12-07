@@ -205,7 +205,10 @@ To launch only the AI backend with chat export, run
 PostgreSQL database using `./scripts/start_postgres.sh`. Run that script directly
 to start the database and print its connection URL. The database uses a private
 Unix socket and keeps its data in `artifacts/dev-postgres/` across container
-rebuilds with the same PostgreSQL major version.
+rebuilds. The CPU and GPU images ship different PostgreSQL major versions, and
+a database runs only with its own version. Each version therefore keeps
+separate chat history in a subdirectory named after the version, such as
+`artifacts/dev-postgres/16/`.
 
 Python 3.14 environments, including both development images, omit `highspy`.
 The release that matches the HiGHS library in OR-Tools has no CPython 3.14
