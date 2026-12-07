@@ -48,8 +48,10 @@ major="${major#PostgreSQL }"
 major="${major%%[!0-9]*}"
 cluster_dir="$postgres_dir/pg$major"
 data_dir="$cluster_dir/data"
-if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
-  echo "This checkout has no chat history for PostgreSQL $major." >&2
+no_history="This checkout has no chat history for PostgreSQL $major."
+# Stop without creating files in a checkout that never started PostgreSQL.
+if [[ $action == stop && ! -d $postgres_dir ]]; then
+  echo "$no_history" >&2
   exit 0
 fi
 
@@ -61,15 +63,22 @@ if ((EUID == 0)); then
   runner=(runuser -u postgres --)
 fi
 
-# When root starts PostgreSQL, the server account needs to traverse this parent.
-(
-  umask 022
-  mkdir -p "$root_dir/artifacts"
-)
-mkdir -p "$cluster_dir"
+if [[ $action == start ]]; then
+  # When root starts PostgreSQL, the server account needs to traverse this parent.
+  (
+    umask 022
+    mkdir -p "$root_dir/artifacts"
+  )
+  mkdir -p "$cluster_dir"
+fi
 # Serialize setup in case the standalone and AI launchers start together.
 exec 9>"$postgres_dir/start.lock"
 flock 9
+# Check after the lock, so that a stop waits for a start that creates the cluster.
+if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
+  echo "$no_history" >&2
+  exit 0
+fi
 if ((EUID == 0)); then
   chown postgres:postgres "$postgres_dir" "$cluster_dir"
 fi
