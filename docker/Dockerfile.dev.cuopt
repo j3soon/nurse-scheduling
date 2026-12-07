@@ -49,9 +49,10 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
     && rm -rf /var/lib/apt/lists/* \
     && gh --version
 
-# Optional solver support: install the GLPK command-line backend for PuLP.
+# Install the GLPK command-line solver and PostgreSQL for local AI chat history.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     glpk-utils \
+    postgresql \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv and the locked core packages into the active /opt/venv. The venv
