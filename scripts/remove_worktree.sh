@@ -106,6 +106,16 @@ if [[ -e $postgres_dir ]]; then
     } >&2
     exit 4
   fi
+  # start_postgres.sh holds start.lock while it starts a server. Hold it until
+  # the checkout is removed, so that no server starts after the check below.
+  start_lock="$postgres_dir/start.lock"
+  if [[ -r $start_lock ]] && command -v flock > /dev/null; then
+    exec 9< "$start_lock"
+    if ! flock -n 9; then
+      echo 'PostgreSQL is starting in this checkout. Stop it with scripts/start_postgres.sh --stop, then retry.' >&2
+      exit 1
+    fi
+  fi
   pid_file="$(find "$postgres_dir" -name postmaster.pid -print -quit 2> /dev/null || true)"
   if [[ -n $pid_file ]]; then
     echo "PostgreSQL still runs or did not stop cleanly: $pid_file" >&2

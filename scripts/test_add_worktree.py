@@ -4,6 +4,7 @@
 # SPDX-FileCopyrightText: 2026 Johnson Sun
 # This test is mostly AI generated.
 
+import fcntl
 import os
 import shutil
 import subprocess
@@ -264,6 +265,24 @@ class AgentWorktreeTests(unittest.TestCase):
 
         (data / "postmaster.pid").unlink()
         result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(checkout.exists())
+
+    @unittest.skipUnless(shutil.which("flock"), "remove_worktree.sh takes the PostgreSQL start lock with flock")
+    def test_remove_refuses_while_postgres_starts(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/starting").returncode, 0)
+        checkout = self.root / ".worktrees/fix/starting"
+        postgres_dir = checkout / "artifacts/dev-postgres"
+        postgres_dir.mkdir(parents=True)
+        with (postgres_dir / "start.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = self.remove("fix/starting", "--delete-chat-history")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("PostgreSQL is starting", result.stderr)
+        self.assertIn(str(checkout), self.git("worktree", "list"))
+
+        result = self.remove("fix/starting", "--delete-chat-history")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(checkout.exists())
 
