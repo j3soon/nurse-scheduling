@@ -186,6 +186,14 @@ After entering a container, use the [Core](#core) commands to run the CLI or
 the [Web Backend](#web-backend) commands to start a server. Use the GPU image
 for `pulp/cuopt`.
 
+For local AI chat export, configure the AI provider in `docker/.env` and run
+`./scripts/start_ai_backend.sh --with-postgres`. The launcher uses
+`AI_HISTORY_POSTGRES_URL` when configured. Otherwise, it starts a checkout-local
+PostgreSQL database using `./scripts/start_postgres.sh`. Run that script directly
+to start the database and print its connection URL. The database uses a private
+Unix socket and keeps its data in `artifacts/dev-postgres/` across container
+rebuilds with the same PostgreSQL major version.
+
 Python 3.14 environments, including both development images, omit `highspy`.
 The release that matches the HiGHS library in OR-Tools has no CPython 3.14
 wheel. For the `pulp/highs` solver, use a host checkout with Python 3.13 or

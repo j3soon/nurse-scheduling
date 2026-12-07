@@ -5,6 +5,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE_DIR="${REPO_ROOT}/core"
 AI_ENV_FILE="${AI_ENV_FILE:-${REPO_ROOT}/docker/.env}"
 
+with_postgres=false
+if [[ ${1:-} == --with-postgres ]]; then
+  with_postgres=true
+  shift
+fi
+
 if [[ -f "${AI_ENV_FILE}" ]]; then
   set -a
   # shellcheck disable=SC1090
@@ -33,6 +39,11 @@ fi
 if [[ -z "${AI_PROVIDER_BASE_URL:-}" ]]; then
   echo "AI_PROVIDER_BASE_URL is required." >&2
   exit 1
+fi
+
+if "$with_postgres" && [[ -z "${AI_HISTORY_POSTGRES_URL:-}" ]]; then
+  AI_HISTORY_POSTGRES_URL="$("${REPO_ROOT}/scripts/start_postgres.sh")"
+  export AI_HISTORY_POSTGRES_URL
 fi
 export AI_PROVIDER_API_KEY
 export AI_PROVIDER_BASE_URL
