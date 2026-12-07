@@ -97,12 +97,19 @@ start_service() {
 start_service Optimizer "http://$host:$optimizer_port/ready" 30 \
   "$script_dir/start_backend.sh" --host "$host" --port "$optimizer_port"
 start_service 'AI backend' "http://$host:$ai_port/health" 180 \
-  env AI_LOCAL_OPTIMIZER_URL="http://$host:$optimizer_port" \
-  "$script_dir/start_ai_backend.sh" --with-postgres --host "$host" --port "$ai_port"
+  "$script_dir/start_ai_backend.sh" --with-postgres --optimizer-url "http://$host:$optimizer_port" \
+  --host "$host" --port "$ai_port"
 start_service Frontend "http://$host:$frontend_port/ai-assistant" 60 \
   "$script_dir/start_frontend.sh" --hostname "$host" --port "$frontend_port"
 
+if [[ $optimizer_port == 8000 ]]; then
+  add_optimizer='click Add localhost'
+else
+  add_optimizer="double-click \"Double-click to add URL\" and enter http://localhost:$optimizer_port"
+fi
 echo "Dev stack ready. Open http://localhost:$frontend_port/ai-assistant and select http://localhost:$ai_port as the AI server."
+echo "The AI backend uses the optimizer at http://$host:$optimizer_port."
+echo "To use it in Optimize and Export, $add_optimizer in the Backend table."
 
 exited=""
 wait -n -p exited "${!services[@]}" || true

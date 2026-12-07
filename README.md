@@ -199,8 +199,15 @@ AI server URL in **AI Assistant**. Ctrl+C stops the app servers and leaves
 PostgreSQL running. Use `DEV_FRONTEND_PORT`, `DEV_OPTIMIZER_PORT`, and
 `DEV_AI_PORT` for a checkout that needs different ports.
 
+The AI backend uses the optimizer that this script starts, even when the AI
+environment file sets `AI_OPTIMIZER_BASE_URL`. To use that optimizer in
+**Optimize and Export**, click **Add localhost** in the **Backend** table. With
+another `DEV_OPTIMIZER_PORT`, double-click **Double-click to add URL** in that
+table instead, and enter `http://localhost:PORT` with that port.
+
 To launch only the AI backend with chat export, run
-`./scripts/start_ai_backend.sh --with-postgres`. The launcher uses
+`./scripts/start_ai_backend.sh --with-postgres`. Add `--optimizer-url URL` to
+replace the optimizer that the environment file names. The launcher uses
 `AI_HISTORY_POSTGRES_URL` when configured. Otherwise, it starts a checkout-local
 PostgreSQL database using `./scripts/start_postgres.sh`. Run that script directly
 to start the database and print its connection URL. The database uses a private
