@@ -328,9 +328,11 @@ class ORToolsLinearSolver(SolverInterface):
 
     def get_value(self, var: Any) -> int | float:
         """Get the value of a variable or linear expression in the solution."""
-        if hasattr(var, "solution_value"):
-            return self._normalize_numeric_value(var.solution_value())
-        return self._normalize_numeric_value(var)
+        raw_value = var.solution_value() if hasattr(var, "solution_value") else var
+        value = self._normalize_numeric_value(raw_value)
+        if value is None:
+            raise ValueError("The solver has no value for this variable")
+        return value
 
     def get_objective_value(self) -> int:
         """Get the objective value of the solution."""

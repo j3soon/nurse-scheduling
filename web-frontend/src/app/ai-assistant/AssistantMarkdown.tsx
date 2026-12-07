@@ -62,7 +62,7 @@ function CodeBlock({ children }: { children: ReactNode }) {
       <button
         data-live-action="copy-code"
         type="button"
-        onClick={copy}
+        onClick={() => void copy()}
         aria-label={copied ? t("Copied") : t("Copy code")}
         title={copied ? t("Copied") : t("Copy code")}
         className="absolute right-2 top-2 rounded-md border border-gray-600 bg-gray-800 p-1.5 text-gray-200 hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"

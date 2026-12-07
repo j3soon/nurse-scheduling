@@ -680,7 +680,7 @@ export function decodeEvent(eventType: string, payload: SsePayload): SessionEven
       throw new Error('The AI backend returned an invalid response boundary.');
     }
     emit({ type: 'response_end', stopReason: payload.stop_reason as 'stop' | 'tool_use' | 'length' | 'error' | 'aborted',
-      contextNote: payload.context_note as string | undefined, contextOmitted: payload.context_omitted as true | undefined });
+      contextNote: payload.context_note, contextOmitted: payload.context_omitted });
   } else if (eventType === 'truncated') {
     emit({ type: 'truncated' });
   } else if (eventType === 'tool_start' && typeof payload.name === 'string') {

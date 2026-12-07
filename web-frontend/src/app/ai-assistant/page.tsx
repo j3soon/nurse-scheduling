@@ -774,7 +774,7 @@ export default function AiAssistantPage() {
     const sessionId = session?.id;
     if (!sessionId) return;
     try {
-      const blob = await downloadGeneratedZip(sessionId, downloadId, authToken, session!.endpoint);
+      const blob = await downloadGeneratedZip(sessionId, downloadId, authToken, session.endpoint);
       const url = URL.createObjectURL(blob);
       if (optimizationDownloadUrlRef.current) URL.revokeObjectURL(optimizationDownloadUrlRef.current);
       optimizationDownloadUrlRef.current = url;
@@ -835,14 +835,14 @@ export default function AiAssistantPage() {
     const session = captureSession();
     const sessionId = session?.id;
     if (!sessionId || downloadingOptimizationId !== null) return;
-    const ownsConversation = session!.ownsConversation;
+    const ownsConversation = session.ownsConversation;
     setDownloadingOptimizationId(jobId);
     try {
       const blob = await downloadOptimization(
         sessionId,
         jobId,
         authToken,
-        session!.endpoint,
+        session.endpoint,
       );
       if (!ownsConversation()) return;
       const downloadUrl = URL.createObjectURL(blob);
@@ -1229,7 +1229,7 @@ export default function AiAssistantPage() {
                       <time dateTime={new Date(lastActivityAt).toISOString()} className="mt-1 block text-xs text-gray-500">{new Date(lastActivityAt).toLocaleString(locale)}</time>
                       <span className="mt-1 block break-all text-xs text-gray-500">{conversation.endpoint}</span>
                     </button>
-                    <button type="button" onClick={() => removeRecentChat(key)} aria-label={t("Remove chat: {value0}", { value0: chatTitle(conversation) })}
+                    <button type="button" onClick={() => void removeRecentChat(key)} aria-label={t("Remove chat: {value0}", { value0: chatTitle(conversation) })}
                       className="min-h-11 px-3 text-xs text-red-700 hover:underline">{t("Remove")}</button>
                   </li>
                 );
@@ -1298,7 +1298,7 @@ export default function AiAssistantPage() {
 
       <form
         ref={composerRef}
-        onSubmit={send}
+        onSubmit={event => void send(event)}
         onDragEnter={enterAttachmentDropZone}
         onDragOver={dragOverAttachmentDropZone}
         onDragLeave={leaveAttachmentDropZone}

@@ -31,6 +31,8 @@ from pathlib import Path
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[3]
 UNPINNED = ""
+CORE_PYPROJECT = "core/pyproject.toml"
+CORE_TEST_WORKFLOW = ".github/workflows/test-core.yaml"
 
 # (surface, file globs, pattern). The first group is the version. A pattern that
 # matches without the group marks an unpinned installer.
@@ -54,6 +56,12 @@ FILE_RULES = [
             "docs/README.md",
         ],
         r"--python (\d+\.\d+)",
+    ),
+    # A CI matrix also tests the oldest Python version that core supports.
+    (
+        "python minimum",
+        [CORE_PYPROJECT],
+        r"^requires-python\s*=\s*['\"]>=\s*(\d+\.\d+)",
     ),
     ("node", ["netlify.toml"], r"NODE_VERSION\s*=\s*\"(\d+)\""),
     ("node", ["docker/Dockerfile*"], r"nodesource\.com/setup_(\d+)\.x"),
@@ -90,6 +98,10 @@ def _lines(root: Path, globs: list[str]):
                     yield relative, number, line
 
 
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def _workflow_pins(root: Path) -> list[Pin]:
     pins = []
     current_path, action = "", ""
@@ -105,8 +117,15 @@ def _workflow_pins(root: Path) -> list[Pin]:
             pins.append(Pin("bun", match.group(1), path, number))
         elif match := re.search(r"node-version:\s*['\"]?(\d+)", line):
             pins.append(Pin("node", match.group(1), path, number))
-        elif match := re.search(r"python-version:\s*\[?\s*['\"](\d+\.\d+)['\"]", line):
-            pins.append(Pin("python", match.group(1), path, number))
+        elif match := re.match(r"^\s*python-version:\s*([^#]*)", line):
+            version_spec = match.group(1).strip()
+            versions = re.findall(r"['\"](\d+\.\d+)['\"]", version_spec)
+            if versions:
+                newest = max(versions, key=_version_key)
+                pins.append(Pin("python", newest, path, number))
+                if path == CORE_TEST_WORKFLOW and version_spec.startswith("["):
+                    oldest = min(versions, key=_version_key)
+                    pins.append(Pin("python minimum", oldest, path, number))
         elif (
             match := re.search(r"^\s+version:\s*['\"]?([\w.]+)", line)
         ) and action == "astral-sh/setup-uv":
@@ -152,6 +171,11 @@ def problems(pins: list[Pin]) -> tuple[list[str], list[str]]:
         values = sorted({pin.value for pin in group if pin.value})
         if len(values) > 1:
             errors.append(f"{surface}: conflicting pins {', '.join(values)}")
+        if surface == "python minimum":
+            paths = {pin.path for pin in group}
+            for path in (CORE_TEST_WORKFLOW, CORE_PYPROJECT):
+                if path not in paths:
+                    errors.append(f"{surface}: missing pin in {path}")
         for pin in group:
             where = f"{pin.path}:{pin.line}"
             if not pin.value:

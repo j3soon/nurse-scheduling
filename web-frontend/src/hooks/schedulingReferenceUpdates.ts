@@ -111,7 +111,7 @@ export const applyPreferencesForIdChange = (
         const fieldName = shiftTypeReqFieldMap[dataType] as keyof ShiftTypeRequirementsPreference;
         const updatedPref: ShiftTypeRequirementsPreference = {
           ...pref,
-          [fieldName]: renameReferenceIds((pref as ShiftTypeRequirementsPreference)[fieldName] as ReferenceIdTree, oldId, newId)
+          [fieldName]: renameReferenceIds(pref[fieldName] as ReferenceIdTree, oldId, newId)
         };
         if (dataType === DataType.SHIFT_TYPES && updatedPref.shiftTypeCoefficients) {
           updatedPref.shiftTypeCoefficients = updatedPref.shiftTypeCoefficients.map(([id, coefficient]) => [
@@ -124,19 +124,19 @@ export const applyPreferencesForIdChange = (
         const fieldName = shiftRequestFieldMap[dataType] as keyof ShiftRequestPreference;
         return {
           ...pref,
-          [fieldName]: renameReferenceIds((pref as ShiftRequestPreference)[fieldName] as ReferenceIdTree, oldId, newId)
+          [fieldName]: renameReferenceIds(pref[fieldName] as ReferenceIdTree, oldId, newId)
         };
       } else if (pref.type === SHIFT_TYPE_SUCCESSIONS) {
         const fieldName = shiftTypeSuccessionsFieldMap[dataType] as keyof ShiftTypeSuccessionsPreference;
         return {
           ...pref,
-          [fieldName]: renameReferenceIds((pref as ShiftTypeSuccessionsPreference)[fieldName] as ReferenceIdTree, oldId, newId)
+          [fieldName]: renameReferenceIds(pref[fieldName] as ReferenceIdTree, oldId, newId)
         };
       } else if (pref.type === SHIFT_COUNT) {
         const fieldName = shiftCountFieldMap[dataType] as keyof ShiftCountPreference;
         const updatedPref: ShiftCountPreference = {
           ...pref,
-          [fieldName]: renameReferenceIds((pref as ShiftCountPreference)[fieldName] as ReferenceIdTree, oldId, newId)
+          [fieldName]: renameReferenceIds(pref[fieldName] as ReferenceIdTree, oldId, newId)
         };
         if (dataType === DataType.SHIFT_TYPES && updatedPref.countShiftTypeCoefficients) {
           updatedPref.countShiftTypeCoefficients = updatedPref.countShiftTypeCoefficients.map(([id, coefficient]) => [
@@ -150,9 +150,9 @@ export const applyPreferencesForIdChange = (
         const updatedPref = { ...pref } as ShiftAffinityPreference;
         fieldNames.forEach(fieldName => {
           const key = fieldName as keyof ShiftAffinityPreference;
-          const value = (pref as ShiftAffinityPreference)[key];
+          const value = pref[key];
           if (Array.isArray(value)) {
-            (updatedPref[key] as ReferenceIdTree) = renameReferenceIds(value as ReferenceIdTree, oldId, newId);
+            (updatedPref[key] as ReferenceIdTree) = renameReferenceIds(value, oldId, newId);
           }
         });
         return updatedPref;
@@ -211,7 +211,7 @@ export const applyPreferencesForIdDeletion = (
         const fieldName = shiftTypeReqFieldMap[dataType] as keyof ShiftTypeRequirementsPreference;
         const updatedPref: ShiftTypeRequirementsPreference = {
           ...pref,
-          [fieldName]: filterReferenceIds((pref as ShiftTypeRequirementsPreference)[fieldName] as ReferenceIdTree, deletedIdsSet)
+          [fieldName]: filterReferenceIds(pref[fieldName] as ReferenceIdTree, deletedIdsSet)
         };
         if (dataType === DataType.SHIFT_TYPES && updatedPref.shiftTypeCoefficients) {
           const remaining = updatedPref.shiftTypeCoefficients.filter(
@@ -228,19 +228,19 @@ export const applyPreferencesForIdDeletion = (
         const fieldName = shiftRequestFieldMap[dataType] as keyof ShiftRequestPreference;
         return {
           ...pref,
-          [fieldName]: filterReferenceIds((pref as ShiftRequestPreference)[fieldName] as ReferenceIdTree, deletedIdsSet)
+          [fieldName]: filterReferenceIds(pref[fieldName] as ReferenceIdTree, deletedIdsSet)
         };
       } else if (pref.type === SHIFT_TYPE_SUCCESSIONS) {
         const fieldName = shiftTypeSuccessionsFieldMap[dataType] as keyof ShiftTypeSuccessionsPreference;
         return {
           ...pref,
-          [fieldName]: filterReferenceIds((pref as ShiftTypeSuccessionsPreference)[fieldName] as ReferenceIdTree, deletedIdsSet)
+          [fieldName]: filterReferenceIds(pref[fieldName] as ReferenceIdTree, deletedIdsSet)
         };
       } else if (pref.type === SHIFT_COUNT) {
         const fieldName = shiftCountFieldMap[dataType] as keyof ShiftCountPreference;
         const updatedPref: ShiftCountPreference = {
           ...pref,
-          [fieldName]: filterReferenceIds((pref as ShiftCountPreference)[fieldName] as ReferenceIdTree, deletedIdsSet)
+          [fieldName]: filterReferenceIds(pref[fieldName] as ReferenceIdTree, deletedIdsSet)
         };
         if (dataType === DataType.SHIFT_TYPES && updatedPref.countShiftTypeCoefficients) {
           const remaining = updatedPref.countShiftTypeCoefficients.filter(
@@ -258,9 +258,9 @@ export const applyPreferencesForIdDeletion = (
         const updatedPref = { ...pref } as ShiftAffinityPreference;
         fieldNames.forEach(fieldName => {
           const key = fieldName as keyof ShiftAffinityPreference;
-          const value = (pref as ShiftAffinityPreference)[key];
+          const value = pref[key];
           if (Array.isArray(value)) {
-            (updatedPref[key] as ReferenceIdTree) = filterReferenceIds(value as ReferenceIdTree, deletedIdsSet);
+            (updatedPref[key] as ReferenceIdTree) = filterReferenceIds(value, deletedIdsSet);
           }
         });
         return updatedPref;
@@ -270,26 +270,26 @@ export const applyPreferencesForIdDeletion = (
     // Second, remove preferences with empty required fields
     .filter(pref => {
       if (pref.type === SHIFT_TYPE_REQUIREMENT) {
-        return (pref as ShiftTypeRequirementsPreference).date.length > 0 &&
-          (pref as ShiftTypeRequirementsPreference).qualifiedPeople.length > 0 &&
-          (pref as ShiftTypeRequirementsPreference).shiftType.length > 0;
+        return pref.date.length > 0 &&
+          pref.qualifiedPeople.length > 0 &&
+          pref.shiftType.length > 0;
       } else if (pref.type === SHIFT_REQUEST) {
-        return (pref as ShiftRequestPreference).person.length > 0 &&
-          (pref as ShiftRequestPreference).date.length > 0 &&
-          (pref as ShiftRequestPreference).shiftType.length > 0;
+        return pref.person.length > 0 &&
+          pref.date.length > 0 &&
+          pref.shiftType.length > 0;
       } else if (pref.type === SHIFT_TYPE_SUCCESSIONS) {
-        return (pref as ShiftTypeSuccessionsPreference).person.length > 0 &&
-          (pref as ShiftTypeSuccessionsPreference).date.length > 0 &&
-          (pref as ShiftTypeSuccessionsPreference).pattern.length > 0;
+        return pref.person.length > 0 &&
+          pref.date.length > 0 &&
+          pref.pattern.length > 0;
       } else if (pref.type === SHIFT_COUNT) {
-        return (pref as ShiftCountPreference).person.length > 0 &&
-          (pref as ShiftCountPreference).countDates.length > 0 &&
-          (pref as ShiftCountPreference).countShiftTypes.length > 0;
+        return pref.person.length > 0 &&
+          pref.countDates.length > 0 &&
+          pref.countShiftTypes.length > 0;
       } else if (pref.type === SHIFT_AFFINITY) {
-        return (pref as ShiftAffinityPreference).date.length > 0 &&
-          (pref as ShiftAffinityPreference).people1.length > 0 &&
-          (pref as ShiftAffinityPreference).people2.length > 0 &&
-          (pref as ShiftAffinityPreference).shiftTypes.length > 0;
+        return pref.date.length > 0 &&
+          pref.people1.length > 0 &&
+          pref.people2.length > 0 &&
+          pref.shiftTypes.length > 0;
       }
       return true;
     });

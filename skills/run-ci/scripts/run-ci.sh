@@ -22,6 +22,8 @@ set -x
   python -m unittest discover -s scripts -p test_add_worktree.py
   python -m unittest discover -s skills/upgrade-dependencies/scripts -p 'test_*.py'
   python skills/upgrade-dependencies/scripts/dependency_inventory.py --check
+  git ls-files -z -- '*.sh' | xargs -0 shellcheck
+  actionlint
 )
 
 (

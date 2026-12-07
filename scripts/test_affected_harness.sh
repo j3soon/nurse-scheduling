@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Mock commands are written in single quotes so that they expand when they run.
+# shellcheck disable=SC2016
 
 set -euo pipefail
 

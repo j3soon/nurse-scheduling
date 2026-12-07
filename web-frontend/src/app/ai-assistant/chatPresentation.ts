@@ -122,10 +122,10 @@ export function transcriptMessages(message: ChatMessage): TranscriptMessage[] {
     part.activity!.push(entry);
     if (entry.kind === 'response') part.content += entry.text;
   };
-  if (content && (status !== 'failed' || content !== failureReason) && !activity!.some(entry => entry.kind === 'response')) {
+  if (content && (status !== 'failed' || content !== failureReason) && !activity.some(entry => entry.kind === 'response')) {
     append({ kind: 'response', text: content });
   }
-  for (const entry of activity!) {
+  for (const entry of activity) {
     if (entry.kind === 'compaction') {
       const { summary, ...progress } = entry;
       append(progress, 'notice');
@@ -136,12 +136,12 @@ export function transcriptMessages(message: ChatMessage): TranscriptMessage[] {
         content: entry.text.slice('Sent in future model context: '.length), presentation: 'context' });
     } else append(entry, entry.kind === 'notice' || entry.kind === 'schedule-spec-applied' ? 'notice' : undefined);
   }
-  if (status === 'pending' && parts.at(-1)?.presentation && !activity!.some(entry => (
+  if (status === 'pending' && parts.at(-1)?.presentation && !activity.some(entry => (
     entry.kind === 'compaction' && (entry.state === 'running' || entry.reason === 'manual')
   ))) parts.push({ ...base, content: '' });
   else if ((status === 'failed' || status === 'stopped')
     && !parts.some(part => part.role === 'assistant' && !part.presentation)
-    && !activity!.some(entry => entry.kind === 'compaction' && entry.reason === 'manual')) {
+    && !activity.some(entry => entry.kind === 'compaction' && entry.reason === 'manual')) {
     const contextIndex = parts.findIndex(part => part.presentation === 'context');
     parts.splice(contextIndex >= 0 ? contextIndex : parts.length, 0, { ...base, content: '' });
   }
@@ -242,7 +242,15 @@ export function formatResponseTime(timestamp: number, locale?: string): string {
     : { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function uploadedFileLines(files: { filename: string; bytes: number }[]): string[] {
+type UploadedFile = { filename: string; bytes: number };
+
+function isUploadedFile(value: unknown): value is UploadedFile {
+  return value !== null && typeof value === 'object'
+    && 'filename' in value && typeof value.filename === 'string'
+    && 'bytes' in value && typeof value.bytes === 'number' && Number.isFinite(value.bytes) && value.bytes >= 0;
+}
+
+function uploadedFileLines(files: UploadedFile[]): string[] {
   return files.map(file => `${file.filename} (${(file.bytes / 1000).toLocaleString('en-US')} KB)`);
 }
 
@@ -252,8 +260,7 @@ export function messageUploadedFileLines(message: ChatMessageContent): string[] 
   if (separator < 0) return [];
   try {
     const files: unknown = JSON.parse(message.content.slice(separator + 2));
-    if (!Array.isArray(files) || !files.every(file => file !== null && typeof file === 'object'
-      && typeof file.filename === 'string' && typeof file.bytes === 'number' && Number.isFinite(file.bytes) && file.bytes >= 0)) {
+    if (!Array.isArray(files) || !files.every(isUploadedFile)) {
       return [];
     }
     return uploadedFileLines(files);

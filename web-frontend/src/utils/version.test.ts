@@ -192,4 +192,17 @@ describe('version utils', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')));
     await expect(fetchReleaseBranches()).resolves.toEqual([]);
   });
+
+  it('ignores GitHub list entries without a string name', async () => {
+    const entries = [null, { name: 7 }, { label: 'release/2.0.0' }, { name: 'release/1.2.0' }, { name: 'v1.2.0' }];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => entries }));
+    await expect(fetchReleaseBranches()).resolves.toEqual([
+      { label: 'v1.2.0', url: 'https://release-1-2-0.nursescheduling.org' },
+    ]);
+    await expect(fetchLatestTag()).resolves.toBe('v1.2.0');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ message: 'rate limited' }) }));
+    await expect(fetchReleaseBranches()).resolves.toEqual([]);
+    await expect(fetchLatestTag()).resolves.toBeNull();
+  });
 });

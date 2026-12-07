@@ -53,13 +53,17 @@ sandbox = [
     "pypdfium2>=5.13.0", # For bounded PDF page rendering in the sandbox
     "ruamel.yaml",
 ]
-lint = ["ruff"]
+lint = [
+    "actionlint-py>=1.7.12.25",
+    "ruff",
+    "shellcheck-py>=0.11.0.1",
+]
 dev = [
     "pytest",
     "pytest-cov",
     "fakeredis",
     "pyyaml>=6.0.3", # For tests that read YAML with PyYAML
-    "ty==0.0.107",
+    "ty==1.2.0",
     { include-group = "lint" },
     { include-group = "sandbox" },
 ]
@@ -99,9 +103,15 @@ python-platform = "all"
 
 [tool.ty.src]
 include = ["nurse_scheduling"]
-exclude = [
-    # The MPSolver bindings omit the overloaded operators used by linear expressions.
-    "nurse_scheduling/solver_ortools_linear.py",
-    # MathOpt shares the linear encodings but uses different native variable and status types.
-    "nurse_scheduling/solver_ortools_mathopt.py",
-]
+
+# The MPSolver stubs omit the arithmetic operators that OR-Tools adds to
+# variables at import time, so ty rejects linear expressions such as `1 - var`.
+[[tool.ty.overrides]]
+include = ["nurse_scheduling/solver_ortools_linear.py"]
+rules = { unsupported-operator = "ignore", no-matching-overload = "ignore" }
+
+# MathOpt reuses the MPSolver encodings by subclassing, but its native variable
+# and status types differ from the MPSolver types.
+[[tool.ty.overrides]]
+include = ["nurse_scheduling/solver_ortools_mathopt.py"]
+rules = { incompatible-method-override = "ignore", incompatible-attribute-override = "ignore" }

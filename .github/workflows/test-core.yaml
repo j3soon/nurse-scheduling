@@ -24,8 +24,14 @@ jobs:
   test-core:
     runs-on: ubuntu-latest
     strategy:
+      # Report each Python version even when the other one fails.
+      fail-fast: false
       matrix:
-        python-version: ["3.14"]
+        # 3.12 is the oldest version that core/pyproject.toml supports.
+        python-version: ["3.12", &deployment-python "3.14"]
+        include:
+          - python-version: *deployment-python
+            upload-coverage: true
 
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +61,7 @@ jobs:
       - name: Test with pytest and collect coverage
         run: cd core && pytest --cov=nurse_scheduling --durations=20 --solver-profile=${{ github.event_name == 'schedule' && 'all' || inputs.solver_profile || 'primary' }} tests --ignore=tests/test_schedule_pulp_cuopt.py
       - name: Upload coverage to Codecov
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && matrix.upload-coverage
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

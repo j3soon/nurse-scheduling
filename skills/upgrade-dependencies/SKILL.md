@@ -133,8 +133,8 @@ file that no tool owns.
     Upgrade it with `ortools`.
   - `e2b` was verified live for the timeout and pause behavior that
     `docker/e2b/README.md` describes. Upgrade it only with the live E2B check.
-  - `ty` adds diagnostics in new pre-1.0 releases. Fix its new findings in the
-    same commit.
+  - `ty` minor releases can add diagnostics under its versioning policy. Fix
+    its new findings in the same commit.
 - The compact core suite skips the optional solvers. After a solver pin
   changes, also run
   `pytest -q --solver-profile=all tests/test_schedule_pulp_*.py tests/test_schedule_ortools_*.py`.
@@ -204,6 +204,9 @@ Update every location that the inventory lists:
 - **Python:** `python-version` in the workflows, the API base images,
   `PYTHON_VERSION` in `netlify.toml`, and `--python` in `docker/Dockerfile.dev`,
   `scripts/setup_env.sh`, and the READMEs. A new Python minor version needs its own pull request.
+  The Test Core matrix also tests the `requires-python` minimum of
+  `core/pyproject.toml`. The script lists it as `python minimum`. Change the
+  matrix entry and `requires-python` together.
 
 ### GitHub Actions
 

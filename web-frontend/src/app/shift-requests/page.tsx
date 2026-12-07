@@ -440,7 +440,7 @@ export default function ShiftRequestsPage() {
     }
 
     return {
-      text: t("Drag over cells to apply {value0} with weight {value1}.", { value0: addFormData.shiftTypes.join(', '), value1: getWeightDisplayLabel(addFormData.weight as number) }),
+      text: t("Drag over cells to apply {value0} with weight {value1}.", { value0: addFormData.shiftTypes.join(', '), value1: getWeightDisplayLabel(addFormData.weight) }),
       tone: 'neutral',
     };
   };
@@ -1364,7 +1364,7 @@ export default function ShiftRequestsPage() {
                 {dateEntry.id}
                 {dateData.items.find(item => item.id === dateEntry.id) && (
                   <span className="ml-1">
-                    {dateStrToDate(dateEntry.id, dateData.range!).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' })}
+                    {dateStrToDate(dateEntry.id, dateData.range).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' })}
                   </span>
                 )}
               </div>

@@ -27,7 +27,7 @@ import {
 } from '@/types/scheduling';
 import type { Preference } from '@/types/scheduling';
 import type { ScheduleSpecState } from '@/hooks/useScheduleSpec';
-import { mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
+import { mapReferenceIdTree } from '@/utils/referenceIds';
 
 export interface SchedulingAnonymizationOptions {
   anonymizePeopleItems: boolean;
@@ -68,8 +68,8 @@ function anonymizePreference(pref: Preference, anonymizeIds: (ids: string[]) => 
   if (pref.type === SHIFT_AFFINITY) {
     return {
       ...pref,
-      people1: mapReferenceIdTree(pref.people1 as ReferenceIdTree, anonymizeId) as typeof pref.people1,
-      people2: mapReferenceIdTree(pref.people2 as ReferenceIdTree, anonymizeId) as typeof pref.people2
+      people1: mapReferenceIdTree(pref.people1, anonymizeId) as typeof pref.people1,
+      people2: mapReferenceIdTree(pref.people2, anonymizeId) as typeof pref.people2
     };
   }
   return pref;
@@ -77,7 +77,7 @@ function anonymizePreference(pref: Preference, anonymizeIds: (ids: string[]) => 
 
 export function removeDescriptionFields<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map(item => removeDescriptionFields(item)) as T;
+    return (value as unknown[]).map(item => removeDescriptionFields(item)) as T;
   }
   if (value instanceof Date || value === null || typeof value !== 'object') {
     return value;

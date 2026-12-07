@@ -86,7 +86,8 @@ interface EditingTarget {
   rule: ExportFormatting | ExportExtraColumn | ExportExtraRow;
 }
 
-interface ExportLayoutErrors {
+// A type alias, unlike an interface, lets Object.values infer the value types.
+type ExportLayoutErrors = {
   header?: string;
   backgroundColor?: string;
   bottomBorderColor?: string;
@@ -104,7 +105,7 @@ interface ExportLayoutErrors {
   weightRangeMin?: string;
   weightRangeMax?: string;
   styleFields?: string;
-}
+};
 
 type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'countShiftTypeCoefficientsById'>;
 

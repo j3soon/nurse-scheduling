@@ -1,0 +1,4 @@
+# This file is mostly AI generated.
+# Follow `source` lines so that variables set in shared helpers are known.
+external-sources=true
+source-path=SCRIPTDIR

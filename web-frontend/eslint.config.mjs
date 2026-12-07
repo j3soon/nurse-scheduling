@@ -1,7 +1,9 @@
+import { defineConfig } from "eslint/config";
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
+import tseslint from "typescript-eslint";
 
-const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
+const eslintConfig = defineConfig([...nextCoreWebVitals, ...nextTypescript, {
   rules: {
     // Require files to end with a newline
     "eol-last": ["error", "always"],
@@ -13,27 +15,16 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
 }, {
   files: ["src/**/*.{ts,tsx}"],
   ignores: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+  extends: [tseslint.configs.recommendedTypeCheckedOnly],
   languageOptions: {
     parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
   },
   rules: {
-    "@typescript-eslint/no-floating-promises": "error",
-  },
-}, {
-  files: [
-    "src/compat/scheduleSpec.ts",
-    "src/hooks/{schedulingStorage,schedulingHistory,schedulingDataUpdate,schedulingReferenceUpdates}.ts",
-    "src/app/ai-assistant/{aiClient,chatHistory,sessionEventRouter}.ts",
-  ],
-  rules: {
-    "@typescript-eslint/no-unsafe-argument": "error",
-    "@typescript-eslint/no-unsafe-assignment": "error",
-    "@typescript-eslint/no-unsafe-call": "error",
-    "@typescript-eslint/no-unsafe-member-access": "error",
-    "@typescript-eslint/no-unsafe-return": "error",
+    // Allow passing a caught error on unchanged, as only-throw-error does.
+    "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingUnknown: true }],
   },
 }, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "coverage/**", "coverage-e2e/**", ".e2e-coverage/**", "test-results/**", "playwright-report/**", "next-env.d.ts"]
-}];
+}]);
 
 export default eslintConfig;
