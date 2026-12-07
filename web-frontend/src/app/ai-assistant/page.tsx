@@ -943,6 +943,10 @@ export default function AiAssistantPage() {
     if (!attachmentPickerDisabled) addAttachments(Array.from(event.dataTransfer.files));
   };
   const hasVersionMismatch = backendVersion !== undefined && hasAppVersionMismatch(CURRENT_APP_VERSION, backendVersion);
+  const chatExportDisabled = isExportingChat || !savedChatExportEnabled;
+  const chatExportUnavailableReason = serverStatus === 'online'
+    ? t("Chat export requires PostgreSQL chat history on the AI server.")
+    : t("Chat export is unavailable on this server");
   const serverLocked = activeSessionId !== null || messages.length > 0;
 
   const tokenDescription = t("{value0} LLM context tokens / model context limit. Includes system instructions, tools, and conversation messages.", { value0: t(contextUsage?.estimated !== false ? 'Estimated current' : 'Current') });
@@ -1052,15 +1056,20 @@ export default function AiAssistantPage() {
           {messages.length > 0 && (
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <FiDownload aria-hidden="true" className="h-3.5 w-3.5" />
-              <button
-                type="button"
-                onClick={() => void exportChat()}
-                disabled={isExportingChat || !savedChatExportEnabled}
-                title={savedChatExportEnabled ? t("Download the complete chat and its files as a ZIP") : t("Chat export is unavailable on this server")}
-                className="font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+              <span
+                title={savedChatExportEnabled ? t("Download the complete chat and its files as a ZIP") : chatExportUnavailableReason}
+                className={chatExportDisabled ? "cursor-not-allowed" : undefined}
               >
-                {isExportingChat ? t("Preparing export…") : t("Export Chat")}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => void exportChat()}
+                  disabled={chatExportDisabled}
+                  aria-description={savedChatExportEnabled ? undefined : chatExportUnavailableReason}
+                  className="font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {isExportingChat ? t("Preparing export…") : t("Export Chat")}
+                </button>
+              </span>
               <span aria-hidden="true">·</span>
               <button
                 type="button"

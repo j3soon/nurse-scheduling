@@ -241,6 +241,7 @@ export const en = {
   "Chat expires at": "Chat expires at",
   "Chat export download": "Chat export download",
   "Chat export is unavailable on this server": "Chat export is unavailable on this server",
+  "Chat export requires PostgreSQL chat history on the AI server.": "Chat export requires PostgreSQL chat history on the AI server.",
   "Chat messages": "Chat messages",
   "Chat navigation": "Chat navigation",
   "Chat sessions expire after ": "Chat sessions expire after ",

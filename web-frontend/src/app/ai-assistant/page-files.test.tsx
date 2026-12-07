@@ -242,7 +242,11 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />);
     await user.type(screen.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }), 'Question');
     await user.click(screen.getByRole('button', { name: 'Send' }));
-    expect(screen.getByRole('button', { name: 'Export Chat', exact: true })).toBeDisabled();
+    const exportButton = screen.getByRole('button', { name: 'Export Chat', exact: true });
+    const reason = 'Chat export requires PostgreSQL chat history on the AI server.';
+    expect(exportButton).toBeDisabled();
+    expect(screen.getByTitle(reason)).toContainElement(exportButton);
+    expect(exportButton).toHaveAccessibleDescription(reason);
     expect(mockGetChatExportUrl).not.toHaveBeenCalled();
   });
 

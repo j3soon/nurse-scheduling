@@ -217,6 +217,7 @@ export const zhTW: Catalog = {
   "Chat expires at": "對話將到期於",
   "Chat export download": "對話匯出下載",
   "Chat export is unavailable on this server": "此伺服器不支援對話匯出",
+  "Chat export requires PostgreSQL chat history on the AI server.": "若要匯出對話，AI 伺服器必須啟用 PostgreSQL 對話記錄。",
   "Chat messages": "對話訊息",
   "Chat navigation": "對話導覽",
   "Chat sessions expire after ": "對話工作階段將在",
