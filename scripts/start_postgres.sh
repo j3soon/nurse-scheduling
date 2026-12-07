@@ -6,16 +6,22 @@
 set -euo pipefail
 umask 077
 
-case "${1:-}" in
+usage='Usage: scripts/start_postgres.sh [--stop]'
+action=start
+case "$*" in
   -h|--help)
-    echo 'Usage: scripts/start_postgres.sh'
+    echo "$usage"
     echo 'Start the local development database and print its connection URL.'
+    echo 'With --stop, stop the database and keep its data.'
     exit 0
+    ;;
+  --stop)
+    action=stop
     ;;
   '')
     ;;
   *)
-    echo 'Usage: scripts/start_postgres.sh' >&2
+    echo "$usage" >&2
     exit 2
     ;;
 esac
@@ -26,7 +32,7 @@ database=nurse_scheduling_dev
 port=5432
 
 postgres_bin="$(pg_config --bindir 2>/dev/null || true)"
-for binary in initdb pg_ctl createuser createdb psql; do
+for binary in initdb pg_ctl pg_isready createuser createdb psql; do
   if [[ ! -x "$postgres_bin/$binary" ]]; then
     echo 'PostgreSQL server tools are missing. Rebuild the development image.' >&2
     exit 1
@@ -44,6 +50,10 @@ if [[ ! -e $cluster_dir && "$(cat "$postgres_dir/data/PG_VERSION" 2>/dev/null)" 
   cluster_dir="$postgres_dir"
 fi
 data_dir="$cluster_dir/data"
+if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
+  echo "This checkout has no chat history for PostgreSQL $major." >&2
+  exit 0
+fi
 
 runner=()
 app_user="$(id -un)"
@@ -67,22 +77,82 @@ if ((EUID == 0)); then
 fi
 cd "$cluster_dir"
 
-if [[ ! -s "$data_dir/PG_VERSION" ]]; then
-  echo "Creating chat history for PostgreSQL $major in $data_dir." >&2
-  "${runner[@]}" "$postgres_bin/initdb" -D "$data_dir" -E UTF8 --no-locale --auth-local=peer --auth-host=reject >&2
+# The server inherits this lock and holds it until its last process exits.
+# postmaster.pid cannot show a server that another container started on this
+# checkout, because a separate PID namespace hides its processes.
+exec 8>>"$cluster_dir/server.lock"
+
+socket_pattern='^/tmp/nursched-dev-pg\.[[:alnum:]]+$'
+socket_dir=''
+# Succeed when a server in this container answers on the socket in postmaster.pid.
+running_here() {
+  local status=0
+  socket_dir="$(sed -n 5p "$data_dir/postmaster.pid" 2>/dev/null || true)"
+  # pg_isready would probe the distribution's default socket for an empty path.
+  [[ $socket_dir == /* && -S $socket_dir/.s.PGSQL.$port ]] || return 1
+  # Probe as the admin user, because a failed login adds an error to the server log.
+  "${runner[@]}" "$postgres_bin/pg_isready" -q -h "$socket_dir" -p "$port" -U "$admin_user" -d postgres || status=$?
+  # Status 1 means that the server is starting or stopping.
+  ((status <= 1))
+}
+
+# Call only while holding the server lock, which shows that no server uses
+# the files that an unclean stop left behind.
+clear_stale_server() {
+  local stale_socket
+  [[ -e $data_dir/postmaster.pid ]] || return 0
+  stale_socket="$(sed -n 5p "$data_dir/postmaster.pid")"
+  if [[ $stale_socket =~ $socket_pattern ]]; then
+    rm -f -- "$stale_socket/.s.PGSQL.$port" "$stale_socket/.s.PGSQL.$port.lock"
+    rmdir -- "$stale_socket" 2>/dev/null || true
+  fi
+  rm -f -- "$data_dir/postmaster.pid"
+}
+
+in_use_elsewhere() {
+  echo "Another PostgreSQL server uses $data_dir, probably in another dev container." >&2
+  echo 'Run scripts/start_postgres.sh --stop in that container, or exit that container.' >&2
+  exit 1
+}
+
+if [[ $action == stop ]]; then
+  if running_here; then
+    "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -w stop >&2
+    rmdir -- "$socket_dir" 2>/dev/null || true
+  elif flock -n 8; then
+    clear_stale_server
+    echo "PostgreSQL $major is not running for this checkout." >&2
+  else
+    in_use_elsewhere
+  fi
+  exit 0
 fi
 
-if "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" status >/dev/null; then
-  socket_dir="$(sed -n '5p' "$data_dir/postmaster.pid")"
-else
-  # A short socket path works even when the checkout path is long.
-  socket_dir="$(mktemp -d /tmp/nursched-dev-pg.XXXXXX)"
-  if ((EUID == 0)); then
-    chown postgres:postgres "$socket_dir"
+if flock -n 8; then
+  if running_here; then
+    echo 'PostgreSQL runs without the lock that keeps servers in other containers away from its data.' >&2
+    echo 'Run scripts/start_postgres.sh --stop, then start it again.' >&2
+  else
+    clear_stale_server
+    if [[ ! -s "$data_dir/PG_VERSION" ]]; then
+      echo "Creating chat history for PostgreSQL $major in $data_dir." >&2
+      "${runner[@]}" "$postgres_bin/initdb" -D "$data_dir" -E UTF8 --no-locale --auth-local=peer --auth-host=reject >&2
+    fi
+    # A short socket path works even when the checkout path is long.
+    socket_dir="$(mktemp -d /tmp/nursched-dev-pg.XXXXXX)"
+    if ((EUID == 0)); then
+      chown postgres:postgres "$socket_dir"
+    fi
+    # The server keeps the server lock but must not inherit the setup lock.
+    if ! "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
+      -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2; then
+      rmdir -- "$socket_dir" 2>/dev/null || true
+      echo "PostgreSQL did not start. See $cluster_dir/server.log." >&2
+      exit 1
+    fi
   fi
-  # The server must not inherit the setup lock.
-  "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
-    -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2
+elif ! running_here; then
+  in_use_elsewhere
 fi
 
 connection=(-h "$socket_dir" -p "$port" -U "$admin_user")

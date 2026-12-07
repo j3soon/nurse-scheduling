@@ -12,6 +12,7 @@ Start the frontend, optimizer, and AI backend with PostgreSQL chat history.
 Configure the provider in docker/.env or set AI_ENV_FILE.
 Override ports with DEV_FRONTEND_PORT, DEV_OPTIMIZER_PORT, and DEV_AI_PORT.
 Ctrl+C stops the app servers and leaves PostgreSQL running.
+Stop PostgreSQL with scripts/start_postgres.sh --stop.
 USAGE
   exit 0
 fi

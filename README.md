@@ -210,6 +210,12 @@ a database runs only with its own version. Each version therefore keeps
 separate chat history in a subdirectory named after the version, such as
 `artifacts/dev-postgres/16/`.
 
+Stop the database with `./scripts/start_postgres.sh --stop`. Its data stays in
+place. A lock lets only one server use the data, even when several dev
+containers mount the checkout. If the script reports a server in another
+container, run the stop command there or exit that container. After a container
+exit or a crash, the next start recovers the data.
+
 Python 3.14 environments, including both development images, omit `highspy`.
 The release that matches the HiGHS library in OR-Tools has no CPython 3.14
 wheel. For the `pulp/highs` solver, use a host checkout with Python 3.13 or
