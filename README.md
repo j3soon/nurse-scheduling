@@ -150,7 +150,8 @@ For Linux only: to quickly set up all local environments (`core`, `web-frontend`
 
 For Docker-based development environment:
 
-Run the Docker commands from the main clone, where `.git` is a directory.
+Run every Docker command below from the main clone's repository root, where
+`.git` is a directory.
 Mount it at `/app` so `.worktrees/` and Git metadata stay in the same mount.
 Mounting only a linked worktree leaves its Git metadata outside the container.
 
@@ -189,7 +190,7 @@ mkdir -p ~/docker/.t3
 # mount project files and coding tool state
 docker run --rm -it --network=host \
   -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
+  -v "$(pwd):/app" \
   -v ~/docker/.codex:/root/.codex \
   -v ~/docker/.claude:/root/.claude \
   -v ~/docker/.claude.json:/root/.claude.json \
@@ -230,7 +231,7 @@ mkdir -p ~/docker/.t3
 # mount project files and coding tool state
 docker run --rm -it --gpus all --network=host \
   -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
+  -v "$(pwd):/app" \
   -v ~/docker/.codex:/root/.codex \
   -v ~/docker/.claude:/root/.claude \
   -v ~/docker/.claude.json:/root/.claude.json \
@@ -265,7 +266,7 @@ mkdir -p ~/docker/.t3
 # mount project files and coding tool state, and forward X11 display
 docker run --rm -it --network=host \
   -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
+  -v "$(pwd):/app" \
   -v ~/docker/.codex:/root/.codex \
   -v ~/docker/.claude:/root/.claude \
   -v ~/docker/.claude.json:/root/.claude.json \
