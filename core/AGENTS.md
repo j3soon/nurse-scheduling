@@ -148,7 +148,12 @@ stderr. Do not replace an explicitly selected file with a fallback.
 - Log a caught failure with its exception through `logger.exception` or
   `exc_info`. Do not drop the exception or keep only its type to keep data out
   of logs, because sending that data to Sentry is acceptable. Keep credentials
-  out with the event and span callbacks in `init_sentry` instead.
+  out with the SDK collection settings and the event and span callbacks in `init_sentry`.
+- In telemetry reviews, treat cookies that grant access as credentials. This
+  includes `nurse_scheduling_ai_owner`, even though chat does not require an
+  account. Check headers, parsed cookies, request bodies, and exception locals
+  separately in emitted events and spans. Filtering a header does not filter
+  the other copies.
 
 ## Server Job Processes
 - `run_optimization_process` owns its optimization process tree through
