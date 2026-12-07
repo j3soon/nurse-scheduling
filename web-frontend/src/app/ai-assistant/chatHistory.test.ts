@@ -90,6 +90,8 @@ describe('recent chat storage', () => {
   });
 
   it('serializes simultaneous first saves without losing either chat', async () => {
+    // Give both chats the same activity time, so the save order decides the list order.
+    vi.useFakeTimers();
     const release = await holdWebLock(AI_HISTORY_LOCK_NAME);
     const first = saveChatHistory(conversation('one'), true);
     const second = saveChatHistory(conversation('two'), true);
