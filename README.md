@@ -176,7 +176,7 @@ docker build -f docker/Dockerfile.dev -t j3soon/nurse-scheduling:dev .
 ```
 
 ```sh
-# persist Codex/Claude Code/OpenCode/Pi/Antigravity CLI auth/config across containers
+# persist coding tool authentication and settings across containers
 mkdir -p ~/docker/.codex
 mkdir -p ~/docker/.claude
 touch ~/docker/.claude.json
@@ -185,7 +185,8 @@ mkdir -p ~/docker/opencode/.local/share/opencode
 mkdir -p ~/docker/pi/agent
 mkdir -p ~/docker/.gemini
 mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config
+mkdir -p ~/docker/.t3
+# mount project files and coding tool state
 docker run --rm -it --network=host \
   -e GH_TOKEN \
   -v "$(git rev-parse --show-toplevel):/app" \
@@ -197,6 +198,7 @@ docker run --rm -it --network=host \
   -v ~/docker/pi/agent:/root/.pi/agent \
   -v ~/docker/.gemini:/root/.gemini \
   -v ~/docker/.config/antigravity:/root/.config/antigravity \
+  -v ~/docker/.t3:/root/.t3 \
   -v /etc/localtime:/etc/localtime:ro \
   -v /etc/timezone:/etc/timezone:ro \
   j3soon/nurse-scheduling:dev
@@ -215,7 +217,7 @@ wheel. For the `pulp/highs` solver, use a host checkout with Python 3.13 or
 earlier.
 
 ```sh
-# persist Codex/Claude Code/OpenCode/Pi/Antigravity CLI auth/config across containers
+# persist coding tool authentication and settings across containers
 mkdir -p ~/docker/.codex
 mkdir -p ~/docker/.claude
 touch ~/docker/.claude.json
@@ -224,7 +226,8 @@ mkdir -p ~/docker/opencode/.local/share/opencode
 mkdir -p ~/docker/pi/agent
 mkdir -p ~/docker/.gemini
 mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config
+mkdir -p ~/docker/.t3
+# mount project files and coding tool state
 docker run --rm -it --gpus all --network=host \
   -e GH_TOKEN \
   -v "$(git rev-parse --show-toplevel):/app" \
@@ -236,6 +239,7 @@ docker run --rm -it --gpus all --network=host \
   -v ~/docker/pi/agent:/root/.pi/agent \
   -v ~/docker/.gemini:/root/.gemini \
   -v ~/docker/.config/antigravity:/root/.config/antigravity \
+  -v ~/docker/.t3:/root/.t3 \
   -v /etc/localtime:/etc/localtime:ro \
   -v /etc/timezone:/etc/timezone:ro \
   j3soon/nurse-scheduling:dev-cuopt
@@ -257,7 +261,8 @@ mkdir -p ~/docker/opencode/.local/share/opencode
 mkdir -p ~/docker/pi/agent
 mkdir -p ~/docker/.gemini
 mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config, and forward X11 display
+mkdir -p ~/docker/.t3
+# mount project files and coding tool state, and forward X11 display
 docker run --rm -it --network=host \
   -e GH_TOKEN \
   -v "$(git rev-parse --show-toplevel):/app" \
@@ -269,6 +274,7 @@ docker run --rm -it --network=host \
   -v ~/docker/pi/agent:/root/.pi/agent \
   -v ~/docker/.gemini:/root/.gemini \
   -v ~/docker/.config/antigravity:/root/.config/antigravity \
+  -v ~/docker/.t3:/root/.t3 \
   -v /etc/localtime:/etc/localtime:ro \
   -v /etc/timezone:/etc/timezone:ro \
   -e DISPLAY=$DISPLAY \
@@ -277,6 +283,19 @@ docker run --rm -it --network=host \
 ```
 
 > May need to run `rm -rf .next` in `web-frontend` to clear the Next.js cache when switching between host and Docker environments.
+
+### T3 Code
+
+Run [T3 Code](https://github.com/pingdotgg/t3code) from your project worktree
+inside either dev container.
+
+```sh
+t3 serve --no-lan
+```
+
+Open the printed pairing URL on the host. For remote access, see
+[T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
+T3 Code state persists in `~/docker/.t3`.
 
 ### Concurrent agent worktrees
 
