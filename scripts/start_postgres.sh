@@ -79,8 +79,10 @@ cd "$cluster_dir"
 
 # The server inherits this lock and holds it until its last process exits.
 # postmaster.pid cannot show a server that another container started on this
-# checkout, because a separate PID namespace hides its processes.
-exec 8>>"$cluster_dir/server.lock"
+# checkout, because a separate PID namespace hides its processes. The lock file
+# also names the socket directory of the last server started under the lock.
+lock_file="$cluster_dir/server.lock"
+exec 8>>"$lock_file"
 
 socket_pattern='^/tmp/nursched-dev-pg\.[[:alnum:]]+$'
 socket_dir=''
@@ -96,16 +98,22 @@ running_here() {
   ((status <= 1))
 }
 
-# Call only while holding the server lock, which shows that no server uses
-# the files that an unclean stop left behind.
+# Call only while holding the server lock. The free lock shows that a server
+# started under the lock has stopped. Older launchers started servers without
+# the lock, so any other postmaster.pid can name a server in another container.
 clear_stale_server() {
   local stale_socket
   [[ -e $data_dir/postmaster.pid ]] || return 0
   stale_socket="$(sed -n 5p "$data_dir/postmaster.pid")"
-  if [[ $stale_socket =~ $socket_pattern ]]; then
-    rm -f -- "$stale_socket/.s.PGSQL.$port" "$stale_socket/.s.PGSQL.$port.lock"
-    rmdir -- "$stale_socket" 2>/dev/null || true
+  if [[ ! $stale_socket =~ $socket_pattern || $stale_socket != "$(cat "$lock_file")" ]]; then
+    echo "This script cannot check whether the server in $data_dir/postmaster.pid still runs." >&2
+    echo 'An older version of this script may have started it in another dev container.' >&2
+    echo 'Run scripts/start_postgres.sh --stop in that container.' >&2
+    echo 'If no container runs it any more, delete that postmaster.pid file.' >&2
+    exit 1
   fi
+  rm -f -- "$stale_socket/.s.PGSQL.$port" "$stale_socket/.s.PGSQL.$port.lock"
+  rmdir -- "$stale_socket" 2>/dev/null || true
   rm -f -- "$data_dir/postmaster.pid"
 }
 
@@ -143,6 +151,9 @@ if flock -n 8; then
     if ((EUID == 0)); then
       chown postgres:postgres "$socket_dir"
     fi
+    # postmaster.pid names the same directory, so a later start can recognize
+    # this server after a crash.
+    printf '%s\n' "$socket_dir" >"$lock_file"
     # The server keeps the server lock but must not inherit the setup lock.
     if ! "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
       -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2; then

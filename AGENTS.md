@@ -79,6 +79,9 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   local AI chat history in `artifacts/dev-postgres`. Ask the user whether to
   keep it. Stop its server with `scripts/start_postgres.sh --stop` in the dev
   container. Then move the directory or rerun with `--delete-chat-history`.
+- When `scripts/start_postgres.sh` cannot check whether a server still runs,
+  ask the user whether another dev container runs it. Delete the reported
+  `postmaster.pid` only after the user confirms that no container runs it.
 - Keep edits scoped to the requested module. Preserve existing patterns.
 - When resuming another agent's session, verify compatibility claims and pending
   check results against current code, configuration, and saved outputs. Treat
