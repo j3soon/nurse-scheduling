@@ -75,6 +75,10 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   checkout changed that file. Show the user the listed setting names and ask
   whether to update the main copy. Then rerun with `--update-env-staging` or
   `--keep-env-staging`. Never choose for the user.
+- When `scripts/remove_worktree.sh` stops with exit code 4, the checkout keeps
+  local AI chat history in `artifacts/dev-postgres`. Ask the user whether to
+  keep it. Stop its server with `scripts/start_postgres.sh --stop` in the dev
+  container. Then move the directory or rerun with `--delete-chat-history`.
 - Keep edits scoped to the requested module. Preserve existing patterns.
 - When resuming another agent's session, verify compatibility claims and pending
   check results against current code, configuration, and saved outputs. Treat

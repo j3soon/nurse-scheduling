@@ -26,7 +26,7 @@ class AgentWorktreeTests(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "--local", "user.name", "Worktree Test")
         self.git("config", "--local", "user.email", "worktree-test@example.invalid")
-        (self.root / ".gitignore").write_text("/.worktrees/\n.env.*\n", encoding="utf-8")
+        (self.root / ".gitignore").write_text("/.worktrees/\n/artifacts/\n.env.*\n", encoding="utf-8")
         (self.root / "shared.txt").write_text("original\n", encoding="utf-8")
         self.git("add", ".")
         self.git("commit", "-qm", "Seed worktree fixture")
@@ -242,6 +242,49 @@ class AgentWorktreeTests(unittest.TestCase):
         result = self.remove("fix/env", "--update-env-staging")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(main_env.read_text(encoding="utf-8"), changed)
+        self.assertFalse(checkout.exists())
+
+    def test_remove_keeps_local_chat_history_until_the_user_decides(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/chat").returncode, 0)
+        checkout = self.root / ".worktrees/fix/chat"
+        data = checkout / "artifacts/dev-postgres/16/data"
+        data.mkdir(parents=True)
+        (data / "PG_VERSION").write_text("16\n", encoding="utf-8")
+        result = self.remove("fix/chat")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("--delete-chat-history", result.stderr)
+
+        (data / "postmaster.pid").write_text("123\n", encoding="utf-8")
+        result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("start_postgres.sh --stop", result.stderr)
+        self.assertTrue((data / "PG_VERSION").exists())
+        self.assertIn(str(checkout), self.git("worktree", "list"))
+
+        (data / "postmaster.pid").unlink()
+        result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(checkout.exists())
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can delete every directory")
+    def test_remove_stops_before_a_directory_this_account_cannot_delete(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/owned").returncode, 0)
+        checkout = self.root / ".worktrees/fix/owned"
+        locked = checkout / "artifacts/cache"
+        locked.mkdir(parents=True)
+        (locked / "entry").write_text("kept\n", encoding="utf-8")
+        locked.chmod(0o500)
+        self.addCleanup(lambda: locked.exists() and locked.chmod(0o700))
+        result = self.remove("fix/owned")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(str(locked), result.stderr)
+        self.assertTrue((locked / "entry").exists())
+        self.assertIn(str(checkout), self.git("worktree", "list"))
+
+        locked.chmod(0o700)
+        self.assertEqual(self.remove("fix/owned").returncode, 0)
         self.assertFalse(checkout.exists())
 
 
