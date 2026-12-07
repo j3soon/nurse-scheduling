@@ -24,9 +24,12 @@
 import type { OptimizationProgressPoint } from '@/components/OptimizationProgressChart';
 import { useI18n } from '@/i18n/I18nProvider';
 
-export function OptimizationSparkline({ points }: { points: OptimizationProgressPoint[] }) {
+export function OptimizationSparkline({ points, completed = false }: { points: OptimizationProgressPoint[]; completed?: boolean }) {
   const { t } = useI18n();
   if (points.length < 2) return null;
+  const { width, height, inset, bottom } = completed
+    ? { width: 332, height: 60, inset: 4, bottom: 46 }
+    : { width: 112, height: 28, inset: 2, bottom: 26 };
   const firstTime = points[0].elapsedSeconds;
   const lastTime = points[points.length - 1].elapsedSeconds;
   let minimum = points[0].currentBestScore;
@@ -35,15 +38,28 @@ export function OptimizationSparkline({ points }: { points: OptimizationProgress
     minimum = Math.min(minimum, point.currentBestScore);
     maximum = Math.max(maximum, point.currentBestScore);
   }
-  const path = points.map((point, index) => {
-    const x = lastTime === firstTime ? 2 + index * 108 / Math.max(points.length - 1, 1)
-      : 2 + (point.elapsedSeconds - firstTime) / (lastTime - firstTime) * 108;
-    const y = maximum === minimum ? 14 : 26 - (point.currentBestScore - minimum) / (maximum - minimum) * 24;
-    return `${x.toFixed(3)},${y.toFixed(3)}`;
-  }).join(' ');
-  return (
-    <svg role="img" aria-label={t("Optimization score trend")} viewBox="0 0 112 28" width="112" height="28" className="block shrink-0">
-      <polyline points={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+  const coordinates = points.map((point, index) => {
+    const timeFraction = lastTime === firstTime ? index / (points.length - 1)
+      : (point.elapsedSeconds - firstTime) / (lastTime - firstTime);
+    const scoreFraction = maximum === minimum ? 0.5 : (point.currentBestScore - minimum) / (maximum - minimum);
+    const x = inset + timeFraction * (width - 2 * inset);
+    const y = bottom - scoreFraction * (bottom - inset);
+    return { x: x.toFixed(3), y: y.toFixed(3) };
+  });
+  const last = coordinates[coordinates.length - 1];
+  const plot = (
+    <svg role="img" aria-label={t("Optimization score trend")} viewBox={`0 0 ${width} ${height}`} width={width} height={height} className={completed ? undefined : "block shrink-0"}>
+      {completed && <line x1="2" y1="55" x2="330" y2="55" />}
+      <polyline points={coordinates.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke="currentColor"
+        strokeWidth={completed ? 2.5 : 2} strokeLinecap={completed ? "round" : undefined} strokeLinejoin="round" />
+      {completed && <circle cx={last.x} cy={last.y} r="3.6" />}
     </svg>
+  );
+  if (!completed) return plot;
+  return (
+    <figure className="optimizer-score-chart">
+      <figcaption>{t("Best score over time")}</figcaption>
+      {plot}
+    </figure>
   );
 }

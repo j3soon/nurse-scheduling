@@ -118,6 +118,11 @@
 .chat .optimizer-detail { min-width: 0; overflow-wrap: anywhere; }
 .chat .optimizer-label { display: inline; font-weight: 600; }
 .chat .optimizer-value { display: inline; white-space: pre-wrap; }
+.chat .optimizer-score-chart { max-width: 360px; margin: 12px 0 0; padding: 10px 12px 6px; border: 1px solid #c6e9dc; border-radius: 10px; background: #f7fefa; }
+.chat .optimizer-score-chart figcaption { margin-bottom: 6px; color: #315e52; font-size: 13px; line-height: 18px; font-weight: 600; }
+.chat .optimizer-score-chart svg { display: block; width: 100%; height: auto; color: #087c6a; }
+.chat .optimizer-score-chart line { stroke: #d3e9df; }
+.chat .optimizer-score-chart circle { fill: currentColor; stroke: #f7fefa; stroke-width: 1.3px; }
 .chat .optimizer-download { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: #047857; color: #fff; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
 .chat .optimizer-download svg { width: 16px; height: 16px; }
 .chat .optimizer-download:not(:disabled):hover { background: #065f46; }

@@ -166,7 +166,6 @@ export function ChatTranscriptView({
               ) : optimizer ? (
                 <>
                   <p className="plain-content">{optimizer.summary}</p>
-                  <OptimizationSparkline points={message.optimizerJob?.scoreCurve ?? []} />
                   {optimizer.details.length > 0 && (
                     <dl className="optimizer-details">
                       {optimizer.details.map(({ label, value }, index) => (
@@ -178,6 +177,7 @@ export function ChatTranscriptView({
                       ))}
                     </dl>
                   )}
+                  <OptimizationSparkline points={message.optimizerJob?.scoreCurve ?? []} completed />
                 </>
               ) : null}
               {message.role === 'optimizer' && message.optimizerJob?.downloadable && (

@@ -69,14 +69,19 @@ def _optimizer_score_curve_html(points: list[OptimizerScorePoint]) -> str:
     coordinates = []
     for index, point in enumerate(points):
         time_fraction = (point["elapsedSeconds"] - first_time) / duration if duration else index / (len(points) - 1)
-        x = 2 + time_fraction * 108
-        y = 26 - (point["currentBestScore"] - minimum) / score_range * 24 if score_range else 14
-        coordinates.append(f"{x:.3f},{y:.3f}")
+        score_fraction = (point["currentBestScore"] - minimum) / score_range if score_range else 0.5
+        x = 4 + time_fraction * 324
+        y = 46 - score_fraction * 42
+        coordinates.append((f"{x:.3f}", f"{y:.3f}"))
+    points_attribute = " ".join(f"{x},{y}" for x, y in coordinates)
+    last_x, last_y = coordinates[-1]
     return (
-        '<svg role="img" aria-label="Optimization score trend" viewBox="0 0 112 28" width="112" height="28" '
-        'style="display:block">'
-        f'<polyline points="{" ".join(coordinates)}" fill="none" stroke="currentColor" stroke-width="2" '
-        'stroke-linejoin="round" /></svg>'
+        '<figure class="optimizer-score-chart"><figcaption>Best score over time</figcaption>'
+        '<svg role="img" aria-label="Optimization score trend" viewBox="0 0 332 60" width="332" height="60">'
+        '<line x1="2" y1="55" x2="330" y2="55" />'
+        f'<polyline points="{points_attribute}" fill="none" stroke="currentColor" stroke-width="2.5" '
+        'stroke-linecap="round" stroke-linejoin="round" />'
+        f'<circle cx="{last_x}" cy="{last_y}" r="3.6" /></svg></figure>'
     )
 
 
@@ -1043,8 +1048,8 @@ def build_html_chat(messages, metadata):
                 '<p class="plain-content">'
                 + escape_html(summary or "[No message text]")
                 + "</p>"
-                + _optimizer_score_curve_html(message.get("optimizerScoreCurve", []))
                 + ('<dl class="optimizer-details">' + rows + "</dl>" if rows else "")
+                + _optimizer_score_curve_html(message.get("optimizerScoreCurve", []))
             )
             if workbook_url := message.get("optimizerWorkbookUrl"):
                 timeline += (

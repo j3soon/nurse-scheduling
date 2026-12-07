@@ -189,6 +189,7 @@ export const zhTW: Catalog = {
   "Backend unavailable. Check or select an online backend.": "後端無法使用。請檢查或選取線上的後端。",
   "Background Color": "背景顏色",
   "Background:": "背景：",
+  "Best score over time": "最佳分數趨勢",
   "Bottom Border Color": "下框線顏色",
   "Bottom Border:": "下框線：",
   "Browser Schedule Spec differs from this chat. Sending your next message will send the current browser Schedule Spec.": "瀏覽器的排班設定與此對話不同。傳送下一則訊息時，會一併傳送目前瀏覽器的排班設定。",

@@ -327,7 +327,7 @@ async function appearanceState(page: Page) {
       'border-color', 'border-width', 'border-style', 'border-radius', 'padding', 'letter-spacing',
       'white-space', 'overflow-wrap', 'word-break', 'max-height', 'text-align', 'text-transform'];
     return Array.from(section.querySelectorAll(
-      'article, .label, .message-status, summary, pre, .cost-call, .model-selection, article time, .optimizer-details, .optimizer-label',
+      'article, .label, .message-status, summary, pre, .cost-call, .model-selection, article time, .optimizer-details, .optimizer-label, .optimizer-score-chart, figcaption',
     )).map(element => {
       const style = getComputedStyle(element);
       return Object.fromEntries(properties.map(property => [property, style.getPropertyValue(property)]));
@@ -469,9 +469,13 @@ for (const variant of variants) test(`current Python export follows the live tra
     await exported.setContent(await exportHtml(snapshot));
     if (variant === 'rich') {
       for (const current of [page, exported]) {
-        const trend = current.locator('article.optimizer').getByRole('img', { name: 'Optimization score trend' });
+        const chart = current.locator('article.optimizer .optimizer-details + .optimizer-score-chart');
+        await expect(chart.locator('figcaption')).toHaveText('Best score over time');
+        const trend = chart.getByRole('img', { name: 'Optimization score trend' });
         await expect(trend).toBeVisible();
-        await expect(trend.locator('polyline')).toHaveAttribute('points', '2.000,26.000 29.000,14.000 110.000,2.000');
+        await expect(trend.locator('polyline')).toHaveAttribute('points', '4.000,46.000 85.000,25.000 328.000,4.000');
+        await expect(trend.locator('circle')).toHaveAttribute('cx', '328.000');
+        await expect(trend.locator('circle')).toHaveAttribute('cy', '4.000');
         const saved = current.locator('article.schedule').first();
         await saved.getByText('View Schedule Spec YAML', { exact: true }).click();
         const yaml = snapshot.events.find(event => event.type === 'model_input')!.data.schedule_spec_yaml as string;

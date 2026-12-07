@@ -213,6 +213,7 @@ export const en = {
   "Backend URL is required.": "Backend URL is required.",
   "Background Color": "Background Color",
   "Background:": "Background:",
+  "Best score over time": "Best score over time",
   "Bottom Border Color": "Bottom Border Color",
   "Bottom Border:": "Bottom Border:",
   "Browser default": "Browser default",
