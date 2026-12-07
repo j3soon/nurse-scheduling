@@ -647,6 +647,8 @@ def test_progress_reaches_browser_and_completion_without_entering_the_assistant_
             for index in range(1, 751):
                 elapsed = 2 + index if index <= 250 else 252 + (index - 250) / 1000
                 yield {"currentBestScore": 23 + index, "elapsedSeconds": elapsed}
+            # PuLP times its final result before it reads the last solver log lines.
+            yield {"currentBestScore": 774, "elapsedSeconds": 252.4, "source": "pulp/cbc:final-result"}
 
     async def scenario() -> None:
         backend = ProgressBackend()
@@ -683,7 +685,7 @@ def test_progress_reaches_browser_and_completion_without_entering_the_assistant_
         assert updates[-1]["terminal"] is True
         assert len(curve) <= 500
         assert curve[0] == {"currentBestScore": 23, "elapsedSeconds": 2}
-        assert curve[-1] == {"currentBestScore": 773, "elapsedSeconds": 252.5}
+        assert curve[-1] == {"currentBestScore": 774, "elapsedSeconds": 252.5}
         assert sum(point["elapsedSeconds"] < 252 for point in curve) >= 200
         assert curve == sorted(curve, key=lambda point: point["elapsedSeconds"])
         assert "currentBestScore" not in prompts[0]

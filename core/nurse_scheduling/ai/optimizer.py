@@ -158,7 +158,13 @@ class SessionOptimization:
         )
         if self.score_curve:
             last = self.score_curve[-1]
-            if point == last or point["elapsedSeconds"] < last["elapsedSeconds"]:
+            # A solver can time its final result before the last log line that it reads.
+            # Keep the newer score at the last time so the curve ends at the final score.
+            if point["elapsedSeconds"] < last["elapsedSeconds"]:
+                point = OptimizerScorePoint(
+                    elapsedSeconds=last["elapsedSeconds"], currentBestScore=point["currentBestScore"]
+                )
+            if point == last:
                 return
         self.score_curve.append(point)
         if len(self.score_curve) <= OPTIMIZER_SCORE_CURVE_LIMIT:
