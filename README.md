@@ -193,11 +193,11 @@ earlier.
 
 ### T3 Code
 
-Run [T3 Code](https://github.com/pingdotgg/t3code) from your project worktree
-inside either dev container.
+Start [T3 Code](https://github.com/pingdotgg/t3code) from the main clone's root.
+Add `--build` to build the image first.
 
 ```sh
-t3 serve --no-lan
+./scripts/run_t3code_container.sh
 ```
 
 Open the printed pairing URL on the host. For remote access, see

@@ -1,0 +1,103 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Johnson Sun -->
+
+# Software Factory
+
+Run a coding agent in Docker, directly in a VM, or through T3 Code. Give each
+task its own Git worktree so its changes stay separate, then review that
+worktree in VS Code before integrating the branch.
+
+## 1. Start the agent
+
+Choose one environment below. Use YOLO or Dangerous mode for every agent run
+in this workflow so the agent can run routine commands without pausing for
+approval. Run it in the development container or a dedicated VM. A worktree
+separates Git changes. The agent can access the files, mounts, and credentials
+available to its process.
+
+### Docker
+
+1. From the main clone's root on the Docker host, start the container. Use
+   `--build` on the first run or to rebuild the image. Add `--gpu` for cuOpt
+   or `--x11` for interactive Playwright.
+
+    ```sh
+    ./scripts/run_dev_container.sh --build
+    ```
+
+2. From `/app` in the container, run `co` for Codex, `cl` for Claude Code,
+   `pi` for Pi, or `op` for OpenCode.
+   The aliases enable YOLO or Dangerous mode. Pi runs tools with the permissions
+   of its process by default.
+
+### Directly in a VM
+
+1. Clone the repository inside the VM and follow [Setup and run](reproduce/setup.md).
+   Install and sign in to your agent in the VM.
+2. From the VM's main clone, start the agent with the command for your CLI.
+
+| Agent | Command |
+| --- | --- |
+| Codex | `codex --yolo` |
+| Claude Code | `claude --dangerously-skip-permissions` |
+| Pi | `pi` |
+| OpenCode | `opencode --auto` |
+
+### T3 Code (experimental)
+
+1. From the main clone's root on the Docker host, start
+   [T3 Code](https://github.com/pingdotgg/t3code). Add `--build` to build
+   the image first.
+
+    ```sh
+    ./scripts/run_t3code_container.sh
+    ```
+
+2. Open the printed pairing URL on the host. Add `/app` as the project and
+   enable your agent under **Settings → Providers**.
+3. Start a thread for the project and select **Full access** in the message
+   composer.
+
+For access from another device, see the
+[T3 Connect guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
+
+## 2. Ask the agent to create a worktree
+
+Start your prompt with a request such as:
+
+> Create a new worktree from `<base branch>` and use it to `<describe the task>`.
+> Run `<the checks you want>` and report the worktree path, branch, and check results.
+
+Use Git 2.48 or newer so relative worktree paths resolve both on the host and
+in Docker. Keep dependency installs and build output in each task's worktree.
+Use distinct ports when agents run development servers at the same time.
+See the [worktree setup and cleanup instructions](reproduce/setup.md#concurrent-agent-worktrees).
+
+## 3. Review the worktree in VS Code
+
+1. Open the main clone in VS Code. Press **Ctrl+Shift+P** (**Cmd+Shift+P** on
+   macOS), then run **Preferences: Open Workspace Settings (JSON)**. You can
+   also press **Ctrl+P** (**Cmd+P** on macOS) and type `>` to enter command mode.
+2. Save these settings in `.vscode/settings.json`. If the file already has
+   settings, add these keys to its existing JSON object.
+
+    ```json
+    {
+        "git.detectWorktrees": true,
+        "git.repositoryScanMaxDepth": 3
+    }
+    ```
+
+3. Press **Ctrl+Shift+G** to open **Source Control**. In the Command Palette,
+   run **Source Control: Focus on Repositories View**, then select the
+   worktree reported by the agent under **Repositories**.
+4. Under **Changes**, select a file to see its uncommitted diff. To review
+   committed work, expand **Source Control Graph**, select a commit, then
+   select a changed file to open its diff. To see the entire commit in one
+   view, right-click the commit and choose **Open Changes**.
+
+Check the diffs against the task and read the agent's check results before
+integrating the branch. See the VS Code guides for
+[workspace settings](https://code.visualstudio.com/docs/configure/settings#_workspace-settings),
+[worktree detection](https://code.visualstudio.com/docs/sourcecontrol/branches-worktrees#_automatically-detect-worktrees),
+and [commit history](https://code.visualstudio.com/docs/sourcecontrol/history#_inspect-a-commit).
