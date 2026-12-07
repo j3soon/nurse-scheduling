@@ -150,9 +150,11 @@ For Linux only: to quickly set up all local environments (`core`, `web-frontend`
 
 For Docker-based development environment:
 
-Run the Docker commands from the main clone, where `.git` is a directory.
-Mount it at `/app` so `.worktrees/` and Git metadata stay in the same mount.
-Mounting only a linked worktree leaves its Git metadata outside the container.
+Use the launcher in the main clone, where `.git` is a directory. It finds the
+repository root from the script's location and mounts it at `/app` so
+`.worktrees/` and Git metadata stay in the same mount. If you run the launcher
+from a linked worktree, it asks before mounting that checkout. The image can
+build, but Git commands in the mounted checkout may fail.
 
 The development images include GitHub CLI. GitHub authentication is optional.
 For read-only GitHub access, create a short-lived
@@ -164,119 +166,43 @@ for Contents, Pull requests, Issues, and Actions, then export it on the host:
 export GH_TOKEN=github_pat_your_token
 ```
 
-The run commands below pass `GH_TOKEN` into the container when it is set. Do not
+The launcher passes `GH_TOKEN` into the container when it is set. Do not
 put the token in the image, this repository, or a tracked environment file. Run
 `gh auth status` inside the container to verify access.
 
-CPU image:
+Build and enter the CPU or GPU development container from the main clone.
 
 ```sh
-# build image
-docker build -f docker/Dockerfile.dev -t j3soon/nurse-scheduling:dev .
+./scripts/run_dev_container.sh --build
+./scripts/run_dev_container.sh --gpu --build
 ```
 
-```sh
-# persist Codex/Claude Code/OpenCode/Pi/Antigravity CLI auth/config across containers
-mkdir -p ~/docker/.codex
-mkdir -p ~/docker/.claude
-touch ~/docker/.claude.json
-mkdir -p ~/docker/opencode/.config/opencode
-mkdir -p ~/docker/opencode/.local/share/opencode
-mkdir -p ~/docker/pi/agent
-mkdir -p ~/docker/.gemini
-mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config
-docker run --rm -it --network=host \
-  -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
-  -v ~/docker/.codex:/root/.codex \
-  -v ~/docker/.claude:/root/.claude \
-  -v ~/docker/.claude.json:/root/.claude.json \
-  -v ~/docker/opencode/.config/opencode:/root/.config/opencode \
-  -v ~/docker/opencode/.local/share/opencode:/root/.local/share/opencode \
-  -v ~/docker/pi/agent:/root/.pi/agent \
-  -v ~/docker/.gemini:/root/.gemini \
-  -v ~/docker/.config/antigravity:/root/.config/antigravity \
-  -v /etc/localtime:/etc/localtime:ro \
-  -v /etc/timezone:/etc/timezone:ro \
-  j3soon/nurse-scheduling:dev
-```
+Omit `--build` to reuse the image. Add `--x11` to forward the display for
+interactive Playwright. The launcher keeps coding tool state in `~/docker`.
 
-GPU image with cuOpt support:
-
-```sh
-# build image with cuOpt support
-docker build -f docker/Dockerfile.dev.cuopt -t j3soon/nurse-scheduling:dev-cuopt .
-```
+After entering a container, use the [Core](#core) commands to run the CLI or
+the [Web Backend](#web-backend) commands to start a server. Use the GPU image
+for `pulp/cuopt`.
 
 Python 3.14 environments, including both development images, omit `highspy`.
 The release that matches the HiGHS library in OR-Tools has no CPython 3.14
 wheel. For the `pulp/highs` solver, use a host checkout with Python 3.13 or
 earlier.
 
-```sh
-# persist Codex/Claude Code/OpenCode/Pi/Antigravity CLI auth/config across containers
-mkdir -p ~/docker/.codex
-mkdir -p ~/docker/.claude
-touch ~/docker/.claude.json
-mkdir -p ~/docker/opencode/.config/opencode
-mkdir -p ~/docker/opencode/.local/share/opencode
-mkdir -p ~/docker/pi/agent
-mkdir -p ~/docker/.gemini
-mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config
-docker run --rm -it --gpus all --network=host \
-  -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
-  -v ~/docker/.codex:/root/.codex \
-  -v ~/docker/.claude:/root/.claude \
-  -v ~/docker/.claude.json:/root/.claude.json \
-  -v ~/docker/opencode/.config/opencode:/root/.config/opencode \
-  -v ~/docker/opencode/.local/share/opencode:/root/.local/share/opencode \
-  -v ~/docker/pi/agent:/root/.pi/agent \
-  -v ~/docker/.gemini:/root/.gemini \
-  -v ~/docker/.config/antigravity:/root/.config/antigravity \
-  -v /etc/localtime:/etc/localtime:ro \
-  -v /etc/timezone:/etc/timezone:ro \
-  j3soon/nurse-scheduling:dev-cuopt
-```
-
-After entering a container, use the [Core](#core) commands to run the CLI or
-the [Web Backend](#web-backend) commands to start a server. Use the GPU image
-for `pulp/cuopt`.
-
-or with X11 forwarding for running Playwright interactive mode in the container:
-
-```sh
-xhost +local:docker
-mkdir -p ~/docker/.codex
-mkdir -p ~/docker/.claude
-touch ~/docker/.claude.json
-mkdir -p ~/docker/opencode/.config/opencode
-mkdir -p ~/docker/opencode/.local/share/opencode
-mkdir -p ~/docker/pi/agent
-mkdir -p ~/docker/.gemini
-mkdir -p ~/docker/.config/antigravity
-# mount project files and Codex/Claude Code/OpenCode/Pi/Antigravity CLI config, and forward X11 display
-docker run --rm -it --network=host \
-  -e GH_TOKEN \
-  -v "$(git rev-parse --show-toplevel):/app" \
-  -v ~/docker/.codex:/root/.codex \
-  -v ~/docker/.claude:/root/.claude \
-  -v ~/docker/.claude.json:/root/.claude.json \
-  -v ~/docker/opencode/.config/opencode:/root/.config/opencode \
-  -v ~/docker/opencode/.local/share/opencode:/root/.local/share/opencode \
-  -v ~/docker/pi/agent:/root/.pi/agent \
-  -v ~/docker/.gemini:/root/.gemini \
-  -v ~/docker/.config/antigravity:/root/.config/antigravity \
-  -v /etc/localtime:/etc/localtime:ro \
-  -v /etc/timezone:/etc/timezone:ro \
-  -e DISPLAY=$DISPLAY \
-  -v /tmp/.X11-unix:/tmp/.X11-unix \
-  j3soon/nurse-scheduling:dev
-```
-
 > May need to run `rm -rf .next` in `web-frontend` to clear the Next.js cache when switching between host and Docker environments.
+
+### T3 Code
+
+Start [T3 Code](https://github.com/pingdotgg/t3code) from the main clone's root.
+Add `--build` to build the image first.
+
+```sh
+./scripts/run_t3code_container.sh
+```
+
+Open the printed pairing URL on the host. For remote access, see
+[T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
+T3 Code state persists in `~/docker/.t3`.
 
 ### Concurrent agent worktrees
 

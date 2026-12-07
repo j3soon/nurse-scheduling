@@ -11,6 +11,11 @@ These pages reuse the repository READMEs so commands have one source:
 - [Web frontend](reproduce/frontend.md): development, browser tests, and Netlify.
 - [Documentation](reproduce/docs.md): local preview and strict builds.
 
+## Software Factory
+
+The [Software Factory guide](software-factory.md) covers running coding agents
+in separate worktrees and reviewing their changes in VS Code.
+
 ## Backend deployment
 
 The [deployment guide](backend-deployment.md) covers Compose services,

@@ -144,6 +144,14 @@ RUN agy_version="$(agy --version)" \
     && test -n "$agy_version" \
     && echo "Installed Antigravity CLI: $agy_version"
 
+# Install T3 Code outside the persisted /root/.t3 state directory.
+# The release checksums refresh the install layer when the stable release changes.
+ADD https://github.com/pingdotgg/t3code/releases/latest/download/SHA256SUMS /tmp/t3-release-checksums
+RUN curl -fsSL https://t3.codes/install.sh -o /tmp/t3-install.sh \
+    && T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin sh /tmp/t3-install.sh \
+    && rm /tmp/t3-install.sh \
+    && t3 --version
+
 WORKDIR /app
 
 ENTRYPOINT ["/bin/bash"]
