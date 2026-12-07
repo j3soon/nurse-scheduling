@@ -40,15 +40,13 @@ for binary in initdb pg_ctl pg_isready createuser createdb psql; do
 done
 
 # A cluster runs only with its own major version, and the CPU and GPU images
-# ship different versions. Keep one cluster for each version.
+# ship different versions. Keep one cluster for each version. Earlier versions
+# of this script kept clusters in other subdirectories and started servers
+# without the server lock below. This script never uses those clusters.
 major="$(pg_config --version)"
 major="${major#PostgreSQL }"
 major="${major%%[!0-9]*}"
-cluster_dir="$postgres_dir/$major"
-# Older launchers kept one cluster directly in artifacts/dev-postgres.
-if [[ ! -e $cluster_dir && "$(cat "$postgres_dir/data/PG_VERSION" 2>/dev/null)" == "$major" ]]; then
-  cluster_dir="$postgres_dir"
-fi
+cluster_dir="$postgres_dir/pg$major"
 data_dir="$cluster_dir/data"
 if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
   echo "This checkout has no chat history for PostgreSQL $major." >&2
@@ -99,16 +97,15 @@ running_here() {
 }
 
 # Call only while holding the server lock. The free lock shows that a server
-# started under the lock has stopped. Older launchers started servers without
-# the lock, so any other postmaster.pid can name a server in another container.
+# started under the lock has stopped. Any other postmaster.pid can name a
+# server in another container, so keep it.
 clear_stale_server() {
   local stale_socket
   [[ -e $data_dir/postmaster.pid ]] || return 0
   stale_socket="$(sed -n 5p "$data_dir/postmaster.pid")"
   if [[ ! $stale_socket =~ $socket_pattern || $stale_socket != "$(cat "$lock_file")" ]]; then
-    echo "This script cannot check whether the server in $data_dir/postmaster.pid still runs." >&2
-    echo 'An older version of this script may have started it in another dev container.' >&2
-    echo 'Run scripts/start_postgres.sh --stop in that container.' >&2
+    echo "This script did not start the server in $data_dir/postmaster.pid and cannot check whether it still runs." >&2
+    echo 'Run scripts/start_postgres.sh --stop in the dev container that runs it.' >&2
     echo 'If no container runs it any more, delete that postmaster.pid file.' >&2
     exit 1
   fi
@@ -137,30 +134,25 @@ if [[ $action == stop ]]; then
 fi
 
 if flock -n 8; then
-  if running_here; then
-    echo 'PostgreSQL runs without the lock that keeps servers in other containers away from its data.' >&2
-    echo 'Run scripts/start_postgres.sh --stop, then start it again.' >&2
-  else
-    clear_stale_server
-    if [[ ! -s "$data_dir/PG_VERSION" ]]; then
-      echo "Creating chat history for PostgreSQL $major in $data_dir." >&2
-      "${runner[@]}" "$postgres_bin/initdb" -D "$data_dir" -E UTF8 --no-locale --auth-local=peer --auth-host=reject >&2
-    fi
-    # A short socket path works even when the checkout path is long.
-    socket_dir="$(mktemp -d /tmp/nursched-dev-pg.XXXXXX)"
-    if ((EUID == 0)); then
-      chown postgres:postgres "$socket_dir"
-    fi
-    # postmaster.pid names the same directory, so a later start can recognize
-    # this server after a crash.
-    printf '%s\n' "$socket_dir" >"$lock_file"
-    # The server keeps the server lock but must not inherit the setup lock.
-    if ! "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
-      -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2; then
-      rmdir -- "$socket_dir" 2>/dev/null || true
-      echo "PostgreSQL did not start. See $cluster_dir/server.log." >&2
-      exit 1
-    fi
+  clear_stale_server
+  if [[ ! -s "$data_dir/PG_VERSION" ]]; then
+    echo "Creating chat history for PostgreSQL $major in $data_dir." >&2
+    "${runner[@]}" "$postgres_bin/initdb" -D "$data_dir" -E UTF8 --no-locale --auth-local=peer --auth-host=reject >&2
+  fi
+  # A short socket path works even when the checkout path is long.
+  socket_dir="$(mktemp -d /tmp/nursched-dev-pg.XXXXXX)"
+  if ((EUID == 0)); then
+    chown postgres:postgres "$socket_dir"
+  fi
+  # postmaster.pid names the same directory, so a later start can recognize
+  # this server after a crash.
+  printf '%s\n' "$socket_dir" >"$lock_file"
+  # The server keeps the server lock but must not inherit the setup lock.
+  if ! "${runner[@]}" "$postgres_bin/pg_ctl" -D "$data_dir" -l "$cluster_dir/server.log" \
+    -o "-k $socket_dir -p $port -c listen_addresses=" -w start 9>&- >&2; then
+    rmdir -- "$socket_dir" 2>/dev/null || true
+    echo "PostgreSQL did not start. See $cluster_dir/server.log." >&2
+    exit 1
   fi
 elif ! running_here; then
   in_use_elsewhere

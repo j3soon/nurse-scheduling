@@ -249,7 +249,7 @@ class AgentWorktreeTests(unittest.TestCase):
         self.git("branch", "dev")
         self.assertEqual(self.add("fix/chat").returncode, 0)
         checkout = self.root / ".worktrees/fix/chat"
-        data = checkout / "artifacts/dev-postgres/16/data"
+        data = checkout / "artifacts/dev-postgres/pg16/data"
         data.mkdir(parents=True)
         (data / "PG_VERSION").write_text("16\n", encoding="utf-8")
         result = self.remove("fix/chat")
@@ -264,6 +264,16 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertIn(str(checkout), self.git("worktree", "list"))
 
         (data / "postmaster.pid").unlink()
+        old_data = checkout / "artifacts/dev-postgres/data"
+        old_data.mkdir()
+        pid_file = old_data / "postmaster.pid"
+        pid_file.write_text("123\n", encoding="utf-8")
+        result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"Use pg_ctl to stop the server for {old_data}", result.stderr)
+        self.assertTrue(pid_file.exists())
+        pid_file.unlink()
+
         result = self.remove("fix/chat", "--delete-chat-history")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(checkout.exists())

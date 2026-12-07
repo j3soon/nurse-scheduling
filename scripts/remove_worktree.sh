@@ -101,7 +101,7 @@ if [[ -e $postgres_dir ]]; then
   if ! "$delete_chat_history"; then
     {
       echo "The checkout keeps local AI chat history in $postgres_dir."
-      echo 'Stop its server with scripts/start_postgres.sh --stop in the dev container.'
+      echo 'If its PostgreSQL server is running, stop it in the dev container that started it.'
       echo 'Then move that directory to keep the history, or rerun with --delete-chat-history.'
     } >&2
     exit 4
@@ -119,7 +119,11 @@ if [[ -e $postgres_dir ]]; then
   pid_file="$(find "$postgres_dir" -name postmaster.pid -print -quit 2> /dev/null || true)"
   if [[ -n $pid_file ]]; then
     echo "PostgreSQL still runs or did not stop cleanly: $pid_file" >&2
-    echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version.' >&2
+    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+/data/postmaster\.pid$ ]]; then
+      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version.' >&2
+    else
+      echo "Use pg_ctl to stop the server for ${pid_file%/postmaster.pid} in the dev container that started it." >&2
+    fi
     exit 1
   fi
 fi
