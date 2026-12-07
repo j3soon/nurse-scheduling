@@ -36,6 +36,7 @@ import anyio
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from ortools.sat.python import cp_model
 from starlette import formparsers
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -1617,17 +1618,19 @@ def test_optimization_runner_uses_job_timestamp_for_artifact_name(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("stop_requested", "termination_reason"),
+    ("solver_status", "stop_requested", "termination_reason"),
     [
-        (False, "solver_timeout"),
-        (True, "user_requested"),
+        ("FEASIBLE", False, "solver_timeout"),
+        ("FEASIBLE", True, "user_requested"),
+        ("OPTIMAL", True, "optimality_proven"),
     ],
 )
-def test_optimization_runner_classifies_feasible_termination(monkeypatch, stop_requested, termination_reason):
-    monkeypatch.setattr(
-        "nurse_scheduling.server.jobs.runner.scheduler.schedule",
-        lambda **_kwargs: ScheduleResult(object(), object(), 42, "FEASIBLE", None),
-    )
+def test_optimization_runner_classifies_termination(monkeypatch, solver_status, stop_requested, termination_reason):
+    def schedule_with_stop_poll(*, should_stop, **_kwargs):
+        assert should_stop() is stop_requested
+        return ScheduleResult(object(), object(), 42, solver_status, None)
+
+    monkeypatch.setattr("nurse_scheduling.server.jobs.runner.scheduler.schedule", schedule_with_stop_poll)
     monkeypatch.setattr(
         "nurse_scheduling.server.jobs.runner.exporter.export_to_excel",
         lambda _dataframe, output, _cell_export_info: output.write(b"xlsx"),
@@ -1655,25 +1658,28 @@ def test_optimization_runner_classifies_feasible_termination(monkeypatch, stop_r
     assert output.result.termination_reason == termination_reason
 
 
-def test_optimization_runner_ignores_stop_requested_after_solver_returns(monkeypatch):
+@pytest.mark.parametrize("request_stage", ["schedule_output", "workbook_export"])
+def test_optimization_runner_ignores_stop_requested_after_solver_returns(monkeypatch, request_stage):
     stop_requested = threading.Event()
+    solve = cp_model.CpSolver.Solve
 
-    def return_feasible(**_kwargs):
+    def return_feasible(self, model, solution_callback):
         assert not stop_requested.is_set()
-        return ScheduleResult(object(), object(), 42, "FEASIBLE", None)
+        assert solve(self, model, solution_callback) == cp_model.OPTIMAL
+        # Simulate a timeout with a feasible assignment, without real timing.
+        return cp_model.FEASIBLE
 
-    def request_stop_during_export(_dataframe, output, _cell_export_info):
-        stop_requested.set()
+    def on_progress(event, data, _best_score):
+        if request_stage == "schedule_output" and event == "job.phase_changed" and data["code"] == "exporting":
+            stop_requested.set()
+
+    def export_workbook(_dataframe, output, _cell_export_info):
+        if request_stage == "workbook_export":
+            stop_requested.set()
         output.write(b"xlsx")
 
-    monkeypatch.setattr(
-        "nurse_scheduling.server.jobs.runner.scheduler.schedule",
-        return_feasible,
-    )
-    monkeypatch.setattr(
-        "nurse_scheduling.server.jobs.runner.exporter.export_to_excel",
-        request_stop_during_export,
-    )
+    monkeypatch.setattr(cp_model.CpSolver, "Solve", return_feasible)
+    monkeypatch.setattr("nurse_scheduling.server.jobs.runner.exporter.export_to_excel", export_workbook)
     job = Job(
         id="job_late_stop",
         state=JobState.RUNNING,
@@ -1687,13 +1693,16 @@ def test_optimization_runner_ignores_stop_requested_after_solver_returns(monkeyp
         created_at=datetime.now(timezone.utc),
     )
 
+    schedule_spec = Path("tests/testcases/basics/01_1nurse_1shift_1day.yaml").read_bytes()
     output = OptimizationRunner().run(
         job,
-        b"apiVersion: alpha\n",
-        event_callback=lambda *_args: None,
+        schedule_spec,
+        event_callback=on_progress,
         should_stop=stop_requested.is_set,
     )
 
+    assert stop_requested.is_set()
+    assert isinstance(output, RunOutput)
     assert output.result.termination_reason == "solver_timeout"
 
 
