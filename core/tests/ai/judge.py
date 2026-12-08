@@ -29,6 +29,7 @@ from nurse_scheduling.ai.provider import ProviderRetry, ReasoningDelta, Response
 
 from .assertions import is_completed_assistant
 from .display_text import displayed_text
+from .infrastructure import is_infrastructure_error
 
 SYSTEM = """You judge an AI assistant's replies against a human-written rubric.
 Assess only the latest completed assistant reply to the current user request.
@@ -192,4 +193,5 @@ async def evaluate(
     except Exception as error:  # noqa: BLE001 - Record malformed verdicts and provider failures.
         record["error"] = f"{type(error).__name__}: {error}"
         record["reason"] = "Judge could not produce a valid verdict."
+        record["infrastructure"] = is_infrastructure_error(error)
     return record

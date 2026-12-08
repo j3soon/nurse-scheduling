@@ -58,6 +58,7 @@ from nurse_scheduling.ai.workspace import AgentAnalysis, SandboxAttachment, Work
 from nurse_scheduling.ai.workspace_tools import run_workspace
 
 from .assertions import check_event, check_schedule, is_completed_assistant
+from .infrastructure import INFRASTRUCTURE_RETRIES, InfrastructureError, is_infrastructure_error
 from .judge import character_judge_parameters, evaluate
 from .reporting import AttemptTiming, print_attempt, print_summary
 from .schema import FIXTURES, ROOT, TESTCASES, Case, DefinitionError, Step, load_case
@@ -256,9 +257,12 @@ async def run_case(
             number = checks[-1].number if checks else turn_step
             assert_schedule()
     except Exception as error:  # noqa: BLE001 - Preserve evidence from provider and sandbox adapters.
-        errors.append({"turn": turn, "step": number, "kind": "execution", "error": str(error)})
+        kind = "infrastructure" if is_infrastructure_error(error) else "execution"
+        errors.append({"turn": turn, "step": number, "kind": kind, "error": str(error)})
     judge_turn = 0
-    for step in case.steps:
+    # An infrastructure error leaves the conversation incomplete, so its replies are not judged.
+    infrastructure = any(error["kind"] == "infrastructure" for error in errors)
+    for step in () if infrastructure else case.steps:
         if step.kind == "user":
             judge_turn += 1
         elif step.kind == "assistant" and "judge" in step.value and judge_turn <= len(trace):
@@ -296,7 +300,7 @@ async def run_case(
                         {
                             "turn": judge_turn,
                             "step": step.number,
-                            "kind": "judge",
+                            "kind": "infrastructure" if verdict.get("infrastructure") else "judge",
                             "error": f"attempt {attempt}: {reason}" if judge_attempts > 1 else reason,
                         }
                     )
@@ -304,6 +308,9 @@ async def run_case(
                     break
     timing.total_seconds = perf_counter() - started
     print_attempt(case, errors, trace, settings, transcript_path, timing=timing)
+    infrastructure_errors = [error["error"] for error in errors if error["kind"] == "infrastructure"]
+    if infrastructure_errors:
+        raise InfrastructureError("\n".join(infrastructure_errors))
     return not errors
 
 
@@ -320,7 +327,11 @@ async def run_cases(
     jobs: int = 1,
     repeat: int = 1,
 ) -> bool:
-    """Run independent conversations concurrently, applying each case's pass threshold."""
+    """Run independent conversations concurrently, applying each case's pass threshold.
+
+    An attempt stopped by an E2B or AI provider error reruns with a fresh conversation, up to
+    INFRASTRUCTURE_RETRIES more times. Such attempts report ERROR and never count as passes or failures.
+    """
     if jobs < 1 or repeat < 1:
         raise ValueError("jobs and repeat must be positive")
     started = perf_counter()
@@ -337,44 +348,66 @@ async def run_cases(
         fixed = case.attempts > 1 or case.required_passes < case.attempts
         attempt_count = case.attempts if fixed else diagnostic_attempts
         relative = case.path.relative_to(TESTCASES) if case.path.is_relative_to(TESTCASES) else Path(case.path.name)
+        unresolved = False
         for attempt in range(1, attempt_count + 1):
-            print(f"Attempt {attempt}: {case.path} (run {repetition}/{repeat})", flush=True)
-            directory = relative.with_suffix("")
-            if repeat > 1:
-                directory /= f"run-{repetition}"
-            transcript_path = output_dir / directory / f"attempt-{attempt}.md" if output_dir is not None else None
-            timing = AttemptTiming()
-            passed = await run_case(
-                case,
-                provider,
-                settings,
-                factory,
-                judge_provider=judge_provider,
-                character_judge_provider=character_judge_provider,
-                judge_attempts=diagnostic_attempts,
-                transcript_path=transcript_path,
-                timing=timing,
-            )
-            results.append(
-                {
-                    "case": label,
-                    "testcase": relative.as_posix(),
-                    "attempt": attempt,
-                    "passed": passed,
-                    "timing": asdict(timing),
-                }
-            )
+            for retry in range(INFRASTRUCTURE_RETRIES + 1):
+                retry_text = f" retry {retry}" if retry else ""
+                print(f"Attempt {attempt}{retry_text}: {case.path} (run {repetition}/{repeat})", flush=True)
+                directory = relative.with_suffix("")
+                if repeat > 1:
+                    directory /= f"run-{repetition}"
+                name = f"attempt-{attempt}.md" if retry == 0 else f"attempt-{attempt}-retry-{retry}.md"
+                transcript_path = output_dir / directory / name if output_dir is not None else None
+                timing = AttemptTiming()
+                try:
+                    passed = await run_case(
+                        case,
+                        provider,
+                        settings,
+                        factory,
+                        judge_provider=judge_provider,
+                        character_judge_provider=character_judge_provider,
+                        judge_attempts=diagnostic_attempts,
+                        transcript_path=transcript_path,
+                        timing=timing,
+                    )
+                    outcome = "PASS" if passed else "FAIL"
+                except InfrastructureError:
+                    passed, outcome = False, "ERROR"
+                results.append(
+                    {
+                        "case": label,
+                        "testcase": relative.as_posix(),
+                        "attempt": attempt,
+                        "retry": retry,
+                        "passed": passed,
+                        "outcome": outcome,
+                        "timing": asdict(timing),
+                    }
+                )
+                if outcome != "ERROR":
+                    break
+            if outcome == "ERROR":
+                # Retries did not recover, so the remaining attempts would not be informative.
+                unresolved = True
+                break
             if case.attempts == 1 and attempt == 1 and passed:
                 break
-        passed_attempts = sum(result["passed"] for result in results)
-        required_passes = case.required_passes if fixed else len(results)
+        checked = [result for result in results if result["outcome"] != "ERROR"]
+        passed_attempts = sum(result["passed"] for result in checked)
+        failures = len(checked) - passed_attempts
+        required_passes = case.required_passes if fixed else len(checked)
+        # A case fails once its failures exceed its allowance, even if a later attempt hit an error.
+        failed = failures > (case.attempts - case.required_passes if fixed else 0)
         return results, {
             "case": label,
             "testcase": relative.as_posix(),
-            "passed": passed_attempts >= required_passes,
+            "passed": not unresolved and not failed,
+            "outcome": "FAIL" if failed else "ERROR" if unresolved else "PASS",
             "passed_attempts": passed_attempts,
-            "executed_attempts": len(results),
+            "executed_attempts": len(checked),
             "required_passes": required_passes,
+            "infrastructure_errors": len(results) - len(checked),
         }
 
     batches = await asyncio.gather(*(run(case, repetition) for case in cases for repetition in range(1, repeat + 1)))

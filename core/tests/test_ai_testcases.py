@@ -33,6 +33,9 @@ import pytest
 from nurse_scheduling.ai.config import AiSettings
 from nurse_scheduling.ai.provider import (
     OpenAiCompatibleProvider,
+    ProviderContextOverflowError,
+    ProviderError,
+    ProviderResponseLimitError,
     ProviderRetry,
     ReasoningDelta,
     ResponseEnd,
@@ -40,11 +43,18 @@ from nurse_scheduling.ai.provider import (
     ToolCallRequest,
 )
 from nurse_scheduling.ai.sandbox import CommandResult, SandboxError
+from nurse_scheduling.ai.sandbox.base import SandboxCleanupError
 from nurse_scheduling.ai.sandbox.fake import FakeSandboxBackend, FakeSandboxFactory
 from nurse_scheduling.ai.transcript import ToolCall
-from nurse_scheduling.ai.workspace import WORKSPACE_SCHEDULE_SPEC
+from nurse_scheduling.ai.workspace import (
+    WORKSPACE_SCHEDULE_SPEC,
+    SandboxAttachmentUnavailableError,
+    SandboxCandidateError,
+    SandboxTurnTimeoutError,
+)
 from tests.ai.assertions import check_event, check_schedule
 from tests.ai.display_text import displayed_text
+from tests.ai.infrastructure import InfrastructureError, is_infrastructure_error
 from tests.ai.judge import evaluate
 from tests.ai.runner import DatedFactory, _timezone, main, run_case, run_cases
 from tests.ai.schema import FIXTURES, TESTCASES, DefinitionError, Step, load_case, load_yaml
@@ -1029,9 +1039,11 @@ def test_two_of_three_always_runs_every_conversation(tmp_path, capsys, verdicts,
             "case": "case",
             "testcase": "case.yaml",
             "passed": passed,
+            "outcome": "PASS" if passed else "FAIL",
             "passed_attempts": sum(verdicts),
             "executed_attempts": 3,
             "required_passes": 2,
+            "infrastructure_errors": 0,
         }
     ]
     assert f"| case | {'PASS' if passed else 'FAIL'} | {sum(verdicts)}/3 | 2 |" in capsys.readouterr().out
@@ -1720,9 +1732,12 @@ def test_provider_retries_resume_requests_without_replaying_tools(tmp_path, monk
     provider._context_tokens_loaded = True
     transcript = tmp_path / "conversation.md"
     transient = failure not in {401, "quota"}
-    assert asyncio.run(run_case(case, provider, settings(), FakeSandboxFactory(), transcript_path=transcript)) is (
-        recover and transient
-    )
+    if recover and transient:
+        assert asyncio.run(run_case(case, provider, settings(), FakeSandboxFactory(), transcript_path=transcript))
+    else:
+        # Exhausted provider retries are infrastructure errors, not testcase failures.
+        with pytest.raises(InfrastructureError):
+            asyncio.run(run_case(case, provider, settings(), FakeSandboxFactory(), transcript_path=transcript))
     attempts = requests[target][1:] if target == "agent" else requests[target]
     assert len(attempts) == (5 if transient else 1)
     assert all(payload == attempts[0] for payload in attempts)
@@ -1816,3 +1831,101 @@ def test_cli_run_saves_successful_conversation_by_default(tmp_path, monkeypatch,
     assert "Successful local reply." in transcripts[0].read_text(encoding="utf-8")
     log = capsys.readouterr().out
     assert str(transcripts[0]) in log and "Successful local reply." not in log
+
+
+class FailingProvider(ScriptedProvider):
+    """Raise an exception item instead of streaming its events."""
+
+    async def stream_events(self, messages, tools=()):
+        self.requests.append(messages)
+        events = next(self.responses)
+        if isinstance(events, BaseException):
+            raise events
+        for event in events:
+            yield event
+
+
+@pytest.mark.parametrize(
+    ("error", "infrastructure"),
+    [
+        (ProviderError("provider unavailable"), True),
+        (ProviderContextOverflowError("too long"), False),
+        (ProviderResponseLimitError("reply too long"), False),
+        (SandboxError("E2B rejected the request"), True),
+        (SandboxCleanupError("sandbox could not be destroyed"), True),
+        (SandboxAttachmentUnavailableError("attachment missing"), True),
+        (SandboxTurnTimeoutError("turn exceeded its deadline"), False),
+        (SandboxCandidateError("candidate failed review"), False),
+        (RuntimeError("assistant response ended with error"), False),
+    ],
+    ids=lambda value: type(value).__name__ if isinstance(value, BaseException) else str(value),
+)
+def test_infrastructure_errors_exclude_failures_the_model_can_cause(error, infrastructure):
+    assert is_infrastructure_error(error) is infrastructure
+
+
+def test_infrastructure_error_reruns_the_attempt_without_counting_it(tmp_path, capsys):
+    case = definition(tmp_path, "steps: [{user: hi}, {assistant: {contains_any: [expected]}}]")
+    provider = FailingProvider([SandboxError("E2B rejected the request"), [TextDelta("expected"), ResponseEnd("stop")]])
+    output_dir = tmp_path / "results"
+    assert asyncio.run(
+        run_cases([case], provider, settings(), FakeSandboxFactory(), diagnostic_attempts=3, output_dir=output_dir)
+    )
+    record = json.loads((output_dir / "timings.json").read_text(encoding="utf-8"))
+    assert [(item["attempt"], item["retry"], item["outcome"]) for item in record["attempts"]] == [
+        (1, 0, "ERROR"),
+        (1, 1, "PASS"),
+    ]
+    assert (
+        record["outcomes"][0] | {"outcome": "PASS", "executed_attempts": 1, "infrastructure_errors": 1}
+        == (record["outcomes"][0])
+    )
+    assert sorted(path.name for path in (output_dir / "case").iterdir()) == ["attempt-1-retry-1.md", "attempt-1.md"]
+    saved = (output_dir / "case/attempt-1.md").read_text(encoding="utf-8")
+    assert saved.startswith("# case.yaml: ERROR\n")
+    assert "(infrastructure): E2B rejected the request" in saved
+    assert "Judge" not in saved
+    assert "| case | 1 (retry 1) | PASS |" in capsys.readouterr().out
+
+
+def test_unresolved_infrastructure_errors_report_error_instead_of_failure(tmp_path, capsys):
+    case = definition(tmp_path, "steps: [{user: hi}, {assistant: {contains_any: [expected]}}]")
+    provider = FailingProvider([ProviderError("The AI provider is unavailable.")] * 3)
+    output_dir = tmp_path / "results"
+    assert not asyncio.run(run_cases([case], provider, settings(), FakeSandboxFactory(), output_dir=output_dir))
+    record = json.loads((output_dir / "timings.json").read_text(encoding="utf-8"))
+    assert [item["outcome"] for item in record["attempts"]] == ["ERROR"] * 3
+    assert (
+        record["outcomes"][0] | {"passed": False, "outcome": "ERROR", "executed_attempts": 0} == (record["outcomes"][0])
+    )
+    out = capsys.readouterr().out
+    assert "| case | ERROR | 0/0 | 0 | 3 |" in out
+    assert "Testcase failures: 0 case(s). Unresolved infrastructure errors: 1 case(s)." in out
+
+
+def test_model_failures_are_not_retried_as_infrastructure_errors(tmp_path):
+    case = definition(tmp_path, "steps: [{user: hi}, {assistant: {contains_any: [expected]}}]")
+    provider = FailingProvider([RuntimeError("assistant response ended with error")])
+    output_dir = tmp_path / "results"
+    assert not asyncio.run(run_cases([case], provider, settings(), FakeSandboxFactory(), output_dir=output_dir))
+    record = json.loads((output_dir / "timings.json").read_text(encoding="utf-8"))
+    assert [item["outcome"] for item in record["attempts"]] == ["FAIL"]
+    assert record["outcomes"][0]["outcome"] == "FAIL"
+
+
+def test_fixed_policy_reports_error_until_failures_exceed_its_allowance(tmp_path):
+    case = definition(
+        tmp_path,
+        "attempts: 3\nrequired_passes: 2\nsteps: [{user: hi}, {assistant: {contains_any: [expected]}}]",
+    )
+    unavailable = ProviderError("The AI provider is unavailable.")
+    provider = FailingProvider([[TextDelta("wrong"), ResponseEnd("stop")], *[unavailable] * 3])
+    assert not asyncio.run(run_cases([case], provider, settings(), FakeSandboxFactory(), output_dir=tmp_path / "a"))
+    record = json.loads((tmp_path / "a/timings.json").read_text(encoding="utf-8"))
+    # One failure is within the allowance of one, so the unresolved error decides the outcome.
+    assert record["outcomes"][0]["outcome"] == "ERROR"
+    wrong = [TextDelta("wrong"), ResponseEnd("stop")]
+    provider = FailingProvider([wrong, wrong, *[unavailable] * 3])
+    assert not asyncio.run(run_cases([case], provider, settings(), FakeSandboxFactory(), output_dir=tmp_path / "b"))
+    record = json.loads((tmp_path / "b/timings.json").read_text(encoding="utf-8"))
+    assert record["outcomes"][0]["outcome"] == "FAIL"

@@ -77,6 +77,18 @@ request does not fail the testcase. Retries keep the same request and do not
 repeat completed tools or conversation turns. Interrupted drafts and retry
 notices remain in transcripts but do not count toward assertions or judging.
 
+An E2B or AI provider error that remains after these retries is an
+infrastructure error, not a testcase failure. Such errors include exhausted
+provider retries, authentication and quota errors, E2B platform errors, sandbox
+cleanup failures, and unavailable attachments. Context overflow, overlong
+replies, turn timeouts, and rejected Schedule Spec candidates can come from the
+conversation, so they remain testcase failures. The runner skips judging for an
+attempt with an infrastructure error, reports it as ERROR, and reruns it with a
+fresh conversation up to two more times. ERROR attempts never count as passes or
+failures. When every retry ends in ERROR, the case reports ERROR and fails the
+run, unless its testcase failures already decide the outcome. The final summary
+counts testcase failures and infrastructure errors separately.
+
 Missing configuration fails the run. Failures include a case, turn, step, and
 observed evidence. Failed attempts print the full conversation to stdout,
 including reasoning, tool calls and results, and before/after Schedule Spec YAML.
