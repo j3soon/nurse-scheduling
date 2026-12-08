@@ -19,6 +19,8 @@
 
 # This code is mostly AI generated.
 
+import re
+from collections.abc import Callable
 from datetime import date
 from typing import Any, LiteralString, cast
 
@@ -59,84 +61,136 @@ def _require_flat_string_list(value: object, path: str) -> list[str]:
     return cast(list[str], value)
 
 
+FRONTEND_SUBSET_ERROR = "frontend_subset"
+
+
+def _subset_error(path: str, message: str) -> InitErrorDetails:
+    """Locate one frontend subset problem at its Schedule Spec path."""
+    loc = tuple(int(part) if part.isdigit() else part for part in re.findall(r"[^.\[\]]+", path))
+    return InitErrorDetails(
+        type=PydanticCustomError(FRONTEND_SUBSET_ERROR, "{message}", {"message": message}), loc=loc, input=None
+    )
+
+
 class _FrontendScheduleSpec(ScheduleSpec):
     """Backend Schedule Spec format constrained to shapes editable by the web UI."""
 
     @model_validator(mode="after")
     def validate_frontend_subset(self) -> Self:
+        # Report every problem at its own path. AI edits compare the problems before and after a
+        # change, so reporting only the first one would blame an edit for an existing problem.
+        errors: list[InitErrorDetails] = []
+
+        def check(path: str, rule: Callable[[], object]) -> None:
+            try:
+                rule()
+            except ValueError as error:
+                errors.append(_subset_error(path, str(error)))
+
+        def require(condition: bool, path: str, message: str) -> None:
+            if not condition:
+                errors.append(_subset_error(path, message))
+
+        def strings(value: object, path: str) -> list[str] | None:
+            try:
+                return _require_flat_string_list(value, path)
+            except ValueError as error:
+                errors.append(_subset_error(path, str(error)))
+                return None
+
         for container_name, container in (("people", self.people), ("shiftTypes", self.shiftTypes)):
             for item_index, item in enumerate(container.items):
                 path = f"{container_name}.items[{item_index}]"
-                _require_string(item.id, f"{path}.id")
-                if item.description is None:
-                    raise ValueError(f"{path}.description is required by the web frontend")
+                check(f"{path}.id", lambda item=item, path=path: _require_string(item.id, f"{path}.id"))
+                require(
+                    item.description is not None,
+                    f"{path}.description",
+                    f"{path}.description is required by the web frontend",
+                )
                 if isinstance(item, Person) and item.history is not None:
-                    _require_flat_string_list(item.history, f"{path}.history")
+                    strings(item.history, f"{path}.history")
             for group_index, group in enumerate(container.groups):
                 path = f"{container_name}.groups[{group_index}]"
-                _require_string(group.id, f"{path}.id")
-                _require_flat_string_list(group.members, f"{path}.members")
-                if group.description is None:
-                    raise ValueError(f"{path}.description is required by the web frontend")
+                check(f"{path}.id", lambda group=group, path=path: _require_string(group.id, f"{path}.id"))
+                strings(group.members, f"{path}.members")
+                require(
+                    group.description is not None,
+                    f"{path}.description",
+                    f"{path}.description is required by the web frontend",
+                )
 
         for group_index, group in enumerate(self.dates.groups):
             path = f"dates.groups[{group_index}]"
-            _require_string(group.id, f"{path}.id")
-            _require_flat_string_list(group.members, f"{path}.members")
-            if group.description is None:
-                raise ValueError(f"{path}.description is required by the web frontend")
+            check(f"{path}.id", lambda group=group, path=path: _require_string(group.id, f"{path}.id"))
+            strings(group.members, f"{path}.members")
+            require(
+                group.description is not None,
+                f"{path}.description",
+                f"{path}.description is required by the web frontend",
+            )
 
         for preference_index, preference in enumerate(self.preferences):
             path = f"preferences[{preference_index}]"
             if isinstance(preference, ShiftRequestPreference):
-                people = _require_flat_string_list(preference.person, f"{path}.person")
-                _require_flat_string_list(preference.date, f"{path}.date")
-                shifts = _require_flat_string_list(preference.shiftType, f"{path}.shiftType")
-                if len(people) != 1:
-                    raise ValueError(f"{path}.person must contain exactly one person for the web frontend")
-                if len(shifts) != 1:
-                    raise ValueError(f"{path}.shiftType must contain exactly one shift type for the web frontend")
-            elif isinstance(preference, ShiftTypeSuccessionsPreference):
-                _require_flat_string_list(preference.person, f"{path}.person")
-                _require_flat_string_list(preference.pattern, f"{path}.pattern")
-                _require_flat_string_list(preference.date, f"{path}.date")
-            elif isinstance(preference, ShiftTypeRequirementsPreference):
-                _require_flat_string_list(preference.shiftType, f"{path}.shiftType")
-                _require_flat_string_list(preference.qualifiedPeople, f"{path}.qualifiedPeople")
-                _require_flat_string_list(preference.date, f"{path}.date")
-            elif isinstance(preference, ShiftCountPreference):
-                _require_flat_string_list(preference.person, f"{path}.person")
-                _require_flat_string_list(preference.countDates, f"{path}.countDates")
-                _require_flat_string_list(preference.countShiftTypes, f"{path}.countShiftTypes")
-                if isinstance(preference.expression, list):
-                    raise ValueError(  # noqa: TRY004
-                        f"{path}.expression must be a scalar for the web frontend"
+                people = strings(preference.person, f"{path}.person")
+                strings(preference.date, f"{path}.date")
+                shifts = strings(preference.shiftType, f"{path}.shiftType")
+                if people is not None:
+                    require(
+                        len(people) == 1,
+                        f"{path}.person",
+                        f"{path}.person must contain exactly one person for the web frontend",
                     )
-                if isinstance(preference.target, list):
-                    raise ValueError(f"{path}.target must be a scalar for the web frontend")  # noqa: TRY004
+                if shifts is not None:
+                    require(
+                        len(shifts) == 1,
+                        f"{path}.shiftType",
+                        f"{path}.shiftType must contain exactly one shift type for the web frontend",
+                    )
+            elif isinstance(preference, ShiftTypeSuccessionsPreference):
+                strings(preference.person, f"{path}.person")
+                strings(preference.pattern, f"{path}.pattern")
+                strings(preference.date, f"{path}.date")
+            elif isinstance(preference, ShiftTypeRequirementsPreference):
+                strings(preference.shiftType, f"{path}.shiftType")
+                strings(preference.qualifiedPeople, f"{path}.qualifiedPeople")
+                strings(preference.date, f"{path}.date")
+            elif isinstance(preference, ShiftCountPreference):
+                strings(preference.person, f"{path}.person")
+                strings(preference.countDates, f"{path}.countDates")
+                strings(preference.countShiftTypes, f"{path}.countShiftTypes")
+                require(
+                    not isinstance(preference.expression, list),
+                    f"{path}.expression",
+                    f"{path}.expression must be a scalar for the web frontend",
+                )
+                require(
+                    not isinstance(preference.target, list),
+                    f"{path}.target",
+                    f"{path}.target must be a scalar for the web frontend",
+                )
             elif isinstance(preference, ShiftAffinityPreference):
-                _require_flat_string_list(preference.date, f"{path}.date")
-                _require_flat_string_list(preference.people1, f"{path}.people1")
-                _require_flat_string_list(preference.people2, f"{path}.people2")
-                _require_flat_string_list(preference.shiftTypes, f"{path}.shiftTypes")
+                strings(preference.date, f"{path}.date")
+                strings(preference.people1, f"{path}.people1")
+                strings(preference.people2, f"{path}.people2")
+                strings(preference.shiftTypes, f"{path}.shiftTypes")
 
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
                 if hasattr(rule, field_name):
-                    _require_flat_string_list(
-                        getattr(rule, field_name),
-                        f"export.formatting[{rule_index}].{field_name}",
-                    )
+                    strings(getattr(rule, field_name), f"export.formatting[{rule_index}].{field_name}")
         for rule_index, rule in enumerate(self.export.extraColumns):
             if isinstance(rule, ExportDefaults):
                 continue
-            _require_flat_string_list(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
-            _require_flat_string_list(rule.countDates, f"export.extraColumns[{rule_index}].countDates")
+            strings(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
+            strings(rule.countDates, f"export.extraColumns[{rule_index}].countDates")
         for rule_index, rule in enumerate(self.export.extraRows):
             if isinstance(rule, ExportDefaults):
                 continue
-            _require_flat_string_list(rule.countShiftTypes, f"export.extraRows[{rule_index}].countShiftTypes")
-            _require_flat_string_list(rule.countPeople, f"export.extraRows[{rule_index}].countPeople")
+            strings(rule.countShiftTypes, f"export.extraRows[{rule_index}].countShiftTypes")
+            strings(rule.countPeople, f"export.extraRows[{rule_index}].countPeople")
+        if errors:
+            raise ValidationError.from_exception_data(type(self).__name__, errors)
         return self
 
 

@@ -31,7 +31,9 @@ from .diff import ScheduleSpecDiff, diff_schedule_specs
 from .validation import (
     ScheduleSpecIssue,
     ScheduleSpecValidationResult,
+    frontend_schedule_spec_issues,
     new_schedule_spec_issues,
+    schedule_spec_validation_result,
     validate_frontend_schedule_spec_yaml,
 )
 
@@ -67,13 +69,13 @@ def validate_schedule_spec_change(
     base_text: str, candidate: str, max_bytes: int
 ) -> tuple[ScheduleSpecValidationResult, tuple[ScheduleSpecIssue, ...]]:
     """Allow existing incomplete input while refusing problems introduced by an edit."""
-    validation = validate_frontend_schedule_spec_yaml(candidate, max_bytes, allow_empty=True)
-    if validation.valid:
-        return validation, ()
+    issues = frontend_schedule_spec_issues(candidate, max_bytes, allow_empty=True)
+    if not issues:
+        return schedule_spec_validation_result(issues), ()
     # Keep the original incomplete-state issues when editing an empty Schedule Spec.
     # Accepting an empty reset must not prevent adding people before setting dates.
-    base_validation = validate_frontend_schedule_spec_yaml(base_text, max_bytes)
-    return validation, new_schedule_spec_issues(base_validation, validation)
+    introduced = new_schedule_spec_issues(frontend_schedule_spec_issues(base_text, max_bytes), issues)
+    return schedule_spec_validation_result(issues), schedule_spec_validation_result(introduced).issues
 
 
 def review_schedule_spec_candidate(base_text: str, candidate: str, max_bytes: int) -> ScheduleSpecCandidateReview:

@@ -91,6 +91,22 @@ def test_rejects_optional_backend_field_required_by_the_editor():
     assert any("people.items[1].description is required" in issue.message for issue in result.issues)
 
 
+def test_reports_every_editor_requirement_at_its_path():
+    payload = base_schedule_payload()
+    del payload["people"]["items"][0]["description"]
+    del payload["people"]["items"][1]["description"]
+    payload["preferences"][1]["date"] = "WEEKDAY"
+
+    result = validate_frontend_schedule_spec_yaml(schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)
+
+    assert not result.valid
+    assert {issue.location for issue in result.issues} >= {
+        "people.items[0].description",
+        "people.items[1].description",
+        "preferences[1].date",
+    }
+
+
 def test_reports_field_errors_with_schedule_paths():
     payload = base_schedule_payload()
     payload["people"]["items"][0]["history"] = "not-a-list"
