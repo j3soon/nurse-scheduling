@@ -137,7 +137,7 @@ def print_attempt(
         "template": settings.e2b_template,
         "passed": not errors,
         # E2B and AI provider errors stop the attempt without a testcase verdict.
-        "status": "ERROR" if any(item["kind"] == "infrastructure" for item in errors) else "FAIL" if errors else "PASS",
+        "status": "FAIL" if any(item["kind"] != "infrastructure" for item in errors) else "ERROR" if errors else "PASS",
         "error": "\n".join(
             f"turn {item['turn']}, step {item['step']} ({item['kind']}): {item['error']}" for item in errors
         ),
@@ -162,7 +162,7 @@ def print_summary(results: list[dict], *, outcomes: list[dict], elapsed_seconds:
     text = (
         "# AI testcase attempts\n\nCases must meet their required pass count. "
         "Diagnostic attempts cannot clear a failure. ERROR marks an attempt stopped by an E2B or "
-        "AI provider error. It reruns with a fresh conversation and never counts as a pass or failure.\n\n"
+        "AI provider error before any check failed. It reruns with a fresh conversation and never counts as a pass or failure.\n\n"
     )
     text += f"Run wall time: {elapsed_seconds:.3f} s.\n\n"
     text += "| Case | Attempt | Outcome | Total (s) | Agent (s) | Judge (s) |\n| --- | --- | --- | --- | --- | --- |\n"

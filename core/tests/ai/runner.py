@@ -309,7 +309,8 @@ async def run_case(
     timing.total_seconds = perf_counter() - started
     print_attempt(case, errors, trace, settings, transcript_path, timing=timing)
     infrastructure_errors = [error["error"] for error in errors if error["kind"] == "infrastructure"]
-    if infrastructure_errors:
+    # A failed check stands even when a later diagnostic judge request hits an infrastructure error.
+    if infrastructure_errors and all(error["kind"] == "infrastructure" for error in errors):
         raise InfrastructureError("\n".join(infrastructure_errors))
     return not errors
 

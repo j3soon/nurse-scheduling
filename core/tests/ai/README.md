@@ -86,8 +86,9 @@ cleanup failures, and unavailable attachments. Context overflow, overlong
 replies, turn timeouts, and rejected Schedule Spec candidates can come from the
 conversation, so they remain testcase failures. The runner skips judging for an
 attempt with an infrastructure error, reports it as ERROR, and reruns it with a
-fresh conversation up to two more times. ERROR attempts never count as passes or
-failures. When every retry ends in ERROR, the case reports ERROR and fails the
+fresh conversation up to two more times. An attempt that already failed a check
+reports FAIL, even when a later diagnostic judge request hits an infrastructure
+error. ERROR attempts never count as passes or failures. When every retry ends in ERROR, the case reports ERROR and fails the
 run, unless its testcase failures already decide the outcome. The final summary
 counts testcase failures and infrastructure errors separately.
 

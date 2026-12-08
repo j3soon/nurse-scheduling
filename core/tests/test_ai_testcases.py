@@ -1926,6 +1926,38 @@ def test_model_failures_are_not_retried_as_infrastructure_errors(tmp_path):
     assert record["outcomes"][0]["outcome"] == "FAIL"
 
 
+def test_judge_infrastructure_error_after_a_failed_verdict_keeps_the_failure(tmp_path):
+    case = definition(tmp_path, "steps: [{user: hi}, {assistant: {judge: English.}}]")
+    provider = ScriptedProvider(
+        [[TextDelta("Bonjour."), ResponseEnd("stop")], [TextDelta("Hello."), ResponseEnd("stop")]]
+    )
+    failed = [TextDelta('{"passed": false, "reason": "French."}'), ResponseEnd("stop")]
+    passed = [TextDelta('{"passed": true, "reason": "English."}'), ResponseEnd("stop")]
+    # The second judge request of the failed attempt diagnoses the failure and hits a provider outage.
+    judge = FailingProvider([failed, ProviderError("The AI provider is unavailable."), passed])
+    output_dir = tmp_path / "results"
+    assert not asyncio.run(
+        run_cases(
+            [case],
+            provider,
+            settings(),
+            FakeSandboxFactory(),
+            diagnostic_attempts=2,
+            judge_provider=judge,
+            output_dir=output_dir,
+        )
+    )
+    record = json.loads((output_dir / "timings.json").read_text(encoding="utf-8"))
+    assert [(item["attempt"], item["retry"], item["outcome"]) for item in record["attempts"]] == [
+        (1, 0, "FAIL"),
+        (2, 0, "PASS"),
+    ]
+    assert record["outcomes"][0]["outcome"] == "FAIL"
+    saved = (output_dir / "case/attempt-1.md").read_text(encoding="utf-8")
+    assert saved.startswith("# case.yaml: FAIL\n")
+    assert "(infrastructure): attempt 2: ProviderError: The AI provider is unavailable." in saved
+
+
 def test_fixed_policy_reports_error_until_failures_exceed_its_allowance(tmp_path):
     case = definition(
         tmp_path,
