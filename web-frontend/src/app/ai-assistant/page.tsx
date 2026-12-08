@@ -1277,8 +1277,17 @@ export default function AiAssistantPage() {
       )}
 
       {capabilitiesErrorEndpoint && (
-        <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          {t("Could not load AI capabilities from {value0}. Check that the AI backend is reachable from this browser.", { value0: capabilitiesErrorEndpoint })}
+        <div role="alert" className="mb-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="min-w-0 sm:flex-1">
+            {t("Could not load AI capabilities from {value0}. Check that the AI backend is reachable from this browser. If the backend was restarting, wait a moment, then reload the page.", { value0: capabilitiesErrorEndpoint })}
+          </span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
+          >
+            {t("Reload page")}
+          </button>
         </div>
       )}
 

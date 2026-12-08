@@ -259,8 +259,9 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load AI capabilities from /ai. Check that the AI backend is reachable from this browser.',
+      'Could not load AI capabilities from /ai. Check that the AI backend is reachable from this browser. If the backend was restarting, wait a moment, then reload the page.',
     );
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Attach files')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Ask about the current Schedule Spec' })).toBeEnabled();
   });
