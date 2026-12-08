@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+services:
+  api:
+    environment:
+      DISABLE_SENTRY: "1"
+      API_AUTH_REQUIRED: "false"
+      API_AUTH_TOKEN: ""
+      API_AUTH_TOKENS: ""
+      API_COOKIE_SECURE: "false"
+      USAGE_METRICS_ENABLED: "false"
+  ai:
+    environment:
+      DISABLE_SENTRY: "1"
+      AI_AUTH_REQUIRED: "true"
+      AI_AUTH_TOKEN: ${AI_BROWSER_TOKEN:-browser-e2e-loopback-only-token-0001}
+      AI_AUTH_TOKENS: ""
+      AI_COOKIE_SECURE: "false"
+      AI_OPTIMIZER_BASE_URL: http://api:8000
+      AI_OPTIMIZER_AUTH_TOKEN: ""
+      AI_REQUEST_LOG_ENABLED: "false"
+      AI_SANDBOX_TURN_TIMEOUT_SECONDS: "300"
+    healthcheck:
+      start_period: 180s
+
+  frontend:
+    image: ${COMPOSE_PROJECT_NAME:-nurse-scheduling-browser-e2e}-frontend:local
+    build:
+      context: ..
+      dockerfile: docker/tests/Dockerfile.browser-e2e
+      target: frontend
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+    networks: [tunnel]
+    depends_on:
+      ai:
+        condition: service_healthy
+      nginx:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
