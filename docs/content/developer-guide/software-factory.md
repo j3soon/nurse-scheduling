@@ -7,6 +7,46 @@ Run a coding agent in Docker, directly in a VM, or through T3 Code. Give each
 task its own Git worktree so its changes stay separate, then review that
 worktree in VS Code before integrating the branch.
 
+## 0. Privacy
+
+Check what each tool sends before you start. Your prompts, files, and command
+output go to the coding agent's AI provider, and some tools also send usage
+data to their developer.
+
+### Codex and Claude Code
+
+The coding agent sends your prompts and files to its AI provider. The
+provider's terms control data retention and model training. To stop a
+subscription account from training on your data, turn off:
+
+- **Improve the model for everyone** in
+  [ChatGPT data controls](https://chatgpt.com/#settings/DataControls) for
+  Codex.
+- **Help improve Claude** in
+  [Claude privacy settings](https://claude.ai/settings/data-privacy-controls)
+  for Claude Code.
+
+### T3 Code
+
+T3 Code sends product usage telemetry by default. The development images set
+`T3CODE_TELEMETRY_ENABLED=false` to turn it off. See the
+[T3 Code telemetry documentation](https://t3.codes/docs/telemetry) and the
+[T3 Code privacy policy](https://t3.codes/privacy-policy) for what each
+setting controls.
+
+- Mobile app: turn off **Send crash reports** and **Send connection traces**
+  in **Settings → About T3 Code → Diagnostics**.
+- Desktop app: the documentation lists no toggle. Export
+  `T3CODE_TELEMETRY_ENABLED=false` in your shell profile on macOS or Linux,
+  or in your user environment variables on Windows, then restart the app.
+- Web app: the documentation lists no toggle.
+- T3 Connect sends environment and device details to the T3 relay. If you
+  enable **Publish agent activity**, the relay also receives project and
+  thread titles, model names, and turn status.
+- An agent feedback report sends the report text to T3 Code. If you select
+  **Include the conversation**, the report also contains conversation text.
+  Read each report before you approve it.
+
 ## 1. Start the agent
 
 Choose one environment below. Use YOLO or Dangerous mode for every agent run

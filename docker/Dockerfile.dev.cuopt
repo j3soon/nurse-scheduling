@@ -150,6 +150,8 @@ RUN agy_version="$(agy --version)" \
     && test -n "$agy_version" \
     && echo "Installed Antigravity CLI: $agy_version"
 
+# Opt out of T3 Code product usage telemetry, which is on by default.
+ENV T3CODE_TELEMETRY_ENABLED=false
 # Install T3 Code outside the persisted /root/.t3 state directory.
 # The release checksums refresh the install layer when the stable release changes.
 ADD https://github.com/pingdotgg/t3code/releases/latest/download/SHA256SUMS /tmp/t3-release-checksums
