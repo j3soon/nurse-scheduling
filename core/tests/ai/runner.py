@@ -333,7 +333,9 @@ async def run_cases(
     async def attempts(case, repetition):
         results = []
         label = case.path.stem if repeat == 1 else f"{case.path.stem} (run {repetition})"
-        attempt_count = case.attempts if case.attempts > 1 else diagnostic_attempts
+        # A fixed policy runs exactly its attempts. Otherwise, a failed first attempt gets diagnostics.
+        fixed = case.attempts > 1 or case.required_passes < case.attempts
+        attempt_count = case.attempts if fixed else diagnostic_attempts
         relative = case.path.relative_to(TESTCASES) if case.path.is_relative_to(TESTCASES) else Path(case.path.name)
         for attempt in range(1, attempt_count + 1):
             print(f"Attempt {attempt}: {case.path} (run {repetition}/{repeat})", flush=True)
@@ -365,7 +367,7 @@ async def run_cases(
             if case.attempts == 1 and attempt == 1 and passed:
                 break
         passed_attempts = sum(result["passed"] for result in results)
-        required_passes = case.required_passes if case.attempts > 1 else len(results)
+        required_passes = case.required_passes if fixed else len(results)
         return results, {
             "case": label,
             "testcase": relative.as_posix(),

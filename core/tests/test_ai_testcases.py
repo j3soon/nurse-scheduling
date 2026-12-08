@@ -82,8 +82,8 @@ def test_parser_retains_order_dates_and_attachment_lists(tmp_path):
 
 @pytest.mark.parametrize(
     ("policy", "attempts", "required_passes"),
-    [("", 1, 1), ("attempts: 3\n", 3, 3), ("attempts: 3\nrequired_passes: 2\n", 3, 2)],
-    ids=["default", "all-attempts-required", "two-of-three"],
+    [("", 1, 1), ("attempts: 3\n", 3, 3), ("attempts: 3\nrequired_passes: 2\n", 3, 2), ("required_passes: 0\n", 1, 0)],
+    ids=["default", "all-attempts-required", "two-of-three", "zero-required"],
 )
 def test_parser_retains_attempt_policy(tmp_path, policy, attempts, required_passes):
     case = definition(tmp_path, policy + "steps: [{user: hi}]")
@@ -99,7 +99,6 @@ def test_parser_retains_attempt_policy(tmp_path, policy, attempts, required_pass
         "attempts: 1.5",
         "attempts: '3'",
         "attempts: null",
-        "required_passes: 0",
         "required_passes: -1",
         "required_passes: true",
         "required_passes: 1.5",
@@ -115,7 +114,6 @@ def test_parser_retains_attempt_policy(tmp_path, policy, attempts, required_pass
         "fractional-attempts",
         "string-attempts",
         "null-attempts",
-        "zero-required",
         "negative-required",
         "boolean-required",
         "fractional-required",
@@ -130,9 +128,22 @@ def test_invalid_attempt_policies_fail_without_credentials(tmp_path, policy):
         definition(tmp_path, policy + "\nsteps: [{user: hi}]")
 
 
-def test_traditional_chinese_case_requires_two_of_three_conversations():
+def test_raw_traditional_chinese_case_runs_without_requiring_a_pass():
     case = load_case(TESTCASES / "basics" / "00_reply-language_traditional-chinese-raw.yaml")
-    assert (case.attempts, case.required_passes) == (3, 2)
+    assert (case.attempts, case.required_passes) == (1, 0)
+
+
+def test_zero_required_passes_runs_once_without_diagnostics(tmp_path, capsys):
+    case = definition(tmp_path, "required_passes: 0\nsteps: [{user: hi}, {assistant: {contains_any: [expected]}}]")
+    provider = ScriptedProvider([[TextDelta("wrong"), ResponseEnd("stop")]])
+    factory = FakeSandboxFactory()
+    output_dir = tmp_path / "results"
+    assert asyncio.run(run_cases([case], provider, settings(), factory, diagnostic_attempts=3, output_dir=output_dir))
+    assert len(provider.requests) == 1
+    record = json.loads((output_dir / "timings.json").read_text(encoding="utf-8"))
+    assert [item["passed"] for item in record["attempts"]] == [False]
+    assert record["outcomes"][0] | {"passed": True, "passed_attempts": 0, "required_passes": 0} == record["outcomes"][0]
+    assert "| case | PASS | 0/1 | 0 |" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

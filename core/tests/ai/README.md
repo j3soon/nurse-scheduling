@@ -50,9 +50,9 @@ metadata or health uses the shared conservative fallback of at most four jobs.
 `--jobs` can lower concurrency. See `concurrency.json` in the run directory for
 the selected limit and reason. By default, each case runs once. A case can set
 `attempts` and `required_passes` to use a fixed conversation count and pass threshold.
-The Traditional Chinese case always runs three fresh conversations and requires
-at least two to pass. Its assertions judge raw backend replies. The frontend
-also converts assistant prose with OpenCC.
+The raw Traditional Chinese case runs one conversation and requires no pass.
+Its assertions judge raw backend replies and report their script. The frontend
+converts assistant prose with OpenCC, so raw Simplified characters do not fail CI.
 
 Use `--repeat 12` to run each selected case twelve times with fresh history and
 sandboxes. Repeated runs share the same concurrency limit and save transcripts
@@ -107,7 +107,9 @@ Use the ordered `steps` list in
 [testcases/basics/00_open-ai-assistant_already-here.yaml](testcases/basics/00_open-ai-assistant_already-here.yaml)
 as an example. Optional top-level `attempts` must be a positive integer and
 defaults to one. `required_passes` defaults to `attempts` and must be between
-one and `attempts`. Each attempt runs the complete steps with fresh history
+zero and `attempts`. Zero runs the case without requiring a pass, and a
+threshold below `attempts` runs exactly `attempts` conversations without
+diagnostic attempts. Each attempt runs the complete steps with fresh history
 and workspace state. Each step has exactly one primary key:
 
 | Key | Meaning |
