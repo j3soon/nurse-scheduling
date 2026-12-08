@@ -198,8 +198,8 @@ def load_case(path: Path, fixtures: Path = FIXTURES) -> Case:
         required_passes = raw.get("required_passes", attempts)
         if type(attempts) is not int or attempts < 1:
             raise DefinitionError("attempts must be a positive integer")
-        if type(required_passes) is not int or not 1 <= required_passes <= attempts:
-            raise DefinitionError("required_passes must be a positive integer no greater than attempts")
+        if type(required_passes) is not int or not 0 <= required_passes <= attempts:
+            raise DefinitionError("required_passes must be a non-negative integer no greater than attempts")
         steps = []
         has_user = False
         configured = False

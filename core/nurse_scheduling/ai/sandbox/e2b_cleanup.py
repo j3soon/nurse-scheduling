@@ -26,6 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from e2b import AsyncSandbox
 from e2b.api.client.models.sandbox_state import SandboxState
 from e2b.exceptions import SandboxException, SandboxNotFoundException
@@ -36,6 +37,10 @@ MANAGED_METADATA_KEY = "nurse_scheduling_ai_managed"
 MANAGED_METADATA_VALUE = "true"
 HARD_DEADLINE_METADATA_KEY = "nurse_scheduling_ai_hard_deadline"
 MAX_CLEANUP_BACKOFF_SECONDS = 60.0
+# E2B control-plane requests, such as kill and list, raise httpx timeouts without wrapping them
+# in SandboxException.
+E2B_REQUEST_TIMEOUT_ERRORS = (TimeoutError, httpx.TimeoutException)
+_CLEANUP_REQUEST_ERRORS = (SandboxException, *E2B_REQUEST_TIMEOUT_ERRORS)
 
 ListSandboxes = Callable[..., Any]
 KillSandbox = Callable[..., Awaitable[bool]]
@@ -175,7 +180,7 @@ class E2BSandboxCleanupManager:
             return True
         except asyncio.CancelledError:
             raise
-        except (SandboxException, TimeoutError):
+        except _CLEANUP_REQUEST_ERRORS:
             logger.exception("stale sandbox reconciliation failed")
             return False
 
@@ -195,7 +200,7 @@ class E2BSandboxCleanupManager:
                 raise
             except SandboxNotFoundException:
                 killed = False
-            except (SandboxException, TimeoutError) as error:
+            except _CLEANUP_REQUEST_ERRORS as error:
                 self._record_failure(sandbox_id, cleanup, now, type(error).__name__, error)
                 continue
 
@@ -203,7 +208,7 @@ class E2BSandboxCleanupManager:
                 still_exists = await self._is_listed(sandbox_id)
             except asyncio.CancelledError:
                 raise
-            except (SandboxException, TimeoutError) as error:
+            except _CLEANUP_REQUEST_ERRORS as error:
                 self._record_failure(sandbox_id, cleanup, now, type(error).__name__, error)
                 continue
             if still_exists:

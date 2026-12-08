@@ -76,7 +76,7 @@ jobs:
         env:
           AI_PROVIDER_BASE_URL: ${{ secrets.AI_PROVIDER_BASE_URL }}
           AI_PROVIDER_API_KEY: ${{ secrets.AI_PROVIDER_API_KEY }}
-          AI_PROVIDER_MODEL: ${{ vars.AI_PROVIDER_MODEL || 'unsloth/Qwen3.8-27B-NVFP4' }}
+          AI_PROVIDER_MODEL: ${{ vars.AI_PROVIDER_MODEL || 'unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL' }}
           AI_TEST_JUDGE_MODEL: ${{ vars.AI_TEST_JUDGE_MODEL }}
           AI_SANDBOX_BACKEND: e2b
           E2B_API_KEY: ${{ secrets.E2B_API_KEY }}

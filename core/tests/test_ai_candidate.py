@@ -74,6 +74,55 @@ def test_reset_to_empty_preserves_rule_and_allows_later_people_edits():
     assert added.proposal.text == edited
 
 
+def test_fixing_an_existing_problem_does_not_expose_another_as_new():
+    from tests.ai.schema import FIXTURES
+
+    # The fixture omits descriptions and uses scalar references, which the editor does not produce.
+    base = (FIXTURES / "one-day.yaml").read_text(encoding="utf-8")
+    described = base.replace(
+        "    - id: Alice\n", "    - id: Alice\n      description: ''\n    - id: Bob\n      description: ''\n"
+    )
+
+    accepted = review_schedule_spec_candidate(base, described, SCHEDULE_BYTE_LIMIT)
+
+    assert accepted.outcome.ok, accepted.outcome.text
+    assert accepted.proposal is not None and accepted.proposal.text == described
+    # The remaining existing problems are reported but do not block the edit.
+    assert "shiftTypes.items[0].description" in accepted.outcome.text
+
+    undescribed = base.replace("    - id: Alice\n", "    - id: Alice\n    - id: Bob\n")
+    rejected = review_schedule_spec_candidate(base, undescribed, SCHEDULE_BYTE_LIMIT)
+
+    assert rejected.proposal is None
+    assert "people.items[1].description" in rejected.outcome.text
+    assert "people.items[0].description" not in rejected.outcome.text
+
+
+def test_existing_problems_beyond_the_reporting_limit_are_not_new():
+    payload = base_schedule_payload()
+    payload["people"]["items"] = [{"id": f"P{index}"} for index in range(MAX_VALIDATION_ISSUES + 5)]
+    base = schedule_spec_yaml(payload)
+    payload["people"]["items"][0]["description"] = ""
+
+    review = review_schedule_spec_candidate(base, schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)
+
+    assert review.outcome.ok, review.outcome.text
+
+
+def test_partial_repair_of_a_reference_list_is_accepted():
+    payload = base_schedule_payload()
+    payload["people"]["items"] = [{"id": "1", "description": "", "history": []}, {"id": "2", "description": ""}]
+    payload["people"]["groups"][0]["members"] = [1, 2]
+    payload["preferences"][1]["person"] = ["1"]
+    base = schedule_spec_yaml(payload)
+    payload["people"]["groups"][0]["members"] = ["1", 2]
+
+    review = review_schedule_spec_candidate(base, schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)
+
+    assert review.outcome.ok, review.outcome.text
+    assert "people.groups[0].members[1]" in review.outcome.text
+
+
 def test_candidate_with_new_validation_problem_is_rejected():
     base = schedule_spec_yaml()
 

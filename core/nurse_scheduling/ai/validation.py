@@ -74,23 +74,35 @@ def validate_frontend_schedule_spec_yaml(
     rejects aliases before building a model. Candidate edits can allow the empty
     editor state. Optimization still requires the complete backend Schedule Spec.
     """
+    return schedule_spec_validation_result(
+        frontend_schedule_spec_issues(schedule_spec_yaml, max_bytes, allow_empty=allow_empty)
+    )
+
+
+def frontend_schedule_spec_issues(
+    schedule_spec_yaml: str, max_bytes: int, *, allow_empty: bool = False
+) -> tuple[ScheduleSpecIssue, ...]:
+    """Return every frontend problem without the reporting limit, or none when valid."""
     content = schedule_spec_yaml.encode("utf-8")
     if len(content) > max_bytes:
-        return _invalid(
-            [ScheduleSpecIssue(DOCUMENT_LOCATION, f"Schedule Spec exceeds the limit of {max_bytes} bytes.")]
-        )
+        return (ScheduleSpecIssue(DOCUMENT_LOCATION, f"Schedule Spec exceeds the limit of {max_bytes} bytes."),)
     try:
         load_frontend_data(content)
     except ValidationError as error:
         if allow_empty and _is_empty_schedule_spec(_load_yaml(content, reject_aliases=True)):
-            return ScheduleSpecValidationResult(valid=True)
+            return ()
         # ValidationError derives from ValueError, so it must be handled first.
-        return _invalid([_issue_from_error(entry) for entry in error.errors()])
+        return tuple(_issue_from_error(entry) for entry in error.errors())
     except YAMLError as error:
-        return _invalid([ScheduleSpecIssue(DOCUMENT_LOCATION, f"Schedule Spec is not readable YAML. {error}")])
+        return (ScheduleSpecIssue(DOCUMENT_LOCATION, f"Schedule Spec is not readable YAML. {error}"),)
     except (TypeError, ValueError) as error:
-        return _invalid([ScheduleSpecIssue(DOCUMENT_LOCATION, str(error))])
-    return ScheduleSpecValidationResult(valid=True)
+        return (ScheduleSpecIssue(DOCUMENT_LOCATION, str(error)),)
+    return ()
+
+
+def schedule_spec_validation_result(issues: Sequence[ScheduleSpecIssue]) -> ScheduleSpecValidationResult:
+    """Bound the reported problems, or report a valid Schedule Spec when there are none."""
+    return _invalid(list(issues)) if issues else ScheduleSpecValidationResult(valid=True)
 
 
 def _is_empty_schedule_spec(data: dict) -> bool:
@@ -141,18 +153,18 @@ def _issue_from_error(entry: ErrorDetails) -> ScheduleSpecIssue:
 
 
 def new_schedule_spec_issues(
-    before: ScheduleSpecValidationResult,
-    after: ScheduleSpecValidationResult,
+    before: Sequence[ScheduleSpecIssue],
+    after: Sequence[ScheduleSpecIssue],
 ) -> tuple[ScheduleSpecIssue, ...]:
     """Report the problems an edit introduced, ignoring those already present.
 
-    Both results are bounded, so a Schedule Spec with more problems than the reported
-    limit can hide one.
+    Pass complete issue lists. A bounded list can hide an existing problem until an
+    edit fixes an earlier one, and that problem would then look new.
     """
-    existing = {(issue.location, issue.message) for issue in before.issues}
+    existing = {(issue.location, issue.message) for issue in before}
     return tuple(
         issue
-        for issue in after.issues
+        for issue in after
         if issue.code == FRONTEND_DATE_REFERENCE_ERROR or (issue.location, issue.message) not in existing
     )
 
