@@ -40,6 +40,8 @@ describe('message catalogs', () => {
       .toBe('Это конструктор графика смен для медперсонала. Дальше идите по вкладкам сверху.');
     expect(translator('ru')('Group containing all dates')).toBe('Все даты');
     expect(translator('ru')('Off shift type')).toBe('Выходная смена');
+    expect(translator('ru')('e.g., -1, -10, ∞')).toBe('например, -1, -10, ∞');
+    expect(translator('ru')('e.g., -1, -10k, ∞')).toBe('например, -1, -10k, ∞');
     expect(countNoun('ru', 0, ['дата', 'даты', 'дат'])).toBe('дат');
     expect(countNoun('ru', 1, ['дата', 'даты', 'дат'])).toBe('дата');
     expect(countNoun('ru', 2, ['дата', 'даты', 'дат'])).toBe('даты');
