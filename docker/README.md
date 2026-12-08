@@ -306,6 +306,12 @@ An unset DSN retains the repository's existing shared Sentry project. Running
 outside Docker uses the `development` environment. Set `DISABLE_SENTRY=1` in
 the deployment environment file to disable reporting for every Python service.
 
+Restrict access to backend Sentry data to the server administrators who are
+already authorized to access the AI chat database. AI error reports may include
+parsed chat owner cookies, and error reports and performance traces may include
+request bodies. Treat the reports as sensitive. A chat owner cookie can grant
+access to that chat.
+
 ## Start
 
 For a new CPU production deployment, create `.env` from the example.
@@ -336,7 +342,7 @@ BuildKit uv cache, which stays out of the runtime image.
 The API derives one deployment ID from its container and server-launch
 identity and shares it across all Uvicorn workers. The one-shot public
 diagnostic is opt-in and does not start with the normal deployment command.
-The normal Compose startup also starts one AI assistant worker. When using
+The normal Compose startup also starts one AI Assistant worker. When using
 E2B, this worker builds and publishes its sandbox template before it becomes
 ready. Configure the AI block in `.env` before running:
 

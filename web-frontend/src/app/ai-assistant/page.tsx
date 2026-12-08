@@ -39,7 +39,7 @@ import { ChangeEvent, DragEvent, FormEvent, useCallback, useEffect, useLayoutEff
 import { FiArrowDown, FiArrowUp, FiChevronDown, FiDownload, FiMic, FiPlus, FiSquare } from 'react-icons/fi';
 import AppVersionText from '@/components/AppVersionText';
 import BackendTokenField, { isValidBackendToken } from '@/components/BackendTokenField';
-import type { OptimizationProgressPoint } from '@/components/OptimizationProgressChart';
+import { OptimizationSparkline } from './OptimizationSparkline';
 import PageDocumentationLink from '@/components/PageDocumentationLink';
 import { DOCUMENTATION_URLS, FIREFOX_NIGHTLY_URL, FIREFOX_SPEECH_RECOGNITION_STATUS_URL, GITHUB_AI_BETA_ACCESS_URL, GITHUB_PRIVACY_URL, GITHUB_TAGS_URL } from '@/constants/urls';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
@@ -185,29 +185,6 @@ function isTouchOnlyPointer(): boolean {
 function fileExtension(filename: string): string {
   const lastDot = filename.lastIndexOf('.');
   return lastDot < 0 ? '' : filename.slice(lastDot).toLowerCase();
-}
-
-function OptimizationSparkline({ points }: { points: OptimizationProgressPoint[] }) {
-  const { t } = useI18n();
-  const firstTime = points[0].elapsedSeconds;
-  const lastTime = points[points.length - 1].elapsedSeconds;
-  let minimum = points[0].currentBestScore;
-  let maximum = minimum;
-  for (const point of points) {
-    minimum = Math.min(minimum, point.currentBestScore);
-    maximum = Math.max(maximum, point.currentBestScore);
-  }
-  const path = points.map((point, index) => {
-    const x = lastTime === firstTime ? 2 + index * 108 / Math.max(points.length - 1, 1)
-      : 2 + (point.elapsedSeconds - firstTime) * 108 / (lastTime - firstTime);
-    const y = maximum === minimum ? 14 : 26 - (point.currentBestScore - minimum) * 24 / (maximum - minimum);
-    return `${x},${y}`;
-  }).join(' ');
-  return (
-    <svg role="img" aria-label={t("Optimization score trend")} viewBox="0 0 112 28" className="h-7 w-28 shrink-0">
-      <polyline points={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
 }
 
 export default function AiAssistantPage() {
@@ -966,6 +943,10 @@ export default function AiAssistantPage() {
     if (!attachmentPickerDisabled) addAttachments(Array.from(event.dataTransfer.files));
   };
   const hasVersionMismatch = backendVersion !== undefined && hasAppVersionMismatch(CURRENT_APP_VERSION, backendVersion);
+  const chatExportDisabled = isExportingChat || !savedChatExportEnabled;
+  const chatExportUnavailableReason = serverStatus === 'online'
+    ? t("Chat export requires PostgreSQL chat history on the AI server.")
+    : t("Chat export is unavailable on this server");
   const serverLocked = activeSessionId !== null || messages.length > 0;
 
   const tokenDescription = t("{value0} LLM context tokens / model context limit. Includes system instructions, tools, and conversation messages.", { value0: t(contextUsage?.estimated !== false ? 'Estimated current' : 'Current') });
@@ -1075,15 +1056,20 @@ export default function AiAssistantPage() {
           {messages.length > 0 && (
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <FiDownload aria-hidden="true" className="h-3.5 w-3.5" />
-              <button
-                type="button"
-                onClick={() => void exportChat()}
-                disabled={isExportingChat || !savedChatExportEnabled}
-                title={savedChatExportEnabled ? t("Download the complete chat and its files as a ZIP") : t("Chat export is unavailable on this server")}
-                className="font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
+              <span
+                title={savedChatExportEnabled ? t("Download the complete chat and its files as a ZIP") : chatExportUnavailableReason}
+                className={chatExportDisabled ? "cursor-not-allowed" : undefined}
               >
-                {isExportingChat ? t("Preparing export…") : t("Export Chat")}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => void exportChat()}
+                  disabled={chatExportDisabled}
+                  aria-description={savedChatExportEnabled ? undefined : chatExportUnavailableReason}
+                  className="font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {isExportingChat ? t("Preparing export…") : t("Export Chat")}
+                </button>
+              </span>
               <span aria-hidden="true">·</span>
               <button
                 type="button"
@@ -1098,7 +1084,7 @@ export default function AiAssistantPage() {
         {(authRequired || authToken !== null) && (
           <div className="mt-1 max-w-md rounded-lg border border-gray-200 bg-white px-3 py-2">
             <BackendTokenField
-              endpoint="AI assistant"
+              endpoint={t("AI Assistant")}
               token={authToken}
               rememberToken={rememberAuthToken}
               isEditing={isEditingAuthToken}

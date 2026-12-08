@@ -1,15 +1,15 @@
 ---
 name: improve-agent-from-traces
-description: Inspect exported AI chats, reproduce errors or wasted work, test fixes to prompts or helpers, and create self-contained commits for validated improvements. Use for trace-driven agent improvement, including user-identified issues. Planning requests stop at proposed experiments.
+description: Inspect exported AI Assistant chats, reproduce errors or wasted work, test fixes to prompts or helpers, and create self-contained commits for validated improvements. Use for improving the AI Assistant from chat traces, including user-identified issues. Planning requests stop at proposed experiments.
 ---
 
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- SPDX-FileCopyrightText: 2026 Johnson Sun -->
 <!-- This file is mostly AI generated. -->
 
-# Improve Agents from Chat Traces
+# Improve the AI Assistant from Chat Traces
 
-Turn observed agent failures into reproducible tests, measured fixes, and
+Turn observed AI Assistant failures into reproducible tests, measured fixes, and
 reviewable commits. Follow the requested scope. An inspection or planning
 request ends with findings and proposed experiments. Implementation includes
 the test, fix, and validation. Follow the repository's commit policy.
@@ -137,7 +137,7 @@ reply do not prove that an optimizer job ran.
 
 Validate Schedule Specs with `validate_frontend_schedule_spec_yaml` before live
 AI comparisons. A format accepted by the backend but unsupported by the frontend
-can produce misleading agent failures. Check structured answer fields
+can produce misleading assistant failures. Check structured answer fields
 and counting units before provider calls. For example, request entries and
 person/date pairs are different counts, and overlapping entries can count the
 same pair more than once.
@@ -286,7 +286,7 @@ Run the testcase on the reviewed revision. Attribute a measured behavior change 
 the production change tested, not to the addition of its testcase.
 
 Require understood failures and repeated correctness or cost gains before calling
-a candidate an agent improvement. A small
+a candidate an AI Assistant improvement. A small
 success-rate change alone is weak evidence. Inspect the failed attempts and
 repeat noisy comparisons within the allowed limit. Report which criterion
 failed when a candidate fixes the main issue but misses another required field.

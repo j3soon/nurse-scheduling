@@ -283,7 +283,7 @@ outside the bundled Compose deployment keeps its system persistence policy.
 
 ## AI Assistant
 
-The AI assistant answers questions about the Schedule Spec currently open in
+The AI Assistant answers questions about the Schedule Spec currently open in
 the frontend. Arbitrary file attachments are copied into a disposable sandbox
 for inspection. The chat runs as a separate backend process and sends the
 Schedule Spec and model-visible inputs to an OpenAI-compatible
@@ -308,7 +308,7 @@ Start the AI backend and frontend in separate terminals:
 Open `http://localhost:3000/ai-assistant`, select **Change**, then select
 **Use localhost**. The local AI backend listens on `http://localhost:8001`.
 The page otherwise uses `https://api.nursescheduling.org/ai` by default. See the
-[AI assistant backend guide](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/)
+[AI Assistant backend guide](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/)
 for container commands, configuration, security notes, and focused tests.
 
 ## AI operations
@@ -325,7 +325,7 @@ Copy the shared secret-free template from the `docker/` directory:
 cp docker/.env.example docker/.env
 ```
 
-Review the AI assistant block in `docker/.env`. Set the provider URL, API key,
+Review the AI Assistant block in `docker/.env`. Set the provider URL, API key,
 model, and other settings for your environment. Set `AI_COOKIE_SECURE=0` for
 plain HTTP on `localhost`, because `docker/.env.example` sets `AI_COOKIE_SECURE=1`
 for HTTPS deployments. For an authenticated service,
@@ -438,7 +438,7 @@ warm sandbox. It reports median and p95 latency plus the median speedup under
 `artifacts/ai-read-benchmarks/`. Use `--runs`, `--calls`, and `--bytes` to change
 the sample count, calls per batch, and file size.
 
-Timing fields use wall-clock seconds. `end_to_end_seconds` covers the agent run.
+Timing fields use wall-clock seconds. `end_to_end_seconds` covers the full run.
 `llm_inference_seconds` sums only time awaiting provider stream events.
 `llm_turn_seconds` records that wait separately for each logical model turn.
 `provider_requests` reports the underlying HTTP attempts, retries, retried
@@ -474,7 +474,7 @@ have been transient.
 
 The E2B creation timeout is not the hard deadline. E2B 2.46.0 testing showed
 that an `on_timeout=kill` deadline did not kill a manually paused sandbox. The
-application-level maximum agent-turn deadline and explicit kill in `finally`
+application-level run deadline and explicit kill in `finally`
 are therefore the authoritative hard deadline. A separate live check confirms
 that after this explicit kill, E2B rejects resume with `SandboxNotFoundException`.
 
@@ -540,7 +540,7 @@ cleaned while the AI service is offline.
 | `E2B_API_KEY` | Required for E2B | E2B Cloud credential used only by the trusted application. |
 | `E2B_TEMPLATE` | `nurse-scheduling-ai-sandbox` | Prebuilt E2B template alias. |
 | `AI_SANDBOX_COMMAND_TIMEOUT_SECONDS` | `60` | Default and maximum deadline for one shell command. |
-| `AI_SANDBOX_TURN_TIMEOUT_SECONDS` | `21600` | Six-hour agent run deadline, including paused time. The E2B VM has a one-hour active timeout that each auto-resume restarts, and the application pauses it between tool batches. The Compose NGINX proxy waits up to 21660 seconds between response bytes. |
+| `AI_SANDBOX_TURN_TIMEOUT_SECONDS` | `21600` | Six-hour run deadline, including paused time. The E2B VM has a one-hour active timeout that each auto-resume restarts, and the application pauses it between tool batches. The Compose NGINX proxy waits up to 21660 seconds between response bytes. |
 | `AI_SANDBOX_CLEANUP_TIMEOUT_SECONDS` | `10` | Deadline for destroying a sandbox. |
 | `AI_SANDBOX_MAX_ATTEMPTS` | `3` | Total attempts for replay-safe E2B requests. |
 | `AI_SANDBOX_RETRY_BACKOFF_SECONDS` | `0.5` | Initial E2B retry delay, doubled after each failure. |
@@ -555,7 +555,7 @@ cleaned while the AI service is offline.
 | `AI_COMPACTION_RESERVE_TOKENS` | `16384` | Output reserve used by Pi's automatic compaction threshold and summary budgets. |
 | `AI_COMPACTION_KEEP_RECENT_TOKENS` | `20000` | Estimated recent context retained after compaction. |
 | `AI_AGENT_MAX_PARALLEL_TOOLS` | `16` | Concurrent independent read-only tools. Mutating batches remain sequential. |
-| `AI_MAX_CONCURRENT_REQUESTS` | `4` | Maximum simultaneous agent runs. Each run holds a slot until it ends, which can take up to `AI_SANDBOX_TURN_TIMEOUT_SECONDS`, and other runs wait. |
+| `AI_MAX_CONCURRENT_REQUESTS` | `4` | Maximum simultaneous AI Assistant runs. Each run holds a slot until it ends, which can take up to `AI_SANDBOX_TURN_TIMEOUT_SECONDS`, and other runs wait. |
 | `AI_MAX_ARCHIVE_BYTES` | `10000000000` | Maximum file bytes that PostgreSQL stores per session: uploads, generated ZIPs, and optimizer files, including removed files. Removal does not free this capacity. A full session refuses new uploads with HTTP 413 and does not keep new generated ZIPs or optimizer results. Without PostgreSQL, this limit does not apply. |
 
 Defensive input, history, response, and tool-count bounds use code defaults.
@@ -568,7 +568,7 @@ disk capacity and command deadlines bound log capture. See the
 [AI runtime limits and Pi comparison](https://github.com/j3soon/nurse-scheduling/blob/dev/docs/content/developer-guide/ai-limits.md).
 
 Attachments are always enabled. Every upload is copied unchanged into the
-disposable sandbox, where the agent can inspect it with Pi-compatible tools.
+disposable sandbox, where the assistant can inspect it with Pi-compatible tools.
 
 ### Model and reasoning selection
 
@@ -645,7 +645,7 @@ backend restarts. Model settings are separate from expanding returned reasoning
 text. Smaller context windows remain subject to the provider's input limits. The
 chat reports the selected model's context limit when available.
 
-The agent automatically summarizes older conversation context before requests
+The assistant automatically summarizes older conversation context before requests
 approach that limit. It retains recent tool exchanges and native reasoning for
 compatible models. Summaries preserve goals, constraints, decisions, pending
 work, and file context. Current Schedule Spec and file status stay in each request.

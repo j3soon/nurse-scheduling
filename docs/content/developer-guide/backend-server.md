@@ -141,7 +141,9 @@ Cancellation is available for every running job. It immediately terminates the
 optimization process tree, uses error code `cancelled`, and discards the result
 and artifact. Early completion requires solver support and sets a control flag
 without adding another lifecycle state. If a current result is available, the
-job later becomes `completed`.
+job later becomes `completed`. A feasible result uses `user_requested` only
+when the solver observed the stop request during search. A request during
+output preparation does not change the termination reason.
 
 ### Timeout enforcement
 

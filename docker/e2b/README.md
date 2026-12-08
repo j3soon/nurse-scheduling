@@ -94,6 +94,6 @@ cd core
 RUN_E2B_INTEGRATION=1 pytest -q tests/test_ai_sandbox_e2b_live.py
 ```
 
-`E2BSandboxBackend` is the current cloud adapter. Agent code depends only on
-the provider-neutral `SandboxBackend` contract so future self-hosted E2B or
+`E2BSandboxBackend` is the current cloud adapter. Workspace execution depends only on the
+provider-neutral `SandboxBackend` contract so future self-hosted E2B or
 remote gVisor adapters can be added independently.

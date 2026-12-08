@@ -78,6 +78,16 @@ class OptimizationRunner:
             data = serialize_solver_progress(payload, include_export_summary=True)
             event_callback("job.progressed", data, payload.currentBestScore)
 
+        solver_observed_stop = False
+
+        def observe_stop_request() -> bool:
+            # A click during output preparation must not change why search ended.
+            nonlocal solver_observed_stop
+            if should_stop is not None and should_stop():
+                solver_observed_stop = True
+                return True
+            return False
+
         try:
             schedule_result = scheduler.schedule(
                 file_content=input_bytes,
@@ -85,13 +95,12 @@ class OptimizationRunner:
                 timeout=job.request.timeout_seconds,
                 solver=job.request.solver,
                 progress_callback=publish_progress,
-                should_stop=should_stop,
+                should_stop=observe_stop_request if should_stop is not None else None,
             )
         except (YAMLError, ValidationError, InputValidationError, ScheduleSpecTooComplexError) as error:
             # The submitted scenario is unusable, so report a client input
             # problem rather than letting the worker record an internal failure.
             return JobFailure(code="invalid_input", message=str(error))
-        stop_requested_when_solver_returned = should_stop is not None and should_stop()
 
         normalized_status = schedule_result.solver_status
         if normalized_status == "INFEASIBLE":
@@ -119,7 +128,7 @@ class OptimizationRunner:
         outcome = OptimizationOutcome.OPTIMAL if normalized_status == "OPTIMAL" else OptimizationOutcome.FEASIBLE
         if outcome == OptimizationOutcome.OPTIMAL:
             termination_reason = "optimality_proven"
-        elif stop_requested_when_solver_returned:
+        elif solver_observed_stop:
             termination_reason = "user_requested"
         else:
             termination_reason = "solver_timeout"

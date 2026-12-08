@@ -121,7 +121,7 @@ class SandboxAttachmentUnavailableError(SandboxError):
 
 
 class SandboxDownloadValidationError(SandboxDownloadError):
-    """The agent generated a ZIP that violates the download contract."""
+    """The assistant generated a ZIP that violates the download contract."""
 
 
 class SandboxCandidateError(SandboxError):

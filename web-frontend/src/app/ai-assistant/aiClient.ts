@@ -62,11 +62,12 @@ export interface OptimizationActivity {
   state: string;
   terminal: boolean;
   downloadable: boolean;
+  scoreCurve?: OptimizationProgressPoint[];
   createdAt?: string;
   startedAt?: string;
   finishedAt?: string;
   elapsedSeconds?: number;
-  finishNowRequestedBy?: 'user' | 'agent';
+  finishNowRequestedBy?: 'user' | 'assistant';
   earlyCompletionAvailable?: boolean;
   result?: { outcome?: string; score?: number; solverStatus?: string; terminationReason?: string };
   error?: { code?: string; message?: string };
@@ -297,6 +298,7 @@ interface SsePayload {
   request?: unknown;
   backend?: unknown;
   progress?: unknown;
+  score_curve?: unknown;
   created_at?: unknown;
   started_at?: unknown;
   finished_at?: unknown;
@@ -511,6 +513,11 @@ function numberField(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
+export function isOptimizationScorePoint(value: unknown): value is OptimizationProgressPoint {
+  return isRecord(value) && numberField(value.currentBestScore) !== undefined
+    && typeof value.elapsedSeconds === 'number' && Number.isFinite(value.elapsedSeconds) && value.elapsedSeconds >= 0;
+}
+
 function optimizationDetails(payload: SsePayload): Partial<OptimizationActivity> {
   const result = record(payload.result);
   const error = record(payload.error);
@@ -518,15 +525,17 @@ function optimizationDetails(payload: SsePayload): Partial<OptimizationActivity>
   const backend = record(payload.backend);
   const claimed = record(backend.claimed_performance);
   const score = numberField(claimed.score);
+  const curve = payload.score_curve;
   const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined;
   return {
     createdAt: timestamp(payload.created_at),
     startedAt: timestamp(payload.started_at),
     finishedAt: timestamp(payload.finished_at),
     elapsedSeconds: numberField(payload.elapsed_seconds),
-    finishNowRequestedBy: payload.finish_now_requested_by === 'user' || payload.finish_now_requested_by === 'agent'
+    finishNowRequestedBy: payload.finish_now_requested_by === 'user' || payload.finish_now_requested_by === 'assistant'
       ? payload.finish_now_requested_by : undefined,
     earlyCompletionAvailable: record(payload.controls).early_completion_available === true,
+    ...(Array.isArray(curve) && curve.every(isOptimizationScorePoint) ? { scoreCurve: curve } : {}),
     ...(payload.result ? { result: {
       outcome: textField(result.outcome),
       score: numberField(result.score),
@@ -750,13 +759,8 @@ export function decodeEvent(eventType: string, payload: SsePayload): SessionEven
       },
     });
   } else if (eventType === 'optimization_progress' && typeof payload.job_id === 'string') {
-    const point = payload.progress as Record<string, unknown> | null | undefined;
-    if (
-      typeof point === 'object' && point !== null
-      && typeof point.currentBestScore === 'number' && Number.isFinite(point.currentBestScore)
-      && typeof point.elapsedSeconds === 'number' && Number.isFinite(point.elapsedSeconds)
-      && point.elapsedSeconds >= 0
-    ) {
+    const point = payload.progress;
+    if (isOptimizationScorePoint(point)) {
       emit({
         type: 'optimization_progress',
         activity: {

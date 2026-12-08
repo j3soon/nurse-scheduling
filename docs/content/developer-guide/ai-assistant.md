@@ -1,7 +1,7 @@
 # AI Assistant Backend
 
-The AI assistant is a separate FastAPI application that answers text questions
-about one Schedule Spec snapshot. Its ASGI entry point is
+The AI Assistant runs in a separate FastAPI application that answers text
+questions about one Schedule Spec snapshot. Its ASGI entry point is
 `nurse_scheduling.ai_serve:app`. It does not import the optimization server or
 use its Redis data.
 
@@ -197,7 +197,7 @@ and idle session eviction until the session expires. Removing a file detaches it
 from future turns but preserves its archive. Without PostgreSQL,
 they remain in process memory only. Conversation context keeps filenames and attachment markers,
 while recovery entries can retain inspected document content and tool output.
-The prompt gives the agent workspace paths for Schedule Specs and attachments.
+The prompt gives the assistant workspace paths for Schedule Specs and attachments.
 
 Persisted uploads keep only metadata in live sessions and run snapshots.
 Recovery and text-only responses do not read their bytes. Sandbox hydration
@@ -221,15 +221,19 @@ uses no model call or sandbox, and cancelled jobs do not start a result review.
 It leaves an active chat response running.
 
 **Finish now** posts to `/v1/sessions/{id}/optimizations/{job_id}/finish-now` through
-that same transport. The agent uses `optimizer(action="finish_now")`. Both paths
-record `finish_now_requested_by` as `user` or `agent` for the result review and
-chat archive. The solver's `termination_reason` remains authoritative, including
-when it finishes before the control request returns. A failed request allows a
-retry. Repeated requests do not resubmit an accepted control.
+that same transport. The assistant uses `optimizer(action="finish_now")`. Both paths
+record `finish_now_requested_by` as `user` or `assistant`. The optimizer summary
+in the chat and its exports displays `assistant` as **AI Assistant**. The
+solver's `termination_reason` remains authoritative, including when it finishes
+before the control request returns. The completion message sent to the assistant
+opens with the user's **Finish now** click only when the solver reports early
+completion. If the solver proves optimality, the opening reports that outcome.
+A failed request allows a retry. Repeated requests do not resubmit an accepted
+control.
 
 Status events retain backend creation, start, and finish timestamps. The widget
 updates elapsed running time locally each second and shows waiting time before
-a job starts. Completion events, agent reviews, and exports include
+a job starts. Completion events, assistant reviews, and exports include
 `elapsed_seconds`, measured from the backend start to finish timestamps.
 
 <figure markdown="1" id="ai-optimizer">
@@ -342,7 +346,7 @@ also stop 120 seconds after the first failure, because a waiting run holds a
 shared run slot and its sandbox. Each retry adds a chat notice with its delay
 and attempt number. Stop interrupts backoff and streaming. Each attempt keeps
 its own cost record and the same session ID. The adapter uses one retry budget
-instead of stacking SDK retries with whole-agent retries.
+instead of stacking SDK retries with retries of an entire run.
 
 After interrupted output, the adapter retries the original request. Failed attempts
 stay in the audit transcript but are omitted from model requests. The frontend
@@ -514,10 +518,10 @@ contain `bash`, `edit`, or `write` remain sequential so filesystem mutations
 have deterministic ordering. E2B stays active for either kind of batch and
 pauses again before the next provider reasoning turn.
 
-An agent run spans the model/tool loop until the agent finishes. Pi uses a turn
-for one model response and its tool results. VM lifecycle code uses run.
+An AI Assistant run spans the model and tool loop until the response finishes.
+Pi uses a turn for one model response and its tool results. VM lifecycle code uses run.
 
-Agent runs default to a six-hour deadline (`AI_SANDBOX_TURN_TIMEOUT_SECONDS=21600`)
+Runs default to a six-hour deadline (`AI_SANDBOX_TURN_TIMEOUT_SECONDS=21600`)
 with defensive defaults of 2,000 tool rounds and 6,000 tool calls.
 The deadline includes provider responses, sandbox operations and paused time.
 Each optimizer follow-up is a separate run with its own limits. Stop still cancels
@@ -531,7 +535,7 @@ follow-up runs without a user message until the session reaches
 the defensive bound of 1,000 optimizer runs by default. Raise the concurrency limit
 when a deployment expects long runs, or lower the run deadline.
 
-The VM active timeout is independent of the agent run deadline. It is one
+The VM active timeout is independent of the run deadline. It is one
 hour, which is the E2B Hobby tier maximum. Timeout pauses the VM with memory
 preserved. Each auto-resume restarts the one-hour countdown, and the
 application pauses the VM after each tool batch. A long run reaches the timeout
@@ -580,7 +584,7 @@ submit optimizer jobs or establish a general cost or latency saving.
 
 Workbook imports must retain the required `at most one shift per day` rule,
 including imports that exclude optional staffing or rest rules. The import
-guidance asks the agent to derive request weights from each cell's formatting
+guidance asks the assistant to derive request weights from each cell's formatting
 and build the proposal from the source in code. The
 `workbook-import-first-valid-proposal` case improved from 0/3 to 3/3 against the
 previous full prompt. Explained and unexplained workbook controls passed 3/3
@@ -603,7 +607,7 @@ trigger and scope limits and has a separate evaluation witness. The combined
 `new-schedule-policy-intake` case also checks rest and fairness together.
 Declined-rule and explanation-only cases check that intake respects the user's scope.
 
-## Agent capabilities
+## AI Assistant capabilities {#agent-capabilities}
 
 After an accepted edit to `/workspace/schedule-spec.yaml`, the server refreshes
 `/workspace/schedule-context.json` when the Schedule Spec can compile. Request
@@ -640,7 +644,7 @@ it, and a trusted application validates every possible Schedule Spec change and 
 final candidate.
 
 Configured tool-round and tool-call limits bound the model-tool loop alongside
-per-command and complete agent-turn deadlines.
+deadlines for individual commands and the full run.
 One provider response has a defensive bound of 1,024 tool calls. Read-only
 batches run at most `AI_AGENT_MAX_PARALLEL_TOOLS` calls concurrently (default 16) and keep results in call order. Mixed or mutating
 batches run sequentially. A larger valid batch does not discard earlier workspace
@@ -652,7 +656,7 @@ The read tool recognizes JPEG, PNG, GIF, WebP, and BMP files. Its multimodal
 result lets the model inspect an image extracted from another file. The sandbox
 also includes optional helpers: `inspect_xlsx.py` reads every worksheet by
 default and shows formulas alongside their last-saved cached values, while
-`inspect_pdf.py` extracts text by page and can render a selected page. The agent
+`inspect_pdf.py` extracts text by page and can render a selected page. The assistant
 can write a focused parser in its sandbox when these helpers are insufficient.
 
 The XLSX inspector accepts `--range B3:D8` with `--sheet`, or a sheet-qualified
@@ -669,10 +673,10 @@ These checks used real provider requests and E2B commands with four case jobs.
 They did not submit optimizer jobs or establish a token or latency saving.
 The Nurse Scheduling adapter delegates file and command operations to
 `SandboxBackend`. `AI_SANDBOX_COMMAND_TIMEOUT_SECONDS` defaults to 60 seconds
-and caps each command at that duration. The agent can run many commands within
+and caps each command at that duration. The assistant can run many commands within
 the separate turn deadline. The E2B command wrapper combines stdout and stderr
 as they arrive, as Pi's live output stream does. Nonzero and missing command
-exit codes produce failed tool results that the agent can read before
+exit codes produce failed tool results that the assistant can read before
 continuing. GIF detection requires a complete GIF87a or GIF89a signature.
 
 The v1.0.0 comparison covers all four tools, image detection and processing,
@@ -685,7 +689,7 @@ renderers and middle truncation are not used by these tools.
 
 ## Autonomous roster validation
 
-The agent helps build and edit Schedule Spec by identifying missing requirements,
+The assistant helps build and edit Schedule Spec by identifying missing requirements,
 ambiguities and possible oversights. It asks about unexplained items, groups,
 roles and qualifications without inventing rules. Clarification takes priority
 over automatic optimization even when the available data is sufficient for the
@@ -693,12 +697,12 @@ optimizer. Overlooked requirements can make its output unusable and waste
 compute and user time. Unspecified rules need confirmation before being treated
 as unrestricted or informational.
 
-The agent clarifies ambiguous goals or requested actions. It can apply clear
+The assistant clarifies ambiguous goals or requested actions. It can apply clear
 edits within the stated requirements and flag missing data. It waits for pending answers before
 optimizing unless the user explicitly asks to optimize or proceed despite the
 unknowns. Requests not to optimize still apply.
 
-Once the necessary questions are answered, the agent validates its Schedule Spec
+Once the necessary questions are answered, the assistant validates its Schedule Spec
 changes by optimizing and inspecting the output. It can adjust the Schedule Spec or
 optimizer within the agreed requirements and repeat. New questions that need
 user judgment pause the loop unless the user explicitly asks to proceed without
@@ -736,7 +740,7 @@ computes no hash, because `crypto.subtle` is missing on plain-HTTP LAN origins.
 AI runs belong to the server and continue without a browser connection. Browser
 edits, Undo, notices, and reconnects do not start, stop, or gate a run. Send
 synchronizes the current browser YAML through `PUT /v1/sessions/{id}/schedule_spec`
-before its next user-requested run, and records an app event for the agent.
+before its next user-requested run, and records an app event for the assistant.
 An update that arrives during a run does not change that run. The backend keeps
 only the latest such update and applies it after the run's entries, unless the
 run applied its own Schedule Spec, which then replaces it.
@@ -948,13 +952,13 @@ The survey covers both the coding agent and its separate durable package:
 | Give entries identity and order. | Use session-local conversation sequence numbers and timestamps. Keep one session event cursor separate from conversation identity. |
 | Store task and submission state explicitly. | Keep unique client message IDs and explicit execution status in runs. Store accepted questions as typed conversation entries. The existing Stop records handle requests that arrive before acceptance. |
 | Save completed messages. | Queue typed session entries when model responses end and save live publications through an asynchronous replay writer. Final outcome writes include the resulting state and pending entries. A failed recovery write produces a warning and remains eligible for retry. |
-| Support session branches and a general durable task framework. | Keep linear conversations and the existing agent and optimizer workers. Branches, generic tasks, watches, documents, and Pi's SQLite runtime add machinery this app does not need. |
+| Support session branches and a general durable task framework. | Keep linear conversations and the existing AI Assistant and optimizer workers. Branches, generic tasks, watches, documents, and Pi's SQLite runtime add machinery this app does not need. |
 | Store content with associated metadata. | Keep one recovery history. Store reporting metadata on sessions and runs, without separate copies of questions and answers in audit tables. |
 
 This aligns the storage and replay principles without importing Pi's runtime
-or changing the frontend protocol. A browser disconnect leaves the accepted
-agent running. A backend process crash recovers saved content and marks
-interrupted work failed. It does not rerun model calls or mutating tools.
+or changing the frontend protocol. An accepted run continues if the browser
+disconnects. After a backend process crash, the server recovers saved content
+and marks interrupted work as failed. It does not rerun model calls or mutating tools.
 
 ### Inspect recent user prompts
 
@@ -1119,7 +1123,7 @@ session, 10 GB by default. It counts every stored upload, generated ZIP, and
 optimizer file, including removed files, because removal keeps the stored copy.
 A full session refuses new uploads with HTTP 413. It keeps the answer without a
 new generated ZIP, and an optimizer result that cannot be stored reports this
-limit to the agent. Restore recounts the stored bytes from `chat_files`.
+limit to the assistant. Restore recounts the stored bytes from `chat_files`.
 `/capabilities.file_attachments` publishes `max_files`, `max_bytes_per_file`,
 and `max_bytes_per_session`.
 The browser checks existing uploads and selected files against these limits.
@@ -1165,7 +1169,7 @@ input.
 
 The backend does not append automatic status messages or restore workspace facts
 lost during compaction. Historical status messages remain unchanged. Each VM
-receives `TZ` once at creation from the browser timezone. The agent can use bash
+receives `TZ` once at creation from the browser timezone. The assistant can use bash
 `date` when it needs the current date or time.
 
 Defensive history and memory limits refuse new work without discarding completed
@@ -1211,7 +1215,7 @@ curl -H "Authorization: Bearer ${AI_AUTH_TOKEN}" \
   to store it unencrypted on that device. A stored token is scoped to the AI
   endpoint that requested it. AI keys are independent from optimizer keys,
   although an operator may configure equal values.
-- E2B Cloud is currently the only sandbox backend. The agent depends on the
+- E2B Cloud is currently the only sandbox backend. The assistant depends on the
   project `SandboxBackend` contract so a future self-hosted E2B or remote gVisor
   backend does not require changing model logic.
 - The trusted application creates E2B sandboxes with outbound Internet access
@@ -1278,7 +1282,7 @@ not change the production prompts or connect to a production database.
 
 ## Mapping to Pi
 
-The agent/session boundaries and selected tool ports follow
+The execution and session boundaries and selected tool ports follow
 [Pi v1.0.0][pi-release] (`a13d35a`). This comparison covers its public agent loop
 and coding-agent session. Source links are pinned to the full release commit.
 These are architectural counterparts, not identical APIs.
@@ -1309,7 +1313,7 @@ The investigated alternatives below were not adopted, except where noted:
 - **Separate steering and follow-up queues.** The browser offers one queue
   action. Optimizer results start a fresh run because they can arrive after the
   run ends and must see the current Schedule Spec.
-- **Summary compaction.** The agent now summarizes older context and retains recent
+- **Summary compaction.** The assistant now summarizes older context and retains recent
   tool exchanges. Hard session retention limits still bound service memory.
 - **Central schema validation of tool arguments.** The ported Pi tools already
   validate with Pi's wording and accept the compatibility shapes Pi's

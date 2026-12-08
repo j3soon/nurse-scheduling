@@ -525,6 +525,28 @@ def test_optimizer_error_continuations_cannot_add_export_fields(format):
         assert "- **Outcome:**" not in rendered and "- **Backend version:**" not in rendered
 
 
+def test_optimizer_export_names_the_ai_assistant_as_the_finish_requester():
+    snapshot = saved_case("saved-rich")
+    snapshot["runs"] = []
+    snapshot["events"] = [
+        {
+            "type": "optimization",
+            "occurred_at": snapshot["snapshot_at"],
+            "data": {
+                "job_id": "finished",
+                "state": "completed",
+                "terminal": True,
+                "downloadable": False,
+                "finish_now_requested_by": "assistant",
+            },
+        }
+    ]
+    html = build_saved_chat_export(snapshot, "html")
+    markdown = build_saved_chat_export(snapshot, "markdown")
+    assert re.search(r"<dt[^>]*>Finish now requested by:</dt> <dd[^>]*>AI Assistant</dd>", html)
+    assert "- **Finish now requested by:** AI Assistant" in markdown
+
+
 def test_saved_activity_keeps_the_live_view_model_input_and_app_notice_labels():
     snapshot = saved_case("default")
     run_id = next(event for event in snapshot["events"] if event["type"] == "run_start")["data"]["run_id"]

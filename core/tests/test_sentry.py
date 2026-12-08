@@ -20,6 +20,7 @@
 # This test is mostly AI generated.
 
 import asyncio
+import json
 import subprocess
 import sys
 import types
@@ -27,13 +28,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-import sentry_sdk.scrubber  # noqa: F401 - init_sentry loads it while tests fake sentry_sdk.
+import sentry_sdk.integrations.logging  # noqa: F401 - init_sentry loads it while tests fake sentry_sdk.
 from ruamel.yaml import YAML
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from nurse_scheduling.loader import _load_yaml
 from nurse_scheduling.sentry import (
-    _redact_stream_token,
+    _scrub_event,
+    _scrub_span,
     capture_invalid_request,
     capture_optimize_exception,
     flush_sentry,
@@ -211,29 +213,29 @@ def test_init_sentry_configures_sdk_when_enabled(monkeypatch):
 
     init_sentry("v1.2.3")
 
-    scrubber = init_calls[0].pop("event_scrubber")
+    (integration,) = init_calls[0].pop("integrations")
+    assert integration.identifier == "logging"
     assert init_calls == [
         {
             "dsn": "https://backend-key@example.ingest.sentry.io/123",
             "environment": "production",
             "release": "custom-release",
-            "send_default_pii": True,
+            "data_collection": {
+                "http_bodies": ["incoming_request"],
+                "http_headers": {
+                    "request": {"mode": "denylist", "terms": ["cookie", "x_forwarded_for", "x-forwarded-for"]}
+                },
+                "stack_frame_variables": {"mode": "denylist", "terms": ["conninfo"]},
+            },
+            "attach_stacktrace": False,
             "traces_sample_rate": 1.0,
             "profile_session_sample_rate": 1.0,
             "profile_lifecycle": "trace",
-            "enable_logs": True,
-            # A stream token is a live credential and Sentry does not scrub a query string.
-            "before_send": _redact_stream_token,
-            "before_send_transaction": _redact_stream_token,
+            "before_send": _scrub_event,
+            "before_send_span": _scrub_span,
         }
     ]
     assert tags == [("app", "backend")]
-    # Logged database errors carry psycopg's connection settings in stack frame variables.
-    frame = {"vars": {"conninfo": "host=db password=hunter2", "params": {"host": "db", "password": "hunter2"}}}
-    event = {"exception": {"values": [{"stacktrace": {"frames": [frame]}}]}}
-    scrubber.scrub_event(event)
-    assert "hunter2" not in str(event)
-    assert frame["vars"]["params"]["host"] == "db"
 
 
 def test_init_sentry_accepts_service_tag(monkeypatch):
@@ -267,39 +269,6 @@ def test_init_sentry_adds_api_version_to_event_tags_and_log_attributes(monkeypat
     assert attributes == [("api_version", "0.2.0")]
 
 
-def test_init_sentry_can_disable_the_fastapi_integration(monkeypatch):
-    """Body-re-reading services opt out of the integration that drains multipart uploads."""
-    init_calls = []
-    fake_fastapi_integration = types.SimpleNamespace(FastApiIntegration=lambda: "fastapi-integration")
-    fake_sentry_sdk = types.SimpleNamespace(
-        init=lambda **kwargs: init_calls.append(kwargs),
-        set_tag=lambda _name, _value: None,
-        integrations=types.SimpleNamespace(fastapi=fake_fastapi_integration),
-    )
-    monkeypatch.setattr("nurse_scheduling.sentry._should_enable_sentry", lambda: True)
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry_sdk)
-    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations", fake_sentry_sdk.integrations)
-    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.fastapi", fake_fastapi_integration)
-
-    init_sentry("v1.2.3", fastapi_integration=False)
-
-    assert init_calls[0]["disabled_integrations"] == ["fastapi-integration"]
-
-
-def test_init_sentry_keeps_fastapi_integrations_by_default(monkeypatch):
-    init_calls = []
-    fake_sentry_sdk = types.SimpleNamespace(
-        init=lambda **kwargs: init_calls.append(kwargs),
-        set_tag=lambda _name, _value: None,
-    )
-    monkeypatch.setattr("nurse_scheduling.sentry._should_enable_sentry", lambda: True)
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry_sdk)
-
-    init_sentry("v1.2.3")
-
-    assert "disabled_integrations" not in init_calls[0]
-
-
 def test_stream_token_redaction_decodes_parameter_names():
     query = "x=1&%74oken=live-secret&TOKEN=second-secret&x=2"
     url = f"https://example.test/events?{query}"
@@ -316,10 +285,11 @@ def test_stream_token_redaction_decodes_parameter_names():
             ]
         },
     }
+    span = {"attributes": {"http.query": f"?{query}", "url.query": query, "url.full": url}}
 
-    redacted = _redact_stream_token(event, {})
     expected = "x=1&%74oken=[Filtered]&TOKEN=[Filtered]&x=2"
     expected_url = f"https://example.test/events?{expected}"
+    redacted = _scrub_event(event, {})
     assert redacted["request"]["query_string"] == expected
     assert redacted["request"]["url"] == expected_url
     for data in (
@@ -332,6 +302,22 @@ def test_stream_token_redaction_decodes_parameter_names():
     crumb_data = redacted["breadcrumbs"]["values"][0]["data"]
     assert crumb_data["url"] == expected_url
     assert crumb_data["query_string"] == expected
+    assert _scrub_span(span, {})["attributes"] == {
+        "http.query": f"?{expected}",
+        "url.query": expected,
+        "url.full": expected_url,
+    }
+
+
+def test_span_request_body_credentials_are_filtered():
+    # FastAPI stores even a body that it rejects with 422 in this span attribute.
+    body = {"name": "probe", "password": "body-secret", "items": [{"api_key": "key-secret"}]}
+    span = {"attributes": {"http.request.body.data": json.dumps(body)}}
+    scrubbed = json.loads(_scrub_span(span, {})["attributes"]["http.request.body.data"])
+    assert scrubbed == {"name": "probe", "password": "[Filtered]", "items": [{"api_key": "[Filtered]"}]}
+
+    oversized = {"attributes": {"http.request.body.data": "[Exceeds maximum size]"}}
+    assert _scrub_span(oversized, {})["attributes"] == {"http.request.body.data": "[Exceeds maximum size]"}
 
 
 def test_init_sentry_keeps_shared_development_defaults(monkeypatch):
@@ -580,11 +566,14 @@ from nurse_scheduling.service_logging import configure_service_logging
 os.environ.pop("SENTRY_RELEASE", None)
 captured = []
 captured_events = []
+captured_spans = []
 original_init = sentry_sdk.init
 
 def capture_init(**kwargs):
     original_before_send = kwargs["before_send"]
+    original_before_send_span = kwargs["before_send_span"]
     kwargs["before_send"] = lambda event, hint: captured_events.append(original_before_send(event, hint)) or event
+    kwargs["before_send_span"] = lambda span, hint: captured_spans.append(original_before_send_span(span, hint)) or span
     return original_init(
         **kwargs, transport=lambda envelope: None,
         before_send_log=lambda log, hint: captured.append(log) or log,
@@ -597,6 +586,19 @@ logger = logging.getLogger("nurse_scheduling.ai")
 configure_service_logging(logger)
 assert logging.getLogger().level == logging.WARNING
 logger.info("service started")
+logger.error("service error")
+
+def fail_database_call():
+    # Logged database errors carry psycopg's connection settings in stack frame variables.
+    conninfo = "host=db password=dsn-probe"
+    params = {"host": "db", "password": "params-probe"}
+    raise ValueError("database probe")
+
+with sentry_sdk.start_span(name="stream probe", attributes={"url.full": "https://example.test/events?token=span-probe"}):
+    try:
+        fail_database_call()
+    except ValueError:
+        sentry_sdk.capture_exception()
 sentry_sdk.capture_message("service event")
 sentry.flush_sentry()
 record = next(log for log in captured if log["body"] == "service started")
@@ -605,6 +607,15 @@ assert record["attributes"]["api_version"] == "0.2.0"
 event = next(event for event in captured_events if event.get("message") == "service event")
 assert event["release"] == record["attributes"]["sentry.release"]
 assert event["tags"]["api_version"] == "0.2.0"
+assert "threads" not in event
+assert any(event.get("logentry", {}).get("formatted") == "service error" for event in captured_events)
+db_error = next(event for event in captured_events if event.get("exception"))
+frame = db_error["exception"]["values"][0]["stacktrace"]["frames"][-1]
+assert frame["vars"]["conninfo"] == "[Filtered]"
+assert "params-probe" not in str(frame["vars"]["params"])
+assert frame["vars"]["params"]["host"] == "'db'"
+span = next(span for span in captured_spans if span["name"] == "stream probe")
+assert span["attributes"]["url.full"] == "https://example.test/events?token=[Filtered]"
 
 root = logging.getLogger()
 handler = logging.StreamHandler(io.StringIO())
@@ -615,4 +626,54 @@ assert root.handlers == [handler]
 assert root.level == logging.ERROR
 assert logger.level == logging.INFO
 """
-    subprocess.run([sys.executable, "-c", script], check=True, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-c", script], check=False, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
+def test_ai_preserves_multipart_upload_limits_with_sentry_enabled():
+    script = """
+import asyncio
+import httpx
+import sentry_sdk
+from sentry_sdk.integrations.fastapi import FastApiIntegration
+from nurse_scheduling import sentry
+from tests.test_ai_basic import AI_AUTH_HEADERS, FakeProvider, create_test_app, make_settings, schedule_spec_yaml
+
+original_init = sentry_sdk.init
+sentry_sdk.init = lambda **kwargs: original_init(**kwargs, transport=lambda envelope: None)
+sentry._should_enable_sentry = lambda: True
+
+async def exercise():
+    app = create_test_app(settings=make_settings(max_attachment_bytes=4, max_attachment_files=2), provider=FakeProvider())
+    assert sentry_sdk.get_client().get_integration(FastApiIntegration) is not None
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver", headers=AI_AUTH_HEADERS
+    ) as client:
+        session = await client.post("/v1/sessions", json={"schedule_spec_yaml": schedule_spec_yaml()})
+        assert session.is_success, session.text
+        url = f"/v1/sessions/{session.json()['id']}/uploads"
+        accepted = await asyncio.wait_for(
+            client.post(url, files={"files": ("four.txt", b"1234", "text/plain")}), timeout=5,
+        )
+        assert accepted.status_code == 201, accepted.text
+        small_oversized = await client.post(url, files={"files": ("five.txt", b"12345", "text/plain")})
+        assert small_oversized.status_code == 413, small_oversized.text
+
+        async def chunks():
+            yield b'--probe\\r\\nContent-Disposition: form-data; name="files"; filename="large.txt"\\r\\n\\r\\n'
+            for _ in range(10):
+                yield b"x" * 10_000
+            yield b"\\r\\n--probe--\\r\\n"
+
+        oversized = await asyncio.wait_for(
+            client.post(url, content=chunks(), headers={"Content-Type": "multipart/form-data; boundary=probe"}),
+            timeout=5,
+        )
+        assert oversized.status_code == 413, oversized.text
+        assert (await client.get(url)).json() == accepted.json()
+
+asyncio.run(exercise())
+sentry.flush_sentry()
+"""
+    result = subprocess.run([sys.executable, "-c", script], check=False, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr

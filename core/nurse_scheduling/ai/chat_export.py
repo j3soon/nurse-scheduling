@@ -34,6 +34,7 @@ from markdown_it.tree import SyntaxTreeNode
 
 from ..version import REPOSITORY_ROOT
 from .chat_projection import project_saved_chat
+from .session_events import OptimizerScorePoint
 
 MAX_MARKDOWN_DEPTH = 64
 
@@ -56,6 +57,32 @@ def _number(value) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+def _optimizer_score_curve_html(points: list[OptimizerScorePoint]) -> str:
+    if len(points) < 2:
+        return ""
+    first_time = points[0]["elapsedSeconds"]
+    duration = points[-1]["elapsedSeconds"] - first_time
+    minimum = min(point["currentBestScore"] for point in points)
+    score_range = max(point["currentBestScore"] for point in points) - minimum
+    coordinates = []
+    for index, point in enumerate(points):
+        time_fraction = (point["elapsedSeconds"] - first_time) / duration if duration else index / (len(points) - 1)
+        score_fraction = (point["currentBestScore"] - minimum) / score_range if score_range else 0.5
+        x = 4 + time_fraction * 324
+        y = 46 - score_fraction * 42
+        coordinates.append((f"{x:.3f}", f"{y:.3f}"))
+    points_attribute = " ".join(f"{x},{y}" for x, y in coordinates)
+    last_x, last_y = coordinates[-1]
+    return (
+        '<figure class="optimizer-score-chart"><figcaption>Best score over time</figcaption>'
+        '<svg role="img" aria-label="Optimization score trend" viewBox="0 0 332 60" width="332" height="60">'
+        '<line x1="2" y1="55" x2="330" y2="55" />'
+        f'<polyline points="{points_attribute}" fill="none" stroke="currentColor" stroke-width="2.5" '
+        'stroke-linecap="round" stroke-linejoin="round" />'
+        f'<circle cx="{last_x}" cy="{last_y}" r="3.6" /></svg></figure>'
+    )
 
 
 def _fixed(value: float, places: int) -> str:
@@ -1022,7 +1049,17 @@ def build_html_chat(messages, metadata):
                 + escape_html(summary or "[No message text]")
                 + "</p>"
                 + ('<dl class="optimizer-details">' + rows + "</dl>" if rows else "")
+                + _optimizer_score_curve_html(message.get("optimizerScoreCurve", []))
             )
+            if workbook_url := message.get("optimizerWorkbookUrl"):
+                timeline += (
+                    f'<a class="optimizer-download" href="{escape_html(workbook_url, react=True)}" download>'
+                    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
+                    '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'
+                    "</svg>Download schedule</a>"
+                )
         else:
             timeline = '<p class="plain-content">' + escape_html(message["content"] or "[No message text]") + "</p>"
         status, timing = "", ""

@@ -139,21 +139,21 @@ stderr. Do not replace an explicitly selected file with a fallback.
 - Initialize Sentry with the application build version, not the API version.
   Standalone services use `version.get_app_version()` and keep a distinct `app`
   tag. API services also pass their API version for event tags and log attributes.
-- Services that re-read raw request bodies with a custom `Request` wrapper, such
-  as the AI upload endpoint, must initialize Sentry with
-  `fastapi_integration=False`. The SDK's FastApiIntegration reads
-  `request.json()`/`request.form()` before the handler, which drains the body
-  stream and hangs the re-read.
-- `_should_enable_sentry()` disables Sentry under pytest, so integration
-  wiring bugs only surface in deployed environments. After changing
-  `init_sentry` options or integration flags, smoke-test the affected
-  endpoints on a staging deploy.
+- `_should_enable_sentry()` disables Sentry under pytest. Test integration
+  wiring with the real SDK and a local transport in a subprocess. After
+  changing `init_sentry` options or integration flags, smoke-test the
+  affected endpoints on a staging deploy.
   Use `configure_service_logging` for the shared service logging defaults.
   Short-lived services flush Sentry in a `finally` block before exit.
 - Log a caught failure with its exception through `logger.exception` or
   `exc_info`. Do not drop the exception or keep only its type to keep data out
   of logs, because sending that data to Sentry is acceptable. Keep credentials
-  out with the `event_scrubber` in `init_sentry` instead.
+  out with the SDK collection settings and the event and span callbacks in `init_sentry`.
+- In telemetry reviews, treat cookies that grant access as credentials. This
+  includes `nurse_scheduling_ai_owner`, even though chat does not require an
+  account. Check headers, parsed cookies, request bodies, and exception locals
+  separately in emitted events and spans. Filtering a header does not filter
+  the other copies.
 
 ## Server Job Processes
 - `run_optimization_process` owns its optimization process tree through
@@ -194,7 +194,7 @@ and current session recovery working.
   references, and these transition instructions in the dedicated removal
   branch after this branch is merged.
 - Prioritize maintainability, readability, and simplicity. Avoid over-engineering.
-  Follow Pi agent v1.0.0 across all aspects of AI agent design and behavior.
+  Follow Pi v1.0.0 for the AI Assistant's design and behavior.
   Add a limit or restriction only when a concrete service requirement makes it
   necessary.
   Prefer the simplest implementation that preserves the upstream design.
@@ -410,7 +410,7 @@ and current session recovery working.
   exact paths when available.
 - Keep bundled attachment helpers general and optional. Preserve meaningful
   source data such as spreadsheet formulas and cached values, report truncation,
-  and let the agent write a focused sandbox parser when a helper is insufficient.
+  and let the assistant write a focused sandbox parser when a helper is insufficient.
   Check the helper catalog and `--help` before generating read-only parsing or
   counting code. Add recurring missing operations to a maintained inspector.
   Keep source inspection separate from Schedule Spec construction and policy audits.
@@ -426,8 +426,8 @@ and current session recovery working.
   schedule-specific calculations separate when they require schedule context.
   Group related schedule analyses in one inspector when they share an assignment
   reader and source context.
-- Keep the agent run deadline separate from the sandbox provider's continuous
-  runtime limit. Paused time still counts toward the agent run deadline.
+- Keep the run deadline separate from the sandbox provider's continuous
+  runtime limit. Paused time still counts toward the run deadline.
 - Separate command execution deadlines from provider connection timeouts. Reuse a
   sandbox after a command timeout only when process cleanup is verified. Keep
   shell commands single-attempt because a lost acknowledgement does not prove
@@ -494,7 +494,7 @@ and current session recovery working.
   both frontend validation and the case grader. Check cell-to-format associations
   and finite weights, not just whether the inspector reports colors.
 - Reuse production response formatters in controlled evaluations. Shortened mock
-  replies can change the agent's decisions.
+  replies can change the assistant's decisions.
 - Treat one provider pass as a smoke check. Before claiming a tuning improvement,
   repeat affected cases at least three times with the same concurrency and compare
   pass rate, infrastructure failures, turns, and tokens with a recorded baseline.
@@ -522,7 +522,7 @@ and current session recovery working.
   Missing health uses a conservative fallback of at most four jobs. Keep
   concurrency equal across variants when comparing performance.
 - Pair ambiguous-language cases with exact-target controls so clarification
-  guidance does not teach the agent to ask when the user already supplied a
+  guidance does not teach the assistant to ask when the user already supplied a
   unique ID. Keep structurally different fixtures under a `holdout` tag. Do not
   tune prompts directly against one held-out trajectory.
 - Keep `nurse_scheduling/ai/prompts/system-steps.json` aligned with the ordered
@@ -571,11 +571,11 @@ and current session recovery working.
   fragments. Strip their leading provenance comments during assembly, preserving
   instruction comments and the model-facing clause hashes.
 - Supply app identity and enabled capabilities from server-known facts. Test
-  whether the agent knows its role, rather than guessing from available tools
+  whether the assistant knows its role, rather than guessing from available tools
   or asking the user to inspect the UI. Keep navigation advice valid for someone
   on another page.
 - Set the sandbox `TZ` environment once at creation from the browser timezone.
-  Let the agent use `date` for the current instant. Do not inject automatic
+  Let the assistant use `date` for the current instant. Do not inject automatic
   status messages or reconstruct facts lost during compaction. Preserve historical
   status entries and ordinary app events. Test that
   separate provider requests preserve their shared prefix until compaction or trimming.
@@ -825,7 +825,7 @@ and current session recovery working.
   intended behavior. Do not weaken assertions to hide a live behavior failure.
   When only a judge rubric changes, use `tests.ai.judge.evaluate` to regrade
   saved replies first. Include known failures and valid alternatives before
-  starting new live agent runs.
+  starting new live AI Assistant runs.
   Before claiming that an edit to an existing testcase improves its pass rate,
   compare old and new results under the same model and settings. Regrade the
   same saved replies for rubric edits, then repeat live runs for prompt edits.

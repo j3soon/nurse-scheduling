@@ -4,8 +4,8 @@
 
 # Guide and prefix-cache experiments
 
-Before embedding a guide, check whether the current agent already reads it.
-Keep guide availability unchanged when comparing ways to direct the agent to
+Before embedding a guide, check whether the AI Assistant already reads it.
+Keep guide availability unchanged when comparing ways to direct the assistant to
 it. Separate gains from better answers, fewer document reads, and cache reuse.
 If testing cache reuse, verify provider usage and timing with matched cold and
 warm requests. Keep output length and shared prompt content comparable. A

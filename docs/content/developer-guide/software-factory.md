@@ -45,6 +45,17 @@ available to its process.
 
 ### T3 Code (experimental)
 
+Use T3 Code to switch between coding agents and accounts from one interface.
+Add a **provider instance** for each account or API configuration under
+**Settings → Providers**. For example, add separate Codex instances for your
+work and personal ChatGPT subscriptions. You can also use Claude Code, Google
+Antigravity, OpenCode, or Pi configured with your model provider's API key.
+Choose the instance you want in the model picker when you start a thread.
+
+See the [T3 Code setup guide](https://t3.codes/docs/install) for provider
+configuration and the [Codex account guide](https://t3.codes/docs/providers-codex#use-multiple-accounts)
+for setting up separate Codex logins.
+
 1. From the main clone's root on the Docker host, start
    [T3 Code](https://github.com/pingdotgg/t3code). Add `--build` to build
    the image first.
@@ -53,8 +64,9 @@ available to its process.
     ./scripts/run_t3code_container.sh
     ```
 
-2. Open the printed pairing URL on the host. Add `/app` as the project and
-   enable your agent under **Settings → Providers**.
+2. Open the printed pairing URL on the host. The first connection can take a
+   few minutes. Leave the page open while it connects, then add `/app` as the
+   project and enable your agent under **Settings → Providers**.
 3. Start a thread for the project and select **Full access** in the message
    composer.
 

@@ -317,9 +317,7 @@ def create_app(
 ) -> FastAPI:
     """Construct the independently deployable AI application."""
     app_version = get_app_version()
-    # The AI API re-reads upload request bodies, which the FastApiIntegration breaks.
-    # Remove this opt-out after https://github.com/getsentry/sentry-python/issues/7285 is fixed.
-    init_sentry(app_version, app="ai-backend", api_version=API_VERSION, fastapi_integration=False)
+    init_sentry(app_version, app="ai-backend", api_version=API_VERSION)
     configure_service_logging(logger)
     settings = settings or AiSettings.from_env()
     auth_token, auth_tokens = validate_ai_auth_credentials(
@@ -1012,7 +1010,7 @@ def create_app(
         http_request: Request,
         owner: str | None = Cookie(default=None, alias=OWNER_COOKIE),
     ) -> Response:
-        """Queue a follow-up for the next boundary in an active agent run."""
+        """Queue a follow-up for the next model-loop boundary in an active run."""
         message = _validate_question(request.message)
         session = store.require_owned(session_id, owner)
         session.observe_frontend_version(request.frontend_version, app.state.app_version)

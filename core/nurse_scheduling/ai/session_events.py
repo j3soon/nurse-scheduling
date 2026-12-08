@@ -218,7 +218,12 @@ class OptimizerTiming(TypedDict):
     started_at: str | None
     finished_at: str | None
     elapsed_seconds: float | None
-    finish_now_requested_by: Literal["user", "agent"] | None
+    finish_now_requested_by: Literal["user", "assistant"] | None
+
+
+class OptimizerScorePoint(TypedDict):
+    elapsedSeconds: float
+    currentBestScore: float
 
 
 class OptimizerStateUpdate(OptimizerTiming):
@@ -233,6 +238,7 @@ class OptimizerStateUpdate(OptimizerTiming):
     error: dict[str, Any] | None
     downloadable: bool
     controls: dict[str, Any]
+    score_curve: NotRequired[list[OptimizerScorePoint]]
 
 
 class OptimizerProgressUpdate(TypedDict):

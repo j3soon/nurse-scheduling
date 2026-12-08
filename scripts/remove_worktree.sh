@@ -7,15 +7,20 @@ set -euo pipefail
 
 usage() {
   echo 'Usage: scripts/remove_worktree.sh TYPE/NAME [--base REF] [--update-env-staging | --keep-env-staging]'
+  echo '       [--delete-chat-history]'
   echo 'Remove .worktrees/TYPE/NAME after checking that REF (default: dev) contains every branch commit.'
   echo 'Exit 3 without removing anything when the checkout changed docker/.env.staging.'
   echo 'Then rerun with --update-env-staging to copy that file to the main clone,'
   echo 'or with --keep-env-staging to leave the main copy unchanged.'
+  echo 'Exit 4 without removing anything when the checkout keeps local AI chat history'
+  echo 'in artifacts/dev-postgres. Stop its PostgreSQL server, then move that directory'
+  echo 'to keep the history, or rerun with --delete-chat-history.'
 }
 
 branch=''
 base_ref=dev
 env_choice=''
+delete_chat_history=false
 while (($#)); do
   case $1 in
     --help)
@@ -35,6 +40,10 @@ while (($#)); do
         exit 2
       fi
       env_choice=$choice
+      shift
+      ;;
+    --delete-chat-history)
+      delete_chat_history=true
       shift
       ;;
     -*)
@@ -83,6 +92,50 @@ fi
 if [[ -n "$(git -C "$worktree_path" status --porcelain)" ]]; then
   echo "The checkout has uncommitted or untracked changes: $worktree_path" >&2
   exit 1
+fi
+
+# Check everything before the first change, so that a refusal keeps the checkout
+# registered and complete.
+postgres_dir="$worktree_path/artifacts/dev-postgres"
+if [[ -e $postgres_dir ]]; then
+  if ! "$delete_chat_history"; then
+    {
+      echo "The checkout keeps local AI chat history in $postgres_dir."
+      echo 'If its PostgreSQL server is running, stop it in the dev container that started it.'
+      echo 'Then move that directory to keep the history, or rerun with --delete-chat-history.'
+    } >&2
+    exit 4
+  fi
+  # start_postgres.sh holds start.lock while it starts a server. Hold it until
+  # the checkout is removed, so that no server starts after the check below.
+  start_lock="$postgres_dir/start.lock"
+  if [[ -r $start_lock ]] && command -v flock > /dev/null; then
+    exec 9< "$start_lock"
+    if ! flock -n 9; then
+      echo 'PostgreSQL is starting in this checkout. Stop it with scripts/start_postgres.sh --stop, then retry.' >&2
+      exit 1
+    fi
+  fi
+  pid_file="$(find "$postgres_dir" -name postmaster.pid -print -quit 2> /dev/null || true)"
+  if [[ -n $pid_file ]]; then
+    echo "PostgreSQL still runs or did not stop cleanly: $pid_file" >&2
+    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+/data/postmaster\.pid$ ]]; then
+      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version.' >&2
+    else
+      echo "Use pg_ctl to stop the server for ${pid_file%/postmaster.pid} in the dev container that started it." >&2
+    fi
+    exit 1
+  fi
+fi
+# git worktree remove deregisters the checkout even when it cannot delete every file.
+uid="$(id -u)"
+if ((uid != 0)); then
+  blocked="$(find "$worktree_path" -type d \( ! -user "$uid" -o ! -perm -700 \) -print -quit 2> /dev/null || true)"
+  if [[ -n $blocked ]]; then
+    echo "This account cannot delete a directory in the checkout: $blocked" >&2
+    echo 'A dev container may have created it as root or postgres. Rerun this command in the container.' >&2
+    exit 1
+  fi
 fi
 
 hash_file() {

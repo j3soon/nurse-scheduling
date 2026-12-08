@@ -185,7 +185,7 @@ describe('AiAssistantPage', () => {
     const user = userEvent.setup();
     render(<AiAssistantPage />);
 
-    const tokenButton = await screen.findByRole('button', { name: 'Enter token for AI assistant' });
+    const tokenButton = await screen.findByRole('button', { name: 'Enter token for AI Assistant' });
     const composer = screen.getByRole('textbox', { name: 'Ask about the current Schedule Spec' });
     expect(composer).toBeEnabled();
     await user.type(composer, 'Who works?');
@@ -194,8 +194,8 @@ describe('AiAssistantPage', () => {
     expect(mockCreateSession).not.toHaveBeenCalled();
     expect(composer).toHaveValue('Who works?');
     await user.click(tokenButton);
-    await user.type(screen.getByLabelText('Token for AI assistant'), 'ai-session-token');
-    await user.click(screen.getByRole('button', { name: 'Save token for AI assistant' }));
+    await user.type(screen.getByLabelText('Token for AI Assistant'), 'ai-session-token');
+    await user.click(screen.getByRole('button', { name: 'Save token for AI Assistant' }));
 
     expect(screen.getByText('Token set for this session')).toBeInTheDocument();
     expect(window.localStorage.getItem('nurse-scheduling-ai-auth')).toBeNull();
@@ -218,10 +218,10 @@ describe('AiAssistantPage', () => {
     const user = userEvent.setup();
     render(<AiAssistantPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Enter token for AI assistant' }));
-    await user.type(screen.getByLabelText('Token for AI assistant'), 'remembered-ai-token');
+    await user.click(await screen.findByRole('button', { name: 'Enter token for AI Assistant' }));
+    await user.type(screen.getByLabelText('Token for AI Assistant'), 'remembered-ai-token');
     await user.click(screen.getByRole('checkbox', { name: /remember on this device/i }));
-    await user.click(screen.getByRole('button', { name: 'Save token for AI assistant' }));
+    await user.click(screen.getByRole('button', { name: 'Save token for AI Assistant' }));
 
     expect(screen.getByText('Token saved on this device')).toBeInTheDocument();
     expect(screen.getByText('Token saved on this device').compareDocumentPosition(
@@ -241,16 +241,16 @@ describe('AiAssistantPage', () => {
     const user = userEvent.setup();
     render(<AiAssistantPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Enter token for AI assistant' }));
-    await user.type(screen.getByLabelText('Token for AI assistant'), 'stale-ai-token');
-    await user.click(screen.getByRole('button', { name: 'Save token for AI assistant' }));
+    await user.click(await screen.findByRole('button', { name: 'Enter token for AI Assistant' }));
+    await user.type(screen.getByLabelText('Token for AI Assistant'), 'stale-ai-token');
+    await user.click(screen.getByRole('button', { name: 'Save token for AI Assistant' }));
     await user.type(screen.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }), 'Who works?');
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'AI credentials were rejected. Enter the current AI token and try again.',
     );
-    expect(screen.getByLabelText('Token for AI assistant')).toHaveValue('');
+    expect(screen.getByLabelText('Token for AI Assistant')).toHaveValue('');
   });
 
   it('shows an error when capability discovery fails', async () => {

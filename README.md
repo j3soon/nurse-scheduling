@@ -47,12 +47,14 @@ The hosted application anonymizes individual people IDs and removes descriptions
 
 ## AI Beta Access
 
-The AI assistant follows the agent/session boundaries and selected
-default tools of [Pi v1.0.0](https://github.com/earendil-works/pi/releases/tag/v1.0.0)
-(`a13d35a`). See the [architectural comparison](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/#mapping-to-pi)
+The **AI Assistant** is the web app's chat for asking scheduling questions and
+editing the current Schedule Spec. Its backend follows the execution and session
+boundaries of [Pi v1.0.0](https://github.com/earendil-works/pi/releases/tag/v1.0.0)
+(`a13d35a`) and uses ports of its default tools.
+See the [architectural comparison](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/#mapping-to-pi)
 for the sandbox, optimizer, and browser-specific differences.
 
-During the evaluation period, the hosted AI assistant is gated by an API key by default.
+During the evaluation period, the hosted AI Assistant is gated by an API key by default.
 
 To request access for experimentation, email [admin@nursescheduling.org](mailto:admin@nursescheduling.org) from your institution email address. Include your institution's name and a short description of how you plan to evaluate the assistant.
 
@@ -184,6 +186,43 @@ After entering a container, use the [Core](#core) commands to run the CLI or
 the [Web Backend](#web-backend) commands to start a server. Use the GPU image
 for `pulp/cuopt`.
 
+To run the full local app with AI chat export, configure the AI provider in
+`docker/.env` or point `AI_ENV_FILE` at another file, then run this inside the
+dev container:
+
+```sh
+./scripts/start_dev.sh
+```
+
+Open the printed frontend URL when the services are ready. Select the printed
+AI server URL in **AI Assistant**. Ctrl+C stops the app servers and leaves
+PostgreSQL running. Use `DEV_FRONTEND_PORT`, `DEV_OPTIMIZER_PORT`, and
+`DEV_AI_PORT` for a checkout that needs different ports.
+
+The AI backend uses the optimizer that this script starts, even when the AI
+environment file sets `AI_OPTIMIZER_BASE_URL`. To use that optimizer in
+**Optimize and Export**, click **Add localhost** in the **Backend** table. With
+another `DEV_OPTIMIZER_PORT`, double-click **Double-click to add URL** in that
+table instead, and enter `http://localhost:PORT` with that port.
+
+To launch only the AI backend with chat export, run
+`./scripts/start_ai_backend.sh --with-postgres`. Add `--optimizer-url URL` to
+replace the optimizer that the environment file names. The launcher uses
+`AI_HISTORY_POSTGRES_URL` when configured. Otherwise, it starts a checkout-local
+PostgreSQL database using `./scripts/start_postgres.sh`. Run that script directly
+to start the database and print its connection URL. The database uses a private
+Unix socket and keeps its data in `artifacts/dev-postgres/` across container
+rebuilds. The CPU and GPU images ship different PostgreSQL major versions, and
+a database runs only with its own version. Each version therefore keeps
+separate chat history in a subdirectory named after the version, such as
+`artifacts/dev-postgres/pg16/`.
+
+Stop the database with `./scripts/start_postgres.sh --stop`. Its data stays in
+place. A lock lets only one server use the data, even when several dev
+containers mount the checkout. If the script reports a server in another
+container, run the stop command there or exit that container. After a container
+exit or a crash, the next start recovers the data.
+
 Python 3.14 environments, including both development images, omit `highspy`.
 The release that matches the HiGHS library in OR-Tools has no CPython 3.14
 wheel. For the `pulp/highs` solver, use a host checkout with Python 3.13 or
@@ -210,7 +249,7 @@ Use Git 2.48 or newer on the host and in the container. Both Ubuntu development
 images install Git through APT from `ppa:git-core/ppa`. The CPU image uses
 Ubuntu 24.04 and a uv-managed Python 3.14. Rebuild older images before using this workflow.
 
-Create a branch and checkout for each agent from the main clone. Use a prefix
+Create a branch and checkout for each coding agent from the main clone. Use a prefix
 that describes the change, such as `fix/`, `feat/`, or `docs/`.
 
 ```sh

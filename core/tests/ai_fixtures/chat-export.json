@@ -344,6 +344,11 @@
         "state": "completed",
         "terminal": true,
         "downloadable": true,
+        "score_curve": [
+          {"elapsedSeconds": 2, "currentBestScore": 9},
+          {"elapsedSeconds": 22, "currentBestScore": 13},
+          {"elapsedSeconds": 82, "currentBestScore": 17}
+        ],
         "result": {
           "outcome": "feasible",
           "score": 17,

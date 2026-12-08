@@ -1097,8 +1097,8 @@ describe('AiAssistantPage', () => {
     await waitFor(() => expect(failStream).toBeDefined());
 
     act(() => failStream(new MockAiHttpError('Unauthorized', 401)));
-    await user.type(await screen.findByLabelText('Token for AI assistant'), 'replacement-token');
-    const save = screen.getByRole('button', { name: 'Save token for AI assistant' });
+    await user.type(await screen.findByLabelText('Token for AI Assistant'), 'replacement-token');
+    const save = screen.getByRole('button', { name: 'Save token for AI Assistant' });
     expect(save).toBeEnabled();
     await user.click(save);
 
@@ -1130,7 +1130,7 @@ describe('AiAssistantPage', () => {
     render(<AiAssistantPage />);
     await waitFor(() => expect(failStream).toBeDefined());
     await act(async () => failStream(new MockAiHttpError('Unauthorized', 401)));
-    const save = await screen.findByRole('button', { name: 'Save token for AI assistant' });
+    const save = await screen.findByRole('button', { name: 'Save token for AI Assistant' });
     await user.click(save);
 
     expect(mockStreamSessionEvents).toHaveBeenCalledTimes(2);

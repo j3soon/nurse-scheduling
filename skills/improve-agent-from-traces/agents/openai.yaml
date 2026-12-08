@@ -3,6 +3,6 @@
 # This file is mostly AI generated.
 
 interface:
-  display_name: "Improve Agents from Chat Traces"
+  display_name: "Improve the AI Assistant from Chat Traces"
   short_description: "Inspect chats, validate fixes, and create commits"
   default_prompt: "Use $improve-agent-from-traces to inspect these exported chats, rank useful fixes, compare them with the current behavior, and commit validated improvements in self-contained changes."

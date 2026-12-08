@@ -23,6 +23,8 @@ The hosted frontend uses Google Analytics and Sentry for analytics, diagnostics,
 - One-click optimization ratings send Sentry the rating, job ID, solver, timeout, outcome, score, solver status, termination reason, and whether Schedule Spec anonymization was enabled. They do not include the Schedule Spec YAML or a session replay.
 - On frontend or backend errors, the current Schedule Spec YAML may be attached to Sentry. Individual people IDs are anonymized and descriptions are removed where possible, but other sensitive information may remain. If backend anonymization fails, the original YAML may be attached.
 
+The AI backend may send request bodies to Sentry in error reports and performance traces. Error reports may also include the cookie that grants access to a chat. Access to backend Sentry data is limited to server administrators who are already authorized to access the AI chat database.
+
 Data received by Google Analytics and Sentry is subject to their policies and retention settings.
 
 ## Optimization Backend

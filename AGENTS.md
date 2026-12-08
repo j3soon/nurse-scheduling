@@ -75,6 +75,13 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   checkout changed that file. Show the user the listed setting names and ask
   whether to update the main copy. Then rerun with `--update-env-staging` or
   `--keep-env-staging`. Never choose for the user.
+- When `scripts/remove_worktree.sh` stops with exit code 4, the checkout keeps
+  local AI chat history in `artifacts/dev-postgres`. Ask the user whether to
+  keep it. Stop its server with `scripts/start_postgres.sh --stop` in the dev
+  container. Then move the directory or rerun with `--delete-chat-history`.
+- When `scripts/start_postgres.sh` cannot check whether a server still runs,
+  ask the user whether another dev container runs it. Delete the reported
+  `postmaster.pid` only after the user confirms that no container runs it.
 - Keep edits scoped to the requested module. Preserve existing patterns.
 - When resuming another agent's session, verify compatibility claims and pending
   check results against current code, configuration, and saved outputs. Treat
@@ -256,6 +263,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   Name the specific property of other values too, such as "normalized
   selector" or "compiled selector." `scripts/check_terminology.sh` rejects
   vague jargon that hides it, and CI runs the check.
+- Use **AI Assistant** for the web app's scheduling chat in UI text, docs, and
+  comments. Use **the assistant** as shorthand. Capitalization can follow the
+  context. Introduce the full name **AI Scheduling Assistant** in the user guide.
+  Use **coding agent** for tools that help develop the repository. Keep Pi
+  terminology where it describes details such as `AgentSession` and the agent loop.
 - Use **Schedule Spec** for input defining people, dates, shift types, constraints,
   preferences, and export settings. Use the same term in GUI labels and technical
   prose. Use `ScheduleSpec`, `schedule_spec`, and `scheduleSpec` in code.

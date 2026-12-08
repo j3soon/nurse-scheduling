@@ -5,6 +5,29 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE_DIR="${REPO_ROOT}/core"
 AI_ENV_FILE="${AI_ENV_FILE:-${REPO_ROOT}/docker/.env}"
 
+# Options before the uvicorn arguments.
+with_postgres=false
+optimizer_url=''
+while (($#)); do
+  case $1 in
+    --with-postgres)
+      with_postgres=true
+      shift
+      ;;
+    --optimizer-url)
+      if (($# < 2)); then
+        echo 'Usage: --optimizer-url URL' >&2
+        exit 2
+      fi
+      optimizer_url=$2
+      shift 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
 if [[ -f "${AI_ENV_FILE}" ]]; then
   set -a
   # shellcheck disable=SC1090
@@ -34,11 +57,23 @@ if [[ -z "${AI_PROVIDER_BASE_URL:-}" ]]; then
   echo "AI_PROVIDER_BASE_URL is required." >&2
   exit 1
 fi
+
+if "$with_postgres" && [[ -z "${AI_HISTORY_POSTGRES_URL:-}" ]]; then
+  AI_HISTORY_POSTGRES_URL="$("${REPO_ROOT}/scripts/start_postgres.sh")"
+  export AI_HISTORY_POSTGRES_URL
+fi
 export AI_PROVIDER_API_KEY
 export AI_PROVIDER_BASE_URL
 export AI_PROVIDER_MODEL="${AI_PROVIDER_MODEL:-local-model}"
 export AI_BACKEND_PORT="${AI_BACKEND_PORT:-8001}"
 export AI_COOKIE_SECURE="${AI_COOKIE_SECURE:-0}"
+# --optimizer-url replaces the optimizer that the environment file or shell names.
+if [[ -n $optimizer_url ]]; then
+  if [[ -n ${AI_OPTIMIZER_BASE_URL:-} && ${AI_OPTIMIZER_BASE_URL%/} != "${optimizer_url%/}" ]]; then
+    echo "Ignoring the configured AI_OPTIMIZER_BASE_URL. Using the optimizer at $optimizer_url." >&2
+  fi
+  export AI_OPTIMIZER_BASE_URL="$optimizer_url"
+fi
 
 cd "${CORE_DIR}"
 exec uvicorn nurse_scheduling.ai_serve:app \

@@ -22,7 +22,7 @@
 import type { ActivityEntry } from './AssistantActivity';
 import type { ChatMessage } from './chatTranscript';
 import type { ActiveOptimization } from './optimizerEvents';
-import { normalizeAiEndpoint, type ContextUsage } from './aiClient';
+import { isOptimizationScorePoint, normalizeAiEndpoint, type ContextUsage } from './aiClient';
 import { isCostSummary, isProviderCallCost, type CostSummary } from './costs';
 
 export const AI_CONVERSATION_STORAGE_KEY = 'nurse-scheduling-ai-conversation';
@@ -134,6 +134,8 @@ function isChatMessage(value: unknown): value is ChatMessage {
     && (message.optimizerJob === undefined || (message.optimizerJob !== null
       && typeof message.optimizerJob.jobId === 'string'
       && typeof message.optimizerJob.downloadable === 'boolean'
+      && (message.optimizerJob.scoreCurve === undefined || (Array.isArray(message.optimizerJob.scoreCurve)
+        && message.optimizerJob.scoreCurve.every(isOptimizationScorePoint)))
     ));
 }
 
@@ -188,10 +190,7 @@ export function parseStoredConversation(input: unknown): StoredChatConversation 
         || typeof value.activeOptimization.downloadable !== 'boolean'
         || (value.activeOptimization.points !== undefined && (
           !Array.isArray(value.activeOptimization.points)
-          || !value.activeOptimization.points.every(point => (
-            typeof point.currentBestScore === 'number' && Number.isFinite(point.currentBestScore)
-            && typeof point.elapsedSeconds === 'number' && Number.isFinite(point.elapsedSeconds)
-          ))
+          || !value.activeOptimization.points.every(isOptimizationScorePoint)
         ))
       ))
       || typeof value.syncedScheduleSpec !== 'string'

@@ -29,6 +29,7 @@ import { FiDownload } from 'react-icons/fi';
 import { AssistantActivity, CompactionSummary } from './AssistantActivity';
 import { CostDetails } from './CostDetails';
 import CollapsedText from './CollapsedText';
+import { OptimizationSparkline } from './OptimizationSparkline';
 import ScheduleSnapshot from './ScheduleSnapshot';
 import { characterCount, messageLabel, messageUploadedFileLines, transcriptConversation } from './chatPresentation';
 import { formatResponseDuration, formatResponseTime, formatSessionExpiration, retentionLabel } from './chatPresentation';
@@ -170,11 +171,13 @@ export function ChatTranscriptView({
                       {optimizer.details.map(({ label, value }, index) => (
                         <div key={`${label}-${index}`} className="optimizer-detail">
                           <dt className="optimizer-label">{label}:</dt>{' '}
-                          <dd className="optimizer-value">{value}</dd>
+                          <dd className="optimizer-value">{label === 'Finish now requested by' && value === 'assistant'
+                            ? t("AI Assistant") : value}</dd>
                         </div>
                       ))}
                     </dl>
                   )}
+                  <OptimizationSparkline points={message.optimizerJob?.scoreCurve ?? []} completed />
                 </>
               ) : null}
               {message.role === 'optimizer' && message.optimizerJob?.downloadable && (
@@ -183,9 +186,9 @@ export function ChatTranscriptView({
                   type="button"
                   onClick={() => void downloadOptimizationResult(message.optimizerJob?.jobId ?? '')}
                   disabled={downloadingOptimizationId !== null}
-                  className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                  className="optimizer-download"
                 >
-                  <FiDownload aria-hidden="true" className="h-4 w-4" />
+                  <FiDownload aria-hidden="true" />
                   {downloadingOptimizationId === message.optimizerJob.jobId ? t("Downloading...") : t("Download schedule")}
                 </button>
               )}

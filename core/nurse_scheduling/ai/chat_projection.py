@@ -74,7 +74,8 @@ def _optimization_text(data: dict) -> str:
         hours, remainder = divmod(total, 3600)
         minutes, seconds = divmod(remainder, 60)
         add("Elapsed time", f"{f'{hours}h ' if hours else ''}{f'{minutes}m ' if hours or minutes else ''}{seconds}s")
-    add("Finish now requested by", data.get("finish_now_requested_by"))
+    requested_by = data.get("finish_now_requested_by")
+    add("Finish now requested by", "AI Assistant" if requested_by == "assistant" else requested_by)
     for label, value in (
         ("Outcome", result.get("outcome")),
         ("Final score", result.get("score")),
@@ -142,6 +143,7 @@ def project_saved_chat(snapshot: dict[str, Any]) -> tuple[list[dict], dict]:
         "error",
         "stale",
     }
+    workbook_urls = snapshot["metadata"].get("optimizer_workbook_urls", {})
     for raw in snapshot["events"]:
         kind, data, at = raw["type"], raw["data"], raw["occurred_at"]
         if kind == "optimization":
@@ -150,9 +152,17 @@ def project_saved_chat(snapshot: dict[str, Any]) -> tuple[list[dict], dict]:
                     optimization = None
                 identity = "optimizer-" + data["job_id"]
                 if not any(message.get("id") == identity for message in messages):
-                    messages.append(
-                        {"id": identity, "role": "optimizer", "content": _optimization_text(data), "createdAt": at}
-                    )
+                    message = {
+                        "id": identity,
+                        "role": "optimizer",
+                        "content": _optimization_text(data),
+                        "createdAt": at,
+                    }
+                    if workbook_url := workbook_urls.get(data["job_id"]):
+                        message["optimizerWorkbookUrl"] = workbook_url
+                    if score_curve := data.get("score_curve"):
+                        message["optimizerScoreCurve"] = score_curve
+                    messages.append(message)
             else:
                 optimization = data
             continue

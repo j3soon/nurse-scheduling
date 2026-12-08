@@ -117,6 +117,8 @@ or shared-style changes. It compares the current page and Python exporter from
 one event scenario, including disclosure behavior and browser screenshots.
 Extend the scenario or its variants when adding a transcript activity kind.
 Use `core/nurse_scheduling/ai/chat_styles.css` for their shared appearance.
+Style live-only transcript controls in the frontend. The Python exporter
+embeds the shared stylesheet in saved chat HTML.
 The browser tests require the core Python runtime dependencies. Activate the
 core environment on a host, or set `AI_EXPORT_PYTHON` to its Python executable.
 Install them in every frontend E2E workflow, including macOS and Windows.
@@ -259,7 +261,7 @@ endpoint after a conversation creates a session. A self-hosted build may set ano
 capability-gated control is missing, inspect the capabilities request from the
 exact browser origin. A loopback-only browser check can miss CORS failures.
 Send the browser's IANA timezone on session creation, chat messages, and queued
-messages. The backend sets the VM timezone once at creation. The agent gets the
+messages. The backend sets the VM timezone once at creation. The AI Assistant gets the
 current time with `date`. Preserve historical status messages in replay. New
 requests use ordinary app events without an automatic status message.
 Replayable AI session events use `Last-Event-ID`, so include it in backend CORS

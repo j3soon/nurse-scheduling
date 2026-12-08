@@ -18,6 +18,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -34,7 +35,7 @@ from .server.auth import describe_stream_token, extract_bearer_token
 
 if TYPE_CHECKING:
     from sentry_sdk._types import Event as SentryEvent
-    from sentry_sdk._types import LogLevelStr
+    from sentry_sdk._types import LogLevelStr, SpanJSON
 
     from .server.jobs.models import Job
     from .server.suspicion import SuspicionCount
@@ -51,52 +52,33 @@ def _should_enable_sentry() -> bool:
     return "PYTEST_CURRENT_TEST" not in os.environ and "pytest" not in sys.modules
 
 
-def init_sentry(
-    app_version: str, *, app: str = "backend", api_version: str | None = None, fastapi_integration: bool = True
-) -> None:
-    """Initialize Sentry for one named application process.
-
-    Set fastapi_integration=False when the service re-reads request bodies. The SDK's
-    FastApiIntegration wraps every route handler and calls request.json()/form() to
-    attach request info, which consumes the whole multipart stream before the handler
-    re-reads it and hangs the request. The StarletteIntegration still reports errors.
-    """
+def init_sentry(app_version: str, *, app: str = "backend", api_version: str | None = None) -> None:
+    """Initialize Sentry for one named application process."""
     if not _should_enable_sentry():
         return
 
     import sentry_sdk
-    from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
-
-    extra_kwargs: dict = {}
-    if not fastapi_integration:
-        from sentry_sdk.integrations.fastapi import FastApiIntegration
-
-        extra_kwargs["disabled_integrations"] = [FastApiIntegration()]
+    from sentry_sdk.integrations.logging import LoggingIntegration
 
     sentry_sdk.init(
         dsn=os.getenv("SENTRY_DSN") or DEFAULT_SENTRY_DSN,
         environment=os.getenv("SENTRY_ENVIRONMENT", "development"),
         release=os.getenv("SENTRY_RELEASE", f"nurse-scheduling@{app_version}"),
-        # Add data like request headers and IP for users, if applicable;
-        # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
-        send_default_pii=True,
-        # Logged exceptions carry stack frame variables. psycopg keeps the database URL,
-        # password included, in `conninfo` and in nested `password` keys.
-        event_scrubber=EventScrubber(denylist=[*DEFAULT_DENYLIST, "conninfo"], recursive=True, send_default_pii=True),
-        # Set traces_sample_rate to 1.0 to capture 100%
-        # of transactions for tracing.
+        data_collection={
+            "http_bodies": ["incoming_request"],
+            "http_headers": {
+                "request": {"mode": "denylist", "terms": ["cookie", "x_forwarded_for", "x-forwarded-for"]}
+            },
+            # psycopg can store a password inside the whole connection string.
+            "stack_frame_variables": {"mode": "denylist", "terms": ["conninfo"]},
+        },
+        integrations=[LoggingIntegration(event_level=logging.ERROR)],
+        attach_stacktrace=False,
         traces_sample_rate=1.0,
-        # To collect profiles for all profile sessions,
-        # set `profile_session_sample_rate` to 1.0.
         profile_session_sample_rate=1.0,
-        # Profiles will be automatically collected while
-        # there is an active span.
         profile_lifecycle="trace",
-        # Enable logs to be sent to Sentry
-        enable_logs=True,
-        before_send=_redact_stream_token,
-        before_send_transaction=_redact_stream_token,
-        **extra_kwargs,
+        before_send=_scrub_event,
+        before_send_span=_scrub_span,
     )
     sentry_sdk.set_tag("app", app)
     if api_version is not None:
@@ -105,62 +87,92 @@ def init_sentry(
         sentry_sdk.set_attribute("api_version", api_version)
 
 
-def _redact_stream_token(event: "SentryEvent", _hint: dict[str, Any]) -> "SentryEvent":
-    """Remove a stream credential from reported query strings and trace URLs.
+def _scrub_nested_credentials(value: Any) -> None:
+    # SDK data collection filters named fields. Nested values such as psycopg's
+    # connection parameters still need recursive scrubbing.
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if isinstance(key, str) and re.search(
+                r"password|passwd|pwd|secret|token|auth|credentials|csrf|xsrf|(?:private|api)_?key|^conninfo$|^cookie$",
+                key,
+                re.IGNORECASE,
+            ):
+                value[key] = "[Filtered]"
+            else:
+                _scrub_nested_credentials(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            _scrub_nested_credentials(nested)
 
-    Sentry scrubs sensitive headers, cookies, and body fields, but not a query string, and a
-    rejected request can still carry a valid token. Stream tokens are kept out of logs by
-    design, so one must not reach a report either.
-    """
 
-    def redact_query(query: str) -> str:
-        parts = []
-        for parameter in query.split("&"):
-            name, separator, _value = parameter.partition("=")
-            parts.append(f"{name}=[Filtered]" if separator and unquote_plus(name).lower() == "token" else parameter)
-        return "&".join(parts)
+def _redact_stream_query(query: str) -> str:
+    prefix = "?" if query.startswith("?") else ""
+    parts = []
+    for parameter in query.removeprefix("?").split("&"):
+        name, separator, _value = parameter.partition("=")
+        parts.append(f"{name}=[Filtered]" if separator and unquote_plus(name).lower() == "token" else parameter)
+    return prefix + "&".join(parts)
 
-    def redact_url(url: str) -> str:
-        if "?" not in url:
-            return url
-        prefix, query = url.split("?", 1)
-        return f"{prefix}?{redact_query(query)}"
 
-    def redact_data(data: Any) -> None:
-        if not isinstance(data, dict):
-            return
-        for key in ("http.query", "query_string"):
-            if isinstance(data.get(key), str):
-                data[key] = redact_query(data[key])
-        for key in ("url.full", "url"):
-            if isinstance(data.get(key), str):
-                data[key] = redact_url(data[key])
+def _redact_stream_url(url: str) -> str:
+    prefix, separator, query = url.partition("?")
+    return prefix + separator + _redact_stream_query(query)
 
+
+def _redact_stream_data(data: Any) -> None:
+    if not isinstance(data, dict):
+        return
+    for key in ("http.query", "url.query", "query_string"):
+        if isinstance(data.get(key), str):
+            data[key] = _redact_stream_query(data[key])
+    for key in ("url.full", "url"):
+        if isinstance(data.get(key), str):
+            data[key] = _redact_stream_url(data[key])
+
+
+def _scrub_event(event: "SentryEvent", _hint: dict[str, Any]) -> "SentryEvent":
+    """Keep stream credentials out of request data, trace URLs, and breadcrumbs."""
     request = event.get("request")
+    _redact_stream_data(request)
     if isinstance(request, dict):
-        query = request.get("query_string")
-        if isinstance(query, str):
-            request["query_string"] = redact_query(query)
-        url = request.get("url")
-        if isinstance(url, str):
-            request["url"] = redact_url(url)
+        _scrub_nested_credentials(request.get("data"))
     contexts = event.get("contexts")
     if isinstance(contexts, dict):
         trace = contexts.get("trace")
         if isinstance(trace, dict):
-            redact_data(trace.get("data"))
+            _redact_stream_data(trace.get("data"))
     spans = event.get("spans")
     if isinstance(spans, list):
         for span in spans:
             if isinstance(span, dict):
-                redact_data(span.get("data"))
+                _redact_stream_data(span.get("data"))
     breadcrumbs = event.get("breadcrumbs")
     crumb_items = breadcrumbs.get("values") if isinstance(breadcrumbs, dict) else breadcrumbs
     if isinstance(crumb_items, list):
         for crumb in crumb_items:
             if isinstance(crumb, dict):
-                redact_data(crumb.get("data"))
+                _redact_stream_data(crumb.get("data"))
+    for name in ("exception", "stacktrace", "threads", "extra", "breadcrumbs"):
+        _scrub_nested_credentials(event.get(name))
     return event
+
+
+def _scrub_span(span: "SpanJSON", _hint: dict[str, Any]) -> "SpanJSON":
+    attributes = span.get("attributes")
+    _redact_stream_data(attributes)
+    if not isinstance(attributes, dict):
+        return span
+    # The SDK stores JSON and form request bodies as a JSON string in this span attribute.
+    body = attributes.get("http.request.body.data")
+    if isinstance(body, str):
+        try:
+            data = json.loads(body)
+        except ValueError:
+            pass
+        else:
+            _scrub_nested_credentials(data)
+            attributes["http.request.body.data"] = json.dumps(data)
+    return span
 
 
 def flush_sentry(timeout: float = 2.0) -> None:

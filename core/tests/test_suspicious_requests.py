@@ -29,7 +29,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-import sentry_sdk.scrubber  # noqa: F401 - init_sentry loads it while captured fakes sentry_sdk.
+import sentry_sdk.integrations.logging  # noqa: F401 - init_sentry loads it while captured fakes sentry_sdk.
 from fastapi.testclient import TestClient
 
 from nurse_scheduling.sentry import CLIENT_ADDRESS_TAG

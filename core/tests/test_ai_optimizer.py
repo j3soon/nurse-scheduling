@@ -58,6 +58,34 @@ def test_completion_reports_existing_download_only_when_available(available) -> 
     assert ("Download schedule button" in message) == available
 
 
+@pytest.mark.parametrize(
+    ("requested_by", "result", "opening"),
+    [
+        (
+            "user",
+            {"termination_reason": "user_requested"},
+            "The optimizer finished early after the user clicked Finish now.",
+        ),
+        (
+            "user",
+            {"termination_reason": "optimality_proven"},
+            "The optimizer finished and proved the schedule optimal.",
+        ),
+        (None, {"termination_reason": "optimality_proven"}, "The optimizer finished and proved the schedule optimal."),
+        ("assistant", {"termination_reason": "user_requested"}, "Optimizer job finished."),
+        ("user", {"termination_reason": "solver_timeout"}, "Optimizer job finished."),
+        ("user", None, "Optimizer job finished."),
+    ],
+)
+def test_completion_opening_distinguishes_user_finish_now_from_other_outcomes(requested_by, result, opening) -> None:
+    result_data = {"download_available": False, "result": result, "finish_now_requested_by": requested_by}
+
+    message = optimizer_completion_message(result_data)
+
+    assert message.splitlines()[0] == f"{opening} Schedule: unavailable."
+    assert json.loads(message.split("Optimizer result JSON:\n", 1)[1]) == result_data
+
+
 @pytest.mark.parametrize("score", [0, -20, 20, None])
 def test_completion_reports_score_direction_without_mutating_input(score) -> None:
     result = {"download_available": False, "result": {"score": score}}
@@ -150,6 +178,7 @@ class FakeOptimizerBackend:
         self.status_check_attempted = asyncio.Event()
         self.status_outage_observed = asyncio.Event()
         self.final_state = "completed"
+        self.result_score = 17
         self.finish_gate: asyncio.Event | None = None
         self.result_gate: asyncio.Event | None = None
         self.result_entered = asyncio.Event()
@@ -186,7 +215,7 @@ class FakeOptimizerBackend:
             id=job_id,
             state="completed",
             terminal=True,
-            result={"outcome": "feasible", "score": 17},
+            result={"outcome": "feasible", "score": self.result_score},
             links={"schedule": f"/optimize/{job_id}/xlsx"},
         )
 
@@ -605,7 +634,7 @@ def test_start_returns_immediately_and_completion_wakes_the_agent() -> None:
     asyncio.run(scenario())
 
 
-def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() -> None:
+def test_progress_reaches_browser_and_completion_without_entering_the_assistant_prompt() -> None:
     class ProgressBackend(FakeOptimizerBackend):
         progress_addresses: list[str | None]
 
@@ -615,10 +644,17 @@ def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() ->
             self.progress_addresses.append(client_address)
             yield {"currentBestScore": 23, "elapsedSeconds": 2, "source": "solver"}
             await self.release.wait()
+            # A long stretch with sparse improvements is followed by a dense burst.
+            for index in range(1, 751):
+                elapsed = 2 + index if index <= 250 else 252 + (index - 250) / 1000
+                yield {"currentBestScore": 23 + index, "elapsedSeconds": elapsed}
+            # PuLP times its final result before it reads the last solver log lines.
+            yield {"currentBestScore": 774, "elapsedSeconds": 252.4, "source": "pulp/cbc:final-result"}
 
     async def scenario() -> None:
         backend = ProgressBackend()
         backend.progress_addresses = []
+        backend.result_score = 774
         updates: list[dict[str, object]] = []
         prompts: list[str] = []
         progress_seen = asyncio.Event()
@@ -646,7 +682,56 @@ def test_progress_reaches_browser_updates_without_entering_the_agent_prompt() ->
 
         backend.release.set()
         await asyncio.wait_for(completed.wait(), timeout=2)
+        assert all("score_curve" not in update for update in updates[:-1])
+        curve = updates[-1]["score_curve"]
+        assert updates[-1]["terminal"] is True
+        assert len(curve) <= 500
+        assert curve[0] == {"currentBestScore": 23, "elapsedSeconds": 2}
+        assert curve[-1] == {"currentBestScore": 774, "elapsedSeconds": 252.5}
+        assert sum(point["elapsedSeconds"] < 252 for point in curve) >= 200
+        assert curve == sorted(curve, key=lambda point: point["elapsedSeconds"])
         assert "currentBestScore" not in prompts[0]
+        await optimizer.close()
+
+    asyncio.run(scenario())
+
+
+def test_score_curve_ends_at_the_result_score_when_progress_stops_early() -> None:
+    class DisconnectingBackend(FakeOptimizerBackend):
+        async def progress_events(
+            self, job_id: str, client_address: str | None = None
+        ) -> AsyncIterator[dict[str, object]]:
+            yield {"currentBestScore": 10, "elapsedSeconds": 2}
+            await self.release.wait()
+            raise OptimizerError("The progress stream disconnected.")
+
+    async def scenario() -> None:
+        backend = DisconnectingBackend()
+        updates: list[dict[str, object]] = []
+        progress_seen = asyncio.Event()
+        completed = asyncio.Event()
+
+        async def on_update(_session_id: str, update: dict[str, object]) -> None:
+            updates.append(update)
+            if "progress" in update:
+                progress_seen.set()
+
+        async def on_completion(*_args: object) -> None:
+            completed.set()
+
+        optimizer = SessionOptimizer(
+            backend, poll_interval_seconds=0.001, on_completion=on_completion, on_update=on_update
+        )
+        await execute_optimizer_tool(optimizer, "session-1", TEST_SCHEDULE, '{"action":"start"}')
+        await asyncio.wait_for(progress_seen.wait(), timeout=1)
+        backend.release.set()
+        await asyncio.wait_for(completed.wait(), timeout=2)
+
+        assert updates[-1]["result"] == {"outcome": "feasible", "score": 17}
+        assert updates[-1]["score_curve"] == [
+            {"currentBestScore": 10, "elapsedSeconds": 2},
+            {"currentBestScore": 17, "elapsedSeconds": 2},
+        ]
         await optimizer.close()
 
     asyncio.run(scenario())
@@ -1537,7 +1622,7 @@ def test_shutdown_during_followup_does_not_delete_the_remote_job_twice() -> None
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("actor", ["user", "agent"])
+@pytest.mark.parametrize("actor", ["user", "assistant"])
 @pytest.mark.parametrize("late_error", [False, True])
 def test_finish_now_preserves_trigger_timing_and_actual_reason_during_completion(actor, late_error) -> None:
     async def scenario() -> None:
@@ -1590,7 +1675,7 @@ def test_finish_now_preserves_trigger_timing_and_actual_reason_during_completion
             backend, poll_interval_seconds=0.001, on_completion=on_completion, on_update=on_update
         )
         job = await optimizer.start("session-1", TEST_SCHEDULE, None)
-        if actor == "agent":
+        if actor == "assistant":
             assert (
                 await asyncio.wait_for(
                     execute_optimizer_tool(optimizer, "session-1", "ignored", '{"action":"finish_now"}'), timeout=2

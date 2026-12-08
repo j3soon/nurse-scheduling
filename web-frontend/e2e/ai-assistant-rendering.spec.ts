@@ -95,7 +95,13 @@ function scenario(variant: typeof variants[number]): Snapshot {
   if (variant === 'rich') {
     const completion = snapshot.events.find(event => event.type === 'optimization')!;
     Object.assign(completion.data, { elapsed_seconds: 83, finish_now_requested_by: 'user',
-      started_at: '2026-10-30T00:00:10Z', finished_at: '2026-10-30T00:01:33Z' });
+      started_at: '2026-10-30T00:00:10Z', finished_at: '2026-10-30T00:01:33Z',
+      score_curve: [
+        { elapsedSeconds: 2, currentBestScore: 26 },
+        { elapsedSeconds: 22, currentBestScore: 34 },
+        { elapsedSeconds: 82, currentBestScore: 42 },
+      ],
+    });
     return snapshot;
   }
   const run = snapshot.runs[0];
@@ -304,6 +310,7 @@ async function contentState(page: Page) {
     return {
       text: copy.textContent?.replace(/\s+/g, ''),
       raw: Array.from(copy.querySelectorAll('pre')).map(element => element.textContent),
+      scoreTrend: copy.querySelector('svg[aria-label="Optimization score trend"] polyline')?.getAttribute('points'),
       disclosures: Array.from(copy.querySelectorAll('details')).map(details => ({
         label: details.querySelector('summary')?.textContent?.trim(), open: details.open,
       })),
@@ -320,7 +327,7 @@ async function appearanceState(page: Page) {
       'border-color', 'border-width', 'border-style', 'border-radius', 'padding', 'letter-spacing',
       'white-space', 'overflow-wrap', 'word-break', 'max-height', 'text-align', 'text-transform'];
     return Array.from(section.querySelectorAll(
-      'article, .label, .message-status, summary, pre, .cost-call, .model-selection, article time, .optimizer-details, .optimizer-label',
+      'article, .label, .message-status, summary, pre, .cost-call, .model-selection, article time, .optimizer-details, .optimizer-label, .optimizer-score-chart, figcaption',
     )).map(element => {
       const style = getComputedStyle(element);
       return Object.fromEntries(properties.map(property => [property, style.getPropertyValue(property)]));
@@ -462,6 +469,13 @@ for (const variant of variants) test(`current Python export follows the live tra
     await exported.setContent(await exportHtml(snapshot));
     if (variant === 'rich') {
       for (const current of [page, exported]) {
+        const chart = current.locator('article.optimizer .optimizer-details + .optimizer-score-chart');
+        await expect(chart.locator('figcaption')).toHaveText('Best score over time');
+        const trend = chart.getByRole('img', { name: 'Optimization score trend' });
+        await expect(trend).toBeVisible();
+        await expect(trend.locator('polyline')).toHaveAttribute('points', '4.000,46.000 85.000,25.000 328.000,4.000');
+        await expect(trend.locator('circle')).toHaveAttribute('cx', '328.000');
+        await expect(trend.locator('circle')).toHaveAttribute('cy', '4.000');
         const saved = current.locator('article.schedule').first();
         await saved.getByText('View Schedule Spec YAML', { exact: true }).click();
         const yaml = snapshot.events.find(event => event.type === 'model_input')!.data.schedule_spec_yaml as string;

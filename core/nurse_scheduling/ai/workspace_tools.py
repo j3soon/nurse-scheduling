@@ -259,7 +259,7 @@ async def run_workspace(
                     yield AgentProposal(review.proposal.text, review.proposal.diff.render())
     except TimeoutError as exc:
         raise SandboxTurnTimeoutError(
-            f"The sandbox agent turn exceeded its {limits.turn_timeout_seconds:g}-second limit."
+            f"The AI Assistant run exceeded its {limits.turn_timeout_seconds:g}-second limit."
         ) from exc
     finally:
         logger.info(

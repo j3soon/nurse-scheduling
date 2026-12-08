@@ -92,6 +92,9 @@ def seed_files(history):
 
 def test_zip_contains_documents_state_and_every_archived_file(postgres_history):
     session, payload = seed_files(postgres_history)
+    curve = [{"elapsedSeconds": 1, "currentBestScore": 5}, {"elapsedSeconds": 3, "currentBestScore": 8}]
+    completion = {"job_id": "job", "state": "completed", "terminal": True, "downloadable": True, "score_curve": curve}
+    postgres_history.append_events(session.id, [(1, 1, None, "optimization", completion)])
     with create_chat_archive(postgres_history, session.id, owner=session.owner_token) as output:
         assert not isinstance(output, io.BytesIO)
         with ZipFile(output) as archive:
@@ -105,7 +108,9 @@ def test_zip_contains_documents_state_and_every_archived_file(postgres_history):
             assert snapshot["session_state"]["uploads"] == []
             assert snapshot["session_id"] == session.id
             assert snapshot["snapshot_at"] == manifest["snapshot_at"]
+            assert snapshot["events"][0]["data"]["score_curve"] == curve
             html, markdown = archive.read("chat.html").decode(), archive.read("chat.md").decode()
+            assert 'aria-label="Optimization score trend"' in html
             for file in manifest["files"]:
                 data = archive.read(file["path"])
                 assert len(data) == file["bytes"]
@@ -378,9 +383,9 @@ def test_archive_documents_link_uploaded_files_without_touching_the_snapshot():
         # Each uploaded-file entry links to its copy inside the ZIP in a new tab.
         assert f'<a href="{url}" target="_blank" rel="noopener noreferrer">{file["filename"]} (' in html
         assert f"]({url})" in markdown
-    # Every attachment link, including the session file index, keeps the chat page open.
+    # Attachment previews open in a new tab. Direct downloads keep the chat open.
     assert (
-        html.count("<a ") - html.count('<a download="schedule-spec.yaml"')
+        html.count("<a ") - html.count('<a download="schedule-spec.yaml"') - html.count('<a class="optimizer-download"')
         == html.count('target="_blank" rel="noopener noreferrer"')
         > len(uploads)
     )
@@ -390,6 +395,38 @@ def test_archive_documents_link_uploaded_files_without_touching_the_snapshot():
     solo_markdown = build_saved_chat_export(snapshot, "markdown")
     assert '<a href="attachments/upload/' not in solo_html
     assert "](attachments/upload/" not in solo_markdown
+
+
+def test_archive_links_each_optimizer_result_to_its_workbook():
+    reference = json.loads((Path(__file__).parent / "ai_fixtures/chat-export-archive.json").read_text(encoding="utf-8"))
+    with ZipFile(io.BytesIO(base64.b64decode(reference["zip_base64"]))) as archive:
+        snapshot = json.loads(archive.read("chat.json"))
+        files = json.loads(archive.read("manifest.json"))["files"]
+    snapshot["events"] = [
+        {
+            "type": "optimization",
+            "occurred_at": snapshot["snapshot_at"],
+            "data": {
+                "job_id": job_id,
+                "state": "completed",
+                "terminal": True,
+                "downloadable": True,
+                "result": {"score": score},
+            },
+        }
+        for score, job_id in enumerate(("opt-1", "opt-2", "missing"), 1)
+    ]
+    workbook = next(file for file in files if file["kind"] == "optimizer-workbook")
+    second_path = "attachments/optimizer-workbook/second/ward result.xlsx"
+    files.append({**workbook, "source_id": "opt-2", "path": second_path})
+    html, _markdown = chat_archive._documents(snapshot, files[::-1])
+    first, second, missing = [
+        article.split("</article>", 1)[0] for article in html.split('<article class="message optimizer">')[1:]
+    ]
+    assert f'class="optimizer-download" href="{workbook["path"]}" download' in first
+    assert f'class="optimizer-download" href="{second_path.replace(" ", "%20")}" download' in second
+    assert "Download schedule" not in missing
+    assert "optimizer_workbook_urls" not in snapshot["metadata"]
 
 
 def test_preparation_builds_the_archive_once_and_reports_build_errors(postgres_history, monkeypatch):
