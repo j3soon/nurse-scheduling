@@ -94,11 +94,14 @@ start_service() {
   return 1
 }
 
+# Uvicorn waits for open responses before it stops, and a browser tab keeps its
+# event stream open. Limit that wait so that cleanup cannot hang.
+shutdown_timeout=(--timeout-graceful-shutdown 3)
 start_service Optimizer "http://$host:$optimizer_port/ready" 30 \
-  "$script_dir/start_backend.sh" --host "$host" --port "$optimizer_port"
+  "$script_dir/start_backend.sh" --host "$host" --port "$optimizer_port" "${shutdown_timeout[@]}"
 start_service 'AI backend' "http://$host:$ai_port/health" 180 \
   "$script_dir/start_ai_backend.sh" --with-postgres --optimizer-url "http://$host:$optimizer_port" \
-  --host "$host" --port "$ai_port"
+  --host "$host" --port "$ai_port" "${shutdown_timeout[@]}"
 start_service Frontend "http://$host:$frontend_port/ai-assistant" 60 \
   "$script_dir/start_frontend.sh" --hostname "$host" --port "$frontend_port"
 
