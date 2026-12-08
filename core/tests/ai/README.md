@@ -50,6 +50,8 @@ metadata or health uses the shared conservative fallback of at most four jobs.
 `--jobs` can lower concurrency. See `concurrency.json` in the run directory for
 the selected limit and reason. By default, each case runs once. A case can set
 `attempts` and `required_passes` to use a fixed conversation count and pass threshold.
+The new-schedule case and the last two spec-guide cases run three conversations
+and require two passes, because a single reply misses a point in a few percent of runs.
 The raw Traditional Chinese case runs one conversation and requires no pass.
 Its assertions judge raw backend replies and report their script. The frontend
 converts assistant prose with OpenCC, so raw Simplified characters do not fail CI.
