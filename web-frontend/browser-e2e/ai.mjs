@@ -10,20 +10,22 @@ if (!token) throw new Error('Set E2E_AI_TOKEN to the frontend AI Assistant token
 
 await runBrowserCheck(async page => {
   await page.goto('/ai-assistant');
-  const composer = page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' });
   try {
     await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
     await page.getByLabel('Token for AI Assistant', { exact: true }).fill(token);
     await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
-    await expect(composer).toBeEnabled({ timeout: 45_000 });
+    await expect(page.getByRole('button', { name: 'Change token for AI Assistant', exact: true })).toBeVisible();
   } catch {
     // Browser action diagnostics can include the value passed to fill().
-    throw new Error('The AI Assistant token could not be saved or the composer is unavailable.');
+    throw new Error('The AI Assistant token could not be saved.');
   }
 
   const prompt = `optimize ${timeoutSeconds}s for me`;
-  await composer.fill(prompt);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const composer = page.getByRole('form', { name: 'Message composer', exact: true });
+  await composer.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }).fill(prompt);
+  const send = composer.getByRole('button', { name: 'Send', exact: true });
+  await expect(send).toBeEnabled({ timeout: 45_000 });
+  await send.click();
 
   const messages = page.getByRole('region', { name: 'Chat messages' });
   const downloadControl = page.getByRole('button', { name: 'Download schedule', exact: true });
