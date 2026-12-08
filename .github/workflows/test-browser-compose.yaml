@@ -43,15 +43,15 @@ jobs:
           AI_PROVIDER_MODEL: ${{ vars.AI_PROVIDER_MODEL || 'unsloth/Qwen3.8-27B-NVFP4' }}
           E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
         run: |
-          frontend_url="$(scripts/browser_e2e_compose.sh up)"
+          frontend_url="$(docker/tests/browser_e2e_compose.sh up)"
           echo "url=$frontend_url" >> "$GITHUB_OUTPUT"
       - name: Run the AI Assistant workflow
         env:
           FRONTEND_URL: ${{ steps.compose.outputs.url }}
-        run: scripts/test_browser_ai.sh "$FRONTEND_URL"
+        run: docker/tests/test_browser_ai.sh "$FRONTEND_URL"
       - name: Show service logs for a failed scripted run
         if: failure() && env.BROWSER_E2E_PROVIDER == 'scripted'
-        run: scripts/browser_e2e_compose.sh logs
+        run: docker/tests/browser_e2e_compose.sh logs
       - name: Stop the Compose services
         if: always() && steps.compose.outcome != 'skipped'
-        run: scripts/browser_e2e_compose.sh down
+        run: docker/tests/browser_e2e_compose.sh down
