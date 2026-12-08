@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+**
+!web-frontend/
+!web-frontend/browser-e2e/
+!web-frontend/browser-e2e/**

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+name: Test Hosted Optimizer
+
+on:
+  schedule:
+    - cron: '7 6 * * 1'
+      timezone: Asia/Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  browser:
+    if: github.repository == 'j3soon/nurse-scheduling'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/test_browser_direct.sh https://nursescheduling.org/

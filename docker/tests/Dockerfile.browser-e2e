@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+FROM oven/bun:1.4.5 AS runner
+WORKDIR /workspace
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN printf '%s\n' '{"private":true,"overrides":{"exceljs":{"uuid":"11.1.1"}}}' > package.json \
+    && bun add --exact @playwright/test@1.65.1 exceljs@4.4.0 js-yaml@4.3.2 \
+    && bunx --no-install playwright install --with-deps --only-shell chromium
+COPY web-frontend/browser-e2e/ browser-e2e/
+ENTRYPOINT ["bun"]

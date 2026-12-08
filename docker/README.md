@@ -762,3 +762,23 @@ when recovery from host or volume loss is required.
 
 This configuration assumes a new Redis volume. Do not switch an existing
 RDB-only volume to this configuration without migrating or discarding its data.
+
+## Browser end-to-end checks
+
+Run the direct optimizer check on an Ubuntu host with Docker:
+
+```bash
+scripts/test_browser_direct.sh https://nursescheduling.org/
+```
+
+The script builds a headless Chromium runner from this checkout. It loads the
+87-person example from Home. For v0.2.0, it downloads the example from the
+release commit on GitHub and uploads it through Save and Load. It then
+submits a 30-second solve and opens the downloaded workbook. It checks
+the person and date headers, shift values, staffing, qualifications, and
+feasible solver status. The score is diagnostic because the solver can produce
+different feasible schedules within the same time limit.
+
+The frontend and its optimizer must already be reachable from the runner.
+The hosted production workflow runs on Monday at 06:07 in Asia/Taipei and
+supports manual dispatch. Use a frontend origin you intend to test.
