@@ -24,5 +24,5 @@ jobs:
         with:
           persist-credentials: false
       - env:
-          AI_BROWSER_TOKEN: ${{ secrets.HOSTED_E2E_AI_TOKEN }}
+          E2E_AI_TOKEN: ${{ secrets.E2E_AI_TOKEN }}
         run: docker/tests/test_browser_ai.sh https://dev.nursescheduling.org/

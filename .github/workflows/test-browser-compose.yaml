@@ -29,7 +29,7 @@ jobs:
             github.actor != 'dependabot[bot]' &&
             (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
             'live' || 'scripted' }}
-      AI_BROWSER_TOKEN: browser-e2e-loopback-only-token-0001
+      E2E_AI_TOKEN: browser-e2e-loopback-only-token-0001
       E2B_TEMPLATE: ${{ vars.BROWSER_E2E_E2B_TEMPLATE || 'nurse-scheduling-browser-e2e-ci' }}
     steps:
       - uses: actions/checkout@v7

@@ -9,8 +9,8 @@ docker_env=()
 case "$mode" in
     direct) ;;
     ai)
-        : "${AI_BROWSER_TOKEN:?Set AI_BROWSER_TOKEN to the frontend AI Assistant token}"
-        docker_env=(--env AI_BROWSER_TOKEN)
+        : "${E2E_AI_TOKEN:?Set E2E_AI_TOKEN to the frontend AI Assistant token}"
+        docker_env=(--env E2E_AI_TOKEN)
         ;;
     *) exit 2 ;;
 esac

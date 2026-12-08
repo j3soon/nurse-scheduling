@@ -22,7 +22,7 @@ The hosted production workflow runs on Monday at 06:07 in Asia/Taipei and
 supports manual dispatch. Use a frontend origin you intend to test.
 
 Run the AI Assistant check with the token accepted by the target frontend.
-Set `AI_BROWSER_TOKEN` in your environment before running:
+Set `E2E_AI_TOKEN` in your environment before running:
 
 ```bash
 docker/tests/test_browser_ai.sh https://dev.nursescheduling.org/
@@ -36,13 +36,13 @@ token. Supply it only to a frontend you trust. The command runs with a fresh
 browser profile and emits no browser traces.
 
 The dev workflow runs daily at 07:07 in Asia/Taipei. Set the repository secret
-`HOSTED_E2E_AI_TOKEN` to a dedicated token for the hosted AI Assistant.
+`E2E_AI_TOKEN` to a dedicated token for the hosted AI Assistant.
 
 Start a full stack from the current checkout and run the same browser command
 against its loopback URL:
 
 ```bash
-export AI_BROWSER_TOKEN=browser-e2e-loopback-only-token-0001
+export E2E_AI_TOKEN=browser-e2e-loopback-only-token-0001
 frontend_url="$(docker/tests/browser_e2e_compose.sh up)"
 docker/tests/test_browser_ai.sh "$frontend_url"
 docker/tests/browser_e2e_compose.sh down

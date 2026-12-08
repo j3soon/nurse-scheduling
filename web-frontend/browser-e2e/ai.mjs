@@ -5,8 +5,8 @@ import { expect } from '@playwright/test';
 import { resultTimeout, runBrowserCheck } from './browser.mjs';
 import { timeoutSeconds } from './ward.mjs';
 
-const token = process.env.AI_BROWSER_TOKEN?.trim();
-if (!token) throw new Error('Set AI_BROWSER_TOKEN to the frontend AI Assistant token.');
+const token = process.env.E2E_AI_TOKEN?.trim();
+if (!token) throw new Error('Set E2E_AI_TOKEN to the frontend AI Assistant token.');
 
 await runBrowserCheck(async page => {
   await page.goto('/ai-assistant');

@@ -14,7 +14,7 @@ services:
     environment:
       DISABLE_SENTRY: "1"
       AI_AUTH_REQUIRED: "true"
-      AI_AUTH_TOKEN: ${AI_BROWSER_TOKEN:-browser-e2e-loopback-only-token-0001}
+      AI_AUTH_TOKEN: ${E2E_AI_TOKEN:-browser-e2e-loopback-only-token-0001}
       AI_AUTH_TOKENS: ""
       AI_COOKIE_SECURE: "false"
       AI_OPTIMIZER_BASE_URL: http://api:8000
