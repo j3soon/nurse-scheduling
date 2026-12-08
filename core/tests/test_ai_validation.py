@@ -107,6 +107,17 @@ def test_reports_every_editor_requirement_at_its_path():
     }
 
 
+def test_reports_editor_requirements_with_a_date_reference_problem():
+    payload = base_schedule_payload()
+    del payload["people"]["items"][0]["description"]
+    payload["preferences"][1]["date"] = ["01~02"]
+
+    result = validate_frontend_schedule_spec_yaml(schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)
+
+    assert not result.valid
+    assert {issue.location for issue in result.issues} >= {"people.items[0].description", "preferences[1].date[0]"}
+
+
 def test_reports_field_errors_with_schedule_paths():
     payload = base_schedule_payload()
     payload["people"]["items"][0]["history"] = "not-a-list"

@@ -20,12 +20,12 @@
 # This code is mostly AI generated.
 
 import re
-from collections.abc import Callable
 from datetime import date
-from typing import Any, LiteralString, cast
+from typing import Any, LiteralString, cast, get_args
 
 from pydantic import ValidationError, model_validator
-from pydantic_core import InitErrorDetails, PydanticCustomError
+from pydantic_core import ErrorDetails, InitErrorDetails, PydanticCustomError
+from pydantic_core.core_schema import ErrorType
 from typing_extensions import Self
 
 from .loader import _load_yaml
@@ -42,23 +42,6 @@ from .models import (
 from .utils import DATE_RANGE_SELECTOR_PATTERN, is_date_selector_shape
 
 FRONTEND_DATE_REFERENCE_ERROR = "frontend_date_reference"
-
-
-def _require_string(value: Any, path: str) -> None:
-    """Require an ID shape that the web frontend preserves exactly."""
-    if not isinstance(value, str):
-        raise ValueError(f"{path} must be a string for the web frontend")  # noqa: TRY004
-
-
-def _require_flat_string_list(value: object, path: str) -> list[str]:
-    """Require the flat string-reference lists used by frontend state."""
-    if not isinstance(value, list):
-        raise ValueError(f"{path} must be a list for the web frontend")  # noqa: TRY004
-    if any(isinstance(item, list) for item in value):
-        raise ValueError(f"{path} must not contain nested references for the web frontend")
-    for index, item in enumerate(value):
-        _require_string(item, f"{path}[{index}]")
-    return cast(list[str], value)
 
 
 FRONTEND_SUBSET_ERROR = "frontend_subset"
@@ -81,27 +64,35 @@ class _FrontendScheduleSpec(ScheduleSpec):
         # change, so reporting only the first one would blame an edit for an existing problem.
         errors: list[InitErrorDetails] = []
 
-        def check(path: str, rule: Callable[[], object]) -> None:
-            try:
-                rule()
-            except ValueError as error:
-                errors.append(_subset_error(path, str(error)))
-
-        def require(condition: bool, path: str, message: str) -> None:
+        def require(condition: bool, path: str, message: str) -> bool:
             if not condition:
                 errors.append(_subset_error(path, message))
+            return condition
+
+        def string(value: object, path: str) -> bool:
+            """Require an ID shape that the web frontend preserves exactly."""
+            return require(isinstance(value, str), path, f"{path} must be a string for the web frontend")
 
         def strings(value: object, path: str) -> list[str] | None:
-            try:
-                return _require_flat_string_list(value, path)
-            except ValueError as error:
-                errors.append(_subset_error(path, str(error)))
+            """Require a flat string-reference list and check every member, not only the first invalid one."""
+            if not require(isinstance(value, list), path, f"{path} must be a list for the web frontend"):
                 return None
+            valid = True
+            for index, item in enumerate(cast(list[object], value)):
+                item_path = f"{path}[{index}]"
+                if isinstance(item, list):
+                    errors.append(
+                        _subset_error(item_path, f"{item_path} must not contain nested references for the web frontend")
+                    )
+                    valid = False
+                elif not string(item, item_path):
+                    valid = False
+            return cast(list[str], value) if valid else None
 
         for container_name, container in (("people", self.people), ("shiftTypes", self.shiftTypes)):
             for item_index, item in enumerate(container.items):
                 path = f"{container_name}.items[{item_index}]"
-                check(f"{path}.id", lambda item=item, path=path: _require_string(item.id, f"{path}.id"))
+                string(item.id, f"{path}.id")
                 require(
                     item.description is not None,
                     f"{path}.description",
@@ -111,7 +102,7 @@ class _FrontendScheduleSpec(ScheduleSpec):
                     strings(item.history, f"{path}.history")
             for group_index, group in enumerate(container.groups):
                 path = f"{container_name}.groups[{group_index}]"
-                check(f"{path}.id", lambda group=group, path=path: _require_string(group.id, f"{path}.id"))
+                string(group.id, f"{path}.id")
                 strings(group.members, f"{path}.members")
                 require(
                     group.description is not None,
@@ -121,7 +112,7 @@ class _FrontendScheduleSpec(ScheduleSpec):
 
         for group_index, group in enumerate(self.dates.groups):
             path = f"dates.groups[{group_index}]"
-            check(f"{path}.id", lambda group=group, path=path: _require_string(group.id, f"{path}.id"))
+            string(group.id, f"{path}.id")
             strings(group.members, f"{path}.members")
             require(
                 group.description is not None,
@@ -253,6 +244,21 @@ def _find_date_reference_error(data: dict[str, Any]) -> InitErrorDetails | None:
     return None
 
 
+_BUILT_IN_ERROR_TYPES = frozenset(get_args(ErrorType))
+
+
+def _rebuild_error(details: ErrorDetails) -> InitErrorDetails:
+    """Rebuild a reported error so that it can be raised again together with other errors."""
+    if details["type"] not in _BUILT_IN_ERROR_TYPES:
+        # Pydantic cannot rebuild a custom error type from its name. Keep its rendered message.
+        custom = PydanticCustomError(cast(LiteralString, details["type"]), "{message}", {"message": details["msg"]})
+        return InitErrorDetails(type=custom, loc=details["loc"], input=details["input"])
+    rebuilt = InitErrorDetails(type=cast(ErrorType, details["type"]), loc=details["loc"], input=details["input"])
+    if "ctx" in details:
+        rebuilt["ctx"] = details["ctx"]
+    return rebuilt
+
+
 def _validate_frontend_payload(data: dict[str, Any]) -> ScheduleSpec:
     date_error = _find_date_reference_error(data)
     try:
@@ -262,12 +268,7 @@ def _validate_frontend_payload(data: dict[str, Any]) -> ScheduleSpec:
             raise
         # AI edits compare validation errors before and after a repair.
         # Keep preexisting errors visible alongside the date reference error.
-        errors = [date_error]
-        for details in error.errors(include_url=False):
-            previous_error = InitErrorDetails(type=details["type"], loc=details["loc"], input=details["input"])
-            if "ctx" in details:
-                previous_error["ctx"] = details["ctx"]
-            errors.append(previous_error)
+        errors = [date_error, *(_rebuild_error(details) for details in error.errors(include_url=False))]
         raise ValidationError.from_exception_data(error.title, errors) from error
     if date_error is not None:
         raise ValidationError.from_exception_data(_FrontendScheduleSpec.__name__, [date_error])

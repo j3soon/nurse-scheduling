@@ -109,6 +109,20 @@ def test_existing_problems_beyond_the_reporting_limit_are_not_new():
     assert review.outcome.ok, review.outcome.text
 
 
+def test_partial_repair_of_a_reference_list_is_accepted():
+    payload = base_schedule_payload()
+    payload["people"]["items"] = [{"id": "1", "description": "", "history": []}, {"id": "2", "description": ""}]
+    payload["people"]["groups"][0]["members"] = [1, 2]
+    payload["preferences"][1]["person"] = ["1"]
+    base = schedule_spec_yaml(payload)
+    payload["people"]["groups"][0]["members"] = ["1", 2]
+
+    review = review_schedule_spec_candidate(base, schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)
+
+    assert review.outcome.ok, review.outcome.text
+    assert "people.groups[0].members[1]" in review.outcome.text
+
+
 def test_candidate_with_new_validation_problem_is_rejected():
     base = schedule_spec_yaml()
 
