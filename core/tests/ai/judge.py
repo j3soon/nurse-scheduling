@@ -42,28 +42,33 @@ Return exactly one JSON object with two fields: "passed" (boolean) and "reason"
 QUOTED = re.compile(r'「([^」]+)」|『([^』]+)』|`([^`]+)`|"([^"\n]+)"')
 
 
-def character_judge_parameters(model: str) -> dict[str, Any]:
-    """Bound simple script verdicts and disable Qwen's reasoning channel."""
-    parameters = {
-        "temperature": 0,
-        "max_tokens": 512,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "judge_verdict",
-                "strict": True,
-                "schema": {
-                    "type": "object",
-                    "properties": {
-                        "passed": {"type": "boolean"},
-                        "reason": {"type": "string", "minLength": 1, "maxLength": 240},
-                    },
-                    "required": ["passed", "reason"],
-                    "additionalProperties": False,
-                },
+def _verdict_format(max_reason_chars: int | None = None) -> dict[str, Any]:
+    reason: dict[str, Any] = {"type": "string", "minLength": 1}
+    if max_reason_chars is not None:
+        reason["maxLength"] = max_reason_chars
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "judge_verdict",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "properties": {"passed": {"type": "boolean"}, "reason": reason},
+                "required": ["passed", "reason"],
+                "additionalProperties": False,
             },
         },
     }
+
+
+def judge_parameters() -> dict[str, Any]:
+    """Constrain semantic verdicts to valid JSON and keep the model's reasoning."""
+    return {"temperature": 0, "response_format": _verdict_format()}
+
+
+def character_judge_parameters(model: str) -> dict[str, Any]:
+    """Bound simple script verdicts and disable Qwen's reasoning channel."""
+    parameters = {"temperature": 0, "max_tokens": 512, "response_format": _verdict_format(240)}
     if "qwen" in model.casefold():
         parameters["chat_template_kwargs"] = {"enable_thinking": False}
     return parameters

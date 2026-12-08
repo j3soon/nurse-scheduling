@@ -199,7 +199,7 @@ visible. This evidence does not convert text or classify characters by script.
 The CLI uses a separate judge with a strict JSON schema, a 512-token output
 limit, and a reason limited to 240 characters. Qwen judges use non-thinking mode
 for these checks. Other assertions keep the normal judge. The endpoint must
-support JSON schema output. Validate script rubrics against both mixed-script
+support JSON schema output for both judges. Validate script rubrics against both mixed-script
 failures and valid shared characters, source quotations and identifiers.
 
 Chinese-language users always receive Traditional Chinese with Taiwan vocabulary
@@ -210,7 +210,10 @@ even when phrase matching or a later assistant operation fails. A turn without s
 a reply fails locally and records why judging was skipped. It makes no judge
 requests or diagnostic judge retries. Earlier completed turns are still judged.
 The judge reads the conversation in a separate request with no tools and returns
-a boolean verdict and explanation. Invalid verdicts and exhausted provider retries fail the attempt.
+a boolean verdict and explanation. A strict JSON schema constrains the verdict
+without limiting reasoning or output length, because Qwen4 35B-A3B occasionally
+wrote invalid JSON such as `{"passed": true", ...}` without it. Invalid verdicts
+and exhausted provider retries fail the attempt.
 The judge uses the provider's configured request timeout and retry budget.
 All saved transcripts include the rubric, model, full judge
 request, raw response, verdict, and explanation. The judge uses the configured

@@ -55,7 +55,7 @@ from nurse_scheduling.ai.workspace import (
 from tests.ai.assertions import check_event, check_schedule
 from tests.ai.display_text import displayed_text
 from tests.ai.infrastructure import InfrastructureError, is_infrastructure_error
-from tests.ai.judge import evaluate
+from tests.ai.judge import evaluate, judge_parameters
 from tests.ai.runner import DatedFactory, _timezone, main, run_case, run_cases
 from tests.ai.schema import FIXTURES, TESTCASES, DefinitionError, Step, load_case, load_yaml
 
@@ -1409,7 +1409,9 @@ def test_cli_character_judge_bounds_output_without_changing_normal_judges(tmp_pa
     assert main(["run", str(case.path)]) == 0
     assert [attempts for attempts, _ in configured] == [5, 5, 5]
     assert configured[0][1] is None
-    assert configured[1][1] == {"temperature": 0}
+    assert configured[1][1] == judge_parameters()
+    assert configured[1][1]["response_format"]["json_schema"]["strict"] is True
+    assert "max_tokens" not in configured[1][1] and "chat_template_kwargs" not in configured[1][1]
     parameters = configured[2][1]
     assert parameters["max_tokens"] == 512
     assert parameters["response_format"]["type"] == "json_schema"

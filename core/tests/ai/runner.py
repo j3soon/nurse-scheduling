@@ -59,7 +59,7 @@ from nurse_scheduling.ai.workspace_tools import run_workspace
 
 from .assertions import check_event, check_schedule, is_completed_assistant
 from .infrastructure import INFRASTRUCTURE_RETRIES, InfrastructureError, is_infrastructure_error
-from .judge import character_judge_parameters, evaluate
+from .judge import character_judge_parameters, evaluate, judge_parameters
 from .reporting import AttemptTiming, print_attempt, print_summary
 from .schema import FIXTURES, ROOT, TESTCASES, Case, DefinitionError, Step, load_case
 
@@ -434,7 +434,7 @@ async def _run(cases: list[Case], diagnostic_attempts: int, jobs: int | None = N
     factory = create_sandbox_factory(settings)
     judge_model = os.getenv("AI_TEST_JUDGE_MODEL", "").strip() or settings.provider_model
     judge_provider = OpenAiCompatibleProvider(
-        replace(settings, provider_model=judge_model), parameters={"temperature": 0}
+        replace(settings, provider_model=judge_model), parameters=judge_parameters()
     )
     character_judge_provider = None
     if any(
