@@ -34,7 +34,9 @@ async function loadExample(page) {
   }
 
   const example = await fetchExample(page, stableExample);
-  await page.goto('/save-and-load');
+  // Reach Save and Load through the initialized app before using its file input.
+  await page.getByRole('button', { name: /^\d+\. Save and Load$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Save and Load', exact: true })).toBeVisible();
   const handleDialog = dialog => dialog.accept();
   page.on('dialog', handleDialog);
   try {
