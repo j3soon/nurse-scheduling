@@ -241,7 +241,7 @@ repository. Pull requests from forks run validation only.
 Configure repository secrets `AI_PROVIDER_BASE_URL`, `AI_PROVIDER_API_KEY`, and
 `E2B_API_KEY`. No repository variables are required. Optional repository
 variables `AI_PROVIDER_MODEL` and `E2B_TEMPLATE` override the CI defaults:
-`unsloth/Qwen3.8-27B-NVFP4` and `nurse-scheduling-ai-sandbox-github-ci`.
+`unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` and `nurse-scheduling-ai-sandbox-github-ci`.
 Optional variable `AI_TEST_JUDGE_MODEL` overrides the judge model.
 The live job builds its template from `docker/e2b/e2b.Dockerfile` before running
 the conversations. Jobs with the same template alias serialize building and

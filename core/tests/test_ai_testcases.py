@@ -1362,7 +1362,7 @@ def test_character_judge_routes_separately_from_normal_judges(tmp_path):
     assert ordinary["conversation"][0]["events"][0]["text"] == "Hello."
 
 
-@pytest.mark.parametrize("judge_model", ["unsloth/Qwen3.8-27B-NVFP4", "other-model"])
+@pytest.mark.parametrize("judge_model", ["unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL", "other-model"])
 def test_cli_character_judge_bounds_output_without_changing_normal_judges(tmp_path, monkeypatch, judge_model):
     from tests.ai import runner
 
