@@ -13,7 +13,7 @@ await runBrowserCheck(async page => {
   const composer = page.getByRole('textbox', { name: 'Ask about the current Schedule Spec' });
   try {
     await page.getByRole('button', { name: 'Enter token for AI Assistant' }).click();
-    await page.getByRole('textbox', { name: 'Token for AI Assistant' }).fill(token);
+    await page.getByLabel('Token for AI Assistant', { exact: true }).fill(token);
     await page.getByRole('button', { name: 'Save token for AI Assistant' }).click();
     await expect(composer).toBeEnabled({ timeout: 45_000 });
   } catch {

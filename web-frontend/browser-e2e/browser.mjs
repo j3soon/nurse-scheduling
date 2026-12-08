@@ -17,6 +17,9 @@ async function fetchExample(page, url) {
 
 async function loadExample(page) {
   await page.goto('/');
+  // The build label is resolved by the client after Home can handle clicks.
+  const buildSelector = page.getByRole('button', { name: /^Build:/ });
+  await expect(buildSelector.filter({ hasNotText: 'loading...' })).toBeVisible();
   const picker = page.getByRole('button', { name: 'Choose new Schedule Spec type' });
   // The stable v0.2.0 frontend predates the example picker.
   const legacyButton = page.getByRole('button', { name: 'New Schedule', exact: true });
