@@ -23,6 +23,7 @@ import asyncio
 import logging
 from types import SimpleNamespace
 
+import httpx
 from e2b.api.client.models.sandbox_state import SandboxState
 from e2b.exceptions import SandboxException
 
@@ -157,7 +158,12 @@ def test_deferred_cleanup_retries_with_exponential_backoff_until_absent():
     async def exercise() -> tuple[list[float], E2BSandboxCleanupManager]:
         now = [0.0]
         attempted_at: list[float] = []
-        outcomes: list[BaseException | bool] = [TimeoutError(), SandboxException("offline"), False]
+        outcomes: list[BaseException | bool] = [
+            TimeoutError(),
+            httpx.ReadTimeout("timed out"),
+            SandboxException("offline"),
+            False,
+        ]
 
         async def kill_sandbox(_sandbox_id: str, **_kwargs) -> bool:
             attempted_at.append(now[0])
@@ -177,14 +183,14 @@ def test_deferred_cleanup_retries_with_exponential_backoff_until_absent():
             monotonic=lambda: now[0],
         )
         manager.defer("sandbox-1")
-        for instant in (0.0, 0.49, 0.5, 1.49, 1.5):
+        for instant in (0.0, 0.49, 0.5, 1.49, 1.5, 3.49, 3.5):
             now[0] = instant
             await manager.retry_deferred_once()
         return attempted_at, manager
 
     attempted_at, manager = asyncio.run(exercise())
 
-    assert attempted_at == [0.0, 0.5, 1.5]
+    assert attempted_at == [0.0, 0.5, 1.5, 3.5]
     assert manager.pending_count == 0
 
 

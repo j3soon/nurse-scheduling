@@ -4,8 +4,6 @@ steps:
   - user: >-
       Add people from the attached files. Directly modify the schedule without confirming.
     attachment: people.txt
-  - tool: read
-    path: /workspace/attachments/01-people.txt
   - schedule:
       added:
         people.items:

@@ -52,7 +52,7 @@ def _block(text: str, language: str = "") -> str:
 
 
 def _transcript(record: dict) -> str:
-    lines = [f"# {Path(record['case']).name}: {'PASS' if record['passed'] else 'FAIL'}\n"]
+    lines = [f"# {Path(record['case']).name}: {record['status']}\n"]
     lines.append(f"Model: `{record['model']}`. Sandbox template: `{record['template']}`.\n")
     lines.append(f"Timing: {_timing_text(record['timing'])}.\n")
     if record["error"]:
@@ -136,6 +136,8 @@ def print_attempt(
         "model": settings.provider_model,
         "template": settings.e2b_template,
         "passed": not errors,
+        # E2B and AI provider errors stop the attempt without a testcase verdict.
+        "status": "FAIL" if any(item["kind"] != "infrastructure" for item in errors) else "ERROR" if errors else "PASS",
         "error": "\n".join(
             f"turn {item['turn']}, step {item['step']} ({item['kind']}): {item['error']}" for item in errors
         ),
@@ -159,20 +161,33 @@ def print_attempt(
 def print_summary(results: list[dict], *, outcomes: list[dict], elapsed_seconds: float) -> None:
     text = (
         "# AI testcase attempts\n\nCases must meet their required pass count. "
-        "Diagnostic attempts cannot clear a failure.\n\n"
+        "Diagnostic attempts cannot clear a failure. ERROR marks an attempt stopped by an E2B or "
+        "AI provider error before any check failed. It reruns with a fresh conversation and never counts as a pass or failure.\n\n"
     )
     text += f"Run wall time: {elapsed_seconds:.3f} s.\n\n"
     text += "| Case | Attempt | Outcome | Total (s) | Agent (s) | Judge (s) |\n| --- | --- | --- | --- | --- | --- |\n"
     for item in results:
         timing = item["timing"]
+        attempt = f"{item['attempt']} (retry {item['retry']})" if item["retry"] else item["attempt"]
         text += (
-            f"| {item['case']} | {item['attempt']} | {'PASS' if item['passed'] else 'FAIL'} | "
+            f"| {item['case']} | {attempt} | "
+            f"{item['outcome']} | "
             f"{timing['total_seconds']:.3f} | {timing['agent_seconds']:.3f} | {timing['judge_seconds']:.3f} |\n"
         )
-    text += "\n| Case | Outcome | Passed / executed attempts | Required passes |\n| --- | --- | --- | --- |\n"
+    text += (
+        "\n| Case | Outcome | Passed / executed attempts | Required passes | Infrastructure errors |\n"
+        "| --- | --- | --- | --- | --- |\n"
+    )
     for item in outcomes:
         text += (
-            f"| {item['case']} | {'PASS' if item['passed'] else 'FAIL'} | "
-            f"{item['passed_attempts']}/{item['executed_attempts']} | {item['required_passes']} |\n"
+            f"| {item['case']} | {item['outcome']} | {item['passed_attempts']}/{item['executed_attempts']} | "
+            f"{item['required_passes']} | {item['infrastructure_errors']} |\n"
         )
+    failed = sum(item["outcome"] == "FAIL" for item in outcomes)
+    unresolved = sum(item["outcome"] == "ERROR" for item in outcomes)
+    retried = sum(item["infrastructure_errors"] for item in outcomes)
+    text += (
+        f"\nTestcase failures: {failed} case(s). Unresolved infrastructure errors: {unresolved} case(s). "
+        f"Attempts stopped by infrastructure errors: {retried}.\n"
+    )
     print(text, flush=True)

@@ -808,6 +808,10 @@ and current session recovery working.
 - Add scheduling cases as fixture pairs under `tests/testcases/**`, typically a
   `.yaml` input with matching `.csv` or `.txt` expected output.
 - Add human-reviewed AI regression conversations under `tests/ai/testcases/`.
+  Name a standalone case `00_topic_expected-behavior.yaml`. Name a case in a
+  series of cases that extend one scenario `SS_series_NN_expected-behavior.yaml`.
+  `SS` numbers each series from `01`, and `NN` orders its steps from `01`.
+  Join words inside a field with hyphens and separate fields with underscores.
   Use the target script in basic Chinese-language tests. Keep cross-script
   override checks separate.
   Keep a script-ambiguous greeting separate from a request with explicit script

@@ -26,6 +26,7 @@ from collections.abc import AsyncIterator, Sequence
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock
 
+import httpx
 import pytest
 from e2b.exceptions import FileNotFoundException, InvalidArgumentException, SandboxException, TimeoutException
 from e2b.sandbox.commands.command_handle import CommandExitException
@@ -382,7 +383,8 @@ def test_does_not_retry_an_optional_pause_failure(caplog: pytest.LogCaptureFixtu
     assert "sandbox pause failed" in caplog.text
 
 
-def test_pause_deadline_reconciles_before_the_next_operation(caplog: pytest.LogCaptureFixture):
+@pytest.mark.parametrize("client_timeout", [False, True], ids=["deadline", "httpx-read-timeout"])
+def test_pause_deadline_reconciles_before_the_next_operation(caplog: pytest.LogCaptureFixture, client_timeout: bool):
     async def exercise() -> tuple[FakeE2BSandbox, E2BSandboxBackend, float]:
         sandbox = FakeE2BSandbox()
         pause_attempts = 0
@@ -391,6 +393,8 @@ def test_pause_deadline_reconciles_before_the_next_operation(caplog: pytest.LogC
             nonlocal pause_attempts
             pause_attempts += 1
             if pause_attempts == 1:
+                if client_timeout:
+                    raise httpx.ReadTimeout("timed out")
                 await asyncio.Event().wait()
             return True
 
@@ -461,10 +465,15 @@ def test_retries_auto_resume_before_the_next_operation(caplog: pytest.LogCapture
     assert "operation=resume" in caplog.text
 
 
-def test_retries_idempotent_sandbox_destruction(caplog: pytest.LogCaptureFixture):
+@pytest.mark.parametrize(
+    "error",
+    [SandboxException("500: temporary failure"), httpx.ReadTimeout("timed out")],
+    ids=["sandbox-error", "httpx-read-timeout"],
+)
+def test_retries_idempotent_sandbox_destruction(caplog: pytest.LogCaptureFixture, error: Exception):
     async def exercise() -> tuple[FakeE2BSandbox, E2BSandboxBackend]:
         sandbox = FakeE2BSandbox()
-        sandbox.kill.side_effect = [SandboxException("500: temporary failure"), True]
+        sandbox.kill.side_effect = [error, True]
         e2b_backend = make_backend(sandbox)
         await e2b_backend.close()
         return sandbox, e2b_backend

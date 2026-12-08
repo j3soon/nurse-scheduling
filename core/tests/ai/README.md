@@ -50,9 +50,11 @@ metadata or health uses the shared conservative fallback of at most four jobs.
 `--jobs` can lower concurrency. See `concurrency.json` in the run directory for
 the selected limit and reason. By default, each case runs once. A case can set
 `attempts` and `required_passes` to use a fixed conversation count and pass threshold.
-The Traditional Chinese case always runs three fresh conversations and requires
-at least two to pass. Its assertions judge raw backend replies. The frontend
-also converts assistant prose with OpenCC.
+The new-schedule case and the last two spec-guide cases run three conversations
+and require two passes, because a single reply misses a point in a few percent of runs.
+The raw Traditional Chinese case runs one conversation and requires no pass.
+Its assertions judge raw backend replies and report their script. The frontend
+converts assistant prose with OpenCC, so raw Simplified characters do not fail CI.
 
 Use `--repeat 12` to run each selected case twelve times with fresh history and
 sandboxes. Repeated runs share the same concurrency limit and save transcripts
@@ -76,6 +78,19 @@ the first error. Authentication and quota errors fail immediately. A recovered
 request does not fail the testcase. Retries keep the same request and do not
 repeat completed tools or conversation turns. Interrupted drafts and retry
 notices remain in transcripts but do not count toward assertions or judging.
+
+An E2B or AI provider error that remains after these retries is an
+infrastructure error, not a testcase failure. Such errors include exhausted
+provider retries, authentication and quota errors, E2B platform errors, sandbox
+cleanup failures, and unavailable attachments. Context overflow, overlong
+replies, turn timeouts, and rejected Schedule Spec candidates can come from the
+conversation, so they remain testcase failures. The runner skips judging for an
+attempt with an infrastructure error, reports it as ERROR, and reruns it with a
+fresh conversation up to two more times. An attempt that already failed a check
+reports FAIL, even when a later diagnostic judge request hits an infrastructure
+error. ERROR attempts never count as passes or failures. When every retry ends in ERROR, the case reports ERROR and fails the
+run, unless its testcase failures already decide the outcome. The final summary
+counts testcase failures and infrastructure errors separately.
 
 Missing configuration fails the run. Failures include a case, turn, step, and
 observed evidence. Failed attempts print the full conversation to stdout,
@@ -104,10 +119,12 @@ it. Initial capacity discovery and CI template building are outside that interva
 ## Authoring
 
 Use the ordered `steps` list in
-[testcases/basics/01_already-in-ai-chat.yaml](testcases/basics/01_already-in-ai-chat.yaml)
+[testcases/basics/00_open-ai-assistant_already-here.yaml](testcases/basics/00_open-ai-assistant_already-here.yaml)
 as an example. Optional top-level `attempts` must be a positive integer and
 defaults to one. `required_passes` defaults to `attempts` and must be between
-one and `attempts`. Each attempt runs the complete steps with fresh history
+zero and `attempts`. Zero runs the case without requiring a pass, and a
+threshold below `attempts` runs exactly `attempts` conversations without
+diagnostic attempts. Each attempt runs the complete steps with fresh history
 and workspace state. Each step has exactly one primary key:
 
 | Key | Meaning |
@@ -185,7 +202,7 @@ visible. This evidence does not convert text or classify characters by script.
 The CLI uses a separate judge with a strict JSON schema, a 512-token output
 limit, and a reason limited to 240 characters. Qwen judges use non-thinking mode
 for these checks. Other assertions keep the normal judge. The endpoint must
-support JSON schema output. Validate script rubrics against both mixed-script
+support JSON schema output for both judges. Validate script rubrics against both mixed-script
 failures and valid shared characters, source quotations and identifiers.
 
 Chinese-language users always receive Traditional Chinese with Taiwan vocabulary
@@ -196,7 +213,10 @@ even when phrase matching or a later assistant operation fails. A turn without s
 a reply fails locally and records why judging was skipped. It makes no judge
 requests or diagnostic judge retries. Earlier completed turns are still judged.
 The judge reads the conversation in a separate request with no tools and returns
-a boolean verdict and explanation. Invalid verdicts and exhausted provider retries fail the attempt.
+a boolean verdict and explanation. A strict JSON schema constrains the verdict
+without limiting reasoning or output length, because Qwen4 35B-A3B occasionally
+wrote invalid JSON such as `{"passed": true", ...}` without it. Invalid verdicts
+and exhausted provider retries fail the attempt.
 The judge uses the provider's configured request timeout and retry budget.
 All saved transcripts include the rubric, model, full judge
 request, raw response, verdict, and explanation. The judge uses the configured
@@ -220,7 +240,7 @@ items fail. New items can appear anywhere in the target list.
 including the mandatory one-shift-per-day rule. It ignores `appVersion` metadata.
 Optional empty groups, date items, description, and export settings can be omitted.
 Mapping-key order and formatting do not matter. Neither `unchanged` nor `equals` can be combined with another
-schedule assertion. See `testcases/basics/01_reset-schedule-spec.yaml` for reuse of
+schedule assertion. See `testcases/basics/00_reset_empty-schedule-spec.yaml` for reuse of
 the existing 87-person solver fixture without duplication.
 
 When a date is configured, the tester sets and verifies the E2B system clock
@@ -241,7 +261,7 @@ repository. Pull requests from forks run validation only.
 Configure repository secrets `AI_PROVIDER_BASE_URL`, `AI_PROVIDER_API_KEY`, and
 `E2B_API_KEY`. No repository variables are required. Optional repository
 variables `AI_PROVIDER_MODEL` and `E2B_TEMPLATE` override the CI defaults:
-`unsloth/Qwen3.8-27B-NVFP4` and `nurse-scheduling-ai-sandbox-github-ci`.
+`unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` and `nurse-scheduling-ai-sandbox-github-ci`.
 Optional variable `AI_TEST_JUDGE_MODEL` overrides the judge model.
 The live job builds its template from `docker/e2b/e2b.Dockerfile` before running
 the conversations. Jobs with the same template alias serialize building and

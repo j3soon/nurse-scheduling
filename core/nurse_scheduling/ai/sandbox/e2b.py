@@ -59,7 +59,7 @@ from .base import (
     SandboxFileSizeError,
     SandboxLifecycleMetrics,
 )
-from .e2b_cleanup import E2BSandboxCleanupManager
+from .e2b_cleanup import E2B_REQUEST_TIMEOUT_ERRORS, E2BSandboxCleanupManager
 from .e2b_commands import isolated_command, stop_command_group
 
 logger = logging.getLogger("nurse_scheduling.ai.sandbox.e2b")
@@ -133,7 +133,7 @@ def _prepare_output_report(report: str) -> PreparedBashOutput:
 
 
 def _is_retryable_e2b_error(error: BaseException) -> bool:
-    return isinstance(error, TimeoutError) or (
+    return isinstance(error, E2B_REQUEST_TIMEOUT_ERRORS) or (
         isinstance(error, SandboxException) and not isinstance(error, NON_RETRYABLE_E2B_ERRORS)
     )
 
@@ -753,7 +753,7 @@ class E2BSandboxBackend:
                 except asyncio.CancelledError:
                     self._state = E2BSandboxState.RUNNING
                     raise
-                except TimeoutError:
+                except E2B_REQUEST_TIMEOUT_ERRORS:
                     self._pause_transition_seconds += time.perf_counter() - started
                     # The control plane may have accepted pause even though its
                     # response missed our deadline. Probe auto-resume before the
