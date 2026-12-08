@@ -50,6 +50,8 @@ from nurse_scheduling.ai.workspace import (
     WORKSPACE_SCHEDULE_SPEC,
     SandboxAttachmentUnavailableError,
     SandboxCandidateError,
+    SandboxDownloadError,
+    SandboxDownloadValidationError,
     SandboxTurnTimeoutError,
 )
 from tests.ai.assertions import check_event, check_schedule
@@ -1847,6 +1849,13 @@ class FailingProvider(ScriptedProvider):
             yield event
 
 
+def download_error(cause: SandboxError) -> SandboxDownloadError:
+    try:
+        raise SandboxDownloadError(str(cause)) from cause
+    except SandboxDownloadError as error:
+        return error
+
+
 @pytest.mark.parametrize(
     ("error", "infrastructure"),
     [
@@ -1858,6 +1867,8 @@ class FailingProvider(ScriptedProvider):
         (SandboxAttachmentUnavailableError("attachment missing"), True),
         (SandboxTurnTimeoutError("turn exceeded its deadline"), False),
         (SandboxCandidateError("candidate failed review"), False),
+        (download_error(SandboxError("E2B could not read sandbox file")), True),
+        (SandboxDownloadValidationError("The generated ZIP exceeds the download size limit."), False),
         (RuntimeError("assistant response ended with error"), False),
     ],
     ids=lambda value: type(value).__name__ if isinstance(value, BaseException) else str(value),

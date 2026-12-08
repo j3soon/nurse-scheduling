@@ -22,7 +22,7 @@
 from nurse_scheduling.ai.provider import ProviderContextOverflowError, ProviderError, ProviderResponseLimitError
 from nurse_scheduling.ai.sandbox import SandboxError
 from nurse_scheduling.ai.sandbox.base import SandboxCleanupError
-from nurse_scheduling.ai.workspace import SandboxAttachmentUnavailableError
+from nurse_scheduling.ai.workspace import SandboxAttachmentUnavailableError, SandboxDownloadError
 
 # Retry an attempt this many more times after an infrastructure error.
 INFRASTRUCTURE_RETRIES = 2
@@ -39,6 +39,9 @@ def is_infrastructure_error(error: BaseException) -> bool:
         return False
     if isinstance(error, (ProviderError, SandboxCleanupError, SandboxAttachmentUnavailableError)):
         return True
+    if type(error) is SandboxDownloadError and error.__cause__ is not None:
+        # Reading the download wraps the sandbox error that stopped it. Invalid ZIP files raise a subclass.
+        return is_infrastructure_error(error.__cause__)
     # E2B platform failures raise the base class. Subclasses such as turn timeouts
     # and rejected Schedule Spec candidates can come from the model's actions.
     return type(error) is SandboxError
