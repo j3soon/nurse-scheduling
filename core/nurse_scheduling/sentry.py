@@ -18,6 +18,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -157,7 +158,20 @@ def _scrub_event(event: "SentryEvent", _hint: dict[str, Any]) -> "SentryEvent":
 
 
 def _scrub_span(span: "SpanJSON", _hint: dict[str, Any]) -> "SpanJSON":
-    _redact_stream_data(span.get("attributes"))
+    attributes = span.get("attributes")
+    _redact_stream_data(attributes)
+    if not isinstance(attributes, dict):
+        return span
+    # The SDK stores JSON and form request bodies as a JSON string in this span attribute.
+    body = attributes.get("http.request.body.data")
+    if isinstance(body, str):
+        try:
+            data = json.loads(body)
+        except ValueError:
+            pass
+        else:
+            _scrub_nested_credentials(data)
+            attributes["http.request.body.data"] = json.dumps(data)
     return span
 
 

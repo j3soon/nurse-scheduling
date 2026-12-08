@@ -20,6 +20,7 @@
 # This test is mostly AI generated.
 
 import asyncio
+import json
 import subprocess
 import sys
 import types
@@ -306,6 +307,17 @@ def test_stream_token_redaction_decodes_parameter_names():
         "url.query": expected,
         "url.full": expected_url,
     }
+
+
+def test_span_request_body_credentials_are_filtered():
+    # FastAPI stores even a body that it rejects with 422 in this span attribute.
+    body = {"name": "probe", "password": "body-secret", "items": [{"api_key": "key-secret"}]}
+    span = {"attributes": {"http.request.body.data": json.dumps(body)}}
+    scrubbed = json.loads(_scrub_span(span, {})["attributes"]["http.request.body.data"])
+    assert scrubbed == {"name": "probe", "password": "[Filtered]", "items": [{"api_key": "[Filtered]"}]}
+
+    oversized = {"attributes": {"http.request.body.data": "[Exceeds maximum size]"}}
+    assert _scrub_span(oversized, {})["attributes"] == {"http.request.body.data": "[Exceeds maximum size]"}
 
 
 def test_init_sentry_keeps_shared_development_defaults(monkeypatch):
