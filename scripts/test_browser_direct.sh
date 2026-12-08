@@ -8,7 +8,4 @@ if [[ $# != 1 ]]; then
     exit 2
 fi
 
-repo_root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-image="nurse-scheduling-browser-e2e:local"
-docker build --target runner --tag "$image" --file "$repo_root/docker/tests/Dockerfile.browser-e2e" "$repo_root"
-docker run --rm --network host "$image" browser-e2e/direct.mjs "$1"
+exec bash "$(dirname "$0")/run_browser_e2e.sh" direct "$1"

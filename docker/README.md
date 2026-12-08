@@ -782,3 +782,20 @@ different feasible schedules within the same time limit.
 The frontend and its optimizer must already be reachable from the runner.
 The hosted production workflow runs on Monday at 06:07 in Asia/Taipei and
 supports manual dispatch. Use a frontend origin you intend to test.
+
+Run the AI Assistant check with the token accepted by the target frontend.
+Set `AI_BROWSER_TOKEN` in your environment before running:
+
+```bash
+scripts/test_browser_ai.sh https://dev.nursescheduling.org/
+```
+
+The command saves the token through the UI, sends `optimize 30s for me`, and
+checks the solver timeout on the optimizer result before downloading and
+validating the workbook. The target deployment needs a working optimizer, AI
+provider, and E2B sandbox. The browser command only needs the frontend AI
+token. Supply it only to a frontend you trust. The command runs with a fresh
+browser profile and emits no browser traces.
+
+The dev workflow runs daily at 07:07 in Asia/Taipei. Set the repository secret
+`HOSTED_E2E_AI_TOKEN` to a dedicated token for the hosted AI Assistant.
