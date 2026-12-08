@@ -19,7 +19,7 @@
 // This test is mostly AI generated.
 
 import { describe, expect, it } from 'vitest';
-import { catalogs, detectLocale, isLocale, translator } from './messages';
+import { catalogs, countNoun, detectLocale, isLocale, translator } from './messages';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 
@@ -29,6 +29,23 @@ describe('message catalogs', () => {
     expect(detectLocale([])).toBe('en');
     expect(isLocale('__proto__')).toBe(false);
     expect(isLocale('invalid')).toBe(false);
+  });
+
+  it('uses Russian for Russian language tags and keeps earlier preferences', () => {
+    expect(detectLocale(['ru-RU'])).toBe('ru');
+    expect(detectLocale(['ru'])).toBe('ru');
+    expect(detectLocale(['en-GB', 'ru-RU'])).toBe('en');
+    expect(translator('ru')('Nurse Scheduling System')).toBe('График медперсонала');
+    expect(translator('ru')('Welcome to the Nurse Scheduling System. Use the tabs above to navigate.'))
+      .toBe('Это конструктор графика смен для медперсонала. Дальше идите по вкладкам сверху.');
+    expect(translator('ru')('Group containing all dates')).toBe('Все даты');
+    expect(translator('ru')('Off shift type')).toBe('Выходная смена');
+    expect(countNoun('ru', 0, ['дата', 'даты', 'дат'])).toBe('дат');
+    expect(countNoun('ru', 1, ['дата', 'даты', 'дат'])).toBe('дата');
+    expect(countNoun('ru', 2, ['дата', 'даты', 'дат'])).toBe('даты');
+    expect(countNoun('ru', 5, ['дата', 'даты', 'дат'])).toBe('дат');
+    expect(countNoun('ru', 21, ['сотрудник', 'сотрудника', 'сотрудников'])).toBe('сотрудник');
+    expect(countNoun('en', 2, ['date', 'dates', 'dates'])).toBe('dates');
   });
 
   it('matches Traditional Chinese language and region tags in preference order', () => {
