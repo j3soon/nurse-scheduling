@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+paths:
+  .github/workflows/test-browser-compose.yaml:
+    ignore:
+      # GitHub supports job concurrency queues. actionlint 1.7.12 does not.
+      # https://github.com/rhysd/actionlint/issues/657
+      - '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$'

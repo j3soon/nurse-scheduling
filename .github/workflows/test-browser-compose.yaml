@@ -23,6 +23,7 @@ jobs:
             format('browser-e2e-template-{0}', vars.BROWSER_E2E_E2B_TEMPLATE || 'nurse-scheduling-browser-e2e-ci') ||
             format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
       cancel-in-progress: false
+      queue: max
     env:
       BROWSER_E2E_PROVIDER: >-
         ${{ github.repository == 'j3soon/nurse-scheduling' &&
