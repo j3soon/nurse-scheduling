@@ -178,6 +178,7 @@ class FakeOptimizerBackend:
         self.status_check_attempted = asyncio.Event()
         self.status_outage_observed = asyncio.Event()
         self.final_state = "completed"
+        self.result_score = 17
         self.finish_gate: asyncio.Event | None = None
         self.result_gate: asyncio.Event | None = None
         self.result_entered = asyncio.Event()
@@ -214,7 +215,7 @@ class FakeOptimizerBackend:
             id=job_id,
             state="completed",
             terminal=True,
-            result={"outcome": "feasible", "score": 17},
+            result={"outcome": "feasible", "score": self.result_score},
             links={"schedule": f"/optimize/{job_id}/xlsx"},
         )
 
@@ -653,6 +654,7 @@ def test_progress_reaches_browser_and_completion_without_entering_the_assistant_
     async def scenario() -> None:
         backend = ProgressBackend()
         backend.progress_addresses = []
+        backend.result_score = 774
         updates: list[dict[str, object]] = []
         prompts: list[str] = []
         progress_seen = asyncio.Event()
@@ -689,6 +691,47 @@ def test_progress_reaches_browser_and_completion_without_entering_the_assistant_
         assert sum(point["elapsedSeconds"] < 252 for point in curve) >= 200
         assert curve == sorted(curve, key=lambda point: point["elapsedSeconds"])
         assert "currentBestScore" not in prompts[0]
+        await optimizer.close()
+
+    asyncio.run(scenario())
+
+
+def test_score_curve_ends_at_the_result_score_when_progress_stops_early() -> None:
+    class DisconnectingBackend(FakeOptimizerBackend):
+        async def progress_events(
+            self, job_id: str, client_address: str | None = None
+        ) -> AsyncIterator[dict[str, object]]:
+            yield {"currentBestScore": 10, "elapsedSeconds": 2}
+            await self.release.wait()
+            raise OptimizerError("The progress stream disconnected.")
+
+    async def scenario() -> None:
+        backend = DisconnectingBackend()
+        updates: list[dict[str, object]] = []
+        progress_seen = asyncio.Event()
+        completed = asyncio.Event()
+
+        async def on_update(_session_id: str, update: dict[str, object]) -> None:
+            updates.append(update)
+            if "progress" in update:
+                progress_seen.set()
+
+        async def on_completion(*_args: object) -> None:
+            completed.set()
+
+        optimizer = SessionOptimizer(
+            backend, poll_interval_seconds=0.001, on_completion=on_completion, on_update=on_update
+        )
+        await execute_optimizer_tool(optimizer, "session-1", TEST_SCHEDULE, '{"action":"start"}')
+        await asyncio.wait_for(progress_seen.wait(), timeout=1)
+        backend.release.set()
+        await asyncio.wait_for(completed.wait(), timeout=2)
+
+        assert updates[-1]["result"] == {"outcome": "feasible", "score": 17}
+        assert updates[-1]["score_curve"] == [
+            {"currentBestScore": 10, "elapsedSeconds": 2},
+            {"currentBestScore": 17, "elapsedSeconds": 2},
+        ]
         await optimizer.close()
 
     asyncio.run(scenario())

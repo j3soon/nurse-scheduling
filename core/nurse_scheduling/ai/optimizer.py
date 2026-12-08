@@ -683,6 +683,10 @@ class SessionOptimizer:
         }
         if (job.artifact is not None or job.artifact_saved) and request_audit is not None:
             result_data["request_audit"] = request_audit
+        score = (job.payload.result or {}).get("score")
+        if job.score_curve and isinstance(score, int):
+            # The progress stream can stop before its last sample. End the curve at the result score.
+            job.record_progress({"elapsedSeconds": job.score_curve[-1]["elapsedSeconds"], "currentBestScore": score})
         score_curve, job.score_curve = job.score_curve, []
         await self._notify_update(job, score_curve=score_curve)
         if job.payload.state == "cancelled":
