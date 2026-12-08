@@ -104,7 +104,7 @@ it. Initial capacity discovery and CI template building are outside that interva
 ## Authoring
 
 Use the ordered `steps` list in
-[testcases/basics/01_already-in-ai-chat.yaml](testcases/basics/01_already-in-ai-chat.yaml)
+[testcases/basics/00_open-ai-assistant_already-here.yaml](testcases/basics/00_open-ai-assistant_already-here.yaml)
 as an example. Optional top-level `attempts` must be a positive integer and
 defaults to one. `required_passes` defaults to `attempts` and must be between
 one and `attempts`. Each attempt runs the complete steps with fresh history
@@ -220,7 +220,7 @@ items fail. New items can appear anywhere in the target list.
 including the mandatory one-shift-per-day rule. It ignores `appVersion` metadata.
 Optional empty groups, date items, description, and export settings can be omitted.
 Mapping-key order and formatting do not matter. Neither `unchanged` nor `equals` can be combined with another
-schedule assertion. See `testcases/basics/01_reset-schedule-spec.yaml` for reuse of
+schedule assertion. See `testcases/basics/00_reset_empty-schedule-spec.yaml` for reuse of
 the existing 87-person solver fixture without duplication.
 
 When a date is configured, the tester sets and verifies the E2B system clock

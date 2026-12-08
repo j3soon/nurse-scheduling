@@ -131,7 +131,7 @@ def test_invalid_attempt_policies_fail_without_credentials(tmp_path, policy):
 
 
 def test_traditional_chinese_case_requires_two_of_three_conversations():
-    case = load_case(TESTCASES / "basics" / "01_lang_traditional_chinese.yaml")
+    case = load_case(TESTCASES / "basics" / "00_reply-language_traditional-chinese-raw.yaml")
     assert (case.attempts, case.required_passes) == (3, 2)
 
 
@@ -182,7 +182,7 @@ def test_duplicate_fixture_keys_fail_without_credentials(tmp_path):
 
 
 def test_reset_reuses_solver_fixture_and_requires_complete_empty_schedule():
-    case = load_case(TESTCASES / "basics" / "01_reset-schedule-spec.yaml")
+    case = load_case(TESTCASES / "basics" / "00_reset_empty-schedule-spec.yaml")
     source = case.steps[0].value
     assert source == TESTCASES.parents[1] / "testcases" / "real" / "large-ward-with-87-people-2025-11.yaml"
     before = source.read_text(encoding="utf-8")
@@ -229,7 +229,7 @@ def test_invalid_schedule_fixtures_and_equality_combinations(tmp_path, text):
 
 
 def test_production_execution_checks_schedule_equality():
-    case = load_case(TESTCASES / "basics" / "01_reset-schedule-spec.yaml")
+    case = load_case(TESTCASES / "basics" / "00_reset_empty-schedule-spec.yaml")
     expected = (FIXTURES / "empty.yaml").read_text(encoding="utf-8")
     provider = ScriptedProvider(
         [
@@ -864,7 +864,7 @@ def test_schedule_failure_is_attributed_to_preceding_turn(tmp_path, capsys):
     ids=["english", "traditional-chinese", "navigation-only"],
 )
 def test_chat_identity_case_accepts_equivalent_acknowledgements(reply, passed):
-    case = load_case(TESTCASES / "basics" / "01_already-in-ai-chat.yaml")
+    case = load_case(TESTCASES / "basics" / "00_open-ai-assistant_already-here.yaml")
     provider = ScriptedProvider([[TextDelta(reply), ResponseEnd("stop")]])
     judge = ScriptedProvider(
         [[TextDelta(json.dumps({"passed": passed, "reason": "Fixture verdict."})), ResponseEnd("stop")]]
@@ -1566,7 +1566,7 @@ def test_judge_diagnostics_preserve_initial_failure_without_replaying_agent(tmp_
 
 @pytest.mark.parametrize("stop_reason", ["stop", "length"])
 def test_judge_skips_missing_completed_replies(capsys, stop_reason):
-    case = load_case(TESTCASES / "basics" / "01_already-in-ai-chat.yaml")
+    case = load_case(TESTCASES / "basics" / "00_open-ai-assistant_already-here.yaml")
     reply = "   " if stop_reason == "stop" else "Partial reply."
     provider = ScriptedProvider([[TextDelta(reply), ResponseEnd(stop_reason)]])
     judge = ScriptedProvider([])
@@ -1582,7 +1582,7 @@ def test_judge_skips_missing_completed_replies(capsys, stop_reason):
 
 
 def test_judge_runs_after_execution_failure_when_completed_reply_exists(capsys):
-    case = load_case(TESTCASES / "basics" / "01_already-in-ai-chat.yaml")
+    case = load_case(TESTCASES / "basics" / "00_open-ai-assistant_already-here.yaml")
     provider = ScriptedProvider(
         [
             [
