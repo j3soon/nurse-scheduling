@@ -89,6 +89,11 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   api:
     image: ${COMPOSE_PROJECT_NAME:-backend}-api:local
 """,
+    "docker/tests/Dockerfile.browser-e2e": "FROM oven/bun:1.4.2 AS runner\n",
+    "docker/tests/compose.browser-e2e.yml": """services:
+  redis:
+    image: redis:8.8
+""",
     "scripts/pull_compose_base_images.sh": """images=(
   "python:3.12-slim"
   "redis:8.10"
@@ -129,9 +134,15 @@ class DependencyInventoryTests(unittest.TestCase):
             values,
         )
         self.assertEqual(sum(pin.surface == "uv" for pin in pins), 2)
+        locations = {(p.surface, p.value, p.path) for p in pins}
+        self.assertIn(("bun", "1.4.2", "netlify.toml"), locations)
         self.assertIn(
-            ("bun", "1.4.2", "netlify.toml"),
-            {(p.surface, p.value, p.path) for p in pins},
+            ("image oven/bun", "1.4.2", "docker/tests/Dockerfile.browser-e2e"),
+            locations,
+        )
+        self.assertIn(
+            ("image redis", "8.8", "docker/tests/compose.browser-e2e.yml"),
+            locations,
         )
         self.assertNotIn(
             "image ${COMPOSE_PROJECT_NAME", {pin.surface[:28] for pin in pins}

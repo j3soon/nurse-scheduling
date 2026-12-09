@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+name: Test Full Stack in Chromium
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      # Live AI service startup publishes the shared CI sandbox template.
+      group: >-
+        ${{ github.repository == 'j3soon/nurse-scheduling' &&
+            github.actor != 'dependabot[bot]' &&
+            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+            format('browser-e2e-template-{0}', vars.BROWSER_E2E_E2B_TEMPLATE || 'nurse-scheduling-browser-e2e-ci') ||
+            format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      BROWSER_E2E_PROVIDER: >-
+        ${{ github.repository == 'j3soon/nurse-scheduling' &&
+            github.actor != 'dependabot[bot]' &&
+            (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+            'live' || 'scripted' }}
+      E2E_AI_TOKEN: browser-e2e-loopback-only-token-0001
+      E2B_TEMPLATE: ${{ vars.BROWSER_E2E_E2B_TEMPLATE || 'nurse-scheduling-browser-e2e-ci' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Start the Compose services
+        id: compose
+        env:
+          AI_PROVIDER_BASE_URL: ${{ secrets.AI_PROVIDER_BASE_URL }}
+          AI_PROVIDER_API_KEY: ${{ secrets.AI_PROVIDER_API_KEY }}
+          AI_PROVIDER_MODEL: ${{ vars.AI_PROVIDER_MODEL || 'unsloth/Qwen3.8-27B-NVFP4' }}
+          E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+        run: |
+          frontend_url="$(docker/tests/browser_e2e_compose.sh up)"
+          echo "url=$frontend_url" >> "$GITHUB_OUTPUT"
+      - name: Run the AI Assistant workflow
+        env:
+          FRONTEND_URL: ${{ steps.compose.outputs.url }}
+        run: docker/tests/test_browser_ai.sh "$FRONTEND_URL"
+      - name: Show service logs for a failed scripted run
+        if: failure() && env.BROWSER_E2E_PROVIDER == 'scripted'
+        run: docker/tests/browser_e2e_compose.sh logs
+      - name: Stop the Compose services
+        if: always() && steps.compose.outcome != 'skipped'
+        run: docker/tests/browser_e2e_compose.sh down

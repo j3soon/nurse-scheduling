@@ -762,3 +762,7 @@ when recovery from host or volume loss is required.
 
 This configuration assumes a new Redis volume. Do not switch an existing
 RDB-only volume to this configuration without migrating or discarding its data.
+
+## Browser end-to-end checks
+
+See the [browser end-to-end test guide](https://github.com/j3soon/nurse-scheduling/blob/dev/docker/tests/README.md).

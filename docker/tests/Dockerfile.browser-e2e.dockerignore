@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+**
+!web-frontend/
+!web-frontend/package.json
+!web-frontend/bun.lock
+!web-frontend/browser-e2e/
+!web-frontend/browser-e2e/**
+!web-frontend/public/
+!web-frontend/public/**
+!web-frontend/src/
+!web-frontend/src/**
+!web-frontend/next.config.ts
+!web-frontend/postcss.config.mjs
+!web-frontend/tsconfig.json
+!web-frontend/sentry.edge.config.ts
+!web-frontend/sentry.server.config.ts
+!core/
+!core/nurse_scheduling/
+!core/nurse_scheduling/ai/
+!core/nurse_scheduling/ai/chat_styles.css
+!docker/
+!docker/tests/
+!docker/tests/nginx.browser-e2e.conf
+!thirdparty/
+!thirdparty/opencc/
+!thirdparty/opencc/**

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This file is mostly AI generated.
+
+FROM oven/bun:1.4.5 AS runner
+WORKDIR /workspace
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN printf '%s\n' '{"private":true,"overrides":{"exceljs":{"uuid":"11.1.1"}}}' > package.json \
+    && bun add --exact @playwright/test@1.65.1 exceljs@4.4.0 js-yaml@4.3.2 \
+    && bunx --no-install playwright install --with-deps --only-shell chromium
+COPY web-frontend/browser-e2e/ browser-e2e/
+ENTRYPOINT ["bun"]
+
+FROM oven/bun:1.4.5 AS dependencies
+WORKDIR /workspace/web-frontend
+COPY web-frontend/package.json web-frontend/bun.lock ./
+RUN bun install --frozen-lockfile
+
+FROM node:26-bookworm-slim AS frontend-build
+WORKDIR /workspace/web-frontend
+COPY --from=dependencies /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=dependencies /workspace/web-frontend/ ./
+COPY web-frontend/next.config.ts web-frontend/postcss.config.mjs web-frontend/tsconfig.json \
+    web-frontend/sentry.edge.config.ts web-frontend/sentry.server.config.ts ./
+COPY web-frontend/public/ public/
+COPY web-frontend/src/ src/
+COPY core/nurse_scheduling/ai/chat_styles.css ../core/nurse_scheduling/ai/chat_styles.css
+COPY thirdparty/opencc/ ../thirdparty/opencc/
+ARG APP_VERSION
+ENV APP_VERSION_OVERRIDE=${APP_VERSION} \
+    NEXT_PUBLIC_AI_API_URL=/ai \
+    NEXT_PUBLIC_DISABLE_HOSTED_OPTIMIZE_API=1 \
+    NEXT_PUBLIC_DISABLE_SENTRY=1 \
+    DISABLE_SENTRY=1
+RUN : "${APP_VERSION:?Set APP_VERSION from git describe before building}" && bun run build
+
+FROM nginx:1.31-alpine AS frontend
+COPY --from=frontend-build /workspace/web-frontend/out/ /usr/share/nginx/html/
+COPY docker/tests/nginx.browser-e2e.conf /etc/nginx/conf.d/default.conf

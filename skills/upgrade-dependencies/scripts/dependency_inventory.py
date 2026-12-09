@@ -39,11 +39,11 @@ CORE_TEST_WORKFLOW = ".github/workflows/test-core.yaml"
 FILE_RULES = [
     (
         "bun",
-        ["docker/Dockerfile*"],
+        ["docker/**/Dockerfile*"],
         r"bun\.sh/install \| bash(?: -s \"?bun-v([\w.]+))?",
     ),
     ("bun", ["netlify.toml"], r"BUN_VERSION\s*=\s*\"([\w.]+)\""),
-    ("uv", ["docker/Dockerfile*"], r"ghcr\.io/astral-sh/uv:([\w.]+)"),
+    ("uv", ["docker/**/Dockerfile*"], r"ghcr\.io/astral-sh/uv:([\w.]+)"),
     ("uv", ["netlify.toml"], r"pip install uv==([\w.]+)"),
     ("python", ["docker/Dockerfile.api*"], r"^FROM python:(\d+\.\d+)"),
     ("python", ["netlify.toml"], r"PYTHON_VERSION\s*=\s*\"(\d+\.\d+)\""),
@@ -64,11 +64,11 @@ FILE_RULES = [
         r"^requires-python\s*=\s*['\"]>=\s*(\d+\.\d+)",
     ),
     ("node", ["netlify.toml"], r"NODE_VERSION\s*=\s*\"(\d+)\""),
-    ("node", ["docker/Dockerfile*"], r"nodesource\.com/setup_(\d+)\.x"),
+    ("node", ["docker/**/Dockerfile*"], r"nodesource\.com/setup_(\d+)\.x"),
 ]
 IMAGE_RULES = [
-    (["docker/Dockerfile*", "docker/**/*.Dockerfile"], r"^FROM\s+(\S+)"),
-    (["docker/compose*.yml"], r"^\s+image:\s*(\S+)"),
+    (["docker/**/Dockerfile*", "docker/**/*.Dockerfile"], r"^FROM\s+(\S+)"),
+    (["docker/**/compose*.yml"], r"^\s+image:\s*(\S+)"),
     (["scripts/pull_compose_base_images.sh"], r"^\s+\"(\S+)\"$"),
 ]
 PRERELEASE = re.compile(
