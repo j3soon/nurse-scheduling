@@ -104,6 +104,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   assignments for secrets and URLs.
   When exposing a setting through Compose, update every supported Compose
   variant and its environment file example together.
+  Keep only overrides in `docker/.env` and `docker/.env.staging`. The examples
+  remain the reference for each setting. In Compose, pass a setting as `NAME:`
+  without a value, so that the service uses its code default when the file
+  leaves the setting out. Use a `${NAME:-value}` default only for a deployment
+  choice, and list it in `core/tests/test_deployment_env.py`.
 - Derive Git versions on the host for local Docker builds. Never copy `.git`
   into build contexts because linked worktrees store metadata elsewhere.
 - Note wasteful token use and uninformative tests, scripts, or runs. Fix when

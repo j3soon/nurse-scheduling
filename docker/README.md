@@ -16,6 +16,13 @@ Variables that must be set before the first start:
 
 Notable optional variables: `SENTRY_BACKEND_DSN` (an unset DSN keeps the shared development project), `SENTRY_ENVIRONMENT`, `DISABLE_SENTRY`, `DIAGNOSTIC_TARGET_URL` and the other `DIAGNOSTIC_*` values, `USAGE_REPORT_TRANSPORT` with the Mailgun values, and the `OPTIMIZE_*` allowlist. Local optimization development needs no environment variables.
 
+Keep only the settings that you change in `.env` and `.env.staging`. For most
+settings, Compose passes a value to a service only when the file sets it. The
+service otherwise uses its code default. A copied default would hide later
+changes to that code default. Compose sets its own default only for deployment
+choices, such as `API_AUTH_REQUIRED=true`. To change a setting, copy its line
+from the example file.
+
 ## Cloudflare Tunnel
 
 - Create a [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/setup/).
@@ -322,7 +329,8 @@ cp .env.example .env
 ```
 
 Fill in the settings described in [Environment](#environment) before starting
-Compose. Run the remaining commands from `docker/`.
+Compose. Then delete the lines that you did not change. Run the remaining
+commands from `docker/`.
 
 The production API image uses `Dockerfile.api` and clones the latest `dev`
 branch from GitHub in a temporary build stage. The build records a clean
@@ -358,6 +366,7 @@ Cloudflare Tunnel token:
 ```sh
 cp .env.staging.example .env.staging
 # Set the tunnel token, backend auth keys, and diagnostic target in .env.staging.
+# Then delete the lines that match .env.example.
 APP_VERSION="$(git -C .. describe --tags --always --dirty)" \
   docker compose --env-file .env.staging -f compose.backend.yml up -d --build
 ```

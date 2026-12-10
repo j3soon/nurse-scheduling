@@ -67,6 +67,8 @@ export AI_PROVIDER_BASE_URL
 export AI_PROVIDER_MODEL="${AI_PROVIDER_MODEL:-local-model}"
 export AI_BACKEND_PORT="${AI_BACKEND_PORT:-8001}"
 export AI_COOKIE_SECURE="${AI_COOKIE_SECURE:-0}"
+# Match Compose. The service has no sandbox by default and refuses to start.
+export AI_SANDBOX_BACKEND="${AI_SANDBOX_BACKEND:-e2b}"
 # --optimizer-url replaces the optimizer that the environment file or shell names.
 if [[ -n $optimizer_url ]]; then
   if [[ -n ${AI_OPTIMIZER_BASE_URL:-} && ${AI_OPTIMIZER_BASE_URL%/} != "${optimizer_url%/}" ]]; then

@@ -363,11 +363,12 @@ def test_compose_python_services_share_sentry_environment(compose_file, service_
     expected = {
         "SENTRY_DSN": "${SENTRY_BACKEND_DSN:-}",
         "SENTRY_ENVIRONMENT": "${SENTRY_ENVIRONMENT:-production}",
-        "DISABLE_SENTRY": "${DISABLE_SENTRY:-}",
+        "DISABLE_SENTRY": None,
     }
 
     for service_name in service_names:
         environment = compose["services"][service_name]["environment"]
+        assert expected.keys() <= environment.keys()
         assert {name: environment.get(name) for name in expected} == expected
 
 

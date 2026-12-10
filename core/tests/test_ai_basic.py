@@ -1855,7 +1855,9 @@ def test_compose_exposes_the_ai_session_byte_budget(monkeypatch: pytest.MonkeyPa
     for name in ("compose.backend.yml", "compose.backend.memory.yml"):
         compose = yaml.safe_load((docker_dir / name).read_text("utf-8"))
         ai_environment = compose["services"]["ai"]["environment"]
-        assert ai_environment["AI_MAX_SESSION_BYTES"] == f"${{AI_MAX_SESSION_BYTES:-{default}}}", name
+        # Compose passes the setting through, so an unset value keeps the code default.
+        assert "AI_MAX_SESSION_BYTES" in ai_environment, name
+        assert ai_environment["AI_MAX_SESSION_BYTES"] is None, name
 
     reference_ai = [
         line for line in (docker_dir / ".env.example").read_text("utf-8").splitlines() if line.startswith("AI_")
@@ -2142,14 +2144,9 @@ def test_backend_proxy_read_timeout_outlasts_every_default_turn_deadline(monkeyp
     monkeypatch.delenv("AI_SANDBOX_TURN_TIMEOUT_SECONDS", raising=False)
     docker_dir = Path(__file__).resolve().parents[2] / "docker"
     turn_deadlines = {"AiSettings.from_env": AiSettings.from_env().sandbox_turn_timeout_seconds}
-    for name in (
-        "compose.backend.yml",
-        "compose.backend.memory.yml",
-        ".env.example",
-        ".env.staging.example",
-    ):
-        # Matches both `AI_SANDBOX_TURN_TIMEOUT_SECONDS=N` and `${AI_SANDBOX_TURN_TIMEOUT_SECONDS:-N}`.
-        values = re.findall(r"AI_SANDBOX_TURN_TIMEOUT_SECONDS(?:=|:-)(\d+)", (docker_dir / name).read_text("utf-8"))
+    # Compose passes the setting through, so the code default covers an unset value.
+    for name in (".env.example", ".env.staging.example"):
+        values = re.findall(r"(?m)^AI_SANDBOX_TURN_TIMEOUT_SECONDS=(\d+)$", (docker_dir / name).read_text("utf-8"))
         assert values, f"{name} no longer sets a default AI_SANDBOX_TURN_TIMEOUT_SECONDS"
         turn_deadlines[name] = max(float(value) for value in values)
 

@@ -115,8 +115,8 @@ Module and deployment guides:
 - Backend deployment (Docker Compose, tunnel, Sentry, reports): [docker/README.md](https://github.com/j3soon/nurse-scheduling/blob/dev/docker/README.md)
 
 Local optimization development needs no environment variables. The AI backend reads
-`docker/.env` (copied from the tracked `docker/.env.example`) for its provider
-and sandbox settings.
+`docker/.env` for its provider and sandbox settings. Copy the lines that you
+change from the tracked `docker/.env.example`.
 
 ### Windows (PowerShell)
 
