@@ -289,3 +289,39 @@ unless the case defines a fixed attempt count and pass threshold as described ab
 Read failed attempts' full conversations and the final summary in the
 **Run human-reviewed AI conversations** step's job log. CI uploads all saved
 transcripts in the `ai-testcase-conversations` artifact, on success and failure.
+
+### Qwen4 reasoning effort
+
+Keep `high` for the default Qwen4 35B-A3B GGUF deployment. Two comparisons used
+20 runs per effort on each of three primary cases under a shared limit of 16
+conversations. The cases cover new-schedule intake, A-shift rest and continuity,
+and head-nurse seniority and staffing totals. Timings measure assistant work
+through the end of the turn. The judge used `high` in both arms.
+
+| Turn limit | `high` passes | `xhigh` passes | `high` p95 | `xhigh` p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 5 minutes (`e05f2e15`) | 58/60 | 24/60 | 184 s | 300 s |
+| 10 minutes (`3208691d`) | 56/60 | 58/60 | 172 s | 470 s |
+
+In the five-minute run, `xhigh` hit the deadline 32 times and `high` never did.
+Accepting equivalent guide reads raised the `xhigh` score to 27/60 on the same
+transcripts. The ten-minute comparison used the corrected guide-read and dated
+sandbox handling. Within that run, 56 `high` passes and 40 `xhigh` passes took
+at most five minutes. The extra time yielded 18 more `xhigh` passes. The final
+gain of 3.3 percentage points had a 95% confidence interval of −7.3 to +14.6
+points. The observed gain was uncertain, and `xhigh` took about 2.7 times as
+long at p95. Keep the five-minute CI limit to catch slow turns.
+
+The gateway exposes `none`, `low`, `high`, and `xhigh` for this model. The
+application rejects a `medium` selection with HTTP 422. Qwen's
+[chat template](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/tokenizer-compat/chat_template.jinja)
+supports `off`, `low`, `high`, and `xhigh`.
+
+The `low` comparison (`67f7c276`) used the same three cases, 20 runs per
+effort per case, 16 shared slots, a ten-minute turn limit, and a `high` judge.
+`low` passed 57/60 and `high` passed 55/60. The 3.3-point difference had a 95%
+confidence interval of −8.0 to +14.8 points. All passes occurred within five
+minutes. For `low` versus `high`, median assistant time was 69 s versus 100 s,
+p95 was 112 s versus 174 s, and median reasoning tokens were 967 versus 2,050.
+This shows a latency benefit on these cases. Use broader testcase coverage
+to check quality before changing the default.
