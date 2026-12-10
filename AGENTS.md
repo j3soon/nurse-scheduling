@@ -21,7 +21,9 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   `uv sync` and `uv run`, because otherwise uv creates `core/.venv` in the
   host checkout. CI, the dev images, and the API images run Python 3.14.
   The Ubuntu core tests also run on Python 3.12, the oldest version that
-  `core/pyproject.toml` supports.
+  `core/pyproject.toml` supports. The dev container runs as the account
+  `user` with the host UID and GID. Use `sudo` there for system changes such
+  as APT installs.
 - Prefer APT packages from the distribution or the tool project's documented
   package repository over custom source builds in development images.
 - Host checkout (no `/.dockerenv`): the repository lives wherever the user

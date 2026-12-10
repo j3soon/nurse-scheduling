@@ -119,8 +119,8 @@ if [[ -e $postgres_dir ]]; then
   pid_file="$(find "$postgres_dir" -name postmaster.pid -print -quit 2> /dev/null || true)"
   if [[ -n $pid_file ]]; then
     echo "PostgreSQL still runs or did not stop cleanly: $pid_file" >&2
-    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+/data/postmaster\.pid$ ]]; then
-      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version.' >&2
+    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+(-[^/]+)?/data/postmaster\.pid$ ]]; then
+      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version and account.' >&2
     else
       echo "Use pg_ctl to stop the server for ${pid_file%/postmaster.pid} in the dev container that started it." >&2
     fi
@@ -133,7 +133,8 @@ if ((uid != 0)); then
   blocked="$(find "$worktree_path" -type d \( ! -user "$uid" -o ! -perm -700 \) -print -quit 2> /dev/null || true)"
   if [[ -n $blocked ]]; then
     echo "This account cannot delete a directory in the checkout: $blocked" >&2
-    echo 'A dev container may have created it as root or postgres. Rerun this command in the container.' >&2
+    echo 'An earlier dev container that ran as root may have created it. Take ownership of the checkout, then rerun:' >&2
+    printf '  sudo chown -R %s:%s %q\n' "$uid" "$(id -g)" "$worktree_path" >&2
     exit 1
   fi
 fi

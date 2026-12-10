@@ -180,7 +180,20 @@ Build and enter the CPU or GPU development container from the main clone.
 ```
 
 Omit `--build` to reuse the image. Add `--x11` to forward the display for
-interactive Playwright. The launcher keeps coding tool state in `~/docker`.
+interactive Playwright.
+
+The container runs as the account `user`, which has your host UID and GID and
+passwordless `sudo`. Files that the container creates in the clone therefore
+belong to you on the host. Rebuild with `--build` after you change the host
+account. Rootless Docker already maps container root to your account, so with
+rootless Docker the container keeps root.
+
+The launcher keeps coding tool state in `~/docker/user`. Containers that run as
+root, including those of other projects, keep theirs in `~/docker`. Earlier dev
+containers ran as root, so on the first run the launcher prints a command that
+copies their state from `~/docker`. When root-owned files remain in the clone
+or in `~/docker/user`, the launcher stops and prints a `sudo chown` command
+that gives them to your account.
 
 After entering a container, use the [Core](#core) commands to run the CLI or
 the [Web Backend](#web-backend) commands to start a server. Use the GPU image
@@ -215,7 +228,10 @@ Unix socket and keeps its data in `artifacts/dev-postgres/` across container
 rebuilds. The CPU and GPU images ship different PostgreSQL major versions, and
 a database runs only with its own version. Each version therefore keeps
 separate chat history in a subdirectory named after the version, such as
-`artifacts/dev-postgres/pg16/`.
+`artifacts/dev-postgres/pg16/`. A database also accepts only the account that
+created it. The container account therefore keeps its chat history in a
+subdirectory such as `pg16-user/`. Chat history from earlier dev containers
+that ran as root stays in `pg16/`.
 
 Stop the database with `./scripts/start_postgres.sh --stop`. Its data stays in
 place. A lock lets only one server use the data, even when several dev
@@ -241,7 +257,7 @@ Add `--build` to build the image first.
 
 Open the printed pairing URL on the host. For remote access, see
 [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
-T3 Code state persists in `~/docker/.t3`.
+T3 Code state persists in `~/docker/user/.t3`.
 
 ### Concurrent agent worktrees
 

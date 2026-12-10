@@ -262,8 +262,17 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertIn("start_postgres.sh --stop", result.stderr)
         self.assertTrue((data / "PG_VERSION").exists())
         self.assertIn(str(checkout), self.git("worktree", "list"))
-
         (data / "postmaster.pid").unlink()
+
+        # The dev container account `user` keeps its cluster in pg<major>-user.
+        user_data = checkout / "artifacts/dev-postgres/pg16-user/data"
+        user_data.mkdir(parents=True)
+        (user_data / "postmaster.pid").write_text("123\n", encoding="utf-8")
+        result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("start_postgres.sh --stop", result.stderr)
+        (user_data / "postmaster.pid").unlink()
+
         old_data = checkout / "artifacts/dev-postgres/data"
         old_data.mkdir()
         pid_file = old_data / "postmaster.pid"

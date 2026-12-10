@@ -39,28 +39,44 @@ for binary in initdb pg_ctl pg_isready createuser createdb psql; do
   fi
 done
 
-# A cluster runs only with its own major version, and the CPU and GPU images
-# ship different versions. Keep one cluster for each version. Earlier versions
-# of this script kept clusters in other subdirectories and started servers
-# without the server lock below. This script never uses those clusters.
-major="$(pg_config --version)"
-major="${major#PostgreSQL }"
-major="${major%%[!0-9]*}"
-cluster_dir="$postgres_dir/pg$major"
-data_dir="$cluster_dir/data"
-no_history="This checkout has no chat history for PostgreSQL $major."
-# Stop without creating files in a checkout that never started PostgreSQL.
-if [[ $action == stop && ! -d $postgres_dir ]]; then
-  echo "$no_history" >&2
-  exit 0
-fi
-
 runner=()
 app_user="$(id -un)"
 admin_user="$app_user"
 if ((EUID == 0)); then
   admin_user=postgres
   runner=(runuser -u postgres --)
+fi
+
+# A cluster runs only with its own major version, and the CPU and GPU images
+# ship different versions. Keep one cluster for each version. A cluster also
+# accepts only the account that created it. Root runs the server as postgres
+# and keeps pg<major>, which also holds the history of earlier dev containers
+# that ran as root. Other accounts, such as the dev container account `user`,
+# keep pg<major>-<account>. Earlier versions of this script kept
+# clusters in other subdirectories and started servers without the server
+# lock below. This script never uses those clusters.
+major="$(pg_config --version)"
+major="${major#PostgreSQL }"
+major="${major%%[!0-9]*}"
+cluster_dir="$postgres_dir/pg$major"
+if ((EUID != 0)); then
+  cluster_dir+="-$app_user"
+fi
+data_dir="$cluster_dir/data"
+no_history="This account has no chat history for PostgreSQL $major in this checkout."
+# Stop without creating files in a checkout that never started PostgreSQL.
+if [[ $action == stop && ! -d $postgres_dir ]]; then
+  echo "$no_history" >&2
+  exit 0
+fi
+
+start_lock="$postgres_dir/start.lock"
+if ((EUID != 0)) && [[ -d $postgres_dir ]] &&
+  [[ ! -w $postgres_dir || ! -x $postgres_dir || (-e $start_lock && ! -w $start_lock) ]]; then
+  echo "Another account owns $postgres_dir, probably an earlier dev container that ran as root." >&2
+  echo 'To use it from this account, run:' >&2
+  printf '  sudo chown -R %s:%s %q\n' "$(id -u)" "$(id -g)" "$postgres_dir" >&2
+  exit 1
 fi
 
 if [[ $action == start ]]; then
@@ -72,7 +88,7 @@ if [[ $action == start ]]; then
   mkdir -p "$cluster_dir"
 fi
 # Serialize setup in case the standalone and AI launchers start together.
-exec 9>"$postgres_dir/start.lock"
+exec 9>"$start_lock"
 flock 9
 # Check after the lock, so that a stop waits for a start that creates the cluster.
 if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
@@ -80,7 +96,11 @@ if [[ $action == stop && ! -s $data_dir/PG_VERSION ]]; then
   exit 0
 fi
 if ((EUID == 0)); then
-  chown postgres:postgres "$postgres_dir" "$cluster_dir"
+  # The server account must reach its cluster. Keep the owner of the shared
+  # parent, which the dev container account may own. Take back the cluster if
+  # a chown of the clone gave it to that account.
+  chmod a+x "$postgres_dir"
+  chown -R postgres:postgres "$cluster_dir"
 fi
 cd "$cluster_dir"
 
