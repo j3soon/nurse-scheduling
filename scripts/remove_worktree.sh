@@ -8,7 +8,8 @@ set -euo pipefail
 usage() {
   echo 'Usage: scripts/remove_worktree.sh TYPE/NAME [--base REF] [--update-env-staging | --keep-env-staging]'
   echo '       [--delete-chat-history]'
-  echo 'Remove .worktrees/TYPE/NAME after checking that REF (default: dev) contains every branch commit.'
+  echo 'Remove .worktrees/TYPE/NAME and delete its branch after checking that REF (default: dev)'
+  echo 'contains every branch commit or the same change, such as a cherry-pick.'
   echo 'Exit 3 without removing anything when the checkout changed docker/.env.staging.'
   echo 'Then rerun with --update-env-staging to copy that file to the main clone,'
   echo 'or with --keep-env-staging to leave the main copy unchanged.'
@@ -83,9 +84,11 @@ if ! git rev-parse --verify --quiet --end-of-options "$base_ref^{commit}" > /dev
   exit 2
 fi
 
-unmerged="$(git log --oneline "$base_ref..$branch" --)"
-if [[ -n $unmerged ]]; then
-  printf '%s does not contain these %s commits:\n%s\n' "$base_ref" "$branch" "$unmerged" >&2
+# git cherry marks with + each branch commit whose change REF does not contain.
+mapfile -t unmerged < <(git cherry "$base_ref" "$branch" | sed -n 's/^+ //p')
+if ((${#unmerged[@]})); then
+  printf '%s does not contain these %s commits:\n' "$base_ref" "$branch" >&2
+  git log --oneline --no-walk "${unmerged[@]}" >&2
   echo 'Integrate them first. Pass --base FETCH_HEAD after fetching dev when the local dev is behind.' >&2
   exit 1
 fi
@@ -216,4 +219,7 @@ fi
 
 git worktree remove -- "$worktree_path"
 rmdir -- "${worktree_path%/*}" 2> /dev/null || true
-printf 'Removed: %s\nDelete the branch when it is no longer needed: git branch -d %s\n' "$worktree_path" "$branch"
+printf 'Removed: %s\n' "$worktree_path"
+# git branch -d accepts only commits that the current branch contains, not
+# cherry-picks. The check above already found every change in REF.
+git branch -D "$branch"

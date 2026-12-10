@@ -67,8 +67,9 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   links and requires Git 2.48+ on both host and container. Do not mount a linked
   checkout alone, because its shared Git metadata lives outside that mount.
   Each agent owns its branch and worktree. The coordinating agent reviews and
-  integrates completed commits, then removes clean checkouts with
-  `scripts/remove_worktree.sh TYPE/NAME`. Do not reset another agent's branch
+  integrates completed commits, then removes clean checkouts and their merged
+  branches with `scripts/remove_worktree.sh TYPE/NAME`. It also accepts
+  cherry-picked commits. Do not reset another agent's branch
   or delete its work. Keep dependencies and build output separate per
   worktree, choose distinct service ports, and load shared secrets from the
   main clone's ignored env file.

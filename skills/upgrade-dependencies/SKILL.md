@@ -260,7 +260,7 @@ Update every location that the inventory lists:
    check, the cuOpt GPU tests, and the Netlify deploy preview.
 4. Ask the user to push from the host when the container cannot push. Create the
    pull request with `gh pr create` when `gh` is authenticated.
-5. After the merge, remove the worktree with `scripts/remove_worktree.sh`.
+5. After the merge, remove the worktree and its branch with `scripts/remove_worktree.sh`.
 
 Repeat the routine upgrade every month. Fix a published advisory at once.
 Add the holiday data once a year. Plan a Python or Node version change before

@@ -292,13 +292,12 @@ Review the agent's commits before integrating them. From the main clone:
 ```sh
 git merge --no-ff fix/api -m "Merge reviewed API fix"
 ./scripts/remove_worktree.sh fix/api
-# Delete the branch only after its changes have been integrated.
-git branch -d fix/api
 ```
 
-`remove_worktree.sh` removes a clean checkout only when `dev` contains every
-commit of its branch. Pass `--base REF` to check another ref, such as
-`FETCH_HEAD` after a fetch. The script also compares the checkout's
+`remove_worktree.sh` removes a clean checkout and deletes its branch only when
+`dev` contains every commit of the branch or the same change, such as a
+cherry-pick. Pass `--base REF` to check another ref, such as `FETCH_HEAD` after
+a fetch. The script also compares the checkout's
 `docker/.env.staging` with the main clone. If the checkout changed that file,
 the script lists the changed setting names without their values and stops with
 exit code 3. Rerun it with `--update-env-staging` to copy the checkout's file to

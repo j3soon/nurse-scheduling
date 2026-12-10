@@ -177,6 +177,33 @@ class AgentWorktreeTests(unittest.TestCase):
         result = self.remove("fix/merge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(checkout.parent.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/merge"), "")
+
+    def test_remove_accepts_a_cherry_picked_branch(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/pick").returncode, 0)
+        checkout = self.root / ".worktrees/fix/pick"
+        (checkout / "picked.txt").write_text("fix\n", encoding="utf-8")
+        self.git("add", "picked.txt", cwd=checkout)
+        self.git("commit", "-qm", "Picked fix", cwd=checkout)
+        (checkout / "picked.txt").write_text("follow-up\n", encoding="utf-8")
+        self.git("commit", "-qam", "Unpicked follow-up", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "dev.txt").write_text("dev\n", encoding="utf-8")
+        self.git("add", "dev.txt")
+        self.git("commit", "-qm", "Advance dev")
+        self.git("cherry-pick", "fix/pick~1")
+        result = self.remove("fix/pick")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Unpicked follow-up", result.stderr)
+        self.assertNotIn("Picked fix", result.stderr)
+
+        self.git("cherry-pick", "fix/pick")
+        result = self.remove("fix/pick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Deleted branch fix/pick", result.stdout)
+        self.assertFalse(checkout.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/pick"), "")
 
     def test_remove_waits_for_a_decision_on_a_changed_staging_env(self):
         self.git("branch", "dev")
