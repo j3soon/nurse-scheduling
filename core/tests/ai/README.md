@@ -246,11 +246,25 @@ schedule assertion. See `testcases/basics/00_reset_empty-schedule-spec.yaml` for
 the existing 87-person solver fixture without duplication.
 
 When a date is configured, the tester sets and verifies the E2B system clock
-immediately after sandbox creation, before hydration. Time then advances
-normally. Each new sandbox starts at the persisted configured instant, even
-across turns. The timestamp offset determines sandbox timezone. Host clocks
-and timeout accounting remain real. A clock setup failure fails the testcase
-and closes the sandbox. No production clock or prompt changes are required.
+immediately after sandbox creation, before hydration. E2B synchronizes the
+guest clock on resume, so the backend restores and verifies the simulated clock
+before letting the next tool run. The simulated time advances from the configured
+instant using elapsed host monotonic time, including time spent paused. Each new
+sandbox starts at that instant, even across turns. The timestamp offset determines
+the sandbox timezone. A failed clock check discards the sandbox and allows the
+runner to retry with a fresh one. Run deadlines still use host monotonic time.
+
+To check the clock across an explicit E2B pause and resume, load the live E2B
+settings and run this from `core/`:
+
+```sh
+RUN_E2B_INTEGRATION=1 pytest -rx tests/test_ai_sandbox_e2b_live.py::test_simulated_clock_across_manual_pause_resume
+```
+
+This checks the raw E2B clock reset as an expected failure. Use `--runxfail` to
+see the failing clock assertion directly. In the same file,
+`test_dated_sandbox_restores_clock_before_first_tool_after_each_resume` checks the
+application's restoration across repeated resumes.
 
 ## CI
 

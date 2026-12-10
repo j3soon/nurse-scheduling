@@ -22,6 +22,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import secrets
 import shlex
@@ -67,6 +68,8 @@ E2B_USER = "user"
 E2B_WORKSPACE = "/workspace"
 COMMAND_TIMEOUT_EXIT_CODE = 124
 MAX_COMMAND_REPORT_BYTES = 1024 * 1024
+CLOCK_COMMAND_TIMEOUT_SECONDS = 10
+CLOCK_VERIFICATION_TOLERANCE_SECONDS = 10
 COMMAND_OUTPUT_SOURCE = Path(__file__).with_name("command_output.py").read_text(encoding="utf-8")
 # E2B pauses the VM when this active timeout expires, and each auto-resume
 # restarts it. One hour is the E2B Hobby tier maximum.
@@ -370,6 +373,7 @@ class E2BSandboxBackend:
         self._control_request_timeout_seconds = control_request_timeout_seconds
         self._defer_cleanup = defer_cleanup
         self._confirm_cleanup = confirm_cleanup
+        self._simulated_clock: tuple[float, float] | None = None
         self._state = E2BSandboxState.RUNNING
         self._close_started = False
         self._lifecycle_lock = asyncio.Lock()
@@ -444,6 +448,41 @@ class E2BSandboxBackend:
                     and self._state not in {E2BSandboxState.CLOSING, E2BSandboxState.CLOSED}
                 ):
                     self._schedule_pause_locked()
+
+    async def set_simulated_clock(self, timestamp: float) -> None:
+        """Set a test clock that advances with host monotonic time."""
+        if not math.isfinite(timestamp):
+            raise ValueError("The simulated clock timestamp must be finite.")
+        async with self._active_operation():
+            started = time.monotonic()
+            await self._write_simulated_clock(timestamp)
+            self._simulated_clock = (timestamp, started)
+
+    async def _write_simulated_clock(self, timestamp: float) -> None:
+        # Use the SDK directly because resume holds the lifecycle lock.
+        try:
+            async with asyncio.timeout(CLOCK_COMMAND_TIMEOUT_SECONDS):
+                result = await self._sandbox.commands.run(
+                    f"sudo -n date --set=@{timestamp:.6f} +%s && date +%s",
+                    user=E2B_USER,
+                    timeout=CLOCK_COMMAND_TIMEOUT_SECONDS,
+                    request_timeout=self._control_request_timeout_seconds,
+                )
+            readings = result.stdout.splitlines()
+            if (
+                result.exit_code != 0
+                or len(readings) != 2
+                or not all(abs(float(value) - timestamp) <= CLOCK_VERIFICATION_TOLERANCE_SECONDS for value in readings)
+            ):
+                raise ValueError("The guest clock did not report the simulated time.")
+        except asyncio.CancelledError:
+            self._close_started = True
+            raise
+        except Exception as exc:
+            # A lost acknowledgement can leave the clock command in flight. Discard
+            # the sandbox so the testcase runner can retry with a fresh one.
+            self._close_started = True
+            raise SandboxError("E2B could not set and verify the simulated sandbox clock.") from exc
 
     async def write_file(self, path: str, content: str | bytes) -> None:
         async with self._active_operation():
@@ -743,6 +782,10 @@ class E2BSandboxBackend:
                 ):
                     return
                 self._state = E2BSandboxState.PAUSING
+                # Reconcile an unconfirmed pause before exposing a dated guest again.
+                unconfirmed_state = (
+                    E2BSandboxState.PAUSE_UNKNOWN if self._simulated_clock is not None else E2BSandboxState.RUNNING
+                )
                 started = time.perf_counter()
                 try:
                     async with asyncio.timeout(self._pause_request_timeout_seconds):
@@ -751,7 +794,7 @@ class E2BSandboxBackend:
                             request_timeout=self._pause_request_timeout_seconds,
                         )
                 except asyncio.CancelledError:
-                    self._state = E2BSandboxState.RUNNING
+                    self._state = unconfirmed_state
                     raise
                 except E2B_REQUEST_TIMEOUT_ERRORS:
                     self._pause_transition_seconds += time.perf_counter() - started
@@ -766,7 +809,7 @@ class E2BSandboxBackend:
                     )
                     return
                 except Exception:
-                    self._state = E2BSandboxState.RUNNING
+                    self._state = unconfirmed_state
                     logger.exception("sandbox pause failed sandbox_id=%s", self.sandbox_id)
                     return
                 now = time.perf_counter()
@@ -803,9 +846,20 @@ class E2BSandboxBackend:
                 "resume",
                 resume_probe,
             )
+        except asyncio.CancelledError:
+            self._state = previous_state
+            raise
         except Exception as exc:
             self._state = previous_state
             raise SandboxError(f"E2B could not resume sandbox {self.sandbox_id}.") from exc
+
+        if self._simulated_clock is not None:
+            timestamp, clock_started = self._simulated_clock
+            try:
+                await self._write_simulated_clock(timestamp + (time.monotonic() - clock_started))
+            except BaseException:
+                self._state = previous_state
+                raise
 
         now = time.perf_counter()
         latency = now - started

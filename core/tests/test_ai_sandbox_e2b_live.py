@@ -24,6 +24,8 @@ import json
 import os
 import re
 import shlex
+from datetime import UTC, datetime
+from time import monotonic, time
 
 import pytest
 from e2b import AsyncSandbox
@@ -43,6 +45,7 @@ from nurse_scheduling.ai.sandbox.e2b_cleanup import (
     E2BSandboxCleanupManager,
 )
 from nurse_scheduling.ai.sandbox_tools import SandboxPiTools
+from tests.ai.runner import DatedFactory, _timezone
 
 E2B_API_KEY = os.getenv("E2B_API_KEY", "").strip()
 RUN_LIVE = os.getenv("RUN_E2B_INTEGRATION", "") == "1"
@@ -263,6 +266,83 @@ def test_manual_pause_survives_kill_timeout_but_explicit_kill_is_terminal():
         finally:
             if not killed:
                 await sandbox.kill()
+
+    asyncio.run(exercise())
+
+
+class _SimulatedClockReset(AssertionError):
+    """E2B restored the actual wall clock after resuming a dated VM."""
+
+
+@pytest.mark.xfail(
+    raises=_SimulatedClockReset,
+    strict=True,
+    reason="E2B synchronizes the guest clock to real time on resume",
+)
+def test_simulated_clock_across_manual_pause_resume():
+    async def exercise() -> None:
+        sandbox = await AsyncSandbox.create(
+            os.getenv("E2B_TEMPLATE", "nurse-scheduling-ai-sandbox"),
+            timeout=30,
+            lifecycle={"on_timeout": "kill", "auto_resume": False},
+            allow_internet_access=False,
+            api_key=E2B_API_KEY,
+        )
+        try:
+            configured = datetime(2026, 10, 28, 1, tzinfo=UTC).timestamp()
+            started = monotonic()
+            setup = await sandbox.commands.run(
+                f"sudo -n date --set=@{configured} +%s && date +%s", user="user", timeout=10
+            )
+            assert setup.exit_code == 0
+            readings = setup.stdout.splitlines()
+            assert len(readings) == 2
+            assert all(abs(float(value) - configured) <= 10 for value in readings)
+
+            sandbox_id = sandbox.sandbox_id
+            assert await sandbox.pause(keep_memory=True)
+            assert (await sandbox.get_info()).state == SandboxState.PAUSED
+            sandbox = await sandbox.connect(timeout=30)
+            assert sandbox.sandbox_id == sandbox_id
+
+            result = await sandbox.commands.run("date +%s", user="user", timeout=10)
+            assert result.exit_code == 0
+            observed = int(result.stdout.strip())
+            expected = configured + (monotonic() - started)
+            if abs(observed - expected) > 10 and abs(observed - time()) <= 10:
+                raise _SimulatedClockReset(
+                    f"expected {datetime.fromtimestamp(expected, UTC).isoformat()}, "
+                    f"observed {datetime.fromtimestamp(observed, UTC).isoformat()} after resume"
+                )
+            assert abs(observed - expected) <= 10
+        finally:
+            await sandbox.kill()
+
+    asyncio.run(exercise())
+
+
+def test_dated_sandbox_restores_clock_before_first_tool_after_each_resume():
+    async def exercise() -> None:
+        factory = E2BSandboxFactory(
+            api_key=E2B_API_KEY,
+            template=os.getenv("E2B_TEMPLATE", "nurse-scheduling-ai-sandbox"),
+            run_timeout_seconds=60,
+            command_timeout_seconds=10,
+        )
+        date = datetime.fromisoformat("2026-10-28T09:00:00+05:30")
+        dated = DatedFactory(factory)
+        dated.date = date
+        async with managed_sandbox(dated, envs={"TZ": _timezone(date)}) as sandbox:
+            assert isinstance(sandbox, E2BSandboxBackend)
+            started = monotonic()
+            for resume_count in (1, 2):
+                await wait_until_paused(sandbox)
+                result = await sandbox.run("date +%s; date +%z")
+                assert result.exit_code == 0
+                epoch, offset = result.stdout.splitlines()
+                assert abs(int(epoch) - (date.timestamp() + monotonic() - started)) <= 10
+                assert offset == date.strftime("%z")
+                assert sandbox.lifecycle_metrics.resume_count == resume_count
 
     asyncio.run(exercise())
 

@@ -24,7 +24,6 @@ import asyncio
 import json
 import mimetypes
 import os
-import shlex
 from contextlib import aclosing
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
@@ -51,7 +50,7 @@ from nurse_scheduling.ai.context import (
 )
 from nurse_scheduling.ai.litellm_concurrency import discover_capacity
 from nurse_scheduling.ai.provider import OpenAiCompatibleProvider, ProviderRetry
-from nurse_scheduling.ai.sandbox import SandboxError, SandboxFactory, managed_sandbox_factory
+from nurse_scheduling.ai.sandbox import SandboxBackend, SandboxError, SandboxFactory, managed_sandbox_factory
 from nurse_scheduling.ai.sandbox.factory import create_sandbox_factory
 from nurse_scheduling.ai.transcript import AppEventEntry, UserMessage
 from nurse_scheduling.ai.workspace import AgentAnalysis, SandboxAttachment, WorkspaceLimits
@@ -65,24 +64,21 @@ from .schema import FIXTURES, ROOT, TESTCASES, Case, DefinitionError, Step, load
 
 
 class DatedFactory:
-    """Set only the disposable sandbox's clock, before workspace hydration."""
+    """Set and preserve the disposable sandbox's clock for a dated turn."""
 
     def __init__(self, factory: SandboxFactory) -> None:
         self.factory = factory
         self.date: datetime | None = None
 
-    async def create(self, *, envs: dict[str, str] | None = None):
+    async def create(self, *, envs: dict[str, str] | None = None) -> SandboxBackend:
         sandbox = await self.factory.create(envs=envs)
         if self.date is None:
             return sandbox
         try:
-            instant = self.date.timestamp()
-            result = await sandbox.run(
-                f"sudo -n date --set={shlex.quote('@' + str(instant))} +%s && date +%s", timeout_seconds=10
-            )
-            readings = [float(line) for line in result.stdout.splitlines()]
-            if result.exit_code != 0 or len(readings) != 2 or any(abs(reading - instant) > 10 for reading in readings):
-                raise SandboxError("could not set and verify the E2B sandbox clock")
+            set_clock = getattr(sandbox, "set_simulated_clock", None)
+            if set_clock is None:
+                raise SandboxError("The sandbox does not support a simulated clock.")
+            await set_clock(self.date.timestamp())
         except BaseException:
             await sandbox.close()
             raise

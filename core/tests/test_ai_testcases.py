@@ -42,7 +42,7 @@ from nurse_scheduling.ai.provider import (
     TextDelta,
     ToolCallRequest,
 )
-from nurse_scheduling.ai.sandbox import CommandResult, SandboxError
+from nurse_scheduling.ai.sandbox import SandboxError
 from nurse_scheduling.ai.sandbox.base import SandboxCleanupError
 from nurse_scheduling.ai.sandbox.fake import FakeSandboxBackend, FakeSandboxFactory
 from nurse_scheduling.ai.transcript import ToolCall
@@ -801,37 +801,52 @@ def test_failure_stdout_and_sandbox_cleanup(tmp_path, capsys, failure):
         assert "unexpected Schedule Spec changes" in log
 
 
-def test_clock_setup_precedes_hydration_and_retains_timezone():
+class _ClockRecordingSandbox(FakeSandboxBackend):
+    simulated_timestamp: float | None = None
+
+    async def set_simulated_clock(self, timestamp: float) -> None:
+        assert not self.files
+        self.simulated_timestamp = timestamp
+
+
+def test_dated_factory_sets_clock_only_for_dated_turns():
     date = datetime.fromisoformat("2026-10-25T09:00:00+08:00")
-
-    def command(command, timeout, backend):
-        assert not backend.files
-        assert command.startswith("sudo -n date --set=")
-        return CommandResult(f"{date.timestamp()}\n{date.timestamp()}\n", "", 0)
-
-    factory = FakeSandboxFactory(lambda name: FakeSandboxBackend(name, command_handler=command))
+    factory = FakeSandboxFactory(_ClockRecordingSandbox)
     clock = DatedFactory(factory)
-    clock.date = date
 
     async def exercise():
-        for _ in range(2):
-            sandbox = await clock.create(envs={"TZ": _timezone(date)})
-            await sandbox.close()
+        await (await clock.create(envs={"TZ": _timezone(None)})).close()
+        clock.date = date
+        await (await clock.create(envs={"TZ": _timezone(date)})).close()
 
     asyncio.run(exercise())
-    assert all(sandbox.envs["TZ"] == "UTC-08:00:00" for sandbox in factory.created)
+    assert [sandbox.simulated_timestamp for sandbox in factory.created] == [None, date.timestamp()]
+    assert [sandbox.envs["TZ"] for sandbox in factory.created] == ["UTC", "UTC-08:00:00"]
     assert _timezone(None) == "UTC"
     assert _timezone(datetime.fromisoformat("2026-10-25T09:00:00-03:30")) == "UTC+03:30:00"
 
 
 @pytest.mark.parametrize(
-    "result", [CommandResult("", "denied", 1), CommandResult("0\n0\n", "", 0)], ids=["denied", "wrong-clock"]
+    "error", [SandboxError("clock unavailable"), asyncio.CancelledError()], ids=["setup-error", "cancelled"]
 )
-def test_clock_failure_closes_new_sandbox(result):
-    factory = FakeSandboxFactory(lambda name: FakeSandboxBackend(name, command_handler=lambda *_: result))
+def test_clock_failure_closes_new_sandbox(error):
+    class FailingClockSandbox(FakeSandboxBackend):
+        async def set_simulated_clock(self, timestamp: float) -> None:
+            raise error
+
+    factory = FakeSandboxFactory(FailingClockSandbox)
     clock = DatedFactory(factory)
     clock.date = datetime.fromisoformat("2026-10-25T09:00:00Z")
-    with pytest.raises(SandboxError):
+    with pytest.raises(type(error)):
+        asyncio.run(clock.create())
+    assert factory.created[0].closed
+
+
+def test_dated_factory_closes_backend_without_clock_support():
+    factory = FakeSandboxFactory()
+    clock = DatedFactory(factory)
+    clock.date = datetime.fromisoformat("2026-10-25T09:00:00Z")
+    with pytest.raises(SandboxError, match="does not support a simulated clock"):
         asyncio.run(clock.create())
     assert factory.created[0].closed
 
@@ -858,13 +873,7 @@ def test_date_steps_persist_and_change_between_turns(tmp_path):
     )
     dates = [case.steps[0].value.timestamp()] * 2 + [case.steps[3].value.timestamp()]
 
-    def command(command, timeout, backend):
-        assert not backend.files
-        expected = dates[len(factory.created) - 1]
-        assert f"@{expected}" in command
-        return CommandResult(f"{expected}\n{expected}\n", "", 0)
-
-    factory = FakeSandboxFactory(lambda name: FakeSandboxBackend(name, command_handler=command))
+    factory = FakeSandboxFactory(_ClockRecordingSandbox)
     provider = ScriptedProvider(
         [
             event
@@ -876,7 +885,39 @@ def test_date_steps_persist_and_change_between_turns(tmp_path):
         ]
     )
     assert asyncio.run(run_case(case, provider, settings(), factory))
+    assert [sandbox.simulated_timestamp for sandbox in factory.created] == dates
     assert [sandbox.envs["TZ"] for sandbox in factory.created] == ["UTC-08:00:00", "UTC-08:00:00", "UTC+03:30:00"]
+    assert all(sandbox.closed for sandbox in factory.created)
+
+
+def test_clock_error_retries_the_case_with_a_fresh_dated_sandbox(tmp_path):
+    case = definition(
+        tmp_path,
+        """steps:
+  - date: 2026-10-25T09:00:00+08:00
+  - user: Read the Schedule Spec.
+  - assistant: {contains_all: [Read]}
+""",
+    )
+
+    class FailingClockSandbox(FakeSandboxBackend):
+        async def set_simulated_clock(self, timestamp: float) -> None:
+            raise SandboxError("Clock verification failed.")
+
+    backends = iter((FailingClockSandbox, _ClockRecordingSandbox))
+    factory = FakeSandboxFactory(lambda name: next(backends)(name))
+    arguments = json.dumps({"path": WORKSPACE_SCHEDULE_SPEC})
+    provider = ScriptedProvider(
+        [
+            [tool_call("first", "read", arguments)],
+            [tool_call("retry", "read", arguments)],
+            [TextDelta("Read."), ResponseEnd("stop")],
+        ]
+    )
+    assert asyncio.run(run_cases([case], provider, settings(), factory, output_dir=tmp_path / "results"))
+    report = json.loads((tmp_path / "results" / "timings.json").read_text(encoding="utf-8"))
+    assert [attempt["outcome"] for attempt in report["attempts"]] == ["ERROR", "PASS"]
+    assert factory.created[1].simulated_timestamp == case.steps[0].value.timestamp()
     assert all(sandbox.closed for sandbox in factory.created)
 
 
