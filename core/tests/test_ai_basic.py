@@ -1860,7 +1860,7 @@ def test_compose_exposes_the_ai_session_byte_budget(monkeypatch: pytest.MonkeyPa
     reference_ai = [
         line for line in (docker_dir / ".env.example").read_text("utf-8").splitlines() if line.startswith("AI_")
     ]
-    for name in (".env.example", ".env.gpu.example", ".env.staging.example"):
+    for name in (".env.example", ".env.staging.example"):
         contents = (docker_dir / name).read_text("utf-8")
         assert re.search(rf"(?m)^AI_MAX_SESSION_BYTES={default}$", contents), name
         assert [line for line in contents.splitlines() if line.startswith("AI_")] == reference_ai, name
@@ -2146,7 +2146,6 @@ def test_backend_proxy_read_timeout_outlasts_every_default_turn_deadline(monkeyp
         "compose.backend.yml",
         "compose.backend.memory.yml",
         ".env.example",
-        ".env.gpu.example",
         ".env.staging.example",
     ):
         # Matches both `AI_SANDBOX_TURN_TIMEOUT_SECONDS=N` and `${AI_SANDBOX_TURN_TIMEOUT_SECONDS:-N}`.

@@ -4,6 +4,7 @@ include:
   - path:
       - compose.backend.yml
       - compose.gpu.override.yml
-    # Use template defaults for the included model. The chosen deployment
-    # environment takes precedence and supplies credentials.
-    env_file: .env.gpu.example
+    # Read settings only from the chosen environment file, as the CPU stack does.
+    # Without this, Compose fills unset settings of the included files from
+    # docker/.env, the production file, even for a staging run.
+    env_file: /dev/null

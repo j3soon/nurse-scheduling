@@ -394,42 +394,37 @@ uses the Redis-backed configuration and assigns one NVIDIA GPU to the optimizer.
 The three Uvicorn workers share access to that GPU. The other services use the
 standard images.
 
-For a new GPU production deployment, run this command from `docker/`.
+The GPU stack reads the same `.env` or `.env.staging` file as the CPU stack.
+`compose.backend.gpu.yml` adds `compose.gpu.override.yml`, which builds the
+cuOpt image and makes `pulp/cuopt` the default solver. An environment file that
+sets `OPTIMIZE_SOLVERS` or `OPTIMIZE_DEFAULT_SOLVER` replaces that choice, so
+leave both unset.
+
+To switch an existing production stack, stop it and start the GPU stack. The
+GPU stack uses the same production project name and reuses its Redis and
+PostgreSQL volumes. Run these commands from `docker/`.
 
 ```sh
-cp .env.gpu.example .env.gpu
-```
-
-Set the tunnel token, backend and AI credentials, and sandbox settings described
-in [Environment](#environment). When switching an existing production stack,
-carry over its settings from `.env`, keep its Compose project name, and set
-`OPTIMIZE_SOLVERS=ortools/cp-sat,pulp/cuopt` and `OPTIMIZE_DEFAULT_SOLVER=pulp/cuopt`
-in `.env.gpu`. Stop the existing stack with
-`docker compose --env-file .env -f compose.backend.yml down` before starting
-the GPU stack. The GPU stack defaults to the same production project name
-and reuses its Redis and PostgreSQL volumes.
-
-```sh
-docker compose --env-file .env.gpu -f compose.backend.gpu.yml up -d --build
-docker compose --env-file .env.gpu -f compose.backend.gpu.yml exec api \
+docker compose --env-file .env -f compose.backend.yml down
+docker compose --env-file .env -f compose.backend.gpu.yml up -d --build
+docker compose --env-file .env -f compose.backend.gpu.yml exec api \
   curl -fsS http://127.0.0.1:8000/ready
 ```
 
 The production GPU image builds from `dev` on GitHub. To build and test the
-current checkout, create `.env.gpu.staging` from the example.
-
-```sh
-cp .env.gpu.staging.example .env.gpu.staging
-```
-
-Fill in the staging credentials, including the staging-only tunnel token.
-The staging settings use a separate Compose project and E2B template alias
-from production.
+current checkout, use `.env.staging`. Its `API_GPU_DOCKERFILE` setting selects
+the staging GPU image. The staging settings use a separate Compose project and
+E2B template alias from production.
 
 ```sh
 APP_VERSION="$(git -C .. describe --tags --always --dirty)" \
-  docker compose --env-file .env.gpu.staging -f compose.backend.gpu.yml up -d --build
+  docker compose --env-file .env.staging -f compose.backend.gpu.yml up -d --build
 ```
+
+Earlier versions kept GPU settings in separate `.env.gpu` and `.env.gpu.staging`
+files. Move their settings to `.env` and `.env.staging`, except
+`OPTIMIZE_SOLVERS` and `OPTIMIZE_DEFAULT_SOLVER`. Add
+`API_GPU_DOCKERFILE=docker/Dockerfile.api.gpu.staging` to `.env.staging`.
 
 Use the same environment file and `compose.backend.gpu.yml` for `ps`, `logs`,
 and `down`. To prefetch the base images for a GPU build from the repository

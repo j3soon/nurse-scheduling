@@ -991,7 +991,7 @@ def test_deployment_environment_examples_document_every_reference_setting():
         return {line.split("=", 1)[0] for line in lines if line and not line.startswith("#") and "=" in line}
 
     reference = keys(".env.example")
-    for name in (".env.staging.example", ".env.gpu.example"):
+    for name in (".env.staging.example",):
         assert sorted(reference - keys(name)) == [], name
 
 
