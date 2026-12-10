@@ -2891,6 +2891,25 @@ def test_rejected_requests_explain_the_failure_without_leaking_the_token():
         assert AUTH_TOKEN not in invalid.text
 
 
+@pytest.mark.parametrize(
+    ("origin", "allowed"),
+    [
+        ("http://feat-preview.localhost:20000", True),
+        ("http://a.b.localhost:3000", False),
+        ("http://localhost.example.com:3000", False),
+    ],
+)
+def test_browser_preflight_allows_localhost_names_only(origin, allowed):
+    """Worktree previews serve the frontend from a per-checkout localhost name."""
+    with _client(start_background=False, settings=_settings()) as client:
+        response = client.options(
+            "/optimize/options",
+            headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+        )
+
+        assert (response.headers.get("access-control-allow-origin") == origin) is allowed
+
+
 def test_browser_preflight_allows_the_authorization_header():
     """Browsers send the token only if the preflight advertises the header as allowed."""
     with _client(start_background=False, settings=_settings(auth_token=AUTH_TOKEN)) as client:

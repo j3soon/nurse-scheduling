@@ -339,7 +339,8 @@ curl http://localhost:8001/health
 ```
 
 The launcher reads `docker/.env` automatically. Set `AI_ENV_FILE` to load
-another path. Port `8001` avoids the normal backend on `8000`. Use another port
+another path. Exported shell variables take precedence over the file, as in
+Docker Compose. Port `8001` avoids the normal backend on `8000`. Use another port
 for a local documentation server when both services run at the same time. The
 documented local Zensical port is `8003`.
 

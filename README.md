@@ -210,7 +210,9 @@ dev container:
 Open the printed frontend URL when the services are ready. Select the printed
 AI server URL in **AI Assistant**. Ctrl+C stops the app servers and leaves
 PostgreSQL running. Use `DEV_FRONTEND_PORT`, `DEV_OPTIMIZER_PORT`, and
-`DEV_AI_PORT` for a checkout that needs different ports.
+`DEV_AI_PORT` for a checkout that needs different ports. To run the app of
+several checkouts at the same time, use the preview in
+[Concurrent agent worktrees](#concurrent-agent-worktrees) instead.
 
 The AI backend uses the optimizer that this script starts, even when the AI
 environment file sets `AI_OPTIMIZER_BASE_URL`. To use that optimizer in
@@ -282,10 +284,25 @@ older Git clients cannot use the repository until they are upgraded.
 
 Use one agent per worktree. Install frontend dependencies inside each checkout
 with `bun install --frozen-lockfile`. Core packages are already installed in
-the dev container. Keep build output separate and use distinct ports for local
-servers. Load credentials from the main clone's ignored `docker/.env`. The
-helper copies the main clone's ignored `docker/.env.staging` into the new
-checkout when that file exists.
+the dev container. Keep build output separate. Load credentials from the main
+clone's ignored `docker/.env`. The helper copies the main clone's ignored
+`docker/.env.staging` into the new checkout when that file exists.
+
+To try the app of a checkout in the browser, run this in the checkout:
+
+```sh
+./scripts/preview_worktree.py up
+```
+
+The script starts the frontend, optimizer, and AI backend of that checkout on
+free ports under its own name, such as `http://fix-api.localhost:24310`. The
+previews of several checkouts therefore run side by side. The app already uses
+the preview optimizer and AI backend, and the AI Assistant has the access
+token. The AI backend uses only the AI provider and E2B settings, from
+`docker/.env.staging` when it exists and from `docker/.env` otherwise. Run `./scripts/preview_worktree.py status` to check whether the preview
+matches the checkout, and `./scripts/preview_worktree.py down` to stop it. The
+[preview skill](https://github.com/j3soon/nurse-scheduling/blob/dev/skills/preview-worktree/SKILL.md)
+describes Compose mode on the host and troubleshooting.
 
 Review the agent's commits before integrating them. From the main clone:
 
@@ -302,6 +319,10 @@ a fetch. The script also compares the checkout's
 the script lists the changed setting names without their values and stops with
 exit code 3. Rerun it with `--update-env-staging` to copy the checkout's file to
 the main clone, or with `--keep-env-staging` to leave the main copy unchanged.
+When the checkout keeps AI chat history in `artifacts/dev-postgres`, for
+example after a preview, the script stops with exit code 4. Stop that server with
+`./scripts/start_postgres.sh --stop`. Then move the directory to keep the
+history, or rerun the script with `--delete-chat-history`.
 
 ### Web Frontend
 

@@ -84,8 +84,11 @@ API_VERSION = "1.0.0"
 OWNER_COOKIE = "nurse_scheduling_ai_owner"
 FrontendTimezone = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(validate_frontend_timezone)]
 # HTTPS deployments send the owner cookie with `SameSite=None`, so every allowed origin can act
-# with it. Plain-HTTP origins are limited to loopback, as on the optimizer API.
-ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+# with it. Plain-HTTP origins are limited to loopback, as on the optimizer API. Browsers resolve
+# every *.localhost name to loopback, and worktree previews use one name per checkout.
+ORIGIN_REGEX = (
+    r"^(http://(([a-z0-9-]+\.)?localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+)
 logger = logging.getLogger("nurse_scheduling.ai")
 request_logger = logging.getLogger("nurse_scheduling.ai.requests")
 

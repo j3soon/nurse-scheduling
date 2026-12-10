@@ -29,10 +29,18 @@ while (($#)); do
 done
 
 if [[ -f "${AI_ENV_FILE}" ]]; then
+  # Exported variables take precedence over the file, as in Docker Compose.
+  declare -A exported=()
+  while IFS= read -r name; do
+    exported[$name]=${!name}
+  done < <(compgen -e)
   set -a
   # shellcheck disable=SC1090
   source "${AI_ENV_FILE}"
   set +a
+  for name in "${!exported[@]}"; do
+    [[ ${!name-} == "${exported[$name]}" ]] || export "$name=${exported[$name]}"
+  done
 fi
 
 if [[ -x "${CORE_DIR}/.venv/bin/python" && -f "${CORE_DIR}/.venv/bin/activate" ]]; then

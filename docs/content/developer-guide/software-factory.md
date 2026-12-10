@@ -4,8 +4,8 @@
 # Software Factory
 
 Run a coding agent in Docker, directly in a VM, or through T3 Code. Give each
-task its own Git worktree so its changes stay separate, then review that
-worktree in VS Code before integrating the branch.
+task its own Git worktree so its changes stay separate. Review each worktree
+in VS Code and preview its app in your browser before integrating the branch.
 
 ## 0. Privacy
 
@@ -122,7 +122,7 @@ Start your prompt with a request such as:
 
 Use Git 2.48 or newer so relative worktree paths resolve both on the host and
 in Docker. Keep dependency installs and build output in each task's worktree.
-Use distinct ports when agents run development servers at the same time.
+The [preview](#4-preview-the-worktree) gives each worktree its own ports.
 See the [worktree setup and cleanup instructions](reproduce/setup.md#concurrent-agent-worktrees).
 
 ## 3. Review the worktree in VS Code
@@ -153,3 +153,50 @@ integrating the branch. See the VS Code guides for
 [workspace settings](https://code.visualstudio.com/docs/configure/settings#_workspace-settings),
 [worktree detection](https://code.visualstudio.com/docs/sourcecontrol/branches-worktrees#_automatically-detect-worktrees),
 and [commit history](https://code.visualstudio.com/docs/sourcecontrol/history#_inspect-a-commit).
+
+## 4. Preview the worktree
+
+Ask the agent to start a preview:
+
+> Preview this worktree and give me the URLs.
+
+The agent runs `scripts/preview_worktree.py up` in the worktree. The script
+starts the frontend, the optimizer, and the AI backend in development mode.
+Each worktree gets its own free ports and its own host name, such as
+`http://feat-ui.localhost:24310`, so previews of several worktrees run at the
+same time. Browsers send every `*.localhost` name to your own computer. A
+development container shares the host network, so open the same URLs in
+the host browser.
+
+The preview app is ready to use. **Optimize and Export** uses the preview
+optimizer, and the **AI Assistant** uses the preview AI backend with a new
+access token. You do not enter the token. The AI backend takes only the AI
+provider and E2B settings from `docker/.env.staging`, or from `docker/.env`
+when no staging file exists.
+
+Some coding-agent tools stop the processes that the agent started when its
+turn ends. If the preview stops, run it in a terminal, so that it runs until
+you press Ctrl-C. In the development container, find the container name with
+`docker ps`, then run:
+
+```sh
+docker exec -it -w /app/.worktrees/feat/ui <container> scripts/preview_worktree.py up --wait
+```
+
+On the host, run `scripts/preview_worktree.py up --wait` in the worktree.
+
+To open the preview from another computer, forward its three ports over SSH
+to `127.0.0.1` on the Docker host, as the
+[preview skill](https://github.com/j3soon/nurse-scheduling/blob/dev/skills/preview-worktree/SKILL.md#open-the-preview-from-another-computer)
+describes. The same URLs then work in the other computer's browser. Do not
+publish a development preview on a public host name, because its pages
+contain the AI token.
+
+The development servers reload edited source files. Run
+`scripts/preview_worktree.py status` to check whether the preview matches
+the worktree. After a dependency or launcher change, the command asks you
+to restart the preview with `scripts/preview_worktree.py up`. Stop the
+preview with `scripts/preview_worktree.py down`. On the host,
+`--mode compose` previews the production build of the browser test stack
+instead. See the [preview skill](https://github.com/j3soon/nurse-scheduling/blob/dev/skills/preview-worktree/SKILL.md)
+for details.

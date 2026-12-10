@@ -1,0 +1,4 @@
+interface:
+  display_name: "Preview Worktree"
+  short_description: "Run a worktree's app on its own ports and localhost name"
+  default_prompt: "Use $preview-worktree to preview this worktree and give me the URLs."

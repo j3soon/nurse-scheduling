@@ -1,0 +1,291 @@
+"""Check that worktree previews pick separate ports and names, track changes, and stop cleanly."""
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Johnson Sun
+# This test is mostly AI generated.
+
+import importlib.util
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts/preview_worktree.py"
+SPEC = importlib.util.spec_from_file_location("preview_worktree", SCRIPT)
+preview = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(preview)
+
+# Stands in for scripts/start_dev.sh: serve the three ports and record the preset environment.
+FAKE_START_DEV = """#!/usr/bin/env bash
+set -euo pipefail
+for port in "$DEV_FRONTEND_PORT" "$DEV_OPTIMIZER_PORT" "$DEV_AI_PORT"; do
+  python3 -m http.server --bind 127.0.0.1 "$port" >/dev/null 2>&1 &
+done
+trap 'kill $(jobs -p) 2>/dev/null; exit 143' TERM
+for port in "$DEV_FRONTEND_PORT" "$DEV_OPTIMIZER_PORT" "$DEV_AI_PORT"; do
+  until python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1)' "$port" 2>/dev/null; do
+    sleep 0.1
+  done
+done
+printf '%s\\n' "$NEXT_PUBLIC_OPTIMIZE_API_URL" "$NEXT_PUBLIC_AI_API_URL" "$NEXT_PUBLIC_DISABLE_HOSTED_OPTIMIZE_API" \\
+  "$AI_AUTH_TOKEN" "$NEXT_PUBLIC_DEV_AI_TOKEN" "$AI_ENV_FILE" > artifacts/fake-env.txt
+echo 'Dev stack ready.'
+wait
+"""
+
+
+def listening(port: int) -> bool:
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+class PreviewHelperTests(unittest.TestCase):
+    def test_slug_names_the_branch_as_one_dns_label(self):
+        self.assertEqual(preview.slug_for("feat/Software_Factory", ".worktrees/feat/x"), "feat-software-factory")
+        long_slug = preview.slug_for("feat/" + "x" * 80, ".worktrees/feat/long")
+        self.assertLessEqual(len(long_slug), 63)
+        self.assertRegex(long_slug, r"^feat-x+-[0-9a-f]{6}$")
+        self.assertRegex(preview.slug_for("", "."), r"^checkout-[0-9a-f]{6}$")
+
+    def test_ports_reuse_the_last_block_and_skip_a_busy_block(self):
+        first = preview.choose_ports(".worktrees/feat/a", is_free=lambda port: True)
+        self.assertEqual(first, preview.choose_ports(".worktrees/feat/a", is_free=lambda port: True))
+        self.assertEqual(sorted(first.values()), list(range(first["frontend"], first["frontend"] + 3)))
+        moved = preview.choose_ports(".worktrees/feat/a", is_free=lambda port: port != first["ai"])
+        self.assertNotIn(first["ai"], moved.values())
+        self.assertEqual(preview.choose_ports(".worktrees/feat/a", moved, is_free=lambda port: True), moved)
+
+    def test_only_dependency_and_launcher_changes_need_a_restart(self):
+        changed = [
+            "core/uv.lock",
+            "core/nurse_scheduling/serve.py",
+            "scripts/check_terminology.sh",
+            "scripts/start_dev.sh",
+            "web-frontend/src/a.ts",
+        ]
+        self.assertEqual(preview.needs_restart(changed), ["core/uv.lock", "scripts/start_dev.sh"])
+
+
+class PreviewCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        base = Path(self.temporary.name)
+        self.root = base / "main clone"
+        bin_dir = base / "bin"
+        bin_dir.mkdir()
+        for tool in ("bun", "uvicorn", "pg_config"):
+            (bin_dir / tool).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            (bin_dir / tool).chmod(0o755)
+        self.env = {key: value for key, value in os.environ.items() if key not in {"AI_ENV_FILE", "E2B_TEMPLATE"}}
+        self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
+        self.root.mkdir()
+        self.git(self.root, "init", "-q", "-b", "feat/demo")
+        self.git(self.root, "config", "user.name", "Preview Test")
+        self.git(self.root, "config", "user.email", "preview-test@example.invalid")
+        self.write(self.root, ".gitignore", "/artifacts/\n/.worktrees/\nnode_modules/\ndocker/.env\ndocker/.env.*\n")
+        self.write(self.root, "scripts/start_dev.sh", FAKE_START_DEV, executable=True)
+        self.write(self.root, "docker/e2b/e2b.Dockerfile", "FROM e2bdev/base:latest\n")
+        self.write(self.root, "core/app.py", "VALUE = 1\n")
+        self.write(
+            self.root,
+            "docker/.env",
+            "SENTRY_ENVIRONMENT=production\nMAILGUN_API_KEY=mail-key\n"
+            "AI_PROVIDER_BASE_URL=http://provider.invalid\nAI_PROVIDER_API_KEY='key with space'\n"
+            "E2B_API_KEY=e2b-key\nE2B_TEMPLATE=production-template\n",
+        )
+        (self.root / "web-frontend/node_modules").mkdir(parents=True)
+        self.git(self.root, "add", ".")
+        self.git(self.root, "commit", "-q", "-m", "init")
+
+    def git(self, cwd: Path, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+    def write(self, root: Path, name: str, text: str, executable: bool = False) -> None:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        if executable:
+            path.chmod(0o755)
+
+    def run_preview(self, cwd: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            cwd=cwd,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    def start(self, cwd: Path) -> dict:
+        self.addCleanup(self.run_preview, cwd, "down")
+        result = self.run_preview(cwd, "up")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Preview ready", result.stdout)
+        self.started = result
+        return json.loads((cwd / "artifacts/preview/state.json").read_text(encoding="utf-8"))
+
+    def preview_settings(self, root: Path | None = None) -> dict[str, str]:
+        """Read docker/.env.preview the way the AI launcher does, by sourcing it in Bash."""
+        env_file = (root or self.root) / "docker/.env.preview"
+        return preview.read_env_values(env_file, tuple(preview.setting_names(env_file)))
+
+    def test_up_status_and_down_manage_one_preview(self):
+        tree = preview.working_tree_id(self.root)
+        state = self.start(self.root)
+
+        self.assertEqual((self.root / "artifacts/preview/state.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(state["urls"]["frontend"], f"http://feat-demo.localhost:{state['ports']['frontend']}")
+        self.assertIn(f"-L {state['ports']['ai']}:127.0.0.1:{state['ports']['ai']} USER@HOST", self.started.stdout)
+        optimizer_url, ai_url, hosted_off, ai_token, page_token, env_file = (
+            (self.root / "artifacts/fake-env.txt").read_text(encoding="utf-8").splitlines()
+        )
+        self.assertEqual((optimizer_url, ai_url, hosted_off), (state["urls"]["optimizer"], state["urls"]["ai"], "1"))
+        self.assertEqual(ai_token, page_token)
+        self.assertGreaterEqual(len(ai_token), 16)
+        template = preview.template_alias(self.root)
+        self.assertRegex(template, r"^nurse-scheduling-ai-sandbox-preview-[0-9a-f]{12}$")
+        self.assertEqual(Path(env_file), self.root / "docker/.env.preview")
+        self.assertEqual(Path(env_file).stat().st_mode & 0o777, 0o600)
+        settings = self.preview_settings()
+        self.assertEqual(
+            settings,
+            {
+                "AI_PROVIDER_API_KEY": "key with space",
+                "AI_PROVIDER_BASE_URL": "http://provider.invalid",
+                "E2B_API_KEY": "e2b-key",
+                "E2B_TEMPLATE": template,
+            },
+        )
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
+        self.assertEqual(preview.working_tree_id(self.root), tree)
+
+        status = self.run_preview(self.root, "status")
+        self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+        self.assertEqual(status.stdout.count("served by this preview"), 3)
+        self.assertIn("Environment:", status.stdout)
+
+        self.write(self.root, "core/app.py", "VALUE = 2\n")
+        status = self.run_preview(self.root, "status")
+        self.assertEqual(status.returncode, 0, status.stdout)
+        self.assertIn("reloaded 1 changed files", status.stdout)
+        self.assertNotEqual(preview.working_tree_id(self.root), tree)
+        self.assertEqual(self.git(self.root, "diff", "--cached", "--name-only"), "")
+
+        # Settings that the preview does not copy need no restart.
+        env_path = self.root / "docker/.env"
+        env_path.write_text(env_path.read_text(encoding="utf-8") + "MAILGUN_DOMAIN=mail.invalid\n", encoding="utf-8")
+        self.assertEqual(self.run_preview(self.root, "status").returncode, 0)
+        env_path.write_text(env_path.read_text(encoding="utf-8") + "AI_PROVIDER_MODEL=other\n", encoding="utf-8")
+        status = self.run_preview(self.root, "status")
+        self.assertEqual(status.returncode, preview.EXIT_STALE, status.stdout)
+        self.assertIn("Restart for: the AI settings in docker/.env", status.stdout)
+        self.assertEqual(self.run_preview(self.root, "up").returncode, 0)
+        self.assertEqual(self.preview_settings()["AI_PROVIDER_MODEL"], "other")
+
+        self.write(self.root, "scripts/start_dev.sh", FAKE_START_DEV + "# Changed launcher.\n", executable=True)
+        status = self.run_preview(self.root, "status")
+        self.assertEqual(status.returncode, preview.EXIT_STALE, status.stdout)
+        self.assertIn("Restart for: scripts/start_dev.sh", status.stdout)
+
+        restarted = self.run_preview(self.root, "up")
+        self.assertEqual(restarted.returncode, 0, restarted.stdout + restarted.stderr)
+        self.assertIn("Restarting the preview", restarted.stdout)
+        state = json.loads((self.root / "artifacts/preview/state.json").read_text(encoding="utf-8"))
+
+        down = self.run_preview(self.root, "down")
+        self.assertEqual(down.returncode, 0, down.stdout + down.stderr)
+        self.assertFalse((self.root / "artifacts/preview/state.json").exists())
+        self.assertFalse(any(listening(port) for port in state["ports"].values()))
+        self.assertEqual(self.run_preview(self.root, "status").returncode, preview.EXIT_NOT_RUNNING)
+
+    def test_tree_id_sees_an_edit_with_the_same_size_and_time(self):
+        path = self.root / "core/app.py"
+        old = time.time_ns() - 100 * 10**9
+        os.utime(path, ns=(old, old))
+        self.git(self.root, "update-index", "--refresh")
+        before = preview.working_tree_id(self.root)
+        # Git trusts the size and time of an index entry unless the entry is as new as the index.
+        path.write_text("VALUE = 2\n", encoding="utf-8")
+        os.utime(path, ns=(old, old))
+        os.utime(self.root / ".git/index", ns=(old, old))
+        self.assertNotEqual(preview.working_tree_id(self.root), before)
+
+    def test_worktrees_run_previews_side_by_side(self):
+        worktree = self.root / ".worktrees/feat/other"
+        self.git(self.root, "worktree", "add", "-q", "-b", "feat/other", str(worktree))
+        (worktree / "web-frontend/node_modules").mkdir(parents=True)
+        self.write(self.root, "docker/.env.staging", "AI_PROVIDER_BASE_URL=http://staging.invalid\n")
+        first = self.start(self.root)
+        self.assertEqual(self.preview_settings()["AI_PROVIDER_BASE_URL"], "http://staging.invalid")
+        # The worktree has no env files, so it reads the main clone's staging file.
+        second = self.start(worktree)
+        self.assertEqual(self.preview_settings(worktree)["AI_PROVIDER_BASE_URL"], "http://staging.invalid")
+        self.assertIn(str(self.root / "docker/.env.staging"), (worktree / "docker/.env.preview").read_text())
+
+        self.assertTrue(set(first["ports"].values()).isdisjoint(second["ports"].values()))
+        self.assertEqual(second["urls"]["ai"], f"http://feat-other.localhost:{second['ports']['ai']}")
+        for cwd in (self.root, worktree):
+            status = self.run_preview(cwd, "status")
+            self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+            self.assertEqual(status.stdout.count("served by this preview"), 3)
+
+    def wait_for_preview(self) -> subprocess.Popen:
+        process = subprocess.Popen(
+            [sys.executable, str(SCRIPT), "up", "--wait"],
+            cwd=self.root,
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        self.addCleanup(self.run_preview, self.root, "down")
+        self.addCleanup(process.kill)
+        self.addCleanup(process.stdout.close)
+        output = ""
+        while "Waiting while the preview runs" not in output:
+            line = process.stdout.readline()
+            self.assertTrue(line, output)
+            output += line
+        return process
+
+    def test_wait_stops_the_preview_with_its_task(self):
+        process = self.wait_for_preview()
+        state = json.loads((self.root / "artifacts/preview/state.json").read_text(encoding="utf-8"))
+        self.assertTrue(all(listening(port) for port in state["ports"].values()))
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(timeout=60), 0)
+        self.assertIn("Stopped the preview", process.stdout.read())
+        self.assertFalse((self.root / "artifacts/preview/state.json").exists())
+        self.assertFalse(any(listening(port) for port in state["ports"].values()))
+
+        # Another command can stop the preview, and the waiting command then ends without an error.
+        process = self.wait_for_preview()
+        self.assertEqual(self.run_preview(self.root, "down").returncode, 0)
+        self.assertEqual(process.wait(timeout=60), 0)
+        self.assertIn("The preview was stopped", process.stdout.read())
+
+    def test_wait_needs_up_in_dev_mode(self):
+        result = self.run_preview(self.root, "status", "--wait")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--wait applies only to up in dev mode", result.stderr)
+
+    def test_compose_mode_needs_the_host(self):
+        if not Path("/.dockerenv").exists():
+            self.skipTest("Runs only in a dev container.")
+        result = self.run_preview(self.root, "up", "--mode", "compose")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Run this command on the host", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

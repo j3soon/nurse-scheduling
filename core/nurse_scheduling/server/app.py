@@ -73,7 +73,9 @@ UNEXPECTED_ERROR_VERSION_ADVICE = (
     "If this error was unexpected, check that your frontend and backend versions match. "
     "Older YAML may not work after breaking changes, though we try to preserve compatibility."
 )
-ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+ORIGIN_REGEX = (
+    r"^(http://(([a-z0-9-]+\.)?localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+)
 
 
 server_logger = logging.getLogger("nurse_scheduling.server")
