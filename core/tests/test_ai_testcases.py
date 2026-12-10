@@ -188,8 +188,9 @@ def test_zero_required_passes_runs_once_without_diagnostics(tmp_path, capsys):
         "steps: [{user: hi}, {date: 2026-10-25T09:00:00Z}]",
         "steps: [{user: hi}]\nextra: value",
         "steps: [{user: hi, user: bye}]",
+        "steps: [{user: hi}, {tool_result: ''}]",
     ],
-    ids=[f"invalid-{index}" for index in range(27)],
+    ids=[f"invalid-{index}" for index in range(28)],
 )
 def test_invalid_definitions(tmp_path, text):
     with pytest.raises(DefinitionError, match=r"case.yaml: step \d+:"):
@@ -285,6 +286,25 @@ def test_ordered_events_and_case_matching():
         check_event(tool, events, cursor)
     with pytest.raises(AssertionError):
         check_event(tool, [], 0)  # A prior turn's calls cannot satisfy this turn.
+
+
+@pytest.mark.parametrize("tool", ["read", "bash"])
+def test_tool_result_requires_successful_output_before_reply(tmp_path, tool):
+    case = definition(
+        tmp_path,
+        "steps: [{user: hi}, {tool_result: guide content}, {assistant: {contains_all: [intake checklist]}}]",
+    )
+    result, answer = case.steps[1:]
+    events = [
+        {"kind": "assistant", "text": "guide content"},
+        {"kind": "tool_result", "name": tool, "ok": False, "text": "guide content"},
+        {"kind": "tool_result", "name": tool, "ok": True, "text": "different guide"},
+        {"kind": "assistant", "text": "intake checklist"},
+    ]
+    with pytest.raises(AssertionError, match="expected tool_result"):
+        check_event(result, events, 0)
+    events.insert(3, {"kind": "tool_result", "name": tool, "ok": True, "text": "start of guide content"})
+    assert check_event(answer, events, check_event(result, events, 0)) == len(events)
 
 
 def test_assistant_contains_all_requires_every_literal_in_one_reply(tmp_path):

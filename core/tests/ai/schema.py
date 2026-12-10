@@ -30,7 +30,7 @@ from ruamel.yaml.error import YAMLError
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 TESTCASES = ROOT / "testcases"
-KINDS = {"date", "yaml", "user", "tool", "assistant", "schedule", "optimizer"}
+KINDS = {"date", "yaml", "user", "tool", "tool_result", "assistant", "schedule", "optimizer"}
 
 
 class DefinitionError(ValueError):
@@ -120,7 +120,7 @@ def _schedule(value: Any, fixtures: Path) -> None:
 def _step(number: int, raw: Any, fixtures: Path) -> Step:
     if not isinstance(raw, dict) or len(KINDS.intersection(raw)) != 1:
         raise DefinitionError(
-            "each step requires exactly one of date, yaml, user, tool, assistant, schedule, optimizer"
+            "each step requires exactly one of date, yaml, user, tool, tool_result, assistant, schedule, optimizer"
         )
     kind = next(iter(KINDS.intersection(raw)))
     value = raw[kind]
@@ -136,7 +136,7 @@ def _step(number: int, raw: Any, fixtures: Path) -> Step:
             raise DefinitionError("date must include a timezone")
     elif kind == "yaml":
         value = schedule_fixture(value, fixtures)
-    elif kind in {"user", "tool"}:
+    elif kind in {"user", "tool", "tool_result"}:
         if not isinstance(value, str) or not value.strip():
             raise DefinitionError(f"{kind} must be a nonempty string")
         if kind == "user" and "attachment" in options:

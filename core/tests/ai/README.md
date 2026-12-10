@@ -133,6 +133,7 @@ and workspace state. Each step has exactly one primary key:
 | `yaml` | Schedule fixture name relative to `fixtures/`. Replaces current Schedule Spec. |
 | `user` | Starts a new turn. Optional `attachment` accepts a fixture name or list. |
 | `tool` | Requires a tool call with the exact name and matching supplied arguments. |
+| `tool_result` | Requires a successful tool result containing the supplied literal text. |
 | `assistant` | Requires `contains_any`, `contains_all`, a `judge` rubric, or a combination. Optional `case_sensitive` applies to phrase matching. |
 | `schedule` | Requires `unchanged: true`, an `added` mapping, `equals: <fixture.yaml>`, or `allow_changes: true`. |
 | `optimizer` | Requires `invoked: false` to forbid optimizer calls during the preceding user turn. |
@@ -158,12 +159,13 @@ Attachments remain available in later turns. Production paths include the
 one-based upload position, for example `/workspace/attachments/01-people.txt`.
 Use the actual production path when asserting a read.
 
-Tool and assistant assertions match chronological events within the preceding
-user turn. Unasserted events are allowed between matches. Each match consumes
-an event, so duplicate assertions require separate events. Tool argument
-mappings match supplied fields and allow other arguments. Tool assertions
-verify attempted calls, not successful results. Require a specific tool only
-when using that tool is part of the intended behavior.
+Tool, tool result, and assistant assertions match chronological events within
+the preceding user turn. Unasserted events are allowed between matches. Each
+match consumes an event, so duplicate assertions require separate events.
+`tool` matches an attempted call with the supplied arguments and allows other
+arguments. Require a specific tool only when it is part of the intended behavior.
+Use `tool_result` when any tool may provide the required text. Match a short,
+distinctive excerpt from the expected output.
 
 Assistant assertions inspect individual completed messages, including text
 before a tool call. They exclude reasoning and failed responses. Matching is
