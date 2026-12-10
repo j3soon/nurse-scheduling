@@ -53,7 +53,7 @@ import yaml from 'js-yaml';
 import { retentionLabel } from './chatPresentation';
 import OptimizationElapsed from './OptimizationElapsed';
 
-import { AiCapabilities, DEFAULT_SESSION_RETENTION_SECONDS, LOCAL_AI_API_URL, PRODUCTION_AI_API_URL, cancelOptimization, finishOptimizationNow, getChatExportUrl, downloadOptimization, downloadGeneratedZip, getAiBaseUrl, getCapabilities, getBackendVersion, isOfficialAiEndpoint, normalizeAiEndpoint } from './aiClient';
+import { AiCapabilities, DEFAULT_SESSION_RETENTION_SECONDS, LOCAL_AI_API_URL, PRODUCTION_AI_API_URL, cancelOptimization, finishOptimizationNow, getChatExportUrl, downloadOptimization, downloadGeneratedZip, getAiBaseUrl, getCapabilities, getBackendVersion, getDevelopmentAiToken, isOfficialAiEndpoint, normalizeAiEndpoint } from './aiClient';
 
 import { messageId } from './assistantEvents';
 
@@ -366,11 +366,14 @@ export default function AiAssistantPage() {
       setBackendVersion(storedConversation.backendVersion);
     }
     const storedTokens = readStoredAuthTokens();
-    const storedToken = storedTokens[endpoint] ?? null;
-    authTokensRef.current = storedTokens;
+    const developmentToken = getDevelopmentAiToken();
+    // Keep a development token in memory. A token in storage for the same endpoint takes precedence.
+    authTokensRef.current = developmentToken === null
+      ? storedTokens
+      : { [getAiBaseUrl()]: developmentToken, ...storedTokens };
     setAiEndpoint(endpoint);
-    setAuthToken(storedToken);
-    setRememberAuthToken(storedToken !== null);
+    setAuthToken(authTokensRef.current[endpoint] ?? null);
+    setRememberAuthToken(storedTokens[endpoint] !== undefined);
     setIsClientReady(true);
     const firefoxVersionMatch = navigator.userAgent.match(/Firefox\/(\d+)/);
     const detectedFirefoxVersion = firefoxVersionMatch === null

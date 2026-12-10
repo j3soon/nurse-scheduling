@@ -80,6 +80,7 @@ vi.mock('@/app/ai-assistant/aiClient', async importOriginal => {
   getUploads: mockGetUploads,
   removeUpload: mockRemoveUpload,
   getAiBaseUrl: () => '/ai',
+  getDevelopmentAiToken: awaitClient.getDevelopmentAiToken,
   getCapabilities: mockGetCapabilities,
   getModels: mockGetModels,
   getSessionModelSelection: mockGetSessionModelSelection,

@@ -210,6 +210,33 @@ describe('AiAssistantPage', () => {
     expect(mockRunEvents.mock.calls[0][4]).toBe('ai-session-token');
   });
 
+  it('uses a development server AI token without storing it', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_DEV_AI_TOKEN', 'preview-ai-token-0123456789');
+    try {
+      mockGetCapabilities.mockResolvedValueOnce({
+        ...defaultCapabilities,
+        auth: { required: true, scheme: 'bearer' },
+      });
+      const user = userEvent.setup();
+      render(<AiAssistantPage />);
+
+      expect(await screen.findByText('Token set for this session')).toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', { name: 'Ask about the current Schedule Spec' }), 'Who works?');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+
+      await waitFor(() => expect(mockCreateSession).toHaveBeenCalledWith(
+        'description: current Schedule Spec\n',
+        'preview-ai-token-0123456789',
+        '/ai',
+        undefined,
+      ));
+      expect(window.localStorage.getItem('nurse-scheduling-ai-auth')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('remembers the AI token only when requested', async () => {
     mockGetCapabilities.mockResolvedValueOnce({
       ...defaultCapabilities,

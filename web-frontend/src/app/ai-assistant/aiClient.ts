@@ -353,6 +353,13 @@ export function getAiBaseUrl(): string {
   return PRODUCTION_AI_API_URL;
 }
 
+/** Return the AI token that a development server received for its default AI backend. */
+export function getDevelopmentAiToken(): string | null {
+  // Only `next dev` uses this preset. Production builds skip it.
+  if (process.env.NODE_ENV !== 'development') return null;
+  return process.env.NEXT_PUBLIC_DEV_AI_TOKEN?.trim() || null;
+}
+
 export const SAME_ORIGIN_AI_API_PATH = '/ai';
 
 export function isOfficialAiEndpoint(endpoint: string): boolean {

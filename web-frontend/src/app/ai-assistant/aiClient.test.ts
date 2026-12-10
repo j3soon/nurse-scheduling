@@ -31,6 +31,7 @@ import {
   getAiBaseUrl,
   getCapabilities,
   getBackendVersion,
+  getDevelopmentAiToken,
   getModels,
   getSessionStatus,
   getSessionModelSelection,
@@ -123,6 +124,19 @@ describe('AI client', () => {
 
   it('uses the hosted AI backend by default', () => {
     expect(getAiBaseUrl()).toBe('https://api.nursescheduling.org/ai');
+  });
+
+  it('reads a preset AI token only on a development server', () => {
+    vi.stubEnv('NEXT_PUBLIC_DEV_AI_TOKEN', ' preview-token-0123456789 ');
+    try {
+      expect(getDevelopmentAiToken()).toBeNull();
+      vi.stubEnv('NODE_ENV', 'development');
+      expect(getDevelopmentAiToken()).toBe('preview-token-0123456789');
+      vi.stubEnv('NEXT_PUBLIC_DEV_AI_TOKEN', '  ');
+      expect(getDevelopmentAiToken()).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('creates a browser-owned session', async () => {

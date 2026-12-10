@@ -257,7 +257,10 @@ parent `/info` endpoint when AI is mounted at `/ai` and capabilities omit
 `app_version`. Send the frontend build version on session creation and every
 chat message, including queued messages. Keep credentials scoped to their
 endpoint and lock the
-endpoint after a conversation creates a session. A self-hosted build may set another default with `NEXT_PUBLIC_AI_API_URL`. When a
+endpoint after a conversation creates a session. A self-hosted build may set another default with `NEXT_PUBLIC_AI_API_URL`.
+A development server also accepts the token of that default in
+`NEXT_PUBLIC_DEV_AI_TOKEN`. Keep that token in memory only.
+`NEXT_PUBLIC_OPTIMIZE_API_URL` lists a build's own optimizer first. When a
 capability-gated control is missing, inspect the capabilities request from the
 exact browser origin. A loopback-only browser check can miss CORS failures.
 Send the browser's IANA timezone on session creation, chat messages, and queued
