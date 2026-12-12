@@ -552,7 +552,11 @@ class Preview:
     # Compose mode
 
     def compose_project(self) -> str:
-        return f"preview-{hashlib.sha256(self.identity.encode()).hexdigest()[:12]}"
+        """Name the project by the checkout's absolute path, so that two clones never share one.
+
+        Compose previews run only on the host, where the path stays the same for up, status, and down.
+        """
+        return f"preview-{hashlib.sha256(str(self.root).encode()).hexdigest()[:12]}"
 
     def compose_port(self) -> int | None:
         project = f"nurse-browser-e2e-{self.compose_project()}"

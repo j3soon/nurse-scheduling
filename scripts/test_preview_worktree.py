@@ -354,6 +354,15 @@ class PreviewCommandTests(unittest.TestCase):
             self.assertEqual(preview.Preview(self.root).start_compose(live=True), 1)
         self.assertEqual(recorded.read_text(encoding="utf-8").splitlines(), ["local-model", "http://provider.invalid"])
 
+    def test_two_main_clones_get_separate_compose_projects(self):
+        other = Path(self.temporary.name) / "other clone"
+        other.mkdir()
+        self.git(other, "init", "-q", "-b", "feat/demo")
+        first, second = preview.Preview(self.root), preview.Preview(other)
+        self.assertEqual(first.identity, second.identity)
+        self.assertNotEqual(first.compose_project(), second.compose_project())
+        self.assertEqual(first.compose_project(), preview.Preview(self.root).compose_project())
+
     def test_compose_preview_restarts_when_the_provider_mode_changes(self):
         checkout = preview.Preview(self.root)
         with (
