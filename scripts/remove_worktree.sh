@@ -86,6 +86,18 @@ fi
 
 # git cherry marks with + each branch commit whose change REF does not contain.
 mapfile -t unmerged < <(git cherry "$base_ref" "$branch" | sed -n 's/^+ //p')
+# git cherry ignores whitespace. Check each commit that it marks with - against
+# the exact changes in REF, so that a lost indentation change keeps the branch.
+mapfile -t same < <(git cherry "$base_ref" "$branch" | sed -n 's/^- //p')
+if ((${#same[@]})); then
+  base_ids="$(git log -p --no-merges "$branch..$base_ref" | git patch-id --verbatim | cut -d' ' -f1)"
+  for commit in "${same[@]}"; do
+    id="$(git show "$commit" | git patch-id --verbatim | cut -d' ' -f1)"
+    if ! grep -qxF -- "$id" <<< "$base_ids"; then
+      unmerged+=("$commit")
+    fi
+  done
+fi
 if ((${#unmerged[@]})); then
   printf '%s does not contain these %s commits:\n' "$base_ref" "$branch" >&2
   git log --oneline --no-walk "${unmerged[@]}" >&2

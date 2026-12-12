@@ -205,6 +205,23 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertFalse(checkout.exists())
         self.assertEqual(self.git("branch", "--list", "fix/pick"), "")
 
+    def test_remove_keeps_a_branch_whose_pick_lost_whitespace(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/indent").returncode, 0)
+        checkout = self.root / ".worktrees/fix/indent"
+        (checkout / "indent.py").write_text("if True:\n\tVALUE = 1\n", encoding="utf-8")
+        self.git("add", "indent.py", cwd=checkout)
+        self.git("commit", "-qm", "Indent with a tab", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "indent.py").write_text("if True:\n    VALUE = 1\n", encoding="utf-8")
+        self.git("add", "indent.py")
+        self.git("commit", "-qm", "Indent with spaces")
+        self.assertTrue(self.git("cherry", "dev", "fix/indent").startswith("- "))
+        result = self.remove("fix/indent")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Indent with a tab", result.stderr)
+        self.assertTrue(checkout.exists())
+
     def test_remove_waits_for_a_decision_on_a_changed_staging_env(self):
         self.git("branch", "dev")
         main_env = self.write_staging_env(self.root, "KEEP=1\nTOKEN=old-secret\nDROP=1\n")
