@@ -140,7 +140,13 @@ def changed_paths(root: Path, old_tree: str, new_tree: str) -> list[str]:
 
 
 def needs_restart(paths: list[str]) -> list[str]:
-    return [path for path in paths if any(path == prefix or path.startswith(prefix) for prefix in RESTART_PATHS)]
+    """Uvicorn reloads only Python files. The backends read other package files, such as prompts, at import."""
+    return [
+        path
+        for path in paths
+        if any(path == prefix or path.startswith(prefix) for prefix in RESTART_PATHS)
+        or (path.startswith("core/nurse_scheduling/") and not path.endswith(".py"))
+    ]
 
 
 def file_digest(path: Path | None) -> str:

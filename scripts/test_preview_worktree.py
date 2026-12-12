@@ -69,11 +69,15 @@ class PreviewHelperTests(unittest.TestCase):
         changed = [
             "core/uv.lock",
             "core/nurse_scheduling/serve.py",
+            "core/nurse_scheduling/ai/prompts/steps/assistant-identity.md",
             "scripts/check_terminology.sh",
             "scripts/start_dev.sh",
             "web-frontend/src/a.ts",
         ]
-        self.assertEqual(preview.needs_restart(changed), ["core/uv.lock", "scripts/start_dev.sh"])
+        self.assertEqual(
+            preview.needs_restart(changed),
+            ["core/uv.lock", "core/nurse_scheduling/ai/prompts/steps/assistant-identity.md", "scripts/start_dev.sh"],
+        )
 
 
     def test_a_checkout_does_not_claim_processes_of_its_linked_worktrees(self):

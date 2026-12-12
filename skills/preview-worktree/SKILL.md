@@ -108,7 +108,7 @@ preview started from. The comparison does not change the Git index.
 |---|---|---|
 | 0 | The preview runs. The checkout is unchanged, or the dev servers reloaded the changed files. | None |
 | 1 | No preview of this checkout runs. | Run `up`. |
-| 3 | A dependency, a launcher script, or the AI settings for `docker/.env.preview` changed. Or a server stopped, or another process uses a port. | Run `up` to restart. |
+| 3 | A dependency, a launcher script, a non-Python file in `core/nurse_scheduling/`, such as a prompt, or the AI settings for `docker/.env.preview` changed. Or a server stopped, or another process uses a port. | Run `up` to restart. |
 
 ## Stop the preview
 
