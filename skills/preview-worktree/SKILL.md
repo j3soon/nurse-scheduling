@@ -62,8 +62,8 @@ URLs.
   such as `nurse-scheduling-ai-sandbox-preview-4606c0b9ae01`. A preview
   therefore never replaces the production template or the template of a
   preview with other content. The first start with new template content builds
-  the template, which takes a few minutes. Set `E2B_TEMPLATE` to use another
-  template.
+  the template, which takes a few minutes. `scripts/start_dev.sh` waits up to
+  10 minutes for the AI backend. Set `E2B_TEMPLATE` to use another template.
 
 ## Keep the preview running
 

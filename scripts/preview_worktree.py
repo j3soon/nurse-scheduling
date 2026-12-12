@@ -31,7 +31,8 @@ PORT_BLOCKS = 1000
 PORT_STRIDE = 10
 SERVICES = ("frontend", "optimizer", "ai")
 READY_LINE = "Dev stack ready."
-READY_TIMEOUT_SECONDS = 330
+# Covers the startup limits in scripts/start_dev.sh, which are 30, 600, and 60 seconds.
+READY_TIMEOUT_SECONDS = 750
 STOP_TIMEOUT_SECONDS = 20
 # The dev servers reload other source files. Changes under these paths need a restart.
 RESTART_PATHS = (
