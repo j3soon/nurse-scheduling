@@ -41,6 +41,11 @@ if [[ -f "${AI_ENV_FILE}" ]]; then
   for name in "${!exported[@]}"; do
     [[ ${!name-} == "${exported[$name]}" ]] || export "$name=${exported[$name]}"
   done
+  # The file names the Sentry environment of its Compose deployment, such as
+  # production. A local run reports as development unless the shell exports one.
+  if [[ -z ${exported[SENTRY_ENVIRONMENT]+set} ]]; then
+    export SENTRY_ENVIRONMENT=development
+  fi
 fi
 
 if [[ -x "${CORE_DIR}/.venv/bin/python" && -f "${CORE_DIR}/.venv/bin/activate" ]]; then
