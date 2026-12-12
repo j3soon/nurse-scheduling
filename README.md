@@ -313,8 +313,9 @@ git merge --no-ff fix/api -m "Merge reviewed API fix"
 ```
 
 `remove_worktree.sh` removes a clean checkout and deletes its branch only when
-`dev` contains every commit of the branch or the same change, such as a
-cherry-pick. Pass `--base REF` to check another ref, such as `FETCH_HEAD` after
+`dev` contains every commit of the branch or the same change. For cherry-picks,
+the script also checks that merging the branch would leave the base tree
+unchanged. Pass `--base REF` to check another ref, such as `FETCH_HEAD` after
 a fetch. The script also compares the checkout's
 `docker/.env.staging` with the main clone. If the checkout changed that file,
 the script lists the changed setting names without their values and stops with

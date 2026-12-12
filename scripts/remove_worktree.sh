@@ -101,10 +101,11 @@ done <<< "$cherry"
 # git cherry ignores whitespace. Check each commit that it marks with - against
 # the exact changes in REF, so that a lost indentation change keeps the branch.
 if [[ -n ${same[0]-} ]]; then
-  base_ids="$(git log -p --no-merges "$branch_tip..$base_tip" | git patch-id --verbatim | cut -d' ' -f1)"
+  base_ids="$(git log -p --no-merges --no-color --no-ext-diff --no-textconv "$branch_tip..$base_tip" |
+    git patch-id --verbatim | cut -d' ' -f1)"
   for commit in "${same[@]}"; do
-    id="$(git show "$commit" | git patch-id --verbatim | cut -d' ' -f1)"
-    if ! grep -qxF -- "$id" <<< "$base_ids"; then
+    id="$(git show --no-color --no-ext-diff --no-textconv "$commit" | git patch-id --verbatim | cut -d' ' -f1)"
+    if [[ -z $id ]] || ! grep -qxF -- "$id" <<< "$base_ids"; then
       unmerged+=("$commit")
     fi
   done
@@ -125,6 +126,16 @@ if [[ -n ${unmerged[0]-} ]]; then
   git log --oneline --no-walk "${unmerged[@]}" >&2
   echo 'Integrate them first. Pass --base FETCH_HEAD after fetching dev when the local dev is behind.' >&2
   exit 1
+fi
+# Patch IDs omit line numbers. Merging must leave the base tree unchanged.
+if [[ -n ${same[0]-} ]]; then
+  base_tree="$(git rev-parse "$base_tip^{tree}")"
+  if ! merged_tree="$(git merge-tree --write-tree "$base_tip" "$branch_tip" 2> /dev/null)" ||
+    [[ $merged_tree != "$base_tree" ]]; then
+    printf 'Integrating %s would change %s or require conflict resolution.\n' "$branch" "$base_ref" >&2
+    echo 'The checkout and branch were kept.' >&2
+    exit 1
+  fi
 fi
 checkout_status="$(git -C "$worktree_path" status --porcelain)"
 if [[ -n $checkout_status ]]; then

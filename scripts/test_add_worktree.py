@@ -268,6 +268,32 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Indent with a tab", result.stderr)
         self.assertTrue(checkout.exists())
+        self.git("config", "--local", "color.ui", "always")
+        result = self.remove("fix/indent")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Indent with a tab", result.stderr)
+        self.assertTrue(checkout.exists())
+
+    def test_remove_keeps_a_branch_when_an_identical_patch_changed_another_block(self):
+        block = "header\nfirst\nsecond\nthird\nVALUE=1\nfourth\nfifth\nsixth\nfooter\n"
+        (self.root / "shared.txt").write_text(block * 2, encoding="utf-8")
+        self.git("commit", "-qam", "Add two identical blocks")
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/repeated").returncode, 0)
+        checkout = self.root / ".worktrees/fix/repeated"
+        changed = block.replace("VALUE=1", "VALUE=2")
+        (checkout / "shared.txt").write_text(changed + block, encoding="utf-8")
+        self.git("commit", "-qam", "Change the first block", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "shared.txt").write_text(block + changed, encoding="utf-8")
+        self.git("commit", "-qam", "Change the second block")
+        self.assertTrue(self.git("cherry", "dev", "fix/repeated").startswith("- "))
+
+        result = self.remove("fix/repeated")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("would change dev", result.stderr)
+        self.assertTrue(checkout.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/repeated"), "+ fix/repeated")
 
     def test_remove_checks_the_changes_of_merge_commits(self):
         self.git("branch", "dev")
