@@ -400,8 +400,10 @@ docker compose --env-file .env.staging -f compose.backend.yml down
 ## GPU deployment
 
 Use a Linux Docker host with an NVIDIA GPU, a driver compatible with CUDA 13.3,
-the NVIDIA Container Toolkit, and Docker Compose 2.20.3 or later. The GPU stack
-uses the Redis-backed configuration and assigns one NVIDIA GPU to the optimizer.
+the NVIDIA Container Toolkit, and Docker Compose 2.21.0 or later. Earlier
+versions do not pass the chosen environment file to the included Compose files.
+The GPU stack uses the Redis-backed configuration and assigns one NVIDIA GPU to
+the optimizer.
 The three Uvicorn workers share access to that GPU. The other services use the
 standard images.
 

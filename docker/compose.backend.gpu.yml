@@ -5,6 +5,7 @@ include:
       - compose.backend.yml
       - compose.gpu.override.yml
     # Read settings only from the chosen environment file, as the CPU stack does.
+    # Compose 2.21.0 and later pass that file to the included files.
     # Without this, Compose fills unset settings of the included files from
     # docker/.env, the production file, even for a staging run.
     env_file: /dev/null
