@@ -585,6 +585,8 @@ class Preview:
             values = preview_settings(source) if source and source.is_file() else {}
             env.update({name: value for name, value in values.items() if name not in os.environ})
             env["BROWSER_E2E_PROVIDER"] = "live"
+            # The live browser stack requires a model name. Use the code default, as scripts/start_ai_backend.sh does.
+            env.setdefault("AI_PROVIDER_MODEL", "local-model")
             # Each live stack publishes its template on startup, so stacks with other content need other names.
             env.setdefault("E2B_TEMPLATE", template_alias(self.root))
         self.state_dir.mkdir(parents=True, exist_ok=True)

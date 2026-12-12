@@ -4,7 +4,9 @@
 # SPDX-FileCopyrightText: 2026 Johnson Sun
 # This test is mostly AI generated.
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import signal
@@ -15,6 +17,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/preview_worktree.py"
@@ -316,6 +319,25 @@ class PreviewCommandTests(unittest.TestCase):
         result = self.run_preview(self.root, "status", "--wait")
         self.assertEqual(result.returncode, 2)
         self.assertIn("--wait applies only to up in dev mode", result.stderr)
+
+    def test_live_compose_preview_defaults_the_model_like_the_launcher(self):
+        recorded = self.root / "artifacts/compose-env.txt"
+        self.write(
+            self.root,
+            "docker/tests/browser_e2e_compose.sh",
+            f'#!/bin/sh\nprintf "%s\\n" "$AI_PROVIDER_MODEL" "$AI_PROVIDER_BASE_URL" > "{recorded}"\nexit 1\n',
+            executable=True,
+        )
+        env = {key: value for key, value in self.env.items() if not key.startswith("AI_PROVIDER_")}
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(preview, "in_container", return_value=False),
+            mock.patch.object(preview.shutil, "which", return_value="/usr/bin/docker"),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(preview.Preview(self.root).start_compose(live=True), 1)
+        self.assertEqual(recorded.read_text(encoding="utf-8").splitlines(), ["local-model", "http://provider.invalid"])
 
     def test_compose_mode_needs_the_host(self):
         if not Path("/.dockerenv").exists():
