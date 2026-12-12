@@ -696,7 +696,12 @@ class Preview:
                     return 0
                 print("Restarting the preview.")
                 self.stop_dev(state)
-            elif mode == "compose" and self.compose_port() is not None and self.compose_status(state) == 0:
+            elif (
+                mode == "compose"
+                and state.get("live") == live
+                and self.compose_port() is not None
+                and self.compose_status(state) == 0
+            ):
                 print("The preview already runs.")
                 return 0
         return self.start_dev(state) if mode == "dev" else self.start_compose(live)

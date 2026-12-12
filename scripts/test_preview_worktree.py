@@ -354,6 +354,21 @@ class PreviewCommandTests(unittest.TestCase):
             self.assertEqual(preview.Preview(self.root).start_compose(live=True), 1)
         self.assertEqual(recorded.read_text(encoding="utf-8").splitlines(), ["local-model", "http://provider.invalid"])
 
+    def test_compose_preview_restarts_when_the_provider_mode_changes(self):
+        checkout = preview.Preview(self.root)
+        with (
+            mock.patch.object(preview.Preview, "read_state", return_value={"mode": "compose", "live": False}),
+            mock.patch.object(preview.Preview, "same_place", return_value=True),
+            mock.patch.object(preview.Preview, "compose_port", return_value=24000),
+            mock.patch.object(preview.Preview, "compose_status", return_value=0),
+            mock.patch.object(preview.Preview, "start_compose", return_value=0) as start,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(checkout.up("compose", live=False), 0)
+            start.assert_not_called()
+            self.assertEqual(checkout.up("compose", live=True), 0)
+            start.assert_called_once_with(True)
+
     def test_compose_mode_needs_the_host(self):
         if not Path("/.dockerenv").exists():
             self.skipTest("Runs only in a dev container.")
