@@ -367,13 +367,14 @@ export default function AiAssistantPage() {
     }
     const storedTokens = readStoredAuthTokens();
     const developmentToken = getDevelopmentAiToken();
-    // Keep a development token in memory. A token in storage for the same endpoint takes precedence.
+    // Keep a development token in memory. Each start of the development server creates a new token, so it replaces a
+    // token that storage kept for the same endpoint from an earlier start.
     authTokensRef.current = developmentToken === null
       ? storedTokens
-      : { [getAiBaseUrl()]: developmentToken, ...storedTokens };
+      : { ...storedTokens, [getAiBaseUrl()]: developmentToken };
     setAiEndpoint(endpoint);
     setAuthToken(authTokensRef.current[endpoint] ?? null);
-    setRememberAuthToken(storedTokens[endpoint] !== undefined);
+    setRememberAuthToken(storedTokens[endpoint] !== undefined && storedTokens[endpoint] === authTokensRef.current[endpoint]);
     setIsClientReady(true);
     const firefoxVersionMatch = navigator.userAgent.match(/Firefox\/(\d+)/);
     const detectedFirefoxVersion = firefoxVersionMatch === null
@@ -639,7 +640,8 @@ export default function AiAssistantPage() {
       setBackendVersion(undefined);
     }
     setAuthToken(token);
-    setRememberAuthToken(readStoredAuthTokens()[endpoint] !== undefined);
+    const storedToken = readStoredAuthTokens()[endpoint];
+    setRememberAuthToken(storedToken !== undefined && storedToken === token);
     setAuthRejected(false);
     setServerError(null);
     setCapabilitiesErrorEndpoint(null);
