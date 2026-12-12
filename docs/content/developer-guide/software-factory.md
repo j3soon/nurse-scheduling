@@ -163,8 +163,8 @@ Ask the agent to start a preview:
 The agent runs `scripts/preview_worktree.py up` in the worktree. The script
 starts the frontend, the optimizer, and the AI backend in development mode.
 Each worktree gets its own free ports and its own host name, such as
-`http://feat-ui.localhost:24310`, so previews of several worktrees run at the
-same time. Browsers send every `*.localhost` name to your own computer. A
+`http://feat-ui-123456789abc.localhost:24310`, so several previews can run at
+once. Browsers send every `*.localhost` name to your own computer. A
 development container shares the host network, so open the same URLs in
 the host browser.
 

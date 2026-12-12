@@ -78,15 +78,11 @@ def checkout_identity(root: Path) -> str:
         return root.as_posix()
 
 
-def slug_for(branch: str, identity: str) -> str:
+def slug_for(branch: str, checkout_id: str) -> str:
     """Return a DNS label that names this checkout under localhost."""
-    label = re.sub(r"[^a-z0-9]+", "-", branch.lower()).strip("-")
-    digest = hashlib.sha256(identity.encode()).hexdigest()[:6]
-    if not label:
-        return f"checkout-{digest}"
-    if len(label) > 63:
-        return f"{label[:56].rstrip('-')}-{digest}"
-    return label
+    label = re.sub(r"[^a-z0-9]+", "-", branch.lower()).strip("-") or "checkout"
+    limit = 63 - len(checkout_id) - 1
+    return f"{label[:limit].rstrip('-')}-{checkout_id}"
 
 
 def port_is_free(port: int) -> bool:
@@ -324,7 +320,6 @@ class Preview:
         self.env_file = root / "docker/.env.preview"
         self.identity = checkout_identity(root)
         self.branch = git(root, "branch", "--show-current")
-        self.slug = slug_for(self.branch, self.identity)
         self.environment = "dev container" if in_container() else "host"
         self.machine = socket.gethostname()
 
@@ -380,7 +375,15 @@ class Preview:
                 os.kill(pid, signal.SIGKILL)
 
     def urls(self, ports: dict[str, int]) -> dict[str, str]:
-        return {service: f"http://{self.slug}.localhost:{port}" for service, port in ports.items()}
+        # Share the same hostname across restarts and when the checkout is mounted in Docker.
+        identity_file = self.state_dir / "hostname-id"
+        try:
+            checkout_id = identity_file.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            checkout_id = secrets.token_hex(6)
+            self.write_private(identity_file, checkout_id + "\n")
+        hostname = f"{slug_for(self.branch, checkout_id)}.localhost"
+        return {service: f"http://{hostname}:{port}" for service, port in ports.items()}
 
     def revision(self) -> tuple[str, str]:
         return git(self.root, "rev-parse", "HEAD"), working_tree_id(self.root)
@@ -664,7 +667,7 @@ class Preview:
             "machine": self.machine,
             "checkout": str(self.root),
             "ports": {"frontend": port},
-            "urls": {"frontend": f"http://{self.slug}.localhost:{port}"},
+            "urls": self.urls({"frontend": port}),
             "head": head,
             "tree": tree,
             "token": token,
@@ -685,7 +688,8 @@ class Preview:
         if port is None:
             print("The Compose preview is not running.")
             return EXIT_NOT_RUNNING
-        print(f"  App: http://{self.slug}.localhost:{port}/")
+        frontend = state["urls"]["frontend"].rsplit(":", 1)[0]
+        print(f"  App: {frontend}:{port}/")
         print(f"  AI token: {state['token']}")
         head, tree = self.revision()
         print(f"Built from: {self.describe_revision(state['head'], state['tree'])}")

@@ -296,8 +296,8 @@ To try the app of a checkout in the browser, run this in the checkout:
 ```
 
 The script starts the frontend, optimizer, and AI backend of that checkout on
-free ports under its own name, such as `http://fix-api.localhost:24310`. The
-previews of several checkouts therefore run side by side. The app already uses
+free ports under its own name, such as `http://fix-api-123456789abc.localhost:24310`.
+Several checkouts can run side by side. The app already uses
 the preview optimizer and AI backend, and the AI Assistant has the access
 token. The AI backend uses only the AI provider and E2B settings, from
 `docker/.env.staging` when it exists and from `docker/.env` otherwise. Run `./scripts/preview_worktree.py status` to check whether the preview

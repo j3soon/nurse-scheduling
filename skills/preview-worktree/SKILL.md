@@ -1,6 +1,6 @@
 ---
 name: preview-worktree
-description: Start, check, and stop a browser preview of one Git checkout on its own free ports and http://BRANCH.localhost name, so previews of several worktrees run side by side in a dev container or on the host. The preview app selects its own optimizer and AI backend, and the AI Assistant already has the token. Use when asked to preview, host, run, or open the app of a worktree for review, or to check whether a running preview matches the current checkout. Do not use for automated browser tests or a deployment.
+description: Start, check, and stop a browser preview of one Git checkout on its own free ports and localhost name, so previews of several worktrees run side by side in a dev container or on the host. The preview app selects its own optimizer and AI backend, and the AI Assistant already has the token. Use when asked to preview, host, run, or open the app of a worktree for review, or to check whether a running preview matches the current checkout. Do not use for automated browser tests or a deployment.
 ---
 
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
@@ -43,9 +43,9 @@ URLs.
 - Each checkout starts its three services on a block of ports between 20000 and
   29999. A fourth port reserves the block during startup. A restart keeps the
   previous ports when they are free.
-- The host name is the branch name as one DNS label under `localhost`, such as
-  `feat-ui.localhost`. Browsers resolve every `*.localhost` name to loopback.
-  Each name has its own cookies, so two previews keep their AI chats apart.
+- The hostname includes the branch and a stable suffix for the checkout, such
+  as `feat-ui-123456789abc.localhost`. Browsers resolve these names to loopback.
+  Each hostname has its own cookies, so previews keep their AI chats apart.
 - The **Backend** table on **Optimize and Export** lists only the preview
   optimizer. The **AI Assistant** uses the preview AI backend. Each start
   creates a new AI token. The development build keeps the token in memory, so

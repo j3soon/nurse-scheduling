@@ -52,11 +52,12 @@ def listening(port: int) -> bool:
 
 class PreviewHelperTests(unittest.TestCase):
     def test_slug_names_the_branch_as_one_dns_label(self):
-        self.assertEqual(preview.slug_for("feat/Software_Factory", ".worktrees/feat/x"), "feat-software-factory")
-        long_slug = preview.slug_for("feat/" + "x" * 80, ".worktrees/feat/long")
+        checkout_id = "123456789abc"
+        self.assertEqual(preview.slug_for("feat/Software_Factory", checkout_id), f"feat-software-factory-{checkout_id}")
+        long_slug = preview.slug_for("feat/" + "x" * 80, checkout_id)
         self.assertLessEqual(len(long_slug), 63)
-        self.assertRegex(long_slug, r"^feat-x+-[0-9a-f]{6}$")
-        self.assertRegex(preview.slug_for("", "."), r"^checkout-[0-9a-f]{6}$")
+        self.assertRegex(long_slug, rf"^feat-x+-{checkout_id}$")
+        self.assertEqual(preview.slug_for("", checkout_id), f"checkout-{checkout_id}")
 
     def test_ports_reuse_the_last_block_and_skip_a_busy_block(self):
         identity = ".worktrees/feat/a"
@@ -197,7 +198,9 @@ class PreviewCommandTests(unittest.TestCase):
         state = self.start(self.root)
 
         self.assertEqual((self.root / "artifacts/preview/state.json").stat().st_mode & 0o777, 0o600)
-        self.assertEqual(state["urls"]["frontend"], f"http://feat-demo.localhost:{state['ports']['frontend']}")
+        self.assertRegex(
+            state["urls"]["frontend"], rf"^http://feat-demo-[0-9a-f]{{12}}\.localhost:{state['ports']['frontend']}$"
+        )
         self.assertIn(f"-L {state['ports']['ai']}:127.0.0.1:{state['ports']['ai']} USER@HOST", self.started.stdout)
         optimizer_url, ai_url, hosted_off, ai_token, page_token, env_file = (
             (self.root / "artifacts/fake-env.txt").read_text(encoding="utf-8").splitlines()
@@ -301,11 +304,22 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertIn(str(self.root / "docker/.env.staging"), (worktree / "docker/.env.preview").read_text())
 
         self.assertTrue(set(first["ports"].values()).isdisjoint(second["ports"].values()))
-        self.assertEqual(second["urls"]["ai"], f"http://feat-other.localhost:{second['ports']['ai']}")
+        self.assertRegex(second["urls"]["ai"], rf"^http://feat-other-[0-9a-f]{{12}}\.localhost:{second['ports']['ai']}$")
         for cwd in (self.root, worktree):
             status = self.run_preview(cwd, "status")
             self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
             self.assertEqual(status.stdout.count("served by this preview"), 3)
+
+    def test_colliding_branch_names_have_distinct_stable_hostnames(self):
+        self.git(self.root, "branch", "-m", "feat/shift-plan")
+        other = self.root / ".worktrees/feat/shift.plan"
+        self.git(self.root, "worktree", "add", "-qb", "feat/shift.plan", str(other))
+        ports = {"frontend": 24000}
+        first = preview.Preview(self.root).urls(ports)["frontend"]
+        second = preview.Preview(other).urls(ports)["frontend"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, preview.Preview(self.root).urls(ports)["frontend"])
+        self.assertEqual(second, preview.Preview(other).urls(ports)["frontend"])
 
     def test_concurrent_cold_starts_reserve_ports_before_the_servers_bind(self):
         other = self.root.with_name("separate clone")
