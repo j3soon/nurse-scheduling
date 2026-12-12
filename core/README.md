@@ -728,28 +728,24 @@ may coexist during migration.
 
 ### Run in the development container
 
-Build the existing all-in-one development image from the repository root:
+Build and enter the all-in-one development image from the repository root.
+The launcher builds it for your host UID and GID:
 
 ```sh
-docker build -f docker/Dockerfile.dev -t nurse-scheduling:dev .
-docker run --rm -it \
-  --name nurse-scheduling-dev \
-  --network=host \
-  --env-file docker/.env \
-  -v "$(pwd):/app" \
-  nurse-scheduling:dev
+./scripts/run_dev_container.sh --build
 ```
 
-Start the AI backend inside the container:
+Start the AI backend inside the container. It reads `docker/.env`:
 
 ```sh
 ./scripts/start_ai_backend.sh
 ```
 
-Start the frontend from another host terminal:
+Start the frontend from another host terminal. Replace `CONTAINER` with the
+name that `docker ps` shows:
 
 ```sh
-docker exec -it -w /app nurse-scheduling-dev \
+docker exec -it -w /app CONTAINER \
   ./scripts/start_frontend.sh --hostname 0.0.0.0
 ```
 
