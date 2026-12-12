@@ -648,7 +648,7 @@ class Preview:
         settings.setdefault("E2B_TEMPLATE", template_alias(self.root))
         return settings
 
-    def start_compose(self, live: bool) -> int:
+    def start_compose(self, live: bool, previous: dict | None = None) -> int:
         self.check_docker()
         token = secrets.token_urlsafe(24)
         settings = self.compose_live_settings() if live else {}
@@ -661,6 +661,19 @@ class Preview:
         }
         self.state_dir.mkdir(parents=True, exist_ok=True)
         head, tree = self.revision()
+        state = {
+            "mode": "compose",
+            "environment": self.environment,
+            "machine": self.machine,
+            "checkout": str(self.root),
+            "ports": (previous or {}).get("ports", {}),
+            "head": head,
+            "tree": tree,
+            "live": live,
+            "pending": True,
+            "started_at": int(time.time()),
+        }
+        self.write_state(state)
         print(f"Building the Compose preview of {self.branch or self.identity}. This takes a few minutes.", flush=True)
         with (self.state_dir / "compose.log").open("ab") as log:
             result = subprocess.run(
@@ -679,20 +692,13 @@ class Preview:
                 file=sys.stderr,
             )
             return 1
-        state = {
-            "mode": "compose",
-            "environment": self.environment,
-            "machine": self.machine,
-            "checkout": str(self.root),
-            "ports": {"frontend": port},
-            "urls": self.urls({"frontend": port}),
-            "head": head,
-            "tree": tree,
-            "token": token,
-            "live": live,
-            "settings_digest": settings_digest(settings),
-            "started_at": int(time.time()),
-        }
+        state.update(
+            ports={"frontend": port},
+            urls=self.urls({"frontend": port}),
+            token=token,
+            settings_digest=settings_digest(settings),
+            pending=False,
+        )
         self.write_state(state)
         print("Preview ready:")
         print(f"  App:          {state['urls']['frontend']}/")
@@ -703,6 +709,11 @@ class Preview:
         return 0
 
     def compose_status(self, state: dict) -> int:
+        live = state.get("live", False)
+        options = "--mode compose --live" if live else "--mode compose"
+        if state.get("pending"):
+            print(f"The last Compose startup did not finish. Run scripts/preview_worktree.py up {options} to retry.")
+            return EXIT_STALE
         port = self.compose_port()
         if port is None:
             print("The Compose preview is not running.")
@@ -712,13 +723,11 @@ class Preview:
         print(f"  AI token: {state['token']}")
         head, tree = self.revision()
         print(f"Built from: {self.describe_revision(state['head'], state['tree'])}")
-        live = state.get("live", False)
         settings_changed = live and settings_digest(self.compose_live_settings()) != state.get("settings_digest")
         if tree != state["tree"] or settings_changed:
             print(f"Current: {self.describe_revision(head, tree)}.")
             if settings_changed:
                 print("The live AI settings changed.")
-            options = "--mode compose --live" if live else "--mode compose"
             print(f"Run scripts/preview_worktree.py up {options} to rebuild it.")
             return EXIT_STALE
         print("Current: no changes since the build.")
@@ -772,13 +781,14 @@ class Preview:
                 self.stop_dev(state)
             elif (
                 mode == "compose"
+                and not state.get("pending")
                 and state.get("live") == live
                 and self.compose_port() is not None
                 and self.compose_status(state) == 0
             ):
                 print("The preview already runs.")
                 return 0
-        return self.start_dev(state) if mode == "dev" else self.start_compose(live)
+        return self.start_dev(state) if mode == "dev" else self.start_compose(live, state)
 
     def status(self) -> int:
         state = self.claim_state(self.read_state())

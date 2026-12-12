@@ -477,8 +477,9 @@ class PreviewCommandTests(unittest.TestCase):
 
     def test_compose_preview_restarts_when_the_provider_mode_changes(self):
         checkout = preview.Preview(self.root)
+        state = {"mode": "compose", "live": False}
         with (
-            mock.patch.object(preview.Preview, "read_state", return_value={"mode": "compose", "live": False}),
+            mock.patch.object(preview.Preview, "read_state", return_value=state),
             mock.patch.object(preview.Preview, "same_place", return_value=True),
             mock.patch.object(preview.Preview, "compose_port", return_value=24000),
             mock.patch.object(preview.Preview, "compose_status", return_value=0),
@@ -488,7 +489,7 @@ class PreviewCommandTests(unittest.TestCase):
             self.assertEqual(checkout.up("compose", live=False), 0)
             start.assert_not_called()
             self.assertEqual(checkout.up("compose", live=True), 0)
-            start.assert_called_once_with(True)
+            start.assert_called_once_with(True, state)
 
     def test_scripted_compose_preview_overrides_an_exported_live_mode(self):
         checkout = preview.Preview(self.root)
@@ -538,6 +539,35 @@ class PreviewCommandTests(unittest.TestCase):
                 self.assertEqual(checkout.up("compose", live=True), 0)
                 self.assertEqual(recorded.read_text(encoding="utf-8").strip(), "exported-model")
                 self.assertEqual(checkout.status(), 0)
+
+    def test_compose_does_not_reuse_state_after_an_incomplete_replacement(self):
+        checkout = preview.Preview(self.root)
+        self.write(
+            self.root,
+            "docker/tests/browser_e2e_compose.sh",
+            '#!/bin/sh\n'
+            'printf "%s\\n" "$E2E_AI_TOKEN" > artifacts/actual-token\n'
+            '[ ! -f artifacts/fail-port-query ] || exit 1\n'
+            'echo http://127.0.0.1:24000\n',
+            executable=True,
+        )
+        fail_port_query = self.root / "artifacts/fail-port-query"
+        with (
+            mock.patch.object(checkout, "check_docker"),
+            mock.patch.object(checkout, "compose_port", return_value=24000),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(checkout.up("compose", live=False), 0)
+            old_token = checkout.read_state()["token"]
+            fail_port_query.touch()
+            self.assertEqual(checkout.up("compose", live=True), 1)
+            fail_port_query.unlink()
+            self.assertEqual(checkout.status(), preview.EXIT_STALE)
+            self.assertEqual(checkout.up("compose", live=False), 0)
+        active_token = (self.root / "artifacts/actual-token").read_text(encoding="utf-8").strip()
+        self.assertNotEqual(active_token, old_token)
+        self.assertEqual(checkout.read_state()["token"], active_token)
 
     def test_compose_mode_needs_the_host(self):
         if not Path("/.dockerenv").exists():
