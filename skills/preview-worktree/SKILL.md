@@ -40,9 +40,9 @@ them again.
 Wait for `Preview ready`, then give the user the printed App and AI Assistant
 URLs.
 
-- Each checkout gets a block of three ports between 20000 and 29999. The block
-  depends on the checkout path. A restart keeps the previous ports when they
-  are free.
+- Each checkout starts its three services on a block of ports between 20000 and
+  29999. A fourth port reserves the block during startup. A restart keeps the
+  previous ports when they are free.
 - The host name is the branch name as one DNS label under `localhost`, such as
   `feat-ui.localhost`. Browsers resolve every `*.localhost` name to loopback.
   Each name has its own cookies, so two previews keep their AI chats apart.

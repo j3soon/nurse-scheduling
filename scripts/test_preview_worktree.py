@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -58,12 +59,19 @@ class PreviewHelperTests(unittest.TestCase):
         self.assertRegex(preview.slug_for("", "."), r"^checkout-[0-9a-f]{6}$")
 
     def test_ports_reuse_the_last_block_and_skip_a_busy_block(self):
-        first = preview.choose_ports(".worktrees/feat/a", is_free=lambda port: True)
-        self.assertEqual(first, preview.choose_ports(".worktrees/feat/a", is_free=lambda port: True))
+        identity = ".worktrees/feat/a"
+        with (
+            preview.reserve_ports(identity, is_free=lambda port: True) as first,
+            preview.reserve_ports(identity, is_free=lambda port: True) as concurrent,
+        ):
+            self.assertTrue(set(first.values()).isdisjoint(concurrent.values()))
+        with preview.reserve_ports(identity, is_free=lambda port: True) as next_ports:
+            self.assertEqual(first, next_ports)
         self.assertEqual(sorted(first.values()), list(range(first["frontend"], first["frontend"] + 3)))
-        moved = preview.choose_ports(".worktrees/feat/a", is_free=lambda port: port != first["ai"])
-        self.assertNotIn(first["ai"], moved.values())
-        self.assertEqual(preview.choose_ports(".worktrees/feat/a", moved, is_free=lambda port: True), moved)
+        with preview.reserve_ports(identity, is_free=lambda port: port != first["ai"]) as moved:
+            self.assertNotIn(first["ai"], moved.values())
+        with preview.reserve_ports(identity, moved, is_free=lambda port: True) as next_ports:
+            self.assertEqual(next_ports, moved)
 
     def test_only_dependency_and_launcher_changes_need_a_restart(self):
         changed = [
@@ -298,6 +306,50 @@ class PreviewCommandTests(unittest.TestCase):
             status = self.run_preview(cwd, "status")
             self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
             self.assertEqual(status.stdout.count("served by this preview"), 3)
+
+    def test_concurrent_cold_starts_reserve_ports_before_the_servers_bind(self):
+        other = self.root.with_name("separate clone")
+        self.git(self.root, "clone", "-q", str(self.root), str(other))
+        self.write(other, "docker/.env", "AI_PROVIDER_API_KEY=fixture\n")
+        (other / "web-frontend/node_modules").mkdir(parents=True)
+        self.addCleanup(self.run_preview, self.root, "down")
+        self.addCleanup(self.run_preview, other, "down")
+
+        # Keep the first preview between port selection and binding while the second starts.
+        release_file = self.root / "artifacts/release-startup"
+        delayed_start = FAKE_START_DEV.replace(
+            "set -euo pipefail",
+            "set -euo pipefail\nuntil [[ -f artifacts/release-startup ]]; do sleep 0.05; done",
+        )
+        self.write(self.root, "scripts/start_dev.sh", delayed_start, executable=True)
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            first = worker.submit(self.run_preview, self.root, "up")
+            try:
+                first_state = self.root / "artifacts/preview/state.json"
+                deadline = time.monotonic() + 10
+                while not first_state.exists():
+                    self.assertFalse(first.done())
+                    self.assertLess(time.monotonic(), deadline, "The first preview did not select its ports")
+                    time.sleep(0.05)
+                first_ports = json.loads(first_state.read_text(encoding="utf-8"))["ports"].values()
+                second_result = self.run_preview(other, "up")
+                self.assertEqual(second_result.returncode, 0, second_result.stderr)
+                second_state = other / "artifacts/preview/state.json"
+                second_ports = json.loads(second_state.read_text(encoding="utf-8"))["ports"].values()
+                self.assertTrue(set(first_ports).isdisjoint(second_ports))
+            finally:
+                release_file.touch()
+            first_result = first.result(timeout=30)
+            self.assertEqual(first_result.returncode, 0, first_result.stderr)
+        for checkout in (self.root, other):
+            status = self.run_preview(checkout, "status")
+            self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+
+    def test_readiness_line_without_listeners_does_not_report_success(self):
+        self.write(self.root, "scripts/start_dev.sh", "#!/bin/sh\necho 'Dev stack ready.'\n", executable=True)
+        result = self.run_preview(self.root, "up")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse((self.root / "artifacts/preview/state.json").exists())
 
     def wait_for_preview(self) -> subprocess.Popen:
         process = subprocess.Popen(

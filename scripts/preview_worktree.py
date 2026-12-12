@@ -107,16 +107,30 @@ def port_is_free(port: int) -> bool:
     return True
 
 
-def choose_ports(identity: str, preferred: dict[str, int] | None = None, is_free=port_is_free) -> dict[str, int]:
-    """Prefer the last ports, then a block derived from the checkout, then the next free block."""
-    if preferred and set(preferred) == set(SERVICES) and all(is_free(port) for port in preferred.values()):
-        return preferred
+def port_candidates(identity: str, preferred: dict[str, int] | None):
+    if preferred and set(preferred) == set(SERVICES):
+        yield preferred
     start = int(hashlib.sha256(identity.encode()).hexdigest()[:8], 16) % PORT_BLOCKS
     for offset in range(PORT_BLOCKS):
         base = PORT_BASE + (start + offset) % PORT_BLOCKS * PORT_STRIDE
-        ports = {service: base + index for index, service in enumerate(SERVICES)}
-        if all(is_free(port) for port in ports.values()):
-            return ports
+        yield {service: base + index for index, service in enumerate(SERVICES)}
+
+
+@contextlib.contextmanager
+def reserve_ports(identity: str, preferred: dict[str, int] | None = None, is_free=port_is_free):
+    """Keep other preview launches out of the chosen port block until the services bind."""
+    for ports in port_candidates(identity, preferred):
+        # A fourth loopback port acts as the lock across checkouts and host-network containers.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+            try:
+                reservation.bind(("127.0.0.1", ports["frontend"] + len(SERVICES)))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                continue
+            if all(is_free(port) for port in ports.values()):
+                yield ports
+                return
     raise SystemExit(f"No free preview ports between {PORT_BASE} and {PORT_BASE + PORT_BLOCKS * PORT_STRIDE - 1}.")
 
 
@@ -287,11 +301,19 @@ def port_listeners(port: int) -> set[int] | None:
         if not entry.name.isdigit():
             continue
         try:
-            if any(os.readlink(fd) in targets for fd in (entry / "fd").iterdir()):
-                listeners.add(int(entry.name))
+            for fd in (entry / "fd").iterdir():
+                with contextlib.suppress(FileNotFoundError):
+                    if os.readlink(fd) in targets:
+                        listeners.add(int(entry.name))
+                        break
         except OSError:
             continue
     return listeners
+
+
+def owned_listeners(port: int, launcher: int) -> bool:
+    listeners = port_listeners(port)
+    return bool(listeners) and all(descends_from(pid, launcher) for pid in listeners)
 
 
 class Preview:
@@ -418,7 +440,13 @@ class Preview:
         self.write_private(self.env_file, preview_env)
         if previous and previous.get("mode") == "dev":
             self.stop_leftovers(previous["ports"])
-        ports = choose_ports(self.identity, (previous or {}).get("ports"))
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        with (self.state_dir / "dev.log").open("ab") as log:
+            self.install_frontend(log)
+        with reserve_ports(self.identity, (previous or {}).get("ports")) as ports:
+            return self.launch_dev(ports, source, preview_env)
+
+    def launch_dev(self, ports: dict[str, int], source: Path, preview_env: str) -> int:
         urls = self.urls(ports)
         token = secrets.token_urlsafe(24)
         env = {
@@ -437,7 +465,6 @@ class Preview:
             "NEXT_PUBLIC_OPTIMIZE_API_URL": urls["optimizer"],
             "NEXT_PUBLIC_DISABLE_HOSTED_OPTIMIZE_API": "1",
         }
-        self.state_dir.mkdir(parents=True, exist_ok=True)
         log_path = self.state_dir / "dev.log"
         head, tree = self.revision()
         state = {
@@ -457,7 +484,6 @@ class Preview:
         ready = False
         try:
             with log_path.open("ab") as log:
-                self.install_frontend(log)
                 log.write(f"\n=== Preview started at {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n".encode())
                 log.flush()
                 offset = log.tell()
@@ -474,15 +500,14 @@ class Preview:
             self.write_state(state)
             print(f"Starting the dev preview of {self.branch or self.identity} in the {self.environment}.", flush=True)
             deadline = time.monotonic() + READY_TIMEOUT_SECONDS
-            while time.monotonic() < deadline:
+            while process.poll() is None and time.monotonic() < deadline:
                 with log_path.open("rb") as log:
                     log.seek(offset)
-                    if READY_LINE.encode() in log.read():
-                        self.report_ready(state)
-                        ready = True
-                        return 0
-                if process.poll() is not None:
-                    break
+                    declared_ready = READY_LINE.encode() in log.read()
+                if declared_ready and all(owned_listeners(port, process.pid) for port in ports.values()):
+                    self.report_ready(state)
+                    ready = True
+                    return 0
                 time.sleep(0.5)
         finally:
             if process is not None and not ready:
