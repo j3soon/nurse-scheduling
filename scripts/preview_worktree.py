@@ -163,6 +163,10 @@ def file_digest(path: Path | None) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path and path.is_file() else ""
 
 
+def settings_digest(settings: dict[str, str]) -> str:
+    return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+
+
 def template_alias(root: Path) -> str:
     """Name the AI sandbox template by its content, so a preview never replaces another template."""
     digest = hashlib.sha256()
@@ -628,19 +632,28 @@ class Preview:
         if shutil.which("docker") is None:
             raise SystemExit("Compose previews need the docker command.")
 
+    def compose_live_settings(self) -> dict[str, str]:
+        source = find_env_source(self.root)
+        settings = preview_settings(source) if source and source.is_file() else {}
+        settings.update({
+            name: value for name, value in os.environ.items() if name.startswith(PREVIEW_SETTING_PREFIXES)
+        })
+        # Match the AI launcher and give each template build a name based on its content.
+        settings.setdefault("AI_PROVIDER_MODEL", "local-model")
+        settings.setdefault("E2B_TEMPLATE", template_alias(self.root))
+        return settings
+
     def start_compose(self, live: bool) -> int:
         self.check_docker()
         token = secrets.token_urlsafe(24)
-        env = {**os.environ, "BROWSER_E2E_PROJECT": self.compose_project(), "E2E_AI_TOKEN": token}
-        if live:
-            source = find_env_source(self.root)
-            values = preview_settings(source) if source and source.is_file() else {}
-            env.update({name: value for name, value in values.items() if name not in os.environ})
-            env["BROWSER_E2E_PROVIDER"] = "live"
-            # The live browser stack requires a model name. Use the code default, as scripts/start_ai_backend.sh does.
-            env.setdefault("AI_PROVIDER_MODEL", "local-model")
-            # Each live stack publishes its template on startup, so stacks with other content need other names.
-            env.setdefault("E2B_TEMPLATE", template_alias(self.root))
+        settings = self.compose_live_settings() if live else {}
+        env = {
+            **os.environ,
+            **settings,
+            "BROWSER_E2E_PROJECT": self.compose_project(),
+            "BROWSER_E2E_PROVIDER": "live" if live else "scripted",
+            "E2E_AI_TOKEN": token,
+        }
         self.state_dir.mkdir(parents=True, exist_ok=True)
         head, tree = self.revision()
         print(f"Building the Compose preview of {self.branch or self.identity}. This takes a few minutes.", flush=True)
@@ -672,6 +685,7 @@ class Preview:
             "tree": tree,
             "token": token,
             "live": live,
+            "settings_digest": settings_digest(settings),
             "started_at": int(time.time()),
         }
         self.write_state(state)
@@ -693,17 +707,24 @@ class Preview:
         print(f"  AI token: {state['token']}")
         head, tree = self.revision()
         print(f"Built from: {self.describe_revision(state['head'], state['tree'])}")
-        if tree != state["tree"]:
-            print(
-                f"Current: {self.describe_revision(head, tree)}. "
-                "Run scripts/preview_worktree.py up --mode compose to rebuild it."
-            )
+        live = state.get("live", False)
+        settings_changed = live and settings_digest(self.compose_live_settings()) != state.get("settings_digest")
+        if tree != state["tree"] or settings_changed:
+            print(f"Current: {self.describe_revision(head, tree)}.")
+            if settings_changed:
+                print("The live AI settings changed.")
+            options = "--mode compose --live" if live else "--mode compose"
+            print(f"Run scripts/preview_worktree.py up {options} to rebuild it.")
             return EXIT_STALE
         print("Current: no changes since the build.")
         return 0
 
-    def stop_compose(self) -> None:
-        env = {**os.environ, "BROWSER_E2E_PROJECT": self.compose_project()}
+    def stop_compose(self, live: bool) -> None:
+        env = {
+            **os.environ,
+            "BROWSER_E2E_PROJECT": self.compose_project(),
+            "BROWSER_E2E_PROVIDER": "live" if live else "scripted",
+        }
         subprocess.run(
             [str(self.root / "docker/tests/browser_e2e_compose.sh"), "down"], cwd=self.root, env=env, check=True
         )
@@ -792,7 +813,7 @@ class Preview:
             note = " Chat history stays in PostgreSQL. Stop it with scripts/start_postgres.sh --stop."
         else:
             self.check_docker()
-            self.stop_compose()
+            self.stop_compose(state.get("live", False))
             note = ""
         self.state_file.unlink(missing_ok=True)
         print(f"Stopped the preview.{note}")

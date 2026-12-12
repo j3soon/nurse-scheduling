@@ -476,6 +476,55 @@ class PreviewCommandTests(unittest.TestCase):
             self.assertEqual(checkout.up("compose", live=True), 0)
             start.assert_called_once_with(True)
 
+    def test_scripted_compose_preview_overrides_an_exported_live_mode(self):
+        checkout = preview.Preview(self.root)
+        self.write(
+            self.root,
+            "docker/tests/browser_e2e_compose.sh",
+            '#!/bin/sh\nprintf "%s\\n" "$BROWSER_E2E_PROVIDER" > artifacts/provider-mode\n'
+            'echo http://127.0.0.1:24000\n',
+            executable=True,
+        )
+        with (
+            mock.patch.dict(os.environ, {"BROWSER_E2E_PROVIDER": "live"}),
+            mock.patch.object(checkout, "check_docker"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(checkout.start_compose(live=False), 0)
+        self.assertEqual((self.root / "artifacts/provider-mode").read_text(encoding="utf-8").strip(), "scripted")
+
+    def test_live_compose_preview_restarts_when_effective_settings_change(self):
+        checkout = preview.Preview(self.root)
+        recorded = self.root / "artifacts/provider-model"
+        self.write(
+            self.root,
+            "docker/tests/browser_e2e_compose.sh",
+            '#!/bin/sh\nprintf "%s\\n" "$AI_PROVIDER_MODEL" > artifacts/provider-model\n'
+            'echo http://127.0.0.1:24000\n',
+            executable=True,
+        )
+        env = {key: value for key, value in self.env.items() if not key.startswith("AI_PROVIDER_")}
+        output = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(checkout, "check_docker"),
+            mock.patch.object(checkout, "compose_port", return_value=24000),
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertEqual(checkout.up("compose", live=True), 0)
+            self.assertEqual(checkout.status(), 0)
+            self.assertEqual(recorded.read_text(encoding="utf-8").strip(), "local-model")
+            self.write(self.root, "docker/.env.staging", "AI_PROVIDER_MODEL=updated-model\n")
+            self.assertEqual(checkout.status(), preview.EXIT_STALE)
+            self.assertIn("up --mode compose --live", output.getvalue())
+            self.assertEqual(checkout.up("compose", live=True), 0)
+            self.assertEqual(recorded.read_text(encoding="utf-8").strip(), "updated-model")
+            with mock.patch.dict(os.environ, {"AI_PROVIDER_MODEL": "exported-model"}):
+                self.assertEqual(checkout.status(), preview.EXIT_STALE)
+                self.assertEqual(checkout.up("compose", live=True), 0)
+                self.assertEqual(recorded.read_text(encoding="utf-8").strip(), "exported-model")
+                self.assertEqual(checkout.status(), 0)
+
     def test_compose_mode_needs_the_host(self):
         if not Path("/.dockerenv").exists():
             self.skipTest("Runs only in a dev container.")
