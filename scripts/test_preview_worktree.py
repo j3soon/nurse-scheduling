@@ -102,9 +102,11 @@ class PreviewCommandTests(unittest.TestCase):
         self.root = base / "main clone"
         bin_dir = base / "bin"
         bin_dir.mkdir()
+        self.bun_log = base / "bun.log"
         for tool in ("bun", "uvicorn", "pg_config"):
             (bin_dir / tool).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             (bin_dir / tool).chmod(0o755)
+        (bin_dir / "bun").write_text(f'#!/bin/sh\necho "$*" >> "{self.bun_log}"\n', encoding="utf-8")
         self.env = {key: value for key, value in os.environ.items() if key not in {"AI_ENV_FILE", "E2B_TEMPLATE"}}
         self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
         self.root.mkdir()
@@ -228,6 +230,21 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertFalse((self.root / "artifacts/preview/state.json").exists())
         self.assertFalse(any(listening(port) for port in state["ports"].values()))
         self.assertEqual(self.run_preview(self.root, "status").returncode, preview.EXIT_NOT_RUNNING)
+
+    def test_up_installs_frontend_packages_after_the_package_files_change(self):
+        def installs() -> int:
+            return self.bun_log.read_text(encoding="utf-8").count("install") if self.bun_log.exists() else 0
+
+        self.write(self.root, "web-frontend/bun.lock", "lock 1\n")
+        self.start(self.root)
+        self.assertEqual(installs(), 1)
+        self.assertEqual(self.run_preview(self.root, "down").returncode, 0)
+        self.start(self.root)
+        self.assertEqual(installs(), 1)
+        self.assertEqual(self.run_preview(self.root, "down").returncode, 0)
+        self.write(self.root, "web-frontend/bun.lock", "lock 2\n")
+        self.start(self.root)
+        self.assertEqual(installs(), 2)
 
     def test_tree_id_sees_an_edit_with_the_same_size_and_time(self):
         path = self.root / "core/app.py"

@@ -35,6 +35,8 @@ scripts/preview_worktree.py up
 The default dev mode runs `scripts/start_dev.sh` with the frontend, the
 optimizer, and the AI backend on three free ports. The first start in a
 checkout installs the frontend packages with `bun install --frozen-lockfile`.
+A start after a change to `web-frontend/package.json` or `bun.lock` installs
+them again.
 Wait for `Preview ready`, then give the user the printed App and AI Assistant
 URLs.
 

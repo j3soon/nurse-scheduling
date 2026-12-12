@@ -385,8 +385,11 @@ class Preview:
             raise SystemExit(f"Missing {', '.join(missing)}. {advice}")
 
     def install_frontend(self, log) -> None:
+        """Install the frontend packages when they are missing or the package files changed since the last install."""
         frontend = self.root / "web-frontend"
-        if (frontend / "node_modules").is_dir():
+        marker = self.state_dir / "frontend-packages.sha256"
+        digest = "".join(file_digest(frontend / name) for name in ("package.json", "bun.lock"))
+        if (frontend / "node_modules").is_dir() and marker.is_file() and marker.read_text(encoding="utf-8") == digest:
             return
         print("Installing frontend dependencies in this checkout.", flush=True)
         result = subprocess.run(
@@ -394,6 +397,7 @@ class Preview:
         )
         if result.returncode:
             raise SystemExit(f"bun install failed. See {self.relative(self.state_dir / 'dev.log')}.")
+        marker.write_text(digest, encoding="utf-8")
 
     def start_dev(self, previous: dict | None) -> int:
         self.check_tools()
