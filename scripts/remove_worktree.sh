@@ -19,7 +19,7 @@ usage() {
 }
 
 branch=''
-base_ref=dev
+base_ref=''
 env_choice=''
 delete_chat_history=false
 while (($#)); do
@@ -79,18 +79,29 @@ if [[ $current != "$branch" ]]; then
   echo "The checkout is on '${current:-detached HEAD}', not $branch." >&2
   exit 2
 fi
-if ! git rev-parse --verify --quiet --end-of-options "$base_ref^{commit}" > /dev/null; then
+base_revision=${base_ref:-refs/heads/dev}
+base_ref=${base_ref:-dev}
+if ! base_tip="$(git rev-parse --verify --quiet --end-of-options "$base_revision^{commit}")"; then
   echo "Unknown base ref: $base_ref" >&2
   exit 2
 fi
+branch_ref="refs/heads/$branch"
+branch_tip="$(git rev-parse --verify "$branch_ref")"
 
 # git cherry marks with + each branch commit whose change REF does not contain.
-mapfile -t unmerged < <(git cherry "$base_ref" "$branch" | sed -n 's/^+ //p')
+cherry="$(git cherry "$base_tip" "$branch_tip")"
+unmerged=()
+same=()
+while read -r marker commit; do
+  case "$marker" in
+    +) unmerged+=("$commit") ;;
+    -) same+=("$commit") ;;
+  esac
+done <<< "$cherry"
 # git cherry ignores whitespace. Check each commit that it marks with - against
 # the exact changes in REF, so that a lost indentation change keeps the branch.
-mapfile -t same < <(git cherry "$base_ref" "$branch" | sed -n 's/^- //p')
-if ((${#same[@]})); then
-  base_ids="$(git log -p --no-merges "$branch..$base_ref" | git patch-id --verbatim | cut -d' ' -f1)"
+if [[ -n ${same[0]-} ]]; then
+  base_ids="$(git log -p --no-merges "$branch_tip..$base_tip" | git patch-id --verbatim | cut -d' ' -f1)"
   for commit in "${same[@]}"; do
     id="$(git show "$commit" | git patch-id --verbatim | cut -d' ' -f1)"
     if ! grep -qxF -- "$id" <<< "$base_ids"; then
@@ -100,19 +111,23 @@ if ((${#same[@]})); then
 fi
 # git cherry skips merge commits. Accept a merge only when its tree matches the
 # automatic merge of its two parents, so that it adds no change of its own.
+merges="$(git rev-list --merges --parents "$base_tip..$branch_tip")"
 while read -r merge first second extra; do
+  [[ -n $merge ]] || continue
   if [[ -n $extra ]] ||
-    [[ "$(git merge-tree --write-tree "$first" "$second" 2> /dev/null | head -n 1)" != "$(git rev-parse "$merge^{tree}")" ]]; then
+    ! auto_merge="$(git merge-tree --write-tree "$first" "$second" 2> /dev/null)" ||
+    [[ "${auto_merge%%$'\n'*}" != "$(git rev-parse "$merge^{tree}")" ]]; then
     unmerged+=("$merge")
   fi
-done < <(git rev-list --merges --parents "$base_ref..$branch")
-if ((${#unmerged[@]})); then
+done <<< "$merges"
+if [[ -n ${unmerged[0]-} ]]; then
   printf '%s does not contain these %s commits:\n' "$base_ref" "$branch" >&2
   git log --oneline --no-walk "${unmerged[@]}" >&2
   echo 'Integrate them first. Pass --base FETCH_HEAD after fetching dev when the local dev is behind.' >&2
   exit 1
 fi
-if [[ -n "$(git -C "$worktree_path" status --porcelain)" ]]; then
+checkout_status="$(git -C "$worktree_path" status --porcelain)"
+if [[ -n $checkout_status ]]; then
   echo "The checkout has uncommitted or untracked changes: $worktree_path" >&2
   exit 1
 fi
@@ -242,9 +257,17 @@ else
   exit 3
 fi
 
+if [[ "$(git -C "$worktree_path" symbolic-ref --quiet HEAD)" != "$branch_ref" ||
+  "$(git rev-parse --verify "$branch_ref")" != "$branch_tip" ]]; then
+  echo 'The checkout branch changed during the merge check. The checkout and branch were kept.' >&2
+  exit 1
+fi
 git worktree remove -- "$worktree_path"
 rmdir -- "${worktree_path%/*}" 2> /dev/null || true
 printf 'Removed: %s\n' "$worktree_path"
-# git branch -d accepts only commits that the current branch contains, not
-# cherry-picks. The check above already found every change in REF.
-git branch -D "$branch"
+# Delete only the ref and commit that passed the merge check.
+if ! git update-ref --no-deref -d "$branch_ref" "$branch_tip"; then
+  printf 'Could not delete %s at the checked commit. The branch was kept.\n' "$branch" >&2
+  exit 1
+fi
+printf 'Deleted branch %s (was %s).\n' "$branch" "$(git rev-parse --short "$branch_tip")"

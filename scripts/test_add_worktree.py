@@ -179,6 +179,53 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertFalse(checkout.parent.exists())
         self.assertEqual(self.git("branch", "--list", "fix/merge"), "")
 
+    def test_remove_checks_the_branch_when_a_tag_has_the_same_name(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        checkout = self.root / ".worktrees/fix/merge"
+        (checkout / "shared.txt").write_text("fix\n", encoding="utf-8")
+        self.git("commit", "-qam", "Unmerged fix", cwd=checkout)
+        tip = self.git("rev-parse", "HEAD", cwd=checkout)
+        self.git("tag", "fix/merge", "dev")
+
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Unmerged fix", result.stderr)
+        self.assertTrue(checkout.exists())
+        self.assertEqual(self.git("rev-parse", "refs/heads/fix/merge"), tip)
+
+    def test_remove_preserves_a_branch_that_advances_during_removal(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        checkout = self.root / ".worktrees/fix/merge"
+        new_tip = self.git("commit-tree", "dev^{tree}", "-p", "dev", "-m", "Concurrent commit")
+        shim_dir = Path(self.temporary.name) / "bin"
+        shim_dir.mkdir()
+        shim = shim_dir / "git"
+        shim.write_text(
+            '#!/bin/sh\nset -e\n'
+            'if [ "$1" = worktree ] && [ "$2" = remove ]; then\n'
+            '  "$WORKTREE_TEST_REAL_GIT" "$@"\n'
+            '  exec "$WORKTREE_TEST_REAL_GIT" update-ref refs/heads/fix/merge "$WORKTREE_TEST_NEW_TIP"\n'
+            'fi\n'
+            'exec "$WORKTREE_TEST_REAL_GIT" "$@"\n',
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        result = self.remove(
+            "fix/merge",
+            env={
+                **os.environ,
+                "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
+                "WORKTREE_TEST_REAL_GIT": shutil.which("git"),
+                "WORKTREE_TEST_NEW_TIP": new_tip,
+            },
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("branch was kept", result.stderr)
+        self.assertFalse(checkout.exists())
+        self.assertEqual(self.git("rev-parse", "refs/heads/fix/merge"), new_tip)
+
     def test_remove_accepts_a_cherry_picked_branch(self):
         self.git("branch", "dev")
         self.assertEqual(self.add("fix/pick").returncode, 0)
