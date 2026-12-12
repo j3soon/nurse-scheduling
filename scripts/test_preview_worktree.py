@@ -334,6 +334,34 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertEqual(process.wait(timeout=60), 0)
         self.assertIn("The preview was stopped", process.stdout.read())
 
+    def test_cancelling_wait_during_startup_stops_the_preview(self):
+        start_dev = FAKE_START_DEV.replace("echo 'Dev stack ready.'", "while true; do sleep 0.1; done")
+        self.write(self.root, "scripts/start_dev.sh", start_dev, executable=True)
+        self.addCleanup(self.run_preview, self.root, "down")
+        state_file = self.root / "artifacts/preview/state.json"
+        with subprocess.Popen(
+            [sys.executable, str(SCRIPT), "up", "--wait"],
+            cwd=self.root,
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ) as process:
+            try:
+                deadline = time.monotonic() + 10
+                while not (self.root / "artifacts/fake-env.txt").exists():
+                    self.assertIsNone(process.poll())
+                    self.assertLess(time.monotonic(), deadline, "The preview did not start its servers")
+                    time.sleep(0.05)
+                state = json.loads(state_file.read_text(encoding="utf-8"))
+                self.assertTrue(all(listening(port) for port in state["ports"].values()))
+                process.send_signal(signal.SIGTERM)
+                process.wait(timeout=30)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+            self.assertFalse(state_file.exists())
+            self.assertFalse(any(listening(port) for port in state["ports"].values()))
+
     def test_wait_needs_up_in_dev_mode(self):
         result = self.run_preview(self.root, "status", "--wait")
         self.assertEqual(result.returncode, 2)

@@ -440,26 +440,11 @@ class Preview:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         log_path = self.state_dir / "dev.log"
         head, tree = self.revision()
-        with log_path.open("ab") as log:
-            self.install_frontend(log)
-            log.write(f"\n=== Preview started at {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n".encode())
-            log.flush()
-            offset = log.tell()
-            process = subprocess.Popen(
-                [str(self.root / "scripts/start_dev.sh")],
-                cwd=self.root,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
         state = {
             "mode": "dev",
             "environment": self.environment,
             "machine": self.machine,
             "checkout": str(self.root),
-            "pid": process.pid,
             "ports": ports,
             "urls": urls,
             "head": head,
@@ -468,21 +453,42 @@ class Preview:
             "env_digest": hashlib.sha256(preview_env.encode()).hexdigest(),
             "started_at": int(time.time()),
         }
-        self.write_state(state)
-        print(f"Starting the dev preview of {self.branch or self.identity} in the {self.environment}.", flush=True)
-        deadline = time.monotonic() + READY_TIMEOUT_SECONDS
-        while time.monotonic() < deadline:
-            with log_path.open("rb") as log:
-                log.seek(offset)
-                if READY_LINE.encode() in log.read():
-                    self.report_ready(state)
-                    return 0
-            if process.poll() is not None:
-                break
-            time.sleep(0.5)
-        else:
-            self.stop_dev(state)
-        self.state_file.unlink(missing_ok=True)
+        process = None
+        ready = False
+        try:
+            with log_path.open("ab") as log:
+                self.install_frontend(log)
+                log.write(f"\n=== Preview started at {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n".encode())
+                log.flush()
+                offset = log.tell()
+                process = subprocess.Popen(
+                    [str(self.root / "scripts/start_dev.sh")],
+                    cwd=self.root,
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            state["pid"] = process.pid
+            self.write_state(state)
+            print(f"Starting the dev preview of {self.branch or self.identity} in the {self.environment}.", flush=True)
+            deadline = time.monotonic() + READY_TIMEOUT_SECONDS
+            while time.monotonic() < deadline:
+                with log_path.open("rb") as log:
+                    log.seek(offset)
+                    if READY_LINE.encode() in log.read():
+                        self.report_ready(state)
+                        ready = True
+                        return 0
+                if process.poll() is not None:
+                    break
+                time.sleep(0.5)
+        finally:
+            if process is not None and not ready:
+                state["pid"] = process.pid
+                self.stop_dev(state)
+                self.state_file.unlink(missing_ok=True)
         print(f"The preview did not start. Last lines of {self.relative(log_path)}:", file=sys.stderr)
         with log_path.open("rb") as log:
             log.seek(offset)
@@ -493,7 +499,8 @@ class Preview:
     def stop_dev(self, state: dict) -> None:
         pid = state["pid"]
         if self.dev_running(state):
-            os.kill(pid, signal.SIGTERM)
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
         deadline = time.monotonic() + STOP_TIMEOUT_SECONDS
         while session_members(pid) and time.monotonic() < deadline:
             time.sleep(0.2)
@@ -726,14 +733,8 @@ class Preview:
 
     def wait(self) -> int:
         """Stay attached while the dev preview runs, so that an agent's background task or a terminal owns it."""
-
-        def stop_on_signal(signum, frame):
-            raise KeyboardInterrupt
-
-        for signum in (signal.SIGTERM, signal.SIGHUP):
-            signal.signal(signum, stop_on_signal)
-        print("Waiting while the preview runs. Press Ctrl-C to stop it.", flush=True)
         try:
+            print("Waiting while the preview runs. Press Ctrl-C to stop it.", flush=True)
             while True:
                 time.sleep(1)
                 state = self.read_state()
@@ -796,17 +797,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.wait and (args.action != "up" or args.mode != "dev"):
         parser.error("--wait applies only to up in dev mode.")
+
+    def stop_on_signal(signum, frame):
+        raise KeyboardInterrupt
+
+    if args.wait:
+        for signum in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(signum, stop_on_signal)
     root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
     preview = Preview(root)
     print(f"Environment: {preview.environment} (/.dockerenv {'exists' if in_container() else 'is absent'})")
-    with preview.lock():
-        if args.action == "up":
-            result = preview.up(args.mode, args.live)
-        elif args.action == "status":
-            return preview.status()
-        else:
-            return preview.down()
-    return preview.wait() if args.wait and result == 0 else result
+    try:
+        with preview.lock():
+            if args.action == "up":
+                result = preview.up(args.mode, args.live)
+            elif args.action == "status":
+                return preview.status()
+            else:
+                return preview.down()
+        return preview.wait() if args.wait and result == 0 else result
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":
