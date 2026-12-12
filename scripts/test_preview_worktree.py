@@ -44,6 +44,15 @@ echo 'Dev stack ready.'
 wait
 """
 
+FAKE_COMPOSE_CONFIG_ID = """#!/bin/sh
+if [ "$1" = config-id ]; then
+    printf '%s\\0' "$BROWSER_E2E_PROVIDER" "$E2E_AI_TOKEN" "$AI_PROVIDER_BASE_URL" "$AI_PROVIDER_MODEL" \
+        "$AI_MAX_CONCURRENT_REQUESTS" |
+        python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+    exit $?
+fi
+"""
+
 
 def listening(port: int) -> bool:
     with socket.socket() as probe:
@@ -494,7 +503,7 @@ class PreviewCommandTests(unittest.TestCase):
         self.write(
             self.root,
             "docker/tests/browser_e2e_compose.sh",
-            f'#!/bin/sh\nprintf "%s\\n" "$AI_PROVIDER_MODEL" "$AI_PROVIDER_BASE_URL" > "{recorded}"\nexit 1\n',
+            FAKE_COMPOSE_CONFIG_ID + f'printf "%s\\n" "$AI_PROVIDER_MODEL" "$AI_PROVIDER_BASE_URL" > "{recorded}"\nexit 1\n',
             executable=True,
         )
         env = {key: value for key, value in self.env.items() if not key.startswith("AI_PROVIDER_")}
@@ -541,7 +550,7 @@ class PreviewCommandTests(unittest.TestCase):
         self.write(
             self.root,
             "docker/tests/browser_e2e_compose.sh",
-            '#!/bin/sh\nprintf "%s\\n" "$BROWSER_E2E_PROVIDER" > artifacts/provider-mode\n'
+            FAKE_COMPOSE_CONFIG_ID + 'printf "%s\\n" "$BROWSER_E2E_PROVIDER" > artifacts/provider-mode\n'
             'echo http://127.0.0.1:24000\n',
             executable=True,
         )
@@ -559,7 +568,7 @@ class PreviewCommandTests(unittest.TestCase):
         self.write(
             self.root,
             "docker/tests/browser_e2e_compose.sh",
-            '#!/bin/sh\nprintf "%s\\n" "$AI_PROVIDER_MODEL" > artifacts/provider-model\n'
+            FAKE_COMPOSE_CONFIG_ID + 'printf "%s\\n" "$AI_PROVIDER_MODEL" > artifacts/provider-model\n'
             'echo http://127.0.0.1:24000\n',
             executable=True,
         )
@@ -584,14 +593,21 @@ class PreviewCommandTests(unittest.TestCase):
                 self.assertEqual(checkout.up("compose", live=True), 0)
                 self.assertEqual(recorded.read_text(encoding="utf-8").strip(), "exported-model")
                 self.assertEqual(checkout.status(), 0)
+            self.assertEqual(checkout.up("compose", live=True), 0)
+            with mock.patch.dict(os.environ, {"AI_MAX_CONCURRENT_REQUESTS": "2"}):
+                self.assertEqual(checkout.status(), preview.EXIT_STALE)
+                self.assertEqual(checkout.up("compose", live=True), 0)
+                token = checkout.read_state()["token"]
+                with mock.patch.dict(os.environ, {"REVIEW_UNRELATED_EXPORT": "fixture"}):
+                    self.assertEqual(checkout.up("compose", live=True), 0)
+                self.assertEqual(checkout.read_state()["token"], token)
 
     def test_compose_does_not_reuse_state_after_an_incomplete_replacement(self):
         checkout = preview.Preview(self.root)
         self.write(
             self.root,
             "docker/tests/browser_e2e_compose.sh",
-            '#!/bin/sh\n'
-            'printf "%s\\n" "$E2E_AI_TOKEN" > artifacts/actual-token\n'
+            FAKE_COMPOSE_CONFIG_ID + 'printf "%s\\n" "$E2E_AI_TOKEN" > artifacts/actual-token\n'
             '[ ! -f artifacts/fail-port-query ] || exit 1\n'
             'echo http://127.0.0.1:24000\n',
             executable=True,

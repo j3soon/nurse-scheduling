@@ -139,7 +139,7 @@ the token, so the script prints the AI token for the user to enter.
 Without `--live`, the AI backend answers with a scripted model and an
 in-memory sandbox. `--live` uses the same provider and E2B settings as
 `docker/.env.preview` and the content-named template. `status` exits with 3
-after a change to the checkout or to the settings used by a live preview.
+after a change to the checkout or to the resolved Compose configuration.
 Run `up` with the same mode and provider option to rebuild it.
 
 ## Troubleshooting

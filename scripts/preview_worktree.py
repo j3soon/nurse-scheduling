@@ -31,6 +31,7 @@ PORT_BLOCKS = 1000
 PORT_STRIDE = 10
 SERVICES = ("frontend", "optimizer", "ai")
 READY_LINE = "Dev stack ready."
+COMPOSE_LAUNCHER = "docker/tests/browser_e2e_compose.sh"
 # Covers the startup limits in scripts/start_dev.sh, which are 30, 600, and 60 seconds.
 READY_TIMEOUT_SECONDS = 750
 STOP_TIMEOUT_SECONDS = 20
@@ -650,17 +651,30 @@ class Preview:
         settings = preview_settings(source) if source and source.is_file() else {}
         return effective_provider_settings({**settings, "E2B_TEMPLATE": template_alias(self.root)})
 
-    def start_compose(self, live: bool, previous: dict | None = None) -> int:
-        self.check_docker()
-        token = secrets.token_urlsafe(24)
+    def compose_environment(self, live: bool, token: str) -> dict[str, str]:
         settings = self.compose_live_settings() if live else {}
-        env = {
+        return {
             **os.environ,
             **settings,
             "BROWSER_E2E_PROJECT": self.compose_project(),
             "BROWSER_E2E_PROVIDER": "live" if live else "scripted",
             "E2E_AI_TOKEN": token,
         }
+
+    def compose_config_id(self, env: dict[str, str]) -> str:
+        result = subprocess.run(
+            [str(self.root / COMPOSE_LAUNCHER), "config-id"], cwd=self.root, env=env, capture_output=True, check=False
+        )
+        digest = result.stdout.decode(errors="replace").strip()
+        if result.returncode or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise SystemExit("Could not resolve the Compose preview configuration. Check Docker and the Compose settings.")
+        return digest
+
+    def start_compose(self, live: bool, previous: dict | None = None) -> int:
+        self.check_docker()
+        token = secrets.token_urlsafe(24)
+        env = self.compose_environment(live, token)
+        config_id = self.compose_config_id(env)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         head, tree = self.revision()
         state = {
@@ -679,7 +693,7 @@ class Preview:
         print(f"Building the Compose preview of {self.branch or self.identity}. This takes a few minutes.", flush=True)
         with (self.state_dir / "compose.log").open("ab") as log:
             result = subprocess.run(
-                [str(self.root / "docker/tests/browser_e2e_compose.sh"), "up"],
+                [str(self.root / COMPOSE_LAUNCHER), "up"],
                 cwd=self.root,
                 env=env,
                 stdout=subprocess.PIPE,
@@ -698,7 +712,7 @@ class Preview:
             ports={"frontend": port},
             urls=self.urls({"frontend": port}),
             token=token,
-            settings_digest=settings_digest(settings),
+            config_id=config_id,
             pending=False,
         )
         self.write_state(state)
@@ -725,11 +739,11 @@ class Preview:
         print(f"  AI token: {state['token']}")
         head, tree = self.revision()
         print(f"Built from: {self.describe_revision(state['head'], state['tree'])}")
-        settings_changed = live and settings_digest(self.compose_live_settings()) != state.get("settings_digest")
+        settings_changed = self.compose_config_id(self.compose_environment(live, state["token"])) != state.get("config_id")
         if tree != state["tree"] or settings_changed:
             print(f"Current: {self.describe_revision(head, tree)}.")
             if settings_changed:
-                print("The live AI settings changed.")
+                print("The Compose configuration changed.")
             print(f"Run scripts/preview_worktree.py up {options} to rebuild it.")
             return EXIT_STALE
         print("Current: no changes since the build.")
@@ -742,7 +756,7 @@ class Preview:
             "BROWSER_E2E_PROVIDER": "live" if live else "scripted",
         }
         subprocess.run(
-            [str(self.root / "docker/tests/browser_e2e_compose.sh"), "down"], cwd=self.root, env=env, check=True
+            [str(self.root / COMPOSE_LAUNCHER), "down"], cwd=self.root, env=env, check=True
         )
 
     # Actions
