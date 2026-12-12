@@ -411,10 +411,24 @@ class PreviewCommandTests(unittest.TestCase):
             self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
 
     def test_readiness_line_without_listeners_does_not_report_success(self):
-        self.write(self.root, "scripts/start_dev.sh", "#!/bin/sh\necho 'Dev stack ready.'\n", executable=True)
-        result = self.run_preview(self.root, "up")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertFalse((self.root / "artifacts/preview/state.json").exists())
+        self.write(
+            self.root,
+            "scripts/start_dev.sh",
+            "#!/bin/sh\ntrap 'exit 0' TERM\necho 'Dev stack ready.'\nwhile true; do sleep 0.05; done\n",
+            executable=True,
+        )
+        checkout = preview.Preview(self.root)
+        self.addCleanup(self.run_preview, self.root, "down")
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(preview, "READY_TIMEOUT_SECONDS", 1),
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(checkout.up("dev", live=False), 1)
+        self.assertIn(preview.READY_LINE, stderr.getvalue())
+        self.assertNotIn("Preview ready:", stdout.getvalue())
+        self.assertIsNone(checkout.read_state())
 
     def wait_for_preview(self) -> subprocess.Popen:
         process = subprocess.Popen(
@@ -450,6 +464,51 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertEqual(self.run_preview(self.root, "down").returncode, 0)
         self.assertEqual(process.wait(timeout=60), 0)
         self.assertIn("The preview was stopped", process.stdout.read())
+
+    def test_wait_cancellation_during_handoff_and_after_replacement(self):
+        checkout = preview.Preview(self.root)
+        dev_state = {
+            "mode": "dev",
+            "environment": checkout.environment,
+            "machine": checkout.machine,
+            "pid": 123,
+            "urls": {"frontend": "http://example.localhost"},
+        }
+        with (
+            mock.patch.object(preview.Path, "cwd", return_value=self.root),
+            mock.patch.object(preview, "Preview", return_value=checkout),
+            mock.patch.object(preview.signal, "signal"),
+            mock.patch.object(checkout, "dev_running", return_value=True),
+            mock.patch.object(checkout, "dev_status", return_value=0),
+            mock.patch.object(checkout, "check_docker"),
+            mock.patch.object(checkout, "stop_dev") as stop_dev,
+            mock.patch.object(checkout, "stop_compose") as stop_compose,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            with self.subTest("interrupt at the handoff"), mock.patch.object(checkout, "wait", side_effect=KeyboardInterrupt):
+                checkout.write_state(dev_state)
+                self.assertEqual(preview.main(["up", "--wait"]), 0)
+                stop_dev.assert_called_once_with(dev_state)
+                self.assertIsNone(checkout.read_state())
+
+            replacements = (
+                {**dev_state, "mode": "compose", "live": False},
+                {**dev_state, "run_id": "replacement"},
+            )
+            for replacement in replacements:
+                def replace_and_interrupt(_seconds, state=replacement):
+                    checkout.write_state(state)
+                    raise KeyboardInterrupt
+
+                with (
+                    self.subTest("interrupt after replacement", mode=replacement["mode"]),
+                    mock.patch.object(preview.time, "sleep", side_effect=replace_and_interrupt),
+                ):
+                    checkout.write_state(dev_state)
+                    self.assertEqual(preview.main(["up", "--wait"]), 130)
+                    stop_dev.assert_called_once_with(dev_state)
+                    stop_compose.assert_not_called()
+                    self.assertEqual(checkout.read_state(), replacement)
 
     def test_cancelling_wait_during_startup_stops_the_preview(self):
         start_dev = FAKE_START_DEV.replace("echo 'Dev stack ready.'", "while true; do sleep 0.1; done")

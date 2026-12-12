@@ -330,6 +330,10 @@ def owned_listeners(port: int, launcher: int) -> bool:
     return bool(listeners) and all(descends_from(pid, launcher) for pid in listeners)
 
 
+def dev_run_id(state: dict) -> str:
+    return state.get("run_id") or str(state["pid"])
+
+
 class Preview:
     def __init__(self, root: Path):
         self.root = root
@@ -340,6 +344,7 @@ class Preview:
         self.branch = git(root, "branch", "--show-current")
         self.environment = "dev container" if in_container() else "host"
         self.machine = socket.gethostname()
+        self.attached_run_id: str | None = None
 
     def read_state(self) -> dict | None:
         try:
@@ -465,6 +470,8 @@ class Preview:
         with (self.state_dir / "dev.log").open("ab") as log:
             self.install_frontend(log)
         with reserve_ports(self.identity, (previous or {}).get("ports")) as ports:
+            # A restart keeps the waiter attached. An explicit down removes the run.
+            self.attached_run_id = dev_run_id(previous) if previous else secrets.token_hex(16)
             return self.launch_dev(ports, source, settings_digest(effective_provider_settings(settings)))
 
     def launch_dev(self, ports: dict[str, int], source: Path, env_digest: str) -> int:
@@ -493,6 +500,7 @@ class Preview:
             "environment": self.environment,
             "machine": self.machine,
             "checkout": str(self.root),
+            "run_id": self.attached_run_id,
             "ports": ports,
             "urls": urls,
             "head": head,
@@ -792,6 +800,7 @@ class Preview:
                 )
             if mode == "dev" and self.dev_running(state):
                 if self.dev_status(state) == 0:
+                    self.attached_run_id = dev_run_id(state)
                     print(f"The preview already runs. Open {state['urls']['frontend']}/ai-assistant")
                     return 0
                 print("Restarting the preview.")
@@ -818,27 +827,31 @@ class Preview:
             return self.dev_status(state)
         return self.compose_status(state)
 
+    def owns_dev_run(self, state: dict | None) -> bool:
+        return (
+            state is not None
+            and state.get("mode") == "dev"
+            and self.same_place(state)
+            and self.attached_run_id == dev_run_id(state)
+        )
+
     def wait(self) -> int:
-        """Stay attached while the dev preview runs, so that an agent's background task or a terminal owns it."""
-        try:
-            print("Waiting while the preview runs. Press Ctrl-C to stop it.", flush=True)
-            while True:
-                time.sleep(1)
-                state = self.read_state()
-                if state and state.get("mode") == "dev" and self.dev_running(state):
-                    continue
-                # A restart by another up command holds the lock until the new preview runs.
-                with self.lock():
-                    state = self.read_state()
-                    if state is None or state.get("mode") != "dev":
-                        print("The preview was stopped.")
-                        return 0
-                    if not self.dev_running(state):
-                        print(f"The preview stopped. See {self.relative(self.state_dir / 'dev.log')}.", file=sys.stderr)
-                        return 1
-        except KeyboardInterrupt:
+        """Stay attached while the dev preview runs."""
+        print("Waiting while the preview runs. Press Ctrl-C to stop it.", flush=True)
+        while True:
+            time.sleep(1)
+            state = self.read_state()
+            if self.owns_dev_run(state) and self.dev_running(state):
+                continue
+            # A restart by another up command holds the lock until the new preview runs.
             with self.lock():
-                return self.down()
+                state = self.read_state()
+                if not self.owns_dev_run(state):
+                    print("The preview was stopped.")
+                    return 0
+                if not self.dev_running(state):
+                    print(f"The preview stopped. See {self.relative(self.state_dir / 'dev.log')}.", file=sys.stderr)
+                    return 1
 
     def down(self) -> int:
         state = self.claim_state(self.read_state())
@@ -905,6 +918,10 @@ def main(argv: list[str] | None = None) -> int:
                 return preview.down()
         return preview.wait() if args.wait and result == 0 else result
     except KeyboardInterrupt:
+        if args.wait and preview.attached_run_id is not None:
+            with preview.lock():
+                if preview.owns_dev_run(preview.read_state()):
+                    return preview.down()
         return 130
 
 
