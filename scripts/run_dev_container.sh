@@ -57,7 +57,10 @@ cd "$ROOT_DIR"
 
 image=j3soon/nurse-scheduling:dev
 dockerfile=docker/Dockerfile.dev
-run_args=(--rm -it --network=host -e GH_TOKEN -v "$(pwd):/app")
+# --init runs a minimal init as PID 1. Without it, a command such as `t3 serve`
+# becomes PID 1, never reaps the exited processes of agent runs, and fills the
+# process table.
+run_args=(--rm -it --init --network=host -e GH_TOKEN -v "$(pwd):/app")
 if "$gpu"; then
   image=j3soon/nurse-scheduling:dev-cuopt
   dockerfile=docker/Dockerfile.dev.cuopt
