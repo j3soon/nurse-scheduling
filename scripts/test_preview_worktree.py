@@ -110,6 +110,12 @@ class PreviewHelperTests(unittest.TestCase):
                     process.wait()
 
 
+    def test_env_file_output_does_not_change_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text("echo 'Loading settings'\nAI_PROVIDER_API_KEY=fixture\n", encoding="utf-8")
+            self.assertEqual(preview.preview_settings(env_file), {"AI_PROVIDER_API_KEY": "fixture"})
+
     def test_an_env_file_with_an_error_stops_the_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"
@@ -263,6 +269,21 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertFalse((self.root / "artifacts/preview/state.json").exists())
         self.assertFalse(any(listening(port) for port in state["ports"].values()))
         self.assertEqual(self.run_preview(self.root, "status").returncode, preview.EXIT_NOT_RUNNING)
+
+    def test_dev_reuse_compares_effective_provider_settings(self):
+        self.write(self.root, "docker/.env", "AI_PROVIDER_MODEL=file-model\n")
+        first = self.start(self.root)
+        self.env["AI_PROVIDER_MODEL"] = "exported-model"
+
+        result = self.run_preview(self.root, "status")
+        self.assertEqual(result.returncode, preview.EXIT_STALE, result.stdout + result.stderr)
+        restarted = self.start(self.root)
+        self.assertNotEqual(restarted["pid"], first["pid"])
+
+        self.write(self.root, "docker/.env", "AI_PROVIDER_MODEL=shadowed-model\n")
+        result = self.run_preview(self.root, "up")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("The preview already runs", result.stdout)
 
     def test_up_installs_frontend_packages_after_the_package_files_change(self):
         def installs() -> int:
@@ -485,6 +506,9 @@ class PreviewCommandTests(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(preview.Preview(self.root).start_compose(live=True), 1)
+            self.assertEqual(recorded.read_text(encoding="utf-8").splitlines(), ["local-model", "http://provider.invalid"])
+            with mock.patch.dict(os.environ, {"AI_PROVIDER_MODEL": ""}):
+                self.assertEqual(preview.Preview(self.root).start_compose(live=True), 1)
         self.assertEqual(recorded.read_text(encoding="utf-8").splitlines(), ["local-model", "http://provider.invalid"])
 
     def test_two_main_clones_get_separate_compose_projects(self):
