@@ -9,6 +9,8 @@ Use it as a reference. `/workspace/schedule-spec.yaml` remains the user's curren
 
 This document intentionally groups related shapes. Read it once when working in this domain instead of searching for each field separately.
 
+When adding a person without a supplied description, set `description: ''` on the new item.
+
 ---
 
 Selector fidelity:
