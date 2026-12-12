@@ -21,7 +21,9 @@ settings, Compose passes a value to a service only when the file sets it. The
 service otherwise uses its code default. A copied default would hide later
 changes to that code default. Compose sets its own default only for deployment
 choices, such as `API_AUTH_REQUIRED=true`. To change a setting, copy its line
-from the example file.
+from the example file. To return to the code default, delete the line. Compose
+passes a blank `NAME=` to the service as an empty value, and a number or a
+choice, such as `AI_MAX_SESSIONS`, then stops the service at startup.
 
 ## Cloudflare Tunnel
 

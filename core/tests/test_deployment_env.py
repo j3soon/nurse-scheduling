@@ -118,6 +118,19 @@ def test_environment_examples_repeat_the_code_defaults(example):
     assert changed == []
 
 
+@pytest.mark.parametrize("example", [".env.example", ".env.staging.example"])
+def test_blank_example_values_keep_the_code_defaults(example):
+    # Compose passes a blank line as an empty value, so a copied example must still load its defaults.
+    # The AI app normalizes an empty AI_AUTH_TOKEN to no token when it builds its key registry.
+    blank = [
+        key for key, value in read_example(example).items() if not value and key not in {*AI_REQUIRED, "AI_AUTH_TOKEN"}
+    ]
+    assert blank
+    defaults = load_settings({})
+    changed = [key for key in blank if load_settings({key: ""}) != defaults]
+    assert changed == []
+
+
 def test_ai_optimizer_timeout_follows_the_optimizer_default():
     server, ai, _, _ = load_settings({})
     assert server.default_timeout_seconds == ai.optimizer_default_timeout_seconds == 300
