@@ -30,20 +30,23 @@ done
 
 if [[ -f "${AI_ENV_FILE}" ]]; then
   # Exported variables take precedence over the file, as in Docker Compose.
-  declare -A exported=()
+  # Indexed arrays keep this working in the Bash 3.2 of macOS.
+  exported_names=()
+  exported_values=()
   while IFS= read -r name; do
-    exported[$name]=${!name}
+    exported_names+=("$name")
+    exported_values+=("${!name}")
   done < <(compgen -e)
   set -a
   # shellcheck disable=SC1090
   source "${AI_ENV_FILE}"
   set +a
-  for name in "${!exported[@]}"; do
-    [[ ${!name-} == "${exported[$name]}" ]] || export "$name=${exported[$name]}"
+  for ((i = 0; i < ${#exported_names[@]}; i++)); do
+    export "${exported_names[i]}=${exported_values[i]}"
   done
   # The file names the Sentry environment of its Compose deployment, such as
   # production. A local run reports as development unless the shell exports one.
-  if [[ -z ${exported[SENTRY_ENVIRONMENT]+set} ]]; then
+  if [[ " ${exported_names[*]-} " != *" SENTRY_ENVIRONMENT "* ]]; then
     export SENTRY_ENVIRONMENT=development
   fi
 fi
