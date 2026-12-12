@@ -279,6 +279,27 @@ class PreviewCommandTests(unittest.TestCase):
         self.start(self.root)
         self.assertEqual(installs(), 2)
 
+    def test_ai_launcher_keeps_shell_overrides_with_readonly_exports(self):
+        launcher = ROOT / "scripts/start_ai_backend.sh"
+        self.write(self.root, "scripts/start_ai_backend.sh", launcher.read_text(encoding="utf-8"), executable=True)
+        self.write(
+            self.root,
+            "docker/.env",
+            "AI_PROVIDER_BASE_URL=http://provider.invalid\nAI_PROVIDER_API_KEY=fixture\nAI_PROVIDER_MODEL=file-model\n",
+        )
+        bin_dir = Path(self.env["PATH"].split(os.pathsep)[0])
+        self.write(bin_dir, "uvicorn", '#!/bin/sh\nprintf "%s\\n" "$AI_PROVIDER_MODEL"\n', executable=True)
+        result = subprocess.run(
+            ["bash", str(self.root / "scripts/start_ai_backend.sh")],
+            env={**self.env, "SHELLOPTS": "braceexpand", "AI_PROVIDER_MODEL": "exported-model"},
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "exported-model")
+
     def test_tree_id_sees_an_edit_with_the_same_size_and_time(self):
         path = self.root / "core/app.py"
         old = time.time_ns() - 100 * 10**9

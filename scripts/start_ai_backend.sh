@@ -42,7 +42,13 @@ if [[ -f "${AI_ENV_FILE}" ]]; then
   source "${AI_ENV_FILE}"
   set +a
   for ((i = 0; i < ${#exported_names[@]}; i++)); do
-    export "${exported_names[i]}=${exported_values[i]}"
+    name=${exported_names[i]}
+    if [[ ${!name+x} != x || ${!name} != "${exported_values[i]}" ]]; then
+      export "$name=${exported_values[i]}"
+    else
+      # Bash can export read-only variables such as SHELLOPTS.
+      export "${name?}"
+    fi
   done
   # The file names the Sentry environment of its Compose deployment, such as
   # production. A local run reports as development unless the shell exports one.
