@@ -131,6 +131,11 @@ declare global {
   }
 }
 
+function authEndpointKey(endpoint: string): string {
+  const trimmed = endpoint.trim();
+  return trimmed.startsWith('/') ? trimmed : normalizeAiEndpoint(trimmed) || trimmed;
+}
+
 function readStoredAuthTokens(): Record<string, string> {
   try {
     const stored = window.localStorage.getItem(AI_AUTH_STORAGE_KEY);
@@ -148,7 +153,7 @@ function readStoredAuthTokens(): Record<string, string> {
     ) {
       tokens[parsed.endpoint] = parsed.token.trim();
     }
-    return tokens;
+    return Object.fromEntries(Object.entries(tokens).map(([endpoint, token]) => [authEndpointKey(endpoint), token]));
   } catch {
     return {};
   }
@@ -351,7 +356,8 @@ export default function AiAssistantPage() {
     } catch {
       // Unreadable storage keeps the defaults rather than blocking the page.
     }
-    let endpoint = getAiBaseUrl();
+    const defaultEndpoint = getAiBaseUrl();
+    let endpoint = defaultEndpoint;
     try {
       const storedEndpoint = window.localStorage.getItem(AI_SERVER_STORAGE_KEY);
       const normalizedEndpoint = storedEndpoint === '/ai' ? storedEndpoint : normalizeAiEndpoint(storedEndpoint ?? '');
@@ -371,10 +377,12 @@ export default function AiAssistantPage() {
     // token that storage kept for the same endpoint from an earlier start.
     authTokensRef.current = developmentToken === null
       ? storedTokens
-      : { ...storedTokens, [getAiBaseUrl()]: developmentToken };
+      : { ...storedTokens, [authEndpointKey(defaultEndpoint)]: developmentToken };
+    const endpointKey = authEndpointKey(endpoint);
+    const token = authTokensRef.current[endpointKey] ?? null;
     setAiEndpoint(endpoint);
-    setAuthToken(authTokensRef.current[endpoint] ?? null);
-    setRememberAuthToken(storedTokens[endpoint] !== undefined && storedTokens[endpoint] === authTokensRef.current[endpoint]);
+    setAuthToken(token);
+    setRememberAuthToken(token !== null && storedTokens[endpointKey] === token);
     setIsClientReady(true);
     const firefoxVersionMatch = navigator.userAgent.match(/Firefox\/(\d+)/);
     const detectedFirefoxVersion = firefoxVersionMatch === null
@@ -591,15 +599,16 @@ export default function AiAssistantPage() {
     setIsEditingAuthToken(false);
     setAuthRejected(false);
     setError(null);
-    authTokensRef.current[aiEndpoint] = token;
+    const endpointKey = authEndpointKey(aiEndpoint);
+    authTokensRef.current[endpointKey] = token;
     try {
       if (remember) {
         const storedTokens = readStoredAuthTokens();
-        storedTokens[aiEndpoint] = token;
+        storedTokens[endpointKey] = token;
         persistAuthTokens(storedTokens);
       } else {
         const storedTokens = readStoredAuthTokens();
-        delete storedTokens[aiEndpoint];
+        delete storedTokens[endpointKey];
         persistAuthTokens(storedTokens);
       }
     } catch {
@@ -613,10 +622,11 @@ export default function AiAssistantPage() {
     setIsEditingAuthToken(false);
     setAuthRejected(false);
     setError(null);
-    delete authTokensRef.current[aiEndpoint];
+    const endpointKey = authEndpointKey(aiEndpoint);
+    delete authTokensRef.current[endpointKey];
     try {
       const storedTokens = readStoredAuthTokens();
-      delete storedTokens[aiEndpoint];
+      delete storedTokens[endpointKey];
       persistAuthTokens(storedTokens);
     } catch {
       // The in-memory token is still forgotten when storage is unavailable.
@@ -629,7 +639,8 @@ export default function AiAssistantPage() {
       setServerError(t("Enter a valid HTTP or HTTPS AI server URL."));
       return;
     }
-    const token = authTokensRef.current[endpoint] ?? null;
+    const endpointKey = authEndpointKey(endpoint);
+    const token = authTokensRef.current[endpointKey] ?? null;
     setAiEndpoint(endpoint);
     if (endpoint !== aiEndpoint) {
       setSelection(undefined);
@@ -640,7 +651,7 @@ export default function AiAssistantPage() {
       setBackendVersion(undefined);
     }
     setAuthToken(token);
-    const storedToken = readStoredAuthTokens()[endpoint];
+    const storedToken = readStoredAuthTokens()[endpointKey];
     setRememberAuthToken(storedToken !== undefined && storedToken === token);
     setAuthRejected(false);
     setServerError(null);
