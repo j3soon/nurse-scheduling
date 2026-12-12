@@ -79,6 +79,10 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - Preview the app of a checkout with `skills/preview-worktree`. It picks free
   ports and a `*.localhost` name for each checkout. Do not run
   `scripts/start_dev.sh` on its default ports in a worktree.
+- Keep developer tools, such as the worktree and preview scripts, simple. In
+  review findings for them, fix defects in ordinary use and defects that can
+  lose data or delete work. Decline other edge cases, such as races between
+  commands from separate terminals, and give the reason in the review reply.
 - The worktree helpers copy the main clone's `docker/.env.staging` into new
   checkouts. When `scripts/remove_worktree.sh` stops with exit code 3, the
   checkout changed that file. Show the user the listed setting names and ask

@@ -281,14 +281,6 @@ if ! git update-ref --no-deref -d "$branch_ref" "$branch_tip"; then
   printf 'Could not delete %s at the checked commit. The branch was kept.\n' "$branch" >&2
   exit 1
 fi
-# Match git branch -d by removing the deleted branch's local settings.
-config_keys="$(git config --local --name-only --list)"
-while IFS= read -r key; do
-  if [[ ${key%.*} == "branch.$branch" ]]; then
-    if ! git show-ref --verify --quiet "$branch_ref"; then
-      git config --local --remove-section "branch.$branch"
-    fi
-    break
-  fi
-done <<< "$config_keys"
+# Match git branch -d by removing the deleted branch's local settings. A branch can have none.
+git config --local --remove-section "branch.$branch" 2> /dev/null || true
 printf 'Deleted branch %s (was %s).\n' "$branch" "$(git rev-parse --short "$branch_tip")"
