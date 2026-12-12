@@ -1437,7 +1437,7 @@ def test_second_turn_keeps_only_system_message_at_beginning() -> None:
         ("https://nursescheduling.org", True),
         ("https://staging.nursescheduling.org", True),
         ("http://localhost:3000", True),
-        ("http://feat-preview.localhost:20000", True),
+        ("http://feat-preview.localhost:20000", False),
         ("http://a.b.localhost:3000", False),
         ("http://localhost.example.com:3000", False),
         ("http://192.168.0.117:3005", False),
@@ -1450,7 +1450,9 @@ def test_second_turn_keeps_only_system_message_at_beginning() -> None:
 )
 def test_ai_backend_allows_credentialed_requests_only_from_trusted_origins(origin: str, allowed: bool) -> None:
     # The secure owner cookie is SameSite=None, so any allowed origin could act with it.
-    client = AuthenticatedTestClient(create_test_app(settings=make_settings(), provider=FakeProvider()))
+    client = AuthenticatedTestClient(
+        create_test_app(settings=make_settings(cookie_secure=True), provider=FakeProvider())
+    )
 
     response = client.options(
         "/capabilities",
@@ -1459,6 +1461,26 @@ def test_ai_backend_allows_credentialed_requests_only_from_trusted_origins(origi
 
     assert (response.status_code == 200) is allowed
     assert (response.headers.get("access-control-allow-origin") == origin) is allowed
+
+
+@pytest.mark.parametrize(
+    ("origin", "allowed"),
+    [
+        ("http://feat-preview.localhost:20000", True),
+        ("http://a.b.localhost:3000", False),
+        ("http://localhost.example.com:3000", False),
+    ],
+)
+def test_ai_backend_allows_preview_localhost_names_only_without_secure_cookies(origin: str, allowed: bool) -> None:
+    # make_settings() uses plain cookies, as a worktree preview does.
+    client = AuthenticatedTestClient(create_test_app(settings=make_settings(), provider=FakeProvider()))
+
+    response = client.options(
+        "/capabilities",
+        headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+    )
+
+    assert (response.status_code == 200) is allowed
 
 
 def test_session_uuid_alone_does_not_bypass_browser_ownership() -> None:

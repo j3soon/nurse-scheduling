@@ -1232,7 +1232,10 @@ curl -H "Authorization: Bearer ${AI_AUTH_TOKEN}" \
   and loopback origins over HTTP, as on the optimizer API. It refuses
   private-network origins such as `http://192.168.0.10:3000`, because any
   device on a shared network can serve one. Open a development frontend
-  through `localhost` or `127.0.0.1`.
+  through `localhost` or `127.0.0.1`. With `AI_COOKIE_SECURE=0`, the
+  allowlist also accepts the one-label `*.localhost` names of worktree
+  previews. A secure deployment refuses them, because a browser may send such
+  a lookup to DNS.
 - The owner cookie contains an opaque UUID, not the provider key. It is not a
   replacement for future account authentication.
 - The complete Schedule Spec is sent to the AI service. Relevant content is sent to

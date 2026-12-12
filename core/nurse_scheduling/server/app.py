@@ -73,7 +73,10 @@ UNEXPECTED_ERROR_VERSION_ADVICE = (
     "If this error was unexpected, check that your frontend and backend versions match. "
     "Older YAML may not work after breaking changes, though we try to preserve compatibility."
 )
-ORIGIN_REGEX = (
+ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+# Worktree previews use one *.localhost name per checkout. Allow those names only without secure
+# cookies, because a browser may send a *.localhost lookup to DNS instead of resolving it to loopback.
+PREVIEW_ORIGIN_REGEX = (
     r"^(http://(([a-z0-9-]+\.)?localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
 )
 
@@ -316,7 +319,7 @@ def create_app(
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=ORIGIN_REGEX,
+        allow_origin_regex=ORIGIN_REGEX if settings.cookie_secure else PREVIEW_ORIGIN_REGEX,
         allow_methods=["*"],
         allow_headers=["*"],
         allow_credentials=True,

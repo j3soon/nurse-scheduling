@@ -84,9 +84,11 @@ API_VERSION = "1.0.0"
 OWNER_COOKIE = "nurse_scheduling_ai_owner"
 FrontendTimezone = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(validate_frontend_timezone)]
 # HTTPS deployments send the owner cookie with `SameSite=None`, so every allowed origin can act
-# with it. Plain-HTTP origins are limited to loopback, as on the optimizer API. Browsers resolve
-# every *.localhost name to loopback, and worktree previews use one name per checkout.
-ORIGIN_REGEX = (
+# with it. Plain-HTTP origins are limited to loopback, as on the optimizer API. Worktree previews
+# use one *.localhost name per checkout. Allow those names only without secure cookies, because a
+# browser may send a *.localhost lookup to DNS instead of resolving it to loopback.
+ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
+PREVIEW_ORIGIN_REGEX = (
     r"^(http://(([a-z0-9-]+\.)?localhost|127\.0\.0\.1):[0-9]+|https://([a-zA-Z0-9-]+\.)?nursescheduling\.org)$"
 )
 logger = logging.getLogger("nurse_scheduling.ai")
@@ -568,7 +570,7 @@ def create_app(
     app.add_middleware(AiRequestLimitsMiddleware, settings=settings, require_auth=require_session_auth)
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=ORIGIN_REGEX,
+        allow_origin_regex=ORIGIN_REGEX if settings.cookie_secure else PREVIEW_ORIGIN_REGEX,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "Last-Event-ID"],
