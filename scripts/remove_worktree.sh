@@ -98,6 +98,14 @@ if ((${#same[@]})); then
     fi
   done
 fi
+# git cherry skips merge commits. Accept a merge only when its tree matches the
+# automatic merge of its two parents, so that it adds no change of its own.
+while read -r merge first second extra; do
+  if [[ -n $extra ]] ||
+    [[ "$(git merge-tree --write-tree "$first" "$second" 2> /dev/null | head -n 1)" != "$(git rev-parse "$merge^{tree}")" ]]; then
+    unmerged+=("$merge")
+  fi
+done < <(git rev-list --merges --parents "$base_ref..$branch")
 if ((${#unmerged[@]})); then
   printf '%s does not contain these %s commits:\n' "$base_ref" "$branch" >&2
   git log --oneline --no-walk "${unmerged[@]}" >&2

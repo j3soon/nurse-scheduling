@@ -222,6 +222,34 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertIn("Indent with a tab", result.stderr)
         self.assertTrue(checkout.exists())
 
+    def test_remove_checks_the_changes_of_merge_commits(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        checkout = self.root / ".worktrees/fix/merge"
+        (checkout / "fix.txt").write_text("fix\n", encoding="utf-8")
+        self.git("add", "fix.txt", cwd=checkout)
+        self.git("commit", "-qm", "Branch fix", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "dev.txt").write_text("dev\n", encoding="utf-8")
+        self.git("add", "dev.txt")
+        self.git("commit", "-qm", "Advance dev")
+        self.git("merge", "-q", "--no-edit", "dev", cwd=checkout)
+        self.git("cherry-pick", "fix/merge~1")
+        # A clean merge of dev adds nothing of its own.
+        self.assertEqual(self.git("cherry", "dev", "fix/merge").count("+"), 0)
+        self.git("branch", "keep", "fix/merge")
+        (checkout / "extra.txt").write_text("only in the merge\n", encoding="utf-8")
+        self.git("add", "extra.txt", cwd=checkout)
+        self.git("commit", "-q", "--amend", "--no-edit", cwd=checkout)
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Merge branch 'dev'", result.stderr)
+
+        self.git("reset", "-q", "--hard", "keep", cwd=checkout)
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(checkout.exists())
+
     def test_remove_waits_for_a_decision_on_a_changed_staging_env(self):
         self.git("branch", "dev")
         main_env = self.write_staging_env(self.root, "KEEP=1\nTOKEN=old-secret\nDROP=1\n")
