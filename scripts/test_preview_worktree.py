@@ -614,6 +614,14 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertNotEqual(active_token, old_token)
         self.assertEqual(checkout.read_state()["token"], active_token)
 
+    def test_foreign_pending_compose_state_without_ports_is_preserved(self):
+        checkout = preview.Preview(self.root)
+        pending = {"mode": "compose", "environment": "host", "machine": "another-host", "pending": True, "ports": {}}
+        checkout.write_state(pending)
+        with self.assertRaisesRegex(SystemExit, "another-host"):
+            checkout.status()
+        self.assertEqual(checkout.read_state(), pending)
+
     def test_compose_mode_needs_the_host(self):
         if not Path("/.dockerenv").exists():
             self.skipTest("Runs only in a dev container.")

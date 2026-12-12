@@ -758,7 +758,8 @@ class Preview:
         if state is None or self.same_place(state):
             return state
         # A dev container shares the host network, so a running preview still listens here.
-        if any(port_listeners(port) is not None for port in state.get("ports", {}).values()):
+        pending_compose = state.get("mode") == "compose" and state.get("pending")
+        if pending_compose or any(port_listeners(port) is not None for port in state.get("ports", {}).values()):
             raise SystemExit(
                 f"This preview runs in the {state.get('environment')} on {state.get('machine')}. "
                 "Run this command there."
