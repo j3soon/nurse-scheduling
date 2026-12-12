@@ -355,6 +355,7 @@ describe('optimize backend server selection', () => {
       SECONDARY_API_URL,
       PRODUCTION_API_URL,
     ]);
+    expect(createBackendApiCandidates(true, '/')).toEqual(['/']);
   });
 
   it('validates optimization option metadata', () => {
@@ -1159,6 +1160,22 @@ describe('OptimizeAndExportPage error handling', () => {
       expect.objectContaining({ method: 'GET' })
     ));
     expect(fetchMock).not.toHaveBeenCalledWith(`${LOCAL_API_URL}/info`, expect.anything());
+  });
+
+  it('requests server information and options from a same-origin root endpoint', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(url => respondWithHealthyBackend(String(url)));
+    window.localStorage.setItem('nurse-scheduling-optimize-server-options', JSON.stringify({
+      appVersion: 'frontend-test',
+      servers: [{ endpoint: '/' }],
+      selectedServerEndpoint: '/',
+    }));
+
+    render(<OptimizeAndExportPage />);
+
+    expect(await screen.findByText('Server: Online')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/info', expect.objectContaining({ method: 'GET' }));
+    expect(fetchMock).toHaveBeenCalledWith('/optimize/options', expect.objectContaining({ method: 'GET' }));
   });
 
   it('highlights custom server settings and disables Reset after restoring defaults', async () => {

@@ -138,7 +138,7 @@ export function normalizeEndpoint(endpoint: string): string {
 
   // A path such as /optimizer names a backend behind the frontend's own origin.
   if (/^\/(?!\/)/.test(trimmed)) {
-    return trimmed.replace(/\/+$/, '');
+    return trimmed.replace(/\/+$/, '') || '/';
   }
 
   // Entering a bare host is a common mistake and the request would never reach a backend,
