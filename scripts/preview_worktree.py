@@ -193,8 +193,14 @@ def render_preview_env(source: Path, settings: dict[str, str], template: str) ->
 
 def read_env_values(env_file: Path, names: tuple[str, ...]) -> dict[str, str]:
     """Read settings the way the AI launcher does, by sourcing the file in Bash."""
-    script = 'set -a; source "$1"; set +a; shift; for name; do printf "%s\\0" "${!name-}"; done'
-    result = subprocess.run(["bash", "-c", script, "_", str(env_file), *names], capture_output=True, check=True)
+    # -e stops at an error in the file, as the AI launcher does, instead of returning partial settings.
+    script = 'set -ea; source "$1"; set +a; shift; for name; do printf "%s\\0" "${!name-}"; done'
+    result = subprocess.run(["bash", "-c", script, "_", str(env_file), *names], capture_output=True, check=False)
+    if result.returncode:
+        # Name only the lines. Bash error text can quote a secret value from the file.
+        lines = sorted(set(re.findall(r": line (\d+): ", result.stderr.decode())), key=int)
+        where = f" Bash reported an error on line {', '.join(lines)}." if lines else ""
+        raise SystemExit(f"Could not load {env_file}.{where} Fix the file, then rerun.")
     values = result.stdout.decode().split("\0")[: len(names)]
     return {name: value for name, value in zip(names, values, strict=True) if value}
 

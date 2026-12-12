@@ -97,6 +97,21 @@ class PreviewHelperTests(unittest.TestCase):
                     process.wait()
 
 
+    def test_an_env_file_with_an_error_stops_the_preview(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text("AI_PROVIDER_API_KEY=key\nAI_PROVIDER_MODEL= secret-value\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                preview.read_env_values(env_file, ("AI_PROVIDER_API_KEY",))
+            self.assertEqual(
+                str(raised.exception), f"Could not load {env_file}. Bash reported an error on line 2. Fix the file, then rerun."
+            )
+            env_file.write_text("AI_PROVIDER_API_KEY=key\nif true; then\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                preview.read_env_values(env_file, ("AI_PROVIDER_API_KEY",))
+            self.assertIn(f"Could not load {env_file}.", str(raised.exception))
+
+
 class PreviewCommandTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
