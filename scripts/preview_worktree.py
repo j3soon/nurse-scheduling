@@ -231,11 +231,14 @@ def descends_from(pid: int, ancestor: int) -> bool:
     return False
 
 
-def cwd_inside(pid: int, root: Path) -> bool:
+def runs_in_checkout(pid: int, root: Path) -> bool:
+    """Check that the process works in this checkout, not in a linked worktree inside it."""
     try:
-        return Path(os.readlink(f"/proc/{pid}/cwd")).is_relative_to(root)
+        cwd = Path(os.readlink(f"/proc/{pid}/cwd"))
     except OSError:
         return False
+    checkout = next((path for path in (cwd, *cwd.parents) if (path / ".git").exists()), None)
+    return checkout == root
 
 
 def session_members(session: int) -> list[int]:
@@ -330,7 +333,7 @@ class Preview:
 
     def stop_leftovers(self, ports: dict[str, int]) -> None:
         """Stop servers from an earlier preview of this checkout that outlived their launcher."""
-        leftovers = {pid for port in ports.values() for pid in port_listeners(port) or () if cwd_inside(pid, self.root)}
+        leftovers = {pid for port in ports.values() for pid in port_listeners(port) or () if runs_in_checkout(pid, self.root)}
         for pid in leftovers:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGTERM)

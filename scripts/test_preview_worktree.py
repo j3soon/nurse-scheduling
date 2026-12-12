@@ -73,6 +73,27 @@ class PreviewHelperTests(unittest.TestCase):
         self.assertEqual(preview.needs_restart(changed), ["core/uv.lock", "scripts/start_dev.sh"])
 
 
+    def test_a_checkout_does_not_claim_processes_of_its_linked_worktrees(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp).resolve() / "main"
+            worktree = main / ".worktrees/feat/other"
+            (main / ".git").mkdir(parents=True)
+            (main / "web-frontend").mkdir()
+            (worktree / "core").mkdir(parents=True)
+            (worktree / ".git").write_text("gitdir: ../../../.git/worktrees/other\n")
+            processes = {
+                path: subprocess.Popen(["sleep", "30"], cwd=path) for path in (main / "web-frontend", worktree / "core")
+            }
+            try:
+                self.assertTrue(preview.runs_in_checkout(processes[main / "web-frontend"].pid, main))
+                self.assertFalse(preview.runs_in_checkout(processes[worktree / "core"].pid, main))
+                self.assertTrue(preview.runs_in_checkout(processes[worktree / "core"].pid, worktree))
+            finally:
+                for process in processes.values():
+                    process.kill()
+                    process.wait()
+
+
 class PreviewCommandTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
