@@ -65,6 +65,11 @@ def in_container() -> bool:
     return Path("/.dockerenv").exists()
 
 
+def check_dev_platform() -> None:
+    if sys.platform != "linux" or not Path("/proc/self/stat").is_file():
+        raise SystemExit("Dev previews require Linux with /proc mounted. On this host, use up --mode compose.")
+
+
 def main_clone(root: Path) -> Path:
     common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     return common.parent if common.name == ".git" else root
@@ -751,6 +756,8 @@ class Preview:
         return None
 
     def up(self, mode: str, live: bool) -> int:
+        if mode == "dev":
+            check_dev_platform()
         state = self.claim_state(self.read_state())
         if state:
             if state["mode"] != mode:
@@ -779,7 +786,10 @@ class Preview:
             print("No preview of this checkout runs.")
             return EXIT_NOT_RUNNING
         print(f"Preview of {self.branch or self.identity} ({state['mode']} mode, {state['environment']}):")
-        return self.dev_status(state) if state["mode"] == "dev" else self.compose_status(state)
+        if state["mode"] == "dev":
+            check_dev_platform()
+            return self.dev_status(state)
+        return self.compose_status(state)
 
     def wait(self) -> int:
         """Stay attached while the dev preview runs, so that an agent's background task or a terminal owns it."""
@@ -809,6 +819,7 @@ class Preview:
             print("No preview of this checkout runs.")
             return 0
         if state["mode"] == "dev":
+            check_dev_platform()
             self.stop_dev(state)
             note = " Chat history stays in PostgreSQL. Stop it with scripts/start_postgres.sh --stop."
         else:

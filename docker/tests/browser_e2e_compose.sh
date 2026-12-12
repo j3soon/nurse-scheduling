@@ -9,8 +9,8 @@ if [[ $# != 1 ]] || [[ $1 != up && $1 != down && $1 != logs ]]; then
 fi
 
 repo_root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-checkout_id="$(printf '%s' "$repo_root" | sha256sum | cut -c1-12)"
-export COMPOSE_PROJECT_NAME="nurse-browser-e2e-${BROWSER_E2E_PROJECT:-$checkout_id}"
+checkout_id="${BROWSER_E2E_PROJECT:-$(printf '%s' "$repo_root" | sha256sum | cut -c1-12)}"
+export COMPOSE_PROJECT_NAME="nurse-browser-e2e-$checkout_id"
 export API_BUILD_CONTEXT="$repo_root"
 export API_DOCKERFILE=docker/Dockerfile.api.staging
 export APP_VERSION

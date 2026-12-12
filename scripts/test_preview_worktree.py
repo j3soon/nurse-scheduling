@@ -433,6 +433,20 @@ class PreviewCommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("--wait applies only to up in dev mode", result.stderr)
 
+    def test_dev_preview_requires_linux_process_information(self):
+        checkout = preview.Preview(self.root)
+        with (
+            mock.patch.object(preview.sys, "platform", "darwin"),
+            mock.patch.object(checkout, "start_dev", return_value=0) as start,
+        ):
+            with self.assertRaisesRegex(SystemExit, r"Linux.+--mode compose"):
+                checkout.up("dev", live=False)
+            start.assert_not_called()
+            checkout.write_state({"mode": "dev", "environment": checkout.environment, "machine": checkout.machine})
+            for action in (checkout.status, checkout.down):
+                with self.assertRaisesRegex(SystemExit, r"Linux.+--mode compose"):
+                    action()
+
     def test_live_compose_preview_defaults_the_model_like_the_launcher(self):
         recorded = self.root / "artifacts/compose-env.txt"
         self.write(

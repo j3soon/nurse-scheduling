@@ -22,9 +22,10 @@ prints the same result on its first line.
 - Dev container: the image has Bun, the core packages, and the PostgreSQL
   server tools. The container uses the host network, so the host browser opens
   the preview URLs.
-- Host: dev mode needs Bun, the core packages from `./scripts/setup_env.sh`,
-  and a PostgreSQL server installation with `pg_config`. Use Compose mode when
-  they are missing.
+- Linux host: dev mode needs Bun, the core packages from
+  `./scripts/setup_env.sh`, and a PostgreSQL server installation with
+  `pg_config`. Use Compose mode when they are missing.
+- macOS host: use Compose mode. Dev mode needs Linux process information.
 
 ## Start the preview
 
