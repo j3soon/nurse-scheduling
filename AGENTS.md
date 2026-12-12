@@ -16,10 +16,13 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   the main clone mounts at `/app`. The image installs the locked core
   packages in `/opt/venv`, which is active and first on `PATH`. Run `python`,
   `pytest`, `ruff`, and `ty` directly. Do not run `./scripts/setup_env.sh` or
-  create another virtual environment. After `core/uv.lock` changes, run
-  `uv sync --active --locked --all-extras` in `core/`. Pass `--active` to
-  `uv sync` and `uv run`, because otherwise uv creates `core/.venv` in the
-  host checkout. CI, the dev images, and the API images run Python 3.14.
+  create another virtual environment for core. After `core/uv.lock` changes,
+  run `uv sync --active --locked --all-extras` in `core/`. Pass `--active` to
+  `uv sync` and `uv run` for core, because otherwise uv creates `core/.venv`
+  in the host checkout. The docs tools are not in `/opt/venv`. Build the docs
+  with `uv run --project docs --locked zensical build --clean --strict`, which
+  installs them in the ignored `docs/.venv` that `docs/README.md` describes.
+  CI, the dev images, and the API images run Python 3.14.
   The Ubuntu core tests also run on Python 3.12, the oldest version that
   `core/pyproject.toml` supports. The dev container runs as the account
   `user` with the host UID and GID. Use `sudo` there for system changes such
