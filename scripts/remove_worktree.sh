@@ -156,8 +156,13 @@ if ((uid != 0)); then
   blocked="$(find "$worktree_path" -type d \( ! -user "$uid" -o ! -perm -700 \) -print -quit 2> /dev/null || true)"
   if [[ -n $blocked ]]; then
     echo "This account cannot delete a directory in the checkout: $blocked" >&2
-    echo 'An earlier dev container that ran as root may have created it. Take ownership of the checkout, then rerun:' >&2
-    printf '  sudo chown -R %s:%s %q\n' "$uid" "$(id -g)" "$worktree_path" >&2
+    if [[ -O $blocked ]]; then
+      echo 'The account owns it but lacks permission. Restore the permissions in the checkout, then rerun:' >&2
+      printf '  chmod -R u+rwX %q\n' "$worktree_path" >&2
+    else
+      echo 'An earlier dev container that ran as root may have created it. Take ownership of the checkout, then rerun:' >&2
+      printf '  sudo chown -R %s:%s %q\n' "$uid" "$(id -g)" "$worktree_path" >&2
+    fi
     exit 1
   fi
 fi

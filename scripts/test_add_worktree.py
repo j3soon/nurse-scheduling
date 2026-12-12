@@ -390,6 +390,8 @@ class AgentWorktreeTests(unittest.TestCase):
         result = self.remove("fix/owned")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(str(locked), result.stderr)
+        self.assertIn("chmod -R u+rwX", result.stderr)
+        self.assertNotIn("sudo chown", result.stderr)
         self.assertTrue((locked / "entry").exists())
         self.assertIn(str(checkout), self.git("worktree", "list"))
 
