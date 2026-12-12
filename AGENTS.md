@@ -98,7 +98,8 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - Run affected tests and lint checks before finishing.
 - Check changed shell scripts with `shellcheck` and changed GitHub workflows
   with `actionlint` from the repository root. Core's `lint` uv group installs
-  both tools. Disable a ShellCheck warning only on its line or file, with a
+  both tools. Lint changed Python files outside `core/` with
+  `ruff check --config core/pyproject.toml`, as CI does. Disable a ShellCheck warning only on its line or file, with a
   comment that gives the reason.
 - Avoid trailing spaces. End files with a newline.
 - Several docs pages are symbolic links. Edit the link target, because `sed -i`

@@ -24,6 +24,7 @@ set -x
   python -m unittest discover -s skills/upgrade-dependencies/scripts -p 'test_*.py'
   python skills/upgrade-dependencies/scripts/dependency_inventory.py --check
   git ls-files -z -- '*.sh' | xargs -0 shellcheck
+  git ls-files -z -- '*.py' ':!:core/' ':!:thirdparty/' | xargs -0 ruff check --config core/pyproject.toml
   actionlint
 )
 
