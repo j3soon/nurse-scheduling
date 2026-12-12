@@ -120,9 +120,10 @@ touch "$state_dir/.claude.json"
 
 # Dev containers that ran as root left root-owned files, such as Git objects,
 # node_modules, and coding tool state, that the account cannot change. Skip
-# package contents for speed.
+# package contents for speed. Skip PostgreSQL clusters too, because each one
+# belongs to its server account. scripts/start_postgres.sh checks their parent.
 if ((host_uid != 0)); then
-  other="$(find . "$state_dir" -xdev ! -user "$host_uid" -print -quit -o \( -name node_modules -o -name .next \) -prune 2> /dev/null || true)"
+  other="$(find . "$state_dir" -xdev -path '*/artifacts/dev-postgres/*' -prune -o ! -user "$host_uid" -print -quit -o \( -name node_modules -o -name .next \) -prune 2> /dev/null || true)"
   if [[ -n $other ]]; then
     echo "Another account owns $other, probably from an earlier dev container that ran as root." >&2
     echo 'The container account cannot change such files. Take ownership of the clone and the coding tool state, then rerun:' >&2

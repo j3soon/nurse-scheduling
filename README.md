@@ -259,7 +259,8 @@ Add `--build` to build the image first.
 
 Open the printed pairing URL on the host. For remote access, see
 [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
-T3 Code state persists in `~/docker/user/.t3`.
+T3 Code state persists in `~/docker/user/.t3`, or in `~/docker/.t3` when the
+container runs as root.
 
 ### Concurrent agent worktrees
 
