@@ -179,6 +179,22 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertFalse(checkout.parent.exists())
         self.assertEqual(self.git("branch", "--list", "fix/merge"), "")
 
+    def test_remove_cleans_branch_config_before_reusing_the_name(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/reuse").returncode, 0)
+        self.git("config", "--local", "branch.fix/reuse.remote", ".")
+        self.git("config", "--local", "branch.fix/reuse.merge", "refs/heads/old-target")
+        self.git("config", "--local", "branch.fix/reuse.rebase", "true")
+        self.git("config", "--local", "branch.fix/reuse.other.rebase", "true")
+
+        removed = self.remove("fix/reuse")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        recreated = self.add("fix/reuse")
+        self.assertEqual(recreated.returncode, 0, recreated.stderr)
+        keys = self.git("config", "--local", "--name-only", "--list").splitlines()
+        self.assertFalse(any(key.rsplit(".", 1)[0] == "branch.fix/reuse" for key in keys))
+        self.assertIn("branch.fix/reuse.other.rebase", keys)
+
     def test_remove_checks_the_branch_when_a_tag_has_the_same_name(self):
         self.git("branch", "dev")
         self.assertEqual(self.add("fix/merge").returncode, 0)
@@ -197,6 +213,7 @@ class AgentWorktreeTests(unittest.TestCase):
     def test_remove_preserves_a_branch_that_advances_during_removal(self):
         self.git("branch", "dev")
         self.assertEqual(self.add("fix/merge").returncode, 0)
+        self.git("config", "--local", "branch.fix/merge.rebase", "true")
         checkout = self.root / ".worktrees/fix/merge"
         new_tip = self.git("commit-tree", "dev^{tree}", "-p", "dev", "-m", "Concurrent commit")
         shim_dir = Path(self.temporary.name) / "bin"
@@ -225,6 +242,7 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertIn("branch was kept", result.stderr)
         self.assertFalse(checkout.exists())
         self.assertEqual(self.git("rev-parse", "refs/heads/fix/merge"), new_tip)
+        self.assertEqual(self.git("config", "--local", "--get", "branch.fix/merge.rebase"), "true")
 
     def test_remove_accepts_a_cherry_picked_branch(self):
         self.git("branch", "dev")
