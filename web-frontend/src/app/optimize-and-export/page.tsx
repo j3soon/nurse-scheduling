@@ -39,6 +39,7 @@ import { anonymizeScheduleSpecStateWithMapping } from '@/utils/anonymizeSchedule
 import { restorePeopleIdsInXlsx } from '@/utils/restorePeopleIdsInXlsx';
 import { generateYamlFromState } from '@/utils/yamlGenerator';
 import { DOCUMENTATION_URLS, GITHUB_PRIVACY_URL } from '@/constants/urls';
+import { isSavedHostedDefaultList } from './compat';
 import {
   BACKEND_API_CANDIDATES,
   buildAuthHeaders,
@@ -276,6 +277,13 @@ function loadStoredServerOptions(): { servers: OptimizeServerEntry[]; selectedSe
           normalizeEndpoint(server.endpoint) !== LOCAL_BACKEND_API_URL
         ))
       : parsed.servers;
+    const configuredEndpoint = normalizeEndpoint(process.env.NEXT_PUBLIC_OPTIMIZE_API_URL ?? '');
+    if (
+      configuredEndpoint && BACKEND_API_CANDIDATES[0] === configuredEndpoint
+      && isSavedHostedDefaultList(storedServers, parsed.selectedServerEndpoint)
+    ) {
+      return { servers: createDefaultServerEntries(), selectedServerEndpoint: 'auto' };
+    }
     const migratedServers = dedupeServerEntries(storedServers);
     // A legacy store holding only the dropped localhost entry migrates to nothing,
     // which would leave the backend list empty.

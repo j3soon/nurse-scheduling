@@ -1141,6 +1141,42 @@ describe('OptimizeAndExportPage error handling', () => {
     expect(window.localStorage.getItem('nurse-scheduling-optimize-server-options')).toBe(versionedSettings);
   });
 
+  it.each([
+    { name: 'the former default list', endpoints: [PRODUCTION_API_URL, SECONDARY_API_URL], selection: 'auto', migrates: true },
+    { name: 'an explicit selection', endpoints: [PRODUCTION_API_URL, SECONDARY_API_URL], selection: SECONDARY_API_URL, migrates: false },
+    { name: 'a reordered list', endpoints: [SECONDARY_API_URL, PRODUCTION_API_URL], selection: 'auto', migrates: false },
+    { name: 'a remembered token', endpoints: [PRODUCTION_API_URL, SECONDARY_API_URL], selection: 'auto', token: 'remembered-optimizer-token', migrates: false },
+  ])('handles $name when the build configures a default backend', async ({ endpoints, selection, token, migrates }) => {
+    vi.stubEnv('NEXT_PUBLIC_OPTIMIZE_API_URL', LOCAL_API_URL);
+    try {
+      vi.mocked(fetch).mockImplementation(url => respondWithHealthyBackend(String(url)));
+      const saved = JSON.stringify({
+        appVersion: 'older-frontend',
+        servers: endpoints.map((endpoint, index) => index === 0 && token ? { endpoint, token } : { endpoint }),
+        selectedServerEndpoint: selection,
+      });
+      const storageKey = 'nurse-scheduling-optimize-server-options';
+      window.localStorage.setItem(storageKey, saved);
+
+      render(<OptimizeAndExportPage />);
+      await screen.findByText('Server: Online');
+      if (migrates) {
+        expect(screen.getByTitle(LOCAL_API_URL)).toBeInTheDocument();
+        expect(fetch).toHaveBeenCalledWith(`${LOCAL_API_URL}/info`, expect.objectContaining({ method: 'GET' }));
+        expect(fetch).not.toHaveBeenCalledWith(`${PRODUCTION_API_URL}/info`, expect.anything());
+      } else {
+        expect(screen.queryByTitle(LOCAL_API_URL)).not.toBeInTheDocument();
+        expect(screen.getByTitle(endpoints[0])).toBeInTheDocument();
+        if (selection !== 'auto') {
+          expect(screen.getByLabelText(`Select ${selection}`)).toBeChecked();
+        }
+      }
+      expect(window.localStorage.getItem(storageKey)).toBe(saved);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('hydrates stored backend options before the initial health check', async () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockImplementation((url: string) => respondWithHealthyBackend(
