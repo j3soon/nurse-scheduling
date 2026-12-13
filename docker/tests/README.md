@@ -51,8 +51,8 @@ docker/tests/browser_e2e_compose.sh down
 The launcher combines the backend Compose file with the overrides in
 `docker/tests/` and builds the frontend and optimizer from the checkout. It starts nginx, the AI service, Redis, and
 PostgreSQL with the browser-facing port assigned by Docker. It leaves the
-services running for manual testing. To use Optimize and Export manually in
-this stack, add `<frontend URL>/optimizer` as a custom backend. Use
+services running for manual testing. The app lists the stack's own
+`<frontend URL>/optimizer` first, so Optimize and Export work without setup. Use
 `docker/tests/browser_e2e_compose.sh logs` for service logs. The `down` command
 removes the test stack and its PostgreSQL and Redis volumes.
 

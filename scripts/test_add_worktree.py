@@ -177,6 +177,169 @@ class AgentWorktreeTests(unittest.TestCase):
         result = self.remove("fix/merge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(checkout.parent.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/merge"), "")
+
+    def test_remove_cleans_branch_config_before_reusing_the_name(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/reuse").returncode, 0)
+        self.git("config", "--local", "branch.fix/reuse.remote", ".")
+        self.git("config", "--local", "branch.fix/reuse.merge", "refs/heads/old-target")
+        self.git("config", "--local", "branch.fix/reuse.rebase", "true")
+        self.git("config", "--local", "branch.fix/reuse.other.rebase", "true")
+
+        removed = self.remove("fix/reuse")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        recreated = self.add("fix/reuse")
+        self.assertEqual(recreated.returncode, 0, recreated.stderr)
+        keys = self.git("config", "--local", "--name-only", "--list").splitlines()
+        self.assertFalse(any(key.rsplit(".", 1)[0] == "branch.fix/reuse" for key in keys))
+        self.assertIn("branch.fix/reuse.other.rebase", keys)
+
+    def test_remove_checks_the_branch_when_a_tag_has_the_same_name(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        checkout = self.root / ".worktrees/fix/merge"
+        (checkout / "shared.txt").write_text("fix\n", encoding="utf-8")
+        self.git("commit", "-qam", "Unmerged fix", cwd=checkout)
+        tip = self.git("rev-parse", "HEAD", cwd=checkout)
+        self.git("tag", "fix/merge", "dev")
+
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Unmerged fix", result.stderr)
+        self.assertTrue(checkout.exists())
+        self.assertEqual(self.git("rev-parse", "refs/heads/fix/merge"), tip)
+
+    def test_remove_preserves_a_branch_that_advances_during_removal(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        self.git("config", "--local", "branch.fix/merge.rebase", "true")
+        checkout = self.root / ".worktrees/fix/merge"
+        new_tip = self.git("commit-tree", "dev^{tree}", "-p", "dev", "-m", "Concurrent commit")
+        shim_dir = Path(self.temporary.name) / "bin"
+        shim_dir.mkdir()
+        shim = shim_dir / "git"
+        shim.write_text(
+            '#!/bin/sh\nset -e\n'
+            'if [ "$1" = worktree ] && [ "$2" = remove ]; then\n'
+            '  "$WORKTREE_TEST_REAL_GIT" "$@"\n'
+            '  exec "$WORKTREE_TEST_REAL_GIT" update-ref refs/heads/fix/merge "$WORKTREE_TEST_NEW_TIP"\n'
+            'fi\n'
+            'exec "$WORKTREE_TEST_REAL_GIT" "$@"\n',
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        result = self.remove(
+            "fix/merge",
+            env={
+                **os.environ,
+                "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
+                "WORKTREE_TEST_REAL_GIT": shutil.which("git"),
+                "WORKTREE_TEST_NEW_TIP": new_tip,
+            },
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("branch was kept", result.stderr)
+        self.assertFalse(checkout.exists())
+        self.assertEqual(self.git("rev-parse", "refs/heads/fix/merge"), new_tip)
+        self.assertEqual(self.git("config", "--local", "--get", "branch.fix/merge.rebase"), "true")
+
+    def test_remove_accepts_a_cherry_picked_branch(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/pick").returncode, 0)
+        checkout = self.root / ".worktrees/fix/pick"
+        (checkout / "picked.txt").write_text("fix\n", encoding="utf-8")
+        self.git("add", "picked.txt", cwd=checkout)
+        self.git("commit", "-qm", "Picked fix", cwd=checkout)
+        (checkout / "picked.txt").write_text("follow-up\n", encoding="utf-8")
+        self.git("commit", "-qam", "Unpicked follow-up", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "dev.txt").write_text("dev\n", encoding="utf-8")
+        self.git("add", "dev.txt")
+        self.git("commit", "-qm", "Advance dev")
+        self.git("cherry-pick", "fix/pick~1")
+        result = self.remove("fix/pick")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Unpicked follow-up", result.stderr)
+        self.assertNotIn("Picked fix", result.stderr)
+
+        self.git("cherry-pick", "fix/pick")
+        result = self.remove("fix/pick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Deleted branch fix/pick", result.stdout)
+        self.assertFalse(checkout.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/pick"), "")
+
+    def test_remove_keeps_a_branch_whose_pick_lost_whitespace(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/indent").returncode, 0)
+        checkout = self.root / ".worktrees/fix/indent"
+        (checkout / "indent.py").write_text("if True:\n\tVALUE = 1\n", encoding="utf-8")
+        self.git("add", "indent.py", cwd=checkout)
+        self.git("commit", "-qm", "Indent with a tab", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "indent.py").write_text("if True:\n    VALUE = 1\n", encoding="utf-8")
+        self.git("add", "indent.py")
+        self.git("commit", "-qm", "Indent with spaces")
+        self.assertTrue(self.git("cherry", "dev", "fix/indent").startswith("- "))
+        result = self.remove("fix/indent")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Indent with a tab", result.stderr)
+        self.assertTrue(checkout.exists())
+        self.git("config", "--local", "color.ui", "always")
+        result = self.remove("fix/indent")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Indent with a tab", result.stderr)
+        self.assertTrue(checkout.exists())
+
+    def test_remove_keeps_a_branch_when_an_identical_patch_changed_another_block(self):
+        block = "header\nfirst\nsecond\nthird\nVALUE=1\nfourth\nfifth\nsixth\nfooter\n"
+        (self.root / "shared.txt").write_text(block * 2, encoding="utf-8")
+        self.git("commit", "-qam", "Add two identical blocks")
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/repeated").returncode, 0)
+        checkout = self.root / ".worktrees/fix/repeated"
+        changed = block.replace("VALUE=1", "VALUE=2")
+        (checkout / "shared.txt").write_text(changed + block, encoding="utf-8")
+        self.git("commit", "-qam", "Change the first block", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "shared.txt").write_text(block + changed, encoding="utf-8")
+        self.git("commit", "-qam", "Change the second block")
+        self.assertTrue(self.git("cherry", "dev", "fix/repeated").startswith("- "))
+
+        result = self.remove("fix/repeated")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("would change dev", result.stderr)
+        self.assertTrue(checkout.exists())
+        self.assertEqual(self.git("branch", "--list", "fix/repeated"), "+ fix/repeated")
+
+    def test_remove_checks_the_changes_of_merge_commits(self):
+        self.git("branch", "dev")
+        self.assertEqual(self.add("fix/merge").returncode, 0)
+        checkout = self.root / ".worktrees/fix/merge"
+        (checkout / "fix.txt").write_text("fix\n", encoding="utf-8")
+        self.git("add", "fix.txt", cwd=checkout)
+        self.git("commit", "-qm", "Branch fix", cwd=checkout)
+        self.git("switch", "-q", "dev")
+        (self.root / "dev.txt").write_text("dev\n", encoding="utf-8")
+        self.git("add", "dev.txt")
+        self.git("commit", "-qm", "Advance dev")
+        self.git("merge", "-q", "--no-edit", "dev", cwd=checkout)
+        self.git("cherry-pick", "fix/merge~1")
+        # A clean merge of dev adds nothing of its own.
+        self.assertEqual(self.git("cherry", "dev", "fix/merge").count("+"), 0)
+        self.git("branch", "keep", "fix/merge")
+        (checkout / "extra.txt").write_text("only in the merge\n", encoding="utf-8")
+        self.git("add", "extra.txt", cwd=checkout)
+        self.git("commit", "-q", "--amend", "--no-edit", cwd=checkout)
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Merge branch 'dev'", result.stderr)
+
+        self.git("reset", "-q", "--hard", "keep", cwd=checkout)
+        result = self.remove("fix/merge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(checkout.exists())
 
     def test_remove_waits_for_a_decision_on_a_changed_staging_env(self):
         self.git("branch", "dev")
@@ -262,8 +425,17 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertIn("start_postgres.sh --stop", result.stderr)
         self.assertTrue((data / "PG_VERSION").exists())
         self.assertIn(str(checkout), self.git("worktree", "list"))
-
         (data / "postmaster.pid").unlink()
+
+        # The dev container account `user` keeps its cluster in pg<major>-user.
+        user_data = checkout / "artifacts/dev-postgres/pg16-user/data"
+        user_data.mkdir(parents=True)
+        (user_data / "postmaster.pid").write_text("123\n", encoding="utf-8")
+        result = self.remove("fix/chat", "--delete-chat-history")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("start_postgres.sh --stop", result.stderr)
+        (user_data / "postmaster.pid").unlink()
+
         old_data = checkout / "artifacts/dev-postgres/data"
         old_data.mkdir()
         pid_file = old_data / "postmaster.pid"
@@ -309,6 +481,8 @@ class AgentWorktreeTests(unittest.TestCase):
         result = self.remove("fix/owned")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(str(locked), result.stderr)
+        self.assertIn("chmod -R u+rwX", result.stderr)
+        self.assertNotIn("sudo chown", result.stderr)
         self.assertTrue((locked / "entry").exists())
         self.assertIn(str(checkout), self.git("worktree", "list"))
 

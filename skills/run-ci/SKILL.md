@@ -1,6 +1,6 @@
 ---
 name: run-ci
-description: Run and fix the repository's local CI checks when asked to "Run CI", "Run all CI", or verify all CI locally. Runs offline vendor integrity checks, documentation link-checker and worktree helper tests, dependency pin checks, ShellCheck and actionlint, core lint and type checks, and the primary core pytest suite with coverage for CP-SAT and CBC, excluding optional backend sweeps and explicit real-scenario tests, then runs frontend lint, build, unit coverage, and Playwright E2E tests. Fix failures and rerun until the full script passes.
+description: Run and fix the repository's local CI checks when asked to "Run CI", "Run all CI", or verify all CI locally. Runs offline vendor integrity checks, documentation link-checker, worktree helper, and worktree preview tests, dependency pin checks, ShellCheck, actionlint, Ruff lint of the Python outside core, core lint and type checks, and the primary core pytest suite with coverage for CP-SAT and CBC, excluding optional backend sweeps and explicit real-scenario tests, then runs frontend lint, build, unit coverage, and Playwright E2E tests. Fix failures and rerun until the full script passes.
 ---
 
 # Run CI
@@ -24,12 +24,16 @@ inside a dev container, where the active `/opt/venv` holds the locked packages.
 The script intentionally:
 
 - Runs offline vendor integrity checks and their regression tests, followed by
-  documentation link-checker and worktree helper regression tests and the
-  dependency pin check, before the module checks.
+  documentation link-checker, worktree helper, and worktree preview regression
+  tests and the dependency pin check, before the module checks.
   The Check Vendor Integrity workflow separately compares the pinned upstream
   npm package. Local CI does not require that network request.
 - Runs ShellCheck on tracked `*.sh` files and actionlint on the GitHub
   workflows. Core's `lint` uv group installs both tools.
+- Runs Ruff lint with the core settings on tracked Python files outside
+  `core/` and the vendored `thirdparty/`, such as `scripts/` and the skill
+  scripts. Without `--config`, Ruff finds no settings there and uses its
+  defaults.
 - Uses `--solver-profile=primary` for the complete CP-SAT and CBC schedule
   fixture sweeps, CP-SAT workbook fixtures, and low-level OR-Tools adapters.
   Other backend sweeps remain available with `--solver-profile=all`.

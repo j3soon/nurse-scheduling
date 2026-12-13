@@ -99,7 +99,8 @@ start_service() {
 shutdown_timeout=(--timeout-graceful-shutdown 3)
 start_service Optimizer "http://$host:$optimizer_port/ready" 30 \
   "$script_dir/start_backend.sh" --host "$host" --port "$optimizer_port" "${shutdown_timeout[@]}"
-start_service 'AI backend' "http://$host:$ai_port/health" 180 \
+# The AI backend builds a new sandbox template before it answers, which can take minutes.
+start_service 'AI backend' "http://$host:$ai_port/health" 600 \
   "$script_dir/start_ai_backend.sh" --with-postgres --optimizer-url "http://$host:$optimizer_port" \
   --host "$host" --port "$ai_port" "${shutdown_timeout[@]}"
 start_service Frontend "http://$host:$frontend_port/ai-assistant" 60 \

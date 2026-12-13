@@ -12,11 +12,11 @@ database, since the migration checks also discard synthetic audit rows.
 The development container already has the Python dependencies. Use `python`,
 `pytest`, and `ruff` directly. PostgreSQL server binaries may still be missing.
 Check `pg_config --bindir` and confirm that directory contains `initdb` and
-`pg_ctl`. On the Ubuntu development images, install a missing server as root:
+`pg_ctl`. On the Ubuntu development images, install a missing server with `sudo`:
 
 ```sh
-apt-get update
-apt-get install -y --no-install-recommends postgresql
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends postgresql
 ```
 
 Use the checked-in wrapper from the repository root. It supports root execution

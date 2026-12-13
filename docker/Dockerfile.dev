@@ -6,10 +6,23 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+# Run as the account `user` with the host UID and GID, so files that the
+# container creates in the mounted clone belong to the host user. The account
+# has passwordless sudo for system changes. scripts/run_dev_container.sh passes
+# the host IDs. For a root host account or rootless Docker, which maps
+# container root to the host account, it passes UID 0 and /root instead.
+ARG USER_UID=1000
+ARG USER_GID=1000
+ARG USER_HOME=/home/user
+COPY docker/add_dev_user.sh /tmp/add_dev_user.sh
+RUN /tmp/add_dev_user.sh "$USER_UID" "$USER_GID" "$USER_HOME" && rm /tmp/add_dev_user.sh
+LABEL nurse-scheduling.dev.uid="$USER_UID" nurse-scheduling.dev.gid="$USER_GID"
+USER ${USER_UID}:${USER_GID}
+
 WORKDIR /app
 
 # Common Tools
-RUN apt-get update && apt-get install -y \
+RUN sudo apt-get update && sudo apt-get install -y \
     build-essential \
     ca-certificates \
     curl \
@@ -25,74 +38,78 @@ RUN apt-get update && apt-get install -y \
     software-properties-common \
     unzip \
     vim \
-    && rm -rf /var/lib/apt/lists/*
+    && sudo rm -rf /var/lib/apt/lists/*
 # Git 2.48+ supports relative worktree paths across host and container mounts.
-RUN add-apt-repository -y ppa:git-core/ppa \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends git \
+RUN sudo add-apt-repository -y ppa:git-core/ppa \
+    && sudo apt-get update \
+    && sudo apt-get install -y --no-install-recommends git \
     && dpkg --compare-versions "$(git --version | cut -d' ' -f3)" ge 2.48 \
-    && rm -rf /var/lib/apt/lists/*
-RUN git config --system --add safe.directory /app \
-    && git config --system --add safe.directory '/app/.worktrees/*'
+    && sudo rm -rf /var/lib/apt/lists/*
+RUN sudo git config --system --add safe.directory /app \
+    && sudo git config --system --add safe.directory '/app/.worktrees/*'
 
 # Install GitHub CLI from its official apt repository.
-RUN mkdir -p -m 755 /etc/apt/keyrings \
-    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+RUN sudo mkdir -p -m 755 /etc/apt/keyrings \
+    && sudo curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
         -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-        > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends gh \
-    && rm -rf /var/lib/apt/lists/* \
+        | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+    && sudo apt-get update \
+    && sudo apt-get install -y --no-install-recommends gh \
+    && sudo rm -rf /var/lib/apt/lists/* \
     && gh --version
 
 # Install the GLPK command-line solver and PostgreSQL for local AI chat history.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN sudo apt-get update && sudo apt-get install -y --no-install-recommends \
     glpk-utils \
     postgresql \
-    && rm -rf /var/lib/apt/lists/*
+    && sudo rm -rf /var/lib/apt/lists/*
 
 # Install uv and the locked core packages into the active /opt/venv. After a
 # dependency change, `uv sync --active --locked --all-extras` in core/ updates it.
+# The account owns the venv, so that command needs no sudo.
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /usr/local/bin/
-COPY core/pyproject.toml core/uv.lock /tmp/core/
+COPY --chown=${USER_UID}:${USER_GID} core/pyproject.toml core/uv.lock /tmp/core/
 # Ubuntu 24.04 has no Python 3.14 package, so uv installs its managed build.
 ENV VIRTUAL_ENV=/opt/venv \
     UV_PYTHON_INSTALL_DIR=/opt/uv-python \
     PATH="/opt/venv/bin:${PATH}"
 # The BuildKit uv cache keeps downloads across lock changes. It sits on another
 # file system, so uv copies files instead of hard-linking them.
-RUN --mount=type=cache,id=dev-uv,target=/root/.cache/uv,sharing=locked \
+RUN sudo install -d -o "$USER_UID" -g "$USER_GID" /opt/venv /opt/uv-python
+RUN --mount=type=cache,id=dev-uv-${USER_UID},target=${USER_HOME}/.cache/uv,uid=${USER_UID},gid=${USER_GID},sharing=locked \
     uv sync --active --managed-python --python 3.14 --project /tmp/core \
     --locked --all-extras --link-mode copy
 
 # Install Bun
 RUN curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
-ENV PATH="/root/.bun/bin:${PATH}"
+ENV PATH="${USER_HOME}/.bun/bin:${PATH}"
 
 # Install the frontend's locked Playwright version and bake browser binaries into
 # a stable image path so they survive `docker run --rm` sessions.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-COPY web-frontend/package.json web-frontend/bun.lock /tmp/web-frontend/
+COPY --chown=${USER_UID}:${USER_GID} web-frontend/package.json web-frontend/bun.lock /tmp/web-frontend/
 WORKDIR /tmp/web-frontend
 RUN bun install --frozen-lockfile
-RUN bunx playwright install --with-deps chromium
+# Playwright installs the system packages for Chromium with sudo.
+RUN sudo install -d -o "$USER_UID" -g "$USER_GID" "$PLAYWRIGHT_BROWSERS_PATH" \
+    && bunx playwright install --with-deps chromium
 # Chromium on the Ubuntu CI runner renders system-ui and sans-serif text with
 # DejaVu Sans. Install it so local E2E text wrapping matches CI.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/*
+RUN sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && sudo rm -rf /var/lib/apt/lists/*
 
 # Ref: https://github.com/j3soon/dockerfile-fragments/blob/main/codex/Dockerfile
 # Install Codex CLI
-RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
-RUN apt-get update && apt-get install -y \
+RUN curl -fsSL https://deb.nodesource.com/setup_26.x | sudo bash -
+RUN sudo apt-get update && sudo apt-get install -y \
     nodejs \
-    && rm -rf /var/lib/apt/lists/*
+    && sudo rm -rf /var/lib/apt/lists/*
 # This remote metadata changes when the npm latest tag advances, which
 # invalidates the install layer during normal Docker builds.
 ADD https://registry.npmjs.org/@openai%2Fcodex/latest /tmp/openai-codex-latest.json
-RUN npm install -g @openai/codex
+RUN sudo npm install -g @openai/codex
 RUN codex_version="$(codex --version)" \
     && test -n "$codex_version" \
     && echo "Installed Codex CLI: $codex_version"
@@ -103,7 +120,7 @@ ENV IS_SANDBOX=1
 # This remote version marker changes when the Claude Code latest release
 # advances, which invalidates the install layer during normal Docker builds.
 ADD https://downloads.claude.ai/claude-code-releases/latest /tmp/claude-code-latest-version
-ENV PATH="/root/.local/bin:${PATH}"
+ENV PATH="${USER_HOME}/.local/bin:${PATH}"
 RUN curl -fsSL https://claude.ai/install.sh | bash
 RUN claude_version="$(claude --version)" \
     && test -n "$claude_version" \
@@ -111,19 +128,19 @@ RUN claude_version="$(claude --version)" \
 # The co/cl/op/ag yolo aliases only exist inside the container, so yolo stays
 # a short, deliberate launch here instead of a habit that could accidentally
 # run on the host machine, similar to the two-character pi shortcut.
-RUN echo 'alias claude-yolo="claude --allow-dangerously-skip-permissions --dangerously-skip-permissions"' >> /root/.bashrc \
-    && echo 'alias cl="claude-yolo"' >> /root/.bashrc \
-    && echo 'alias co="codex --yolo"' >> /root/.bashrc \
-    && echo 'alias op="opencode --yolo"' >> /root/.bashrc \
-    && echo 'alias ag="agy --dangerously-skip-permissions"' >> /root/.bashrc
+RUN echo 'alias claude-yolo="claude --allow-dangerously-skip-permissions --dangerously-skip-permissions"' >> "${USER_HOME}/.bashrc" \
+    && echo 'alias cl="claude-yolo"' >> "${USER_HOME}/.bashrc" \
+    && echo 'alias co="codex --yolo"' >> "${USER_HOME}/.bashrc" \
+    && echo 'alias op="opencode --yolo"' >> "${USER_HOME}/.bashrc" \
+    && echo 'alias ag="agy --dangerously-skip-permissions"' >> "${USER_HOME}/.bashrc"
 
 # Ref: https://github.com/j3soon/dockerfile-fragments/blob/main/opencode/Dockerfile
 # Install OpenCode CLI
 # This remote metadata changes when the npm latest tag advances, which
 # invalidates the install layer during normal Docker builds.
 ADD https://registry.npmjs.org/opencode-ai/latest /tmp/opencode-latest.json
-ENV PATH="/root/.opencode/bin:${PATH}"
-RUN npm install -g opencode-ai@latest
+ENV PATH="${USER_HOME}/.opencode/bin:${PATH}"
+RUN sudo npm install -g opencode-ai@latest
 RUN opencode_version="$(opencode --version)" \
     && test -n "$opencode_version" \
     && echo "Installed OpenCode CLI: $opencode_version"
@@ -133,11 +150,11 @@ RUN opencode_version="$(opencode --version)" \
 # This remote metadata changes when the npm latest tag advances, which
 # invalidates the install layer during normal Docker builds.
 ADD https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest /tmp/pi-coding-agent-latest.json
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+RUN sudo npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 RUN pi_version="$(pi --version)" \
     && test -n "$pi_version" \
     && echo "Installed Pi Coding Agent: $pi_version"
-RUN mkdir -p /root/.pi/agent
+RUN mkdir -p "${USER_HOME}/.pi/agent"
 
 # Ref: https://github.com/j3soon/dockerfile-fragments/blob/main/antigravity-cli/Dockerfile
 # Install Antigravity CLI
@@ -149,11 +166,15 @@ RUN agy_version="$(agy --version)" \
     && test -n "$agy_version" \
     && echo "Installed Antigravity CLI: $agy_version"
 
-# Install T3 Code outside the persisted /root/.t3 state directory.
-# The release checksums refresh the install layer when the stable release changes.
+# Opt out of T3 Code product usage telemetry, which is on by default.
+ENV T3CODE_TELEMETRY_ENABLED=false
+# Install T3 Code outside the persisted ~/.t3 state directory. The account owns
+# the install so that T3 Code can update it. The release checksums refresh the
+# install layer when the stable release changes.
 ADD https://github.com/pingdotgg/t3code/releases/latest/download/SHA256SUMS /tmp/t3-release-checksums
 RUN curl -fsSL https://t3.codes/install.sh -o /tmp/t3-install.sh \
-    && T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin sh /tmp/t3-install.sh \
+    && sudo T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin sh /tmp/t3-install.sh \
+    && sudo chown -R "$USER_UID:$USER_GID" /opt/t3code \
     && rm /tmp/t3-install.sh \
     && t3 --version
 

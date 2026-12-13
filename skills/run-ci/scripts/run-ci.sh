@@ -20,9 +20,11 @@ set -x
   python scripts/check_vendor.py
   python -m unittest discover -s scripts -p test_check_docs_links.py
   python -m unittest discover -s scripts -p test_add_worktree.py
+  python -m unittest discover -s scripts -p test_preview_worktree.py
   python -m unittest discover -s skills/upgrade-dependencies/scripts -p 'test_*.py'
   python skills/upgrade-dependencies/scripts/dependency_inventory.py --check
   git ls-files -z -- '*.sh' | xargs -0 shellcheck
+  git ls-files -z -- '*.py' ':!:core/' ':!:thirdparty/' | xargs -0 ruff check --config core/pyproject.toml
   actionlint
 )
 

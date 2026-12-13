@@ -29,10 +29,32 @@ while (($#)); do
 done
 
 if [[ -f "${AI_ENV_FILE}" ]]; then
+  # Exported variables take precedence over the file, as in Docker Compose.
+  # Indexed arrays keep this working in the Bash 3.2 of macOS.
+  exported_names=()
+  exported_values=()
+  while IFS= read -r name; do
+    exported_names+=("$name")
+    exported_values+=("${!name}")
+  done < <(compgen -e)
   set -a
   # shellcheck disable=SC1090
   source "${AI_ENV_FILE}"
   set +a
+  for ((i = 0; i < ${#exported_names[@]}; i++)); do
+    name=${exported_names[i]}
+    if [[ ${!name+x} != x || ${!name} != "${exported_values[i]}" ]]; then
+      export "$name=${exported_values[i]}"
+    else
+      # Bash can export read-only variables such as SHELLOPTS.
+      export "${name?}"
+    fi
+  done
+  # The file names the Sentry environment of its Compose deployment, such as
+  # production. A local run reports as development unless the shell exports one.
+  if [[ " ${exported_names[*]-} " != *" SENTRY_ENVIRONMENT "* ]]; then
+    export SENTRY_ENVIRONMENT=development
+  fi
 fi
 
 if [[ -x "${CORE_DIR}/.venv/bin/python" && -f "${CORE_DIR}/.venv/bin/activate" ]]; then
@@ -67,6 +89,8 @@ export AI_PROVIDER_BASE_URL
 export AI_PROVIDER_MODEL="${AI_PROVIDER_MODEL:-local-model}"
 export AI_BACKEND_PORT="${AI_BACKEND_PORT:-8001}"
 export AI_COOKIE_SECURE="${AI_COOKIE_SECURE:-0}"
+# Match Compose. The service has no sandbox by default and refuses to start.
+export AI_SANDBOX_BACKEND="${AI_SANDBOX_BACKEND:-e2b}"
 # --optimizer-url replaces the optimizer that the environment file or shell names.
 if [[ -n $optimizer_url ]]; then
   if [[ -n ${AI_OPTIMIZER_BASE_URL:-} && ${AI_OPTIMIZER_BASE_URL%/} != "${optimizer_url%/}" ]]; then

@@ -58,6 +58,7 @@ The project is open source so organizations can inspect its data handling and ru
 - Disable frontend Sentry with `NEXT_PUBLIC_DISABLE_SENTRY=1`.
 - Disable frontend server-side and backend Sentry with `DISABLE_SENTRY=1`.
 - Disable the hosted optimization API with `NEXT_PUBLIC_DISABLE_HOSTED_OPTIMIZE_API=1`.
+- List your own optimization API first with `NEXT_PUBLIC_OPTIMIZE_API_URL`. A path such as `/optimizer` uses the frontend's own origin.
 - Remove or disable Google Analytics before deploying a private frontend.
 
 Self-hosters are responsible for securing their infrastructure and establishing appropriate logging and retention policies.

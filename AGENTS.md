@@ -16,12 +16,17 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   the main clone mounts at `/app`. The image installs the locked core
   packages in `/opt/venv`, which is active and first on `PATH`. Run `python`,
   `pytest`, `ruff`, and `ty` directly. Do not run `./scripts/setup_env.sh` or
-  create another virtual environment. After `core/uv.lock` changes, run
-  `uv sync --active --locked --all-extras` in `core/`. Pass `--active` to
-  `uv sync` and `uv run`, because otherwise uv creates `core/.venv` in the
-  host checkout. CI, the dev images, and the API images run Python 3.14.
+  create another virtual environment for core. After `core/uv.lock` changes,
+  run `uv sync --active --locked --all-extras` in `core/`. Pass `--active` to
+  `uv sync` and `uv run` for core, because otherwise uv creates `core/.venv`
+  in the host checkout. The docs tools are not in `/opt/venv`. Build the docs
+  with `uv run --project docs --locked zensical build --clean --strict`, which
+  installs them in the ignored `docs/.venv` that `docs/README.md` describes.
+  CI, the dev images, and the API images run Python 3.14.
   The Ubuntu core tests also run on Python 3.12, the oldest version that
-  `core/pyproject.toml` supports.
+  `core/pyproject.toml` supports. The dev container runs as the account
+  `user` with the host UID and GID. Use `sudo` there for system changes such
+  as APT installs.
 - Prefer APT packages from the distribution or the tool project's documented
   package repository over custom source builds in development images.
 - Host checkout (no `/.dockerenv`): the repository lives wherever the user
@@ -65,11 +70,19 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   links and requires Git 2.48+ on both host and container. Do not mount a linked
   checkout alone, because its shared Git metadata lives outside that mount.
   Each agent owns its branch and worktree. The coordinating agent reviews and
-  integrates completed commits, then removes clean checkouts with
-  `scripts/remove_worktree.sh TYPE/NAME`. Do not reset another agent's branch
+  integrates completed commits, then removes clean checkouts and their merged
+  branches with `scripts/remove_worktree.sh TYPE/NAME`. It also accepts
+  cherry-picked commits. Do not reset another agent's branch
   or delete its work. Keep dependencies and build output separate per
   worktree, choose distinct service ports, and load shared secrets from the
   main clone's ignored env file.
+- Preview the app of a checkout with `skills/preview-worktree`. It picks free
+  ports and a `*.localhost` name for each checkout. Do not run
+  `scripts/start_dev.sh` on its default ports in a worktree.
+- Keep developer tools, such as the worktree and preview scripts, simple. In
+  review findings for them, fix defects in ordinary use and defects that can
+  lose data or delete work. Decline other edge cases, such as races between
+  commands from separate terminals, and give the reason in the review reply.
 - The worktree helpers copy the main clone's `docker/.env.staging` into new
   checkouts. When `scripts/remove_worktree.sh` stops with exit code 3, the
   checkout changed that file. Show the user the listed setting names and ask
@@ -89,7 +102,8 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - Run affected tests and lint checks before finishing.
 - Check changed shell scripts with `shellcheck` and changed GitHub workflows
   with `actionlint` from the repository root. Core's `lint` uv group installs
-  both tools. Disable a ShellCheck warning only on its line or file, with a
+  both tools. Lint changed Python files outside `core/` with
+  `ruff check --config core/pyproject.toml`, as CI does. Disable a ShellCheck warning only on its line or file, with a
   comment that gives the reason.
 - Avoid trailing spaces. End files with a newline.
 - Several docs pages are symbolic links. Edit the link target, because `sed -i`
@@ -101,6 +115,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   assignments for secrets and URLs.
   When exposing a setting through Compose, update every supported Compose
   variant and its environment file example together.
+  Keep only overrides in `docker/.env` and `docker/.env.staging`. The examples
+  remain the reference for each setting. In Compose, pass a setting as `NAME:`
+  without a value, so that the service uses its code default when the file
+  leaves the setting out. Use a `${NAME:-value}` default only for a deployment
+  choice, and list it in `core/tests/test_deployment_env.py`.
 - Derive Git versions on the host for local Docker builds. Never copy `.git`
   into build contexts because linked worktrees store metadata elsewhere.
 - Note wasteful token use and uninformative tests, scripts, or runs. Fix when

@@ -991,7 +991,7 @@ def test_deployment_environment_examples_document_every_reference_setting():
         return {line.split("=", 1)[0] for line in lines if line and not line.startswith("#") and "=" in line}
 
     reference = keys(".env.example")
-    for name in (".env.staging.example", ".env.gpu.example"):
+    for name in (".env.staging.example",):
         assert sorted(reference - keys(name)) == [], name
 
 
@@ -2889,6 +2889,27 @@ def test_rejected_requests_explain_the_failure_without_leaking_the_token():
         assert invalid.json() == {"detail": "Backend credentials are invalid."}
         assert AUTH_TOKEN not in missing.text
         assert AUTH_TOKEN not in invalid.text
+
+
+@pytest.mark.parametrize(
+    ("origin", "cookie_secure", "allowed"),
+    [
+        ("http://feat-preview.localhost:20000", False, True),
+        ("http://feat-preview.localhost:20000", True, False),
+        ("http://localhost:3000", True, True),
+        ("http://a.b.localhost:3000", False, False),
+        ("http://localhost.example.com:3000", False, False),
+    ],
+)
+def test_browser_preflight_allows_preview_localhost_names_only_without_secure_cookies(origin, cookie_secure, allowed):
+    """Worktree previews serve the frontend from a per-checkout localhost name and use plain cookies."""
+    with _client(start_background=False, settings=_settings(cookie_secure=cookie_secure)) as client:
+        response = client.options(
+            "/optimize/options",
+            headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+        )
+
+        assert (response.headers.get("access-control-allow-origin") == origin) is allowed
 
 
 def test_browser_preflight_allows_the_authorization_header():

@@ -115,8 +115,8 @@ Module and deployment guides:
 - Backend deployment (Docker Compose, tunnel, Sentry, reports): [docker/README.md](https://github.com/j3soon/nurse-scheduling/blob/dev/docker/README.md)
 
 Local optimization development needs no environment variables. The AI backend reads
-`docker/.env` (copied from the tracked `docker/.env.example`) for its provider
-and sandbox settings.
+`docker/.env` for its provider and sandbox settings. Copy the lines that you
+change from the tracked `docker/.env.example`.
 
 ### Windows (PowerShell)
 
@@ -180,7 +180,20 @@ Build and enter the CPU or GPU development container from the main clone.
 ```
 
 Omit `--build` to reuse the image. Add `--x11` to forward the display for
-interactive Playwright. The launcher keeps coding tool state in `~/docker`.
+interactive Playwright.
+
+The container runs as the account `user`, which has your host UID and GID and
+passwordless `sudo`. Files that the container creates in the clone therefore
+belong to you on the host. Rebuild with `--build` after you change the host
+account. Rootless Docker already maps container root to your account, so with
+rootless Docker the container keeps root.
+
+The launcher keeps coding tool state in `~/docker/user`. Containers that run as
+root, including those of other projects, keep theirs in `~/docker`. Earlier dev
+containers ran as root, so on the first run the launcher prints a command that
+copies their state from `~/docker`. When root-owned files remain in the clone
+or in `~/docker/user`, the launcher stops and prints a `sudo chown` command
+that gives them to your account.
 
 After entering a container, use the [Core](#core) commands to run the CLI or
 the [Web Backend](#web-backend) commands to start a server. Use the GPU image
@@ -197,7 +210,9 @@ dev container:
 Open the printed frontend URL when the services are ready. Select the printed
 AI server URL in **AI Assistant**. Ctrl+C stops the app servers and leaves
 PostgreSQL running. Use `DEV_FRONTEND_PORT`, `DEV_OPTIMIZER_PORT`, and
-`DEV_AI_PORT` for a checkout that needs different ports.
+`DEV_AI_PORT` for a checkout that needs different ports. To run the app of
+several checkouts at the same time, use the preview in
+[Concurrent agent worktrees](#concurrent-agent-worktrees) instead.
 
 The AI backend uses the optimizer that this script starts, even when the AI
 environment file sets `AI_OPTIMIZER_BASE_URL`. To use that optimizer in
@@ -215,7 +230,10 @@ Unix socket and keeps its data in `artifacts/dev-postgres/` across container
 rebuilds. The CPU and GPU images ship different PostgreSQL major versions, and
 a database runs only with its own version. Each version therefore keeps
 separate chat history in a subdirectory named after the version, such as
-`artifacts/dev-postgres/pg16/`.
+`artifacts/dev-postgres/pg16/`. A database also accepts only the account that
+created it. The container account therefore keeps its chat history in a
+subdirectory such as `pg16-user/`. Chat history from earlier dev containers
+that ran as root stays in `pg16/`.
 
 Stop the database with `./scripts/start_postgres.sh --stop`. Its data stays in
 place. A lock lets only one server use the data, even when several dev
@@ -241,7 +259,8 @@ Add `--build` to build the image first.
 
 Open the printed pairing URL on the host. For remote access, see
 [T3 Connect](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md#t3-connect-recommended).
-T3 Code state persists in `~/docker/.t3`.
+T3 Code state persists in `~/docker/user/.t3`, or in `~/docker/.t3` when the
+container runs as root.
 
 ### Concurrent agent worktrees
 
@@ -266,27 +285,46 @@ older Git clients cannot use the repository until they are upgraded.
 
 Use one agent per worktree. Install frontend dependencies inside each checkout
 with `bun install --frozen-lockfile`. Core packages are already installed in
-the dev container. Keep build output separate and use distinct ports for local
-servers. Load credentials from the main clone's ignored `docker/.env`. The
-helper copies the main clone's ignored `docker/.env.staging` into the new
-checkout when that file exists.
+the dev container. Keep build output separate. Load credentials from the main
+clone's ignored `docker/.env`. The helper copies the main clone's ignored
+`docker/.env.staging` into the new checkout when that file exists.
+
+To try the app of a checkout in the browser, run this in the checkout:
+
+```sh
+./scripts/preview_worktree.py up
+```
+
+The script starts the frontend, optimizer, and AI backend of that checkout on
+free ports under its own name, such as `http://fix-api-123456789abc.localhost:24310`.
+Several checkouts can run side by side. The app already uses
+the preview optimizer and AI backend, and the AI Assistant has the access
+token. The AI backend uses only the AI provider and E2B settings, from
+`docker/.env.staging` when it exists and from `docker/.env` otherwise. Run `./scripts/preview_worktree.py status` to check whether the preview
+matches the checkout, and `./scripts/preview_worktree.py down` to stop it. The
+[preview skill](https://github.com/j3soon/nurse-scheduling/blob/dev/skills/preview-worktree/SKILL.md)
+describes Compose mode on the host and troubleshooting.
 
 Review the agent's commits before integrating them. From the main clone:
 
 ```sh
 git merge --no-ff fix/api -m "Merge reviewed API fix"
 ./scripts/remove_worktree.sh fix/api
-# Delete the branch only after its changes have been integrated.
-git branch -d fix/api
 ```
 
-`remove_worktree.sh` removes a clean checkout only when `dev` contains every
-commit of its branch. Pass `--base REF` to check another ref, such as
-`FETCH_HEAD` after a fetch. The script also compares the checkout's
+`remove_worktree.sh` removes a clean checkout and deletes its branch only when
+`dev` contains every commit of the branch or the same change. For cherry-picks,
+the script also checks that merging the branch would leave the base tree
+unchanged. Pass `--base REF` to check another ref, such as `FETCH_HEAD` after
+a fetch. The script also compares the checkout's
 `docker/.env.staging` with the main clone. If the checkout changed that file,
 the script lists the changed setting names without their values and stops with
 exit code 3. Rerun it with `--update-env-staging` to copy the checkout's file to
 the main clone, or with `--keep-env-staging` to leave the main copy unchanged.
+When the checkout keeps AI chat history in `artifacts/dev-postgres`, for
+example after a preview, the script stops with exit code 4. Stop that server with
+`./scripts/start_postgres.sh --stop`. Then move the directory to keep the
+history, or rerun the script with `--delete-chat-history`.
 
 ### Web Frontend
 

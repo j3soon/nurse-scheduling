@@ -125,11 +125,11 @@ local image when needed:
 BENCHMARK_IMAGE=custom-benchmark:tag ./scripts/run_performance_benchmark.sh
 ```
 
-If the default image does not exist, build it with the repository's existing
-development Dockerfile:
+If the default image does not exist, build it for your host UID and GID with
+the dev container launcher:
 
 ```sh
-docker build -f docker/Dockerfile.dev -t j3soon/nurse-scheduling:dev .
+./scripts/run_dev_container.sh --build -- true
 ```
 
 The primary score uses elapsed time to the fixed top objective threshold of

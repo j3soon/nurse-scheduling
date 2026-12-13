@@ -293,9 +293,9 @@ Create a local configuration file. The real `docker/.env` file is ignored by Git
 
 ```sh
 cp docker/.env.example docker/.env
-# Review and update the AI values. Set AI_COOKIE_SECURE=0 for plain HTTP localhost.
-# Set AI_AUTH_REQUIRED=false and leave AI_AUTH_TOKEN and AI_AUTH_TOKENS empty only
-# for intentional local no-auth use.
+# Set the AI values, then delete the lines that you did not change.
+# Keep AI_AUTH_REQUIRED=true and set AI_AUTH_TOKEN, or delete AI_AUTH_REQUIRED
+# and leave the AI keys unset only for intentional local no-auth use.
 ```
 
 Start the AI backend and frontend in separate terminals:
@@ -326,12 +326,12 @@ cp docker/.env.example docker/.env
 ```
 
 Review the AI Assistant block in `docker/.env`. Set the provider URL, API key,
-model, and other settings for your environment. Set `AI_COOKIE_SECURE=0` for
-plain HTTP on `localhost`, because `docker/.env.example` sets `AI_COOKIE_SECURE=1`
-for HTTPS deployments. For an authenticated service,
-also set one or more AI keys. To serve locally without auth, explicitly set
-`AI_AUTH_REQUIRED=false` and leave `AI_AUTH_TOKEN` and `AI_AUTH_TOKENS` empty.
-Then start the service:
+model, and other settings for your environment. Then delete the lines that you
+did not change. When they are unset, the launcher uses `AI_SANDBOX_BACKEND=e2b`
+and uses `AI_COOKIE_SECURE=0` for plain HTTP on `localhost`. For an
+authenticated service, keep `AI_AUTH_REQUIRED=true` and set one or more AI keys.
+To serve locally without auth, delete `AI_AUTH_REQUIRED` and leave
+`AI_AUTH_TOKEN` and `AI_AUTH_TOKENS` unset. Then start the service:
 
 ```sh
 ./scripts/start_ai_backend.sh
@@ -339,7 +339,10 @@ curl http://localhost:8001/health
 ```
 
 The launcher reads `docker/.env` automatically. Set `AI_ENV_FILE` to load
-another path. Port `8001` avoids the normal backend on `8000`. Use another port
+another path. Exported shell variables take precedence over the file, as in
+Docker Compose. The launcher ignores the file's `SENTRY_ENVIRONMENT`, which
+names the Compose deployment, and reports errors as `development` unless you
+export another value. Port `8001` avoids the normal backend on `8000`. Use another port
 for a local documentation server when both services run at the same time. The
 documented local Zensical port is `8003`.
 
@@ -536,7 +539,7 @@ cleaned while the AI service is offline.
 | `AI_OPTIMIZER_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for one optimizer API request or result download. |
 | `AI_OPTIMIZER_DEFAULT_TIMEOUT_SECONDS` | `300` | Optimizer time limit sent when the assistant omits one. Docker Compose derives it from `OPTIMIZE_DEFAULT_TIMEOUT_SECONDS`. |
 | `AI_OPTIMIZER_RESULT_CACHE_BYTES` | `256000000` | Maximum total optimizer workbook bytes retained by one AI process. Oldest results are evicted first. |
-| `AI_SANDBOX_BACKEND` | Required | Sandbox provider. Currently `e2b`. |
+| `AI_SANDBOX_BACKEND` | Required (`e2b` in the launcher and Docker) | Sandbox provider. Currently `e2b`. |
 | `E2B_API_KEY` | Required for E2B | E2B Cloud credential used only by the trusted application. |
 | `E2B_TEMPLATE` | `nurse-scheduling-ai-sandbox` | Prebuilt E2B template alias. |
 | `AI_SANDBOX_COMMAND_TIMEOUT_SECONDS` | `60` | Default and maximum deadline for one shell command. |
@@ -548,7 +551,7 @@ cleaned while the AI service is offline.
 | `AI_SANDBOX_CONTROL_REQUEST_TIMEOUT_SECONDS` | `2` | Deadline for each foreground auto-resume attempt and the E2B request timeout for destruction. |
 | `AI_SANDBOX_REAPER_INTERVAL_SECONDS` | `30` | Interval for reconciling overdue running or paused E2B sandboxes owned by this application. |
 | `AI_BACKEND_PORT` | `8001` | Port used by the development launcher. |
-| `AI_COOKIE_SECURE` | `0` in the launcher when unset (`1` in `docker/.env.example`) | Use `0` for local HTTP and `1` for public HTTPS. Secure deployments use `SameSite=None` so approved cross-site frontends can retain session ownership. |
+| `AI_COOKIE_SECURE` | `1` (`0` in the launcher) | Use `0` for local HTTP and `1` for public HTTPS. Secure deployments use `SameSite=None` so approved cross-site frontends can retain session ownership. |
 | `AI_SESSION_TTL_SECONDS` | `2592000` | Idle session lifetime. Session activity renews it. |
 | `AI_MAX_SESSIONS` | `1000` | Maximum process-local sessions. With PostgreSQL, a new or restored session unloads the least recently used idle session instead of getting HTTP 429. Its stored uploads, generated ZIPs, and optimizer files remain in PostgreSQL and load again on demand. A session stays loaded while a response, optimizer run, or recovery write is unfinished, and after a failed save until a later save succeeds. |
 | `AI_MAX_SESSION_BYTES` | `1073741824` | Retained-byte budget across live sessions, including chat text, uploads, and generated downloads. It includes every active attachment and pending file write. New sessions, uploads, Schedule Spec updates, and queued steering that would exceed it get HTTP 429. A completed turn keeps its exchanges. Further input is refused while capacity is exhausted. Size the process above this budget plus the newest turn of each session. |
@@ -725,28 +728,24 @@ may coexist during migration.
 
 ### Run in the development container
 
-Build the existing all-in-one development image from the repository root:
+Build and enter the all-in-one development image from the repository root.
+The launcher builds it for your host UID and GID:
 
 ```sh
-docker build -f docker/Dockerfile.dev -t nurse-scheduling:dev .
-docker run --rm -it \
-  --name nurse-scheduling-dev \
-  --network=host \
-  --env-file docker/.env \
-  -v "$(pwd):/app" \
-  nurse-scheduling:dev
+./scripts/run_dev_container.sh --build
 ```
 
-Start the AI backend inside the container:
+Start the AI backend inside the container. It reads `docker/.env`:
 
 ```sh
 ./scripts/start_ai_backend.sh
 ```
 
-Start the frontend from another host terminal:
+Start the frontend from another host terminal. Replace `CONTAINER` with the
+name that `docker ps` shows:
 
 ```sh
-docker exec -it -w /app nurse-scheduling-dev \
+docker exec -it -w /app CONTAINER \
   ./scripts/start_frontend.sh --hostname 0.0.0.0
 ```
 

@@ -16,6 +16,15 @@ Variables that must be set before the first start:
 
 Notable optional variables: `SENTRY_BACKEND_DSN` (an unset DSN keeps the shared development project), `SENTRY_ENVIRONMENT`, `DISABLE_SENTRY`, `DIAGNOSTIC_TARGET_URL` and the other `DIAGNOSTIC_*` values, `USAGE_REPORT_TRANSPORT` with the Mailgun values, and the `OPTIMIZE_*` allowlist. Local optimization development needs no environment variables.
 
+Keep only the settings that you change in `.env` and `.env.staging`. For most
+settings, Compose passes a value to a service only when the file sets it. The
+service otherwise uses its code default. A copied default would hide later
+changes to that code default. Compose sets its own default only for deployment
+choices, such as `API_AUTH_REQUIRED=true`. To change a setting, copy its line
+from the example file. To return to the code default, delete the line. Compose
+passes a blank `NAME=` to the service as an empty value, and a number or a
+choice, such as `AI_MAX_SESSIONS`, then stops the service at startup.
+
 ## Cloudflare Tunnel
 
 - Create a [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/setup/).
@@ -322,7 +331,8 @@ cp .env.example .env
 ```
 
 Fill in the settings described in [Environment](#environment) before starting
-Compose. Run the remaining commands from `docker/`.
+Compose. Then delete the lines that you did not change. Run the remaining
+commands from `docker/`.
 
 The production API image uses `Dockerfile.api` and clones the latest `dev`
 branch from GitHub in a temporary build stage. The build records a clean
@@ -358,6 +368,7 @@ Cloudflare Tunnel token:
 ```sh
 cp .env.staging.example .env.staging
 # Set the tunnel token, backend auth keys, and diagnostic target in .env.staging.
+# Then delete the lines that match .env.example.
 APP_VERSION="$(git -C .. describe --tags --always --dirty)" \
   docker compose --env-file .env.staging -f compose.backend.yml up -d --build
 ```
@@ -389,47 +400,44 @@ docker compose --env-file .env.staging -f compose.backend.yml down
 ## GPU deployment
 
 Use a Linux Docker host with an NVIDIA GPU, a driver compatible with CUDA 13.3,
-the NVIDIA Container Toolkit, and Docker Compose 2.20.3 or later. The GPU stack
-uses the Redis-backed configuration and assigns one NVIDIA GPU to the optimizer.
+the NVIDIA Container Toolkit, and Docker Compose 2.21.0 or later. Earlier
+versions do not pass the chosen environment file to the included Compose files.
+The GPU stack uses the Redis-backed configuration and assigns one NVIDIA GPU to
+the optimizer.
 The three Uvicorn workers share access to that GPU. The other services use the
 standard images.
 
-For a new GPU production deployment, run this command from `docker/`.
+The GPU stack reads the same `.env` or `.env.staging` file as the CPU stack.
+`compose.backend.gpu.yml` adds `compose.gpu.override.yml`, which builds the
+cuOpt image and makes `pulp/cuopt` the default solver. An environment file that
+sets `OPTIMIZE_SOLVERS` or `OPTIMIZE_DEFAULT_SOLVER` replaces that choice, so
+leave both unset.
+
+To switch an existing production stack, stop it and start the GPU stack. The
+GPU stack uses the same production project name and reuses its Redis and
+PostgreSQL volumes. Run these commands from `docker/`.
 
 ```sh
-cp .env.gpu.example .env.gpu
-```
-
-Set the tunnel token, backend and AI credentials, and sandbox settings described
-in [Environment](#environment). When switching an existing production stack,
-carry over its settings from `.env`, keep its Compose project name, and set
-`OPTIMIZE_SOLVERS=ortools/cp-sat,pulp/cuopt` and `OPTIMIZE_DEFAULT_SOLVER=pulp/cuopt`
-in `.env.gpu`. Stop the existing stack with
-`docker compose --env-file .env -f compose.backend.yml down` before starting
-the GPU stack. The GPU stack defaults to the same production project name
-and reuses its Redis and PostgreSQL volumes.
-
-```sh
-docker compose --env-file .env.gpu -f compose.backend.gpu.yml up -d --build
-docker compose --env-file .env.gpu -f compose.backend.gpu.yml exec api \
+docker compose --env-file .env -f compose.backend.yml down
+docker compose --env-file .env -f compose.backend.gpu.yml up -d --build
+docker compose --env-file .env -f compose.backend.gpu.yml exec api \
   curl -fsS http://127.0.0.1:8000/ready
 ```
 
 The production GPU image builds from `dev` on GitHub. To build and test the
-current checkout, create `.env.gpu.staging` from the example.
-
-```sh
-cp .env.gpu.staging.example .env.gpu.staging
-```
-
-Fill in the staging credentials, including the staging-only tunnel token.
-The staging settings use a separate Compose project and E2B template alias
-from production.
+current checkout, use `.env.staging`. Its `API_GPU_DOCKERFILE` setting selects
+the staging GPU image. The staging settings use a separate Compose project and
+E2B template alias from production.
 
 ```sh
 APP_VERSION="$(git -C .. describe --tags --always --dirty)" \
-  docker compose --env-file .env.gpu.staging -f compose.backend.gpu.yml up -d --build
+  docker compose --env-file .env.staging -f compose.backend.gpu.yml up -d --build
 ```
+
+Earlier versions kept GPU settings in separate `.env.gpu` and `.env.gpu.staging`
+files. Move their settings to `.env` and `.env.staging`, except
+`OPTIMIZE_SOLVERS` and `OPTIMIZE_DEFAULT_SOLVER`. Add
+`API_GPU_DOCKERFILE=docker/Dockerfile.api.gpu.staging` to `.env.staging`.
 
 Use the same environment file and `compose.backend.gpu.yml` for `ps`, `logs`,
 and `down`. To prefetch the base images for a GPU build from the repository

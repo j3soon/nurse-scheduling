@@ -3,14 +3,14 @@
 # This file is mostly AI generated.
 set -euo pipefail
 
-if [[ $# != 1 ]] || [[ $1 != up && $1 != down && $1 != logs ]]; then
-    echo "Usage: $0 {up|down|logs}" >&2
+if [[ $# != 1 ]] || [[ $1 != up && $1 != down && $1 != logs && $1 != config-id ]]; then
+    echo "Usage: $0 {up|down|logs|config-id}" >&2
     exit 2
 fi
 
 repo_root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-checkout_id="$(printf '%s' "$repo_root" | sha256sum | cut -c1-12)"
-export COMPOSE_PROJECT_NAME="nurse-browser-e2e-${BROWSER_E2E_PROJECT:-$checkout_id}"
+checkout_id="${BROWSER_E2E_PROJECT:-$(printf '%s' "$repo_root" | sha256sum | cut -c1-12)}"
+export COMPOSE_PROJECT_NAME="nurse-browser-e2e-$checkout_id"
 export API_BUILD_CONTEXT="$repo_root"
 export API_DOCKERFILE=docker/Dockerfile.api.staging
 export APP_VERSION
@@ -44,4 +44,9 @@ case "$1" in
         ;;
     down) "${compose[@]}" down --volumes ;;
     logs) "${compose[@]}" logs --no-color --tail 80 frontend nginx api ai postgres redis ;;
+    config-id)
+        # Hash the resolved frontend project and its dependencies without printing settings.
+        "${compose[@]}" config --format json frontend |
+            python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+        ;;
 esac

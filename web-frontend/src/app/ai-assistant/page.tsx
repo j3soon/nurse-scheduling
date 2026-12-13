@@ -53,7 +53,7 @@ import yaml from 'js-yaml';
 import { retentionLabel } from './chatPresentation';
 import OptimizationElapsed from './OptimizationElapsed';
 
-import { AiCapabilities, DEFAULT_SESSION_RETENTION_SECONDS, LOCAL_AI_API_URL, PRODUCTION_AI_API_URL, cancelOptimization, finishOptimizationNow, getChatExportUrl, downloadOptimization, downloadGeneratedZip, getAiBaseUrl, getCapabilities, getBackendVersion, isOfficialAiEndpoint, normalizeAiEndpoint } from './aiClient';
+import { AiCapabilities, DEFAULT_SESSION_RETENTION_SECONDS, LOCAL_AI_API_URL, PRODUCTION_AI_API_URL, cancelOptimization, finishOptimizationNow, getChatExportUrl, downloadOptimization, downloadGeneratedZip, getAiBaseUrl, getCapabilities, getBackendVersion, getDevelopmentAiToken, isOfficialAiEndpoint, normalizeAiEndpoint } from './aiClient';
 
 import { messageId } from './assistantEvents';
 
@@ -131,6 +131,11 @@ declare global {
   }
 }
 
+function authEndpointKey(endpoint: string): string {
+  const trimmed = endpoint.trim();
+  return trimmed.startsWith('/') ? trimmed : normalizeAiEndpoint(trimmed) || trimmed;
+}
+
 function readStoredAuthTokens(): Record<string, string> {
   try {
     const stored = window.localStorage.getItem(AI_AUTH_STORAGE_KEY);
@@ -148,7 +153,7 @@ function readStoredAuthTokens(): Record<string, string> {
     ) {
       tokens[parsed.endpoint] = parsed.token.trim();
     }
-    return tokens;
+    return Object.fromEntries(Object.entries(tokens).map(([endpoint, token]) => [authEndpointKey(endpoint), token]));
   } catch {
     return {};
   }
@@ -351,7 +356,8 @@ export default function AiAssistantPage() {
     } catch {
       // Unreadable storage keeps the defaults rather than blocking the page.
     }
-    let endpoint = getAiBaseUrl();
+    const defaultEndpoint = getAiBaseUrl();
+    let endpoint = defaultEndpoint;
     try {
       const storedEndpoint = window.localStorage.getItem(AI_SERVER_STORAGE_KEY);
       const normalizedEndpoint = storedEndpoint === '/ai' ? storedEndpoint : normalizeAiEndpoint(storedEndpoint ?? '');
@@ -366,11 +372,17 @@ export default function AiAssistantPage() {
       setBackendVersion(storedConversation.backendVersion);
     }
     const storedTokens = readStoredAuthTokens();
-    const storedToken = storedTokens[endpoint] ?? null;
-    authTokensRef.current = storedTokens;
+    const developmentToken = getDevelopmentAiToken();
+    // Keep a development token in memory. Each start of the development server creates a new token, so it replaces a
+    // token that storage kept for the same endpoint from an earlier start.
+    authTokensRef.current = developmentToken === null
+      ? storedTokens
+      : { ...storedTokens, [authEndpointKey(defaultEndpoint)]: developmentToken };
+    const endpointKey = authEndpointKey(endpoint);
+    const token = authTokensRef.current[endpointKey] ?? null;
     setAiEndpoint(endpoint);
-    setAuthToken(storedToken);
-    setRememberAuthToken(storedToken !== null);
+    setAuthToken(token);
+    setRememberAuthToken(token !== null && storedTokens[endpointKey] === token);
     setIsClientReady(true);
     const firefoxVersionMatch = navigator.userAgent.match(/Firefox\/(\d+)/);
     const detectedFirefoxVersion = firefoxVersionMatch === null
@@ -587,15 +599,16 @@ export default function AiAssistantPage() {
     setIsEditingAuthToken(false);
     setAuthRejected(false);
     setError(null);
-    authTokensRef.current[aiEndpoint] = token;
+    const endpointKey = authEndpointKey(aiEndpoint);
+    authTokensRef.current[endpointKey] = token;
     try {
       if (remember) {
         const storedTokens = readStoredAuthTokens();
-        storedTokens[aiEndpoint] = token;
+        storedTokens[endpointKey] = token;
         persistAuthTokens(storedTokens);
       } else {
         const storedTokens = readStoredAuthTokens();
-        delete storedTokens[aiEndpoint];
+        delete storedTokens[endpointKey];
         persistAuthTokens(storedTokens);
       }
     } catch {
@@ -609,10 +622,11 @@ export default function AiAssistantPage() {
     setIsEditingAuthToken(false);
     setAuthRejected(false);
     setError(null);
-    delete authTokensRef.current[aiEndpoint];
+    const endpointKey = authEndpointKey(aiEndpoint);
+    delete authTokensRef.current[endpointKey];
     try {
       const storedTokens = readStoredAuthTokens();
-      delete storedTokens[aiEndpoint];
+      delete storedTokens[endpointKey];
       persistAuthTokens(storedTokens);
     } catch {
       // The in-memory token is still forgotten when storage is unavailable.
@@ -625,7 +639,8 @@ export default function AiAssistantPage() {
       setServerError(t("Enter a valid HTTP or HTTPS AI server URL."));
       return;
     }
-    const token = authTokensRef.current[endpoint] ?? null;
+    const endpointKey = authEndpointKey(endpoint);
+    const token = authTokensRef.current[endpointKey] ?? null;
     setAiEndpoint(endpoint);
     if (endpoint !== aiEndpoint) {
       setSelection(undefined);
@@ -636,7 +651,8 @@ export default function AiAssistantPage() {
       setBackendVersion(undefined);
     }
     setAuthToken(token);
-    setRememberAuthToken(readStoredAuthTokens()[endpoint] !== undefined);
+    const storedToken = readStoredAuthTokens()[endpointKey];
+    setRememberAuthToken(storedToken !== undefined && storedToken === token);
     setAuthRejected(false);
     setServerError(null);
     setCapabilitiesErrorEndpoint(null);
@@ -1277,8 +1293,17 @@ export default function AiAssistantPage() {
       )}
 
       {capabilitiesErrorEndpoint && (
-        <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          {t("Could not load AI capabilities from {value0}. Check that the AI backend is reachable from this browser.", { value0: capabilitiesErrorEndpoint })}
+        <div role="alert" className="mb-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="min-w-0 sm:flex-1">
+            {t("Could not load AI capabilities from {value0}. Check that the AI backend is reachable from this browser. If the backend was restarting, wait a moment, then reload the page.", { value0: capabilitiesErrorEndpoint })}
+          </span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
+          >
+            {t("Reload page")}
+          </button>
         </div>
       )}
 

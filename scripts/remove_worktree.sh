@@ -8,7 +8,8 @@ set -euo pipefail
 usage() {
   echo 'Usage: scripts/remove_worktree.sh TYPE/NAME [--base REF] [--update-env-staging | --keep-env-staging]'
   echo '       [--delete-chat-history]'
-  echo 'Remove .worktrees/TYPE/NAME after checking that REF (default: dev) contains every branch commit.'
+  echo 'Remove .worktrees/TYPE/NAME and delete its branch after checking that REF (default: dev)'
+  echo 'contains every branch commit or the same change, such as a cherry-pick.'
   echo 'Exit 3 without removing anything when the checkout changed docker/.env.staging.'
   echo 'Then rerun with --update-env-staging to copy that file to the main clone,'
   echo 'or with --keep-env-staging to leave the main copy unchanged.'
@@ -18,7 +19,7 @@ usage() {
 }
 
 branch=''
-base_ref=dev
+base_ref=''
 env_choice=''
 delete_chat_history=false
 while (($#)); do
@@ -78,18 +79,66 @@ if [[ $current != "$branch" ]]; then
   echo "The checkout is on '${current:-detached HEAD}', not $branch." >&2
   exit 2
 fi
-if ! git rev-parse --verify --quiet --end-of-options "$base_ref^{commit}" > /dev/null; then
+base_revision=${base_ref:-refs/heads/dev}
+base_ref=${base_ref:-dev}
+if ! base_tip="$(git rev-parse --verify --quiet --end-of-options "$base_revision^{commit}")"; then
   echo "Unknown base ref: $base_ref" >&2
   exit 2
 fi
+branch_ref="refs/heads/$branch"
+branch_tip="$(git rev-parse --verify "$branch_ref")"
 
-unmerged="$(git log --oneline "$base_ref..$branch" --)"
-if [[ -n $unmerged ]]; then
-  printf '%s does not contain these %s commits:\n%s\n' "$base_ref" "$branch" "$unmerged" >&2
+# git cherry marks with + each branch commit whose change REF does not contain.
+cherry="$(git cherry "$base_tip" "$branch_tip")"
+unmerged=()
+same=()
+while read -r marker commit; do
+  case "$marker" in
+    +) unmerged+=("$commit") ;;
+    -) same+=("$commit") ;;
+  esac
+done <<< "$cherry"
+# git cherry ignores whitespace. Check each commit that it marks with - against
+# the exact changes in REF, so that a lost indentation change keeps the branch.
+if [[ -n ${same[0]-} ]]; then
+  base_ids="$(git log -p --no-merges --no-color --no-ext-diff --no-textconv "$branch_tip..$base_tip" |
+    git patch-id --verbatim | cut -d' ' -f1)"
+  for commit in "${same[@]}"; do
+    id="$(git show --no-color --no-ext-diff --no-textconv "$commit" | git patch-id --verbatim | cut -d' ' -f1)"
+    if [[ -z $id ]] || ! grep -qxF -- "$id" <<< "$base_ids"; then
+      unmerged+=("$commit")
+    fi
+  done
+fi
+# git cherry skips merge commits. Accept a merge only when its tree matches the
+# automatic merge of its two parents, so that it adds no change of its own.
+merges="$(git rev-list --merges --parents "$base_tip..$branch_tip")"
+while read -r merge first second extra; do
+  [[ -n $merge ]] || continue
+  if [[ -n $extra ]] ||
+    ! auto_merge="$(git merge-tree --write-tree "$first" "$second" 2> /dev/null)" ||
+    [[ "${auto_merge%%$'\n'*}" != "$(git rev-parse "$merge^{tree}")" ]]; then
+    unmerged+=("$merge")
+  fi
+done <<< "$merges"
+if [[ -n ${unmerged[0]-} ]]; then
+  printf '%s does not contain these %s commits:\n' "$base_ref" "$branch" >&2
+  git log --oneline --no-walk "${unmerged[@]}" >&2
   echo 'Integrate them first. Pass --base FETCH_HEAD after fetching dev when the local dev is behind.' >&2
   exit 1
 fi
-if [[ -n "$(git -C "$worktree_path" status --porcelain)" ]]; then
+# Patch IDs omit line numbers. Merging must leave the base tree unchanged.
+if [[ -n ${same[0]-} ]]; then
+  base_tree="$(git rev-parse "$base_tip^{tree}")"
+  if ! merged_tree="$(git merge-tree --write-tree "$base_tip" "$branch_tip" 2> /dev/null)" ||
+    [[ $merged_tree != "$base_tree" ]]; then
+    printf 'Integrating %s would change %s or require conflict resolution.\n' "$branch" "$base_ref" >&2
+    echo 'The checkout and branch were kept.' >&2
+    exit 1
+  fi
+fi
+checkout_status="$(git -C "$worktree_path" status --porcelain)"
+if [[ -n $checkout_status ]]; then
   echo "The checkout has uncommitted or untracked changes: $worktree_path" >&2
   exit 1
 fi
@@ -119,8 +168,8 @@ if [[ -e $postgres_dir ]]; then
   pid_file="$(find "$postgres_dir" -name postmaster.pid -print -quit 2> /dev/null || true)"
   if [[ -n $pid_file ]]; then
     echo "PostgreSQL still runs or did not stop cleanly: $pid_file" >&2
-    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+/data/postmaster\.pid$ ]]; then
-      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version.' >&2
+    if [[ ${pid_file#"$postgres_dir"/} =~ ^pg[0-9]+(-[^/]+)?/data/postmaster\.pid$ ]]; then
+      echo 'Run scripts/start_postgres.sh --stop in the checkout from a dev container with the same PostgreSQL version and account.' >&2
     else
       echo "Use pg_ctl to stop the server for ${pid_file%/postmaster.pid} in the dev container that started it." >&2
     fi
@@ -133,7 +182,13 @@ if ((uid != 0)); then
   blocked="$(find "$worktree_path" -type d \( ! -user "$uid" -o ! -perm -700 \) -print -quit 2> /dev/null || true)"
   if [[ -n $blocked ]]; then
     echo "This account cannot delete a directory in the checkout: $blocked" >&2
-    echo 'A dev container may have created it as root or postgres. Rerun this command in the container.' >&2
+    if [[ -O $blocked ]]; then
+      echo 'The account owns it but lacks permission. Restore the permissions in the checkout, then rerun:' >&2
+      printf '  chmod -R u+rwX %q\n' "$worktree_path" >&2
+    else
+      echo 'An earlier dev container that ran as root may have created it. Take ownership of the checkout, then rerun:' >&2
+      printf '  sudo chown -R %s:%s %q\n' "$uid" "$(id -g)" "$worktree_path" >&2
+    fi
     exit 1
   fi
 fi
@@ -213,6 +268,19 @@ else
   exit 3
 fi
 
+if [[ "$(git -C "$worktree_path" symbolic-ref --quiet HEAD)" != "$branch_ref" ||
+  "$(git rev-parse --verify "$branch_ref")" != "$branch_tip" ]]; then
+  echo 'The checkout branch changed during the merge check. The checkout and branch were kept.' >&2
+  exit 1
+fi
 git worktree remove -- "$worktree_path"
 rmdir -- "${worktree_path%/*}" 2> /dev/null || true
-printf 'Removed: %s\nDelete the branch when it is no longer needed: git branch -d %s\n' "$worktree_path" "$branch"
+printf 'Removed: %s\n' "$worktree_path"
+# Delete only the ref and commit that passed the merge check.
+if ! git update-ref --no-deref -d "$branch_ref" "$branch_tip"; then
+  printf 'Could not delete %s at the checked commit. The branch was kept.\n' "$branch" >&2
+  exit 1
+fi
+# Match git branch -d by removing the deleted branch's local settings. A branch can have none.
+git config --local --remove-section "branch.$branch" 2> /dev/null || true
+printf 'Deleted branch %s (was %s).\n' "$branch" "$(git rev-parse --short "$branch_tip")"

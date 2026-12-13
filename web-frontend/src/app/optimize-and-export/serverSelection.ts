@@ -91,23 +91,29 @@ export const SUPPORTED_BACKEND_API_VERSION = '0.2.0';
 export const SHOULD_DISABLE_PRODUCTION_BACKEND_API = process.env.NODE_ENV === 'test'
   || process.env.NEXT_PUBLIC_DISABLE_HOSTED_OPTIMIZE_API === '1';
 
-export function createBackendApiCandidates(disableHostedBackends: boolean): string[] {
-  return disableHostedBackends
+// BACKEND_API_CANDIDATES normalizes its configured entry at module load.
+const ENDPOINT_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
+
+export function createBackendApiCandidates(disableHostedBackends: boolean, configuredBackend = ''): string[] {
+  const hostedBackends = disableHostedBackends
     ? []
     : [PRODUCTION_BACKEND_API_URL, SECONDARY_BACKEND_API_URL];
+  // A build or development server can list its own backend first, so automatic selection prefers it.
+  const configured = normalizeEndpoint(configuredBackend);
+  return configured
+    ? [configured, ...hostedBackends.filter(endpoint => endpoint !== configured)]
+    : hostedBackends;
 }
 
 export const BACKEND_API_CANDIDATES = process.env.NODE_ENV === 'test'
   ? [LOCAL_BACKEND_API_URL]
-  : createBackendApiCandidates(SHOULD_DISABLE_PRODUCTION_BACKEND_API);
+  : createBackendApiCandidates(SHOULD_DISABLE_PRODUCTION_BACKEND_API, process.env.NEXT_PUBLIC_OPTIMIZE_API_URL);
 
 export function isOfficialBackendEndpoint(endpoint: string): boolean {
   const normalizedEndpoint = normalizeEndpoint(endpoint);
   return normalizedEndpoint === PRODUCTION_BACKEND_API_URL
     || normalizedEndpoint === SECONDARY_BACKEND_API_URL;
 }
-
-const ENDPOINT_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 
 function isLoopbackAuthority(authority: string): boolean {
   return authority === 'localhost'
@@ -128,6 +134,11 @@ export function normalizeEndpoint(endpoint: string): string {
   const trimmed = endpoint.trim();
   if (!trimmed) {
     return '';
+  }
+
+  // A path such as /optimizer names a backend behind the frontend's own origin.
+  if (/^\/(?!\/)/.test(trimmed)) {
+    return trimmed.replace(/\/+$/, '') || '/';
   }
 
   // Entering a bare host is a common mistake and the request would never reach a backend,

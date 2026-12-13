@@ -57,12 +57,6 @@ const MockAiHttpError = vi.hoisted(() => class AiHttpError extends Error {
     super(message);
   }
 });
-const mockNormalizeAiEndpoint = vi.hoisted(() => (endpoint: string) => {
-  const trimmed = endpoint.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  return /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-});
-
 vi.mock('@/app/ai-assistant/aiClient', async importOriginal => {
   const awaitClient = await importOriginal<typeof import('@/app/ai-assistant/aiClient')>();
   return ({
@@ -79,7 +73,8 @@ vi.mock('@/app/ai-assistant/aiClient', async importOriginal => {
   removeGeneratedZip: mockRemoveGeneratedZip,
   getUploads: mockGetUploads,
   removeUpload: mockRemoveUpload,
-  getAiBaseUrl: () => '/ai',
+  getAiBaseUrl: () => process.env.NEXT_PUBLIC_AI_API_URL ? awaitClient.getAiBaseUrl() : '/ai',
+  getDevelopmentAiToken: awaitClient.getDevelopmentAiToken,
   getCapabilities: mockGetCapabilities,
   getModels: mockGetModels,
   getSessionModelSelection: mockGetSessionModelSelection,
@@ -87,12 +82,10 @@ vi.mock('@/app/ai-assistant/aiClient', async importOriginal => {
   getChatExportUrl: mockGetChatExportUrl,
   getBackendVersion: mockGetBackendVersion,
   getSessionStatus: mockGetSessionStatus,
-  normalizeAiEndpoint: mockNormalizeAiEndpoint,
+  normalizeAiEndpoint: awaitClient.normalizeAiEndpoint,
   isAuthenticationError: awaitClient.isAuthenticationError,
   isOptimizationScorePoint: awaitClient.isOptimizationScorePoint,
-  isOfficialAiEndpoint: (endpoint: string) => (
-    endpoint === '/ai' || mockNormalizeAiEndpoint(endpoint) === 'https://api.nursescheduling.org/ai'
-  ),
+  isOfficialAiEndpoint: awaitClient.isOfficialAiEndpoint,
   queueMessage: mockQueueMessage,
   sendMessage: mockSendMessage,
   streamSessionEvents: mockStreamSessionEvents,
@@ -266,7 +259,6 @@ export {
   mockUseTabSwitchWarning,
   MockAiStaleRunError,
   MockAiHttpError,
-  mockNormalizeAiEndpoint,
   defaultCapabilities,
   runEvents,
 };

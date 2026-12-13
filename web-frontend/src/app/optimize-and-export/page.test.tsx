@@ -317,6 +317,13 @@ describe('backend endpoint normalization', () => {
     expect(normalizeEndpoint(input)).toBe(expected);
   });
 
+  it.each([
+    ['/optimizer', '/optimizer'],
+    ['/optimizer/', '/optimizer'],
+  ])('keeps a same-origin backend path: %s', (input, expected) => {
+    expect(normalizeEndpoint(input)).toBe(expected);
+  });
+
   it('leaves an empty value empty', () => {
     expect(normalizeEndpoint('')).toBe('');
     expect(normalizeEndpoint('   ')).toBe('');
@@ -333,6 +340,22 @@ describe('optimize backend server selection', () => {
 
   it('does not imply localhost access when hosted backends are disabled', () => {
     expect(createBackendApiCandidates(true)).toEqual([]);
+  });
+
+  it('lists a configured backend first', () => {
+    expect(createBackendApiCandidates(true, 'http://feature.localhost:20001/')).toEqual([
+      'http://feature.localhost:20001',
+    ]);
+    expect(createBackendApiCandidates(false, '/optimizer')).toEqual([
+      '/optimizer',
+      PRODUCTION_API_URL,
+      SECONDARY_API_URL,
+    ]);
+    expect(createBackendApiCandidates(false, `${SECONDARY_API_URL}/`)).toEqual([
+      SECONDARY_API_URL,
+      PRODUCTION_API_URL,
+    ]);
+    expect(createBackendApiCandidates(true, '/')).toEqual(['/']);
   });
 
   it('validates optimization option metadata', () => {
@@ -1137,6 +1160,22 @@ describe('OptimizeAndExportPage error handling', () => {
       expect.objectContaining({ method: 'GET' })
     ));
     expect(fetchMock).not.toHaveBeenCalledWith(`${LOCAL_API_URL}/info`, expect.anything());
+  });
+
+  it('requests server information and options from a same-origin root endpoint', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(url => respondWithHealthyBackend(String(url)));
+    window.localStorage.setItem('nurse-scheduling-optimize-server-options', JSON.stringify({
+      appVersion: 'frontend-test',
+      servers: [{ endpoint: '/' }],
+      selectedServerEndpoint: '/',
+    }));
+
+    render(<OptimizeAndExportPage />);
+
+    expect(await screen.findByText('Server: Online')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/info', expect.objectContaining({ method: 'GET' }));
+    expect(fetchMock).toHaveBeenCalledWith('/optimize/options', expect.objectContaining({ method: 'GET' }));
   });
 
   it('highlights custom server settings and disables Reset after restoring defaults', async () => {

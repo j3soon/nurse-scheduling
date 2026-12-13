@@ -1437,6 +1437,9 @@ def test_second_turn_keeps_only_system_message_at_beginning() -> None:
         ("https://nursescheduling.org", True),
         ("https://staging.nursescheduling.org", True),
         ("http://localhost:3000", True),
+        ("http://feat-preview.localhost:20000", False),
+        ("http://a.b.localhost:3000", False),
+        ("http://localhost.example.com:3000", False),
         ("http://192.168.0.117:3005", False),
         ("http://10.0.0.5:3000", False),
         ("http://172.20.0.3:3000", False),
@@ -1447,7 +1450,9 @@ def test_second_turn_keeps_only_system_message_at_beginning() -> None:
 )
 def test_ai_backend_allows_credentialed_requests_only_from_trusted_origins(origin: str, allowed: bool) -> None:
     # The secure owner cookie is SameSite=None, so any allowed origin could act with it.
-    client = AuthenticatedTestClient(create_test_app(settings=make_settings(), provider=FakeProvider()))
+    client = AuthenticatedTestClient(
+        create_test_app(settings=make_settings(cookie_secure=True), provider=FakeProvider())
+    )
 
     response = client.options(
         "/capabilities",
@@ -1456,6 +1461,26 @@ def test_ai_backend_allows_credentialed_requests_only_from_trusted_origins(origi
 
     assert (response.status_code == 200) is allowed
     assert (response.headers.get("access-control-allow-origin") == origin) is allowed
+
+
+@pytest.mark.parametrize(
+    ("origin", "allowed"),
+    [
+        ("http://feat-preview.localhost:20000", True),
+        ("http://a.b.localhost:3000", False),
+        ("http://localhost.example.com:3000", False),
+    ],
+)
+def test_ai_backend_allows_preview_localhost_names_only_without_secure_cookies(origin: str, allowed: bool) -> None:
+    # make_settings() uses plain cookies, as a worktree preview does.
+    client = AuthenticatedTestClient(create_test_app(settings=make_settings(), provider=FakeProvider()))
+
+    response = client.options(
+        "/capabilities",
+        headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+    )
+
+    assert (response.status_code == 200) is allowed
 
 
 def test_session_uuid_alone_does_not_bypass_browser_ownership() -> None:
@@ -1855,12 +1880,14 @@ def test_compose_exposes_the_ai_session_byte_budget(monkeypatch: pytest.MonkeyPa
     for name in ("compose.backend.yml", "compose.backend.memory.yml"):
         compose = yaml.safe_load((docker_dir / name).read_text("utf-8"))
         ai_environment = compose["services"]["ai"]["environment"]
-        assert ai_environment["AI_MAX_SESSION_BYTES"] == f"${{AI_MAX_SESSION_BYTES:-{default}}}", name
+        # Compose passes the setting through, so an unset value keeps the code default.
+        assert "AI_MAX_SESSION_BYTES" in ai_environment, name
+        assert ai_environment["AI_MAX_SESSION_BYTES"] is None, name
 
     reference_ai = [
         line for line in (docker_dir / ".env.example").read_text("utf-8").splitlines() if line.startswith("AI_")
     ]
-    for name in (".env.example", ".env.gpu.example", ".env.staging.example"):
+    for name in (".env.example", ".env.staging.example"):
         contents = (docker_dir / name).read_text("utf-8")
         assert re.search(rf"(?m)^AI_MAX_SESSION_BYTES={default}$", contents), name
         assert [line for line in contents.splitlines() if line.startswith("AI_")] == reference_ai, name
@@ -2142,15 +2169,9 @@ def test_backend_proxy_read_timeout_outlasts_every_default_turn_deadline(monkeyp
     monkeypatch.delenv("AI_SANDBOX_TURN_TIMEOUT_SECONDS", raising=False)
     docker_dir = Path(__file__).resolve().parents[2] / "docker"
     turn_deadlines = {"AiSettings.from_env": AiSettings.from_env().sandbox_turn_timeout_seconds}
-    for name in (
-        "compose.backend.yml",
-        "compose.backend.memory.yml",
-        ".env.example",
-        ".env.gpu.example",
-        ".env.staging.example",
-    ):
-        # Matches both `AI_SANDBOX_TURN_TIMEOUT_SECONDS=N` and `${AI_SANDBOX_TURN_TIMEOUT_SECONDS:-N}`.
-        values = re.findall(r"AI_SANDBOX_TURN_TIMEOUT_SECONDS(?:=|:-)(\d+)", (docker_dir / name).read_text("utf-8"))
+    # Compose passes the setting through, so the code default covers an unset value.
+    for name in (".env.example", ".env.staging.example"):
+        values = re.findall(r"(?m)^AI_SANDBOX_TURN_TIMEOUT_SECONDS=(\d+)$", (docker_dir / name).read_text("utf-8"))
         assert values, f"{name} no longer sets a default AI_SANDBOX_TURN_TIMEOUT_SECONDS"
         turn_deadlines[name] = max(float(value) for value in values)
 

@@ -36,3 +36,5 @@ jobs:
         run: cd core && ruff format --check nurse_scheduling tests
       - name: Lint core Python with Ruff
         run: cd core && ruff check nurse_scheduling tests
+      - name: Lint other Python with the core Ruff settings
+        run: git ls-files -z -- '*.py' ':!:core/' ':!:thirdparty/' | xargs -0 ruff check --config core/pyproject.toml

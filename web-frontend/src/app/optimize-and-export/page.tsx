@@ -348,7 +348,8 @@ function buildApiUrl(endpoint: string, path: string): string {
   if (path.startsWith('http://') || path.startsWith('https://')) {
     return path;
   }
-  return `${normalizeEndpoint(endpoint)}${path.startsWith('/') ? path : `/${path}`}`;
+  const base = normalizeEndpoint(endpoint).replace(/\/$/, '');
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 async function fetchServerInfo(
@@ -356,7 +357,7 @@ async function fetchServerInfo(
   timeoutMs = HEALTH_CHECK_TIMEOUT_MS,
   signal?: AbortSignal,
 ): Promise<ServerInfoProbeResult> {
-  const result = await fetchJsonWithTimeout(`${endpoint}/info`, timeoutMs, signal);
+  const result = await fetchJsonWithTimeout(buildApiUrl(endpoint, '/info'), timeoutMs, signal);
   if (result.kind === 'http-error') {
     return {
       status: 'offline',
@@ -486,7 +487,7 @@ async function fetchOptimizationOptions(
   signal?: AbortSignal,
 ): Promise<OptimizationOptionsResult> {
   const result = await fetchJsonWithTimeout(
-    `${endpoint}/optimize/options`,
+    buildApiUrl(endpoint, '/optimize/options'),
     timeoutMs,
     signal,
     buildAuthHeaders(token),
