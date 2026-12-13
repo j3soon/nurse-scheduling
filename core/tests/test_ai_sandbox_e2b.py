@@ -23,6 +23,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock
 
@@ -114,6 +115,11 @@ async def wait_for_state(e2b_backend: E2BSandboxBackend, state: E2BSandboxState)
     async with asyncio.timeout(1):
         while e2b_backend.lifecycle_state is not state:
             await asyncio.sleep(0.001)
+
+
+def clock_command_result(command: str, **_kwargs):
+    timestamp = command.split("@", 1)[1].split()[0]
+    return SimpleNamespace(stdout=f"{timestamp}\n{timestamp}\n", exit_code=0)
 
 
 @pytest.mark.parametrize("run_seconds", [12.1, 21600])
@@ -829,6 +835,247 @@ def test_next_operation_resumes_the_same_sandbox_once_before_running():
     assert metrics.pause_count >= 1
     assert metrics.resume_count == 1
     assert metrics.resume_wait_seconds >= 0
+
+
+def test_simulated_clock_advances_across_repeated_resumes(monkeypatch):
+    timestamp = datetime(2026, 10, 31, 23, 59, 58, tzinfo=UTC).timestamp()
+    monotonic_time = 500.0
+    monkeypatch.setattr(
+        e2b_module, "time", SimpleNamespace(monotonic=lambda: monotonic_time, perf_counter=lambda: monotonic_time)
+    )
+
+    async def exercise():
+        nonlocal monotonic_time
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(timestamp)
+        for elapsed in (4.25, 93.5):
+            await wait_for_state(backend, E2BSandboxState.PAUSED)
+            monotonic_time = 500.0 + elapsed
+            async with backend.activity_batch():
+                await backend.read_file("/workspace/first")
+                await backend.read_file("/workspace/second")
+        await wait_for_state(backend, E2BSandboxState.PAUSED)
+        await backend.close()
+
+        assert [call.args[0] for call in sandbox.commands.run.await_args_list] == [
+            f"sudo -n date --set=@{expected:.6f} +%s && date +%s"
+            for expected in (timestamp, timestamp + 4.25, timestamp + 93.5)
+        ]
+        assert sandbox.files.exists.await_count == 2
+        assert backend.lifecycle_metrics.resume_count == 2
+        assert backend.lifecycle_metrics.pause_count == 3
+        sandbox.kill.assert_awaited_once()
+
+    asyncio.run(exercise())
+
+
+def test_parallel_reads_wait_for_one_verified_clock_restore():
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(1000.0)
+        await wait_for_state(backend, E2BSandboxState.PAUSED)
+        restore_started = asyncio.Event()
+        release_restore = asyncio.Event()
+
+        async def restore(command, **kwargs):
+            restore_started.set()
+            await release_restore.wait()
+            return clock_command_result(command, **kwargs)
+
+        sandbox.commands.run.side_effect = restore
+        async with asyncio.timeout(1):
+            read_first = asyncio.create_task(backend.read_file("/workspace/first"))
+            await restore_started.wait()
+            read_second = asyncio.create_task(backend.read_file("/workspace/second"))
+            await asyncio.sleep(0)
+            assert backend.lifecycle_state is E2BSandboxState.RESUMING
+            sandbox.files.read.assert_not_awaited()
+            release_restore.set()
+            await asyncio.gather(read_first, read_second)
+        assert sandbox.files.read.await_count == 2
+        assert sandbox.commands.run.await_count == 2
+        sandbox.files.exists.assert_awaited_once()
+        await backend.close()
+
+    asyncio.run(exercise())
+
+
+def test_close_waits_for_in_flight_clock_restore():
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(1000.0)
+        await wait_for_state(backend, E2BSandboxState.PAUSED)
+        restore_started = asyncio.Event()
+        release_restore = asyncio.Event()
+
+        async def restore(command, **kwargs):
+            restore_started.set()
+            await release_restore.wait()
+            return clock_command_result(command, **kwargs)
+
+        sandbox.commands.run.side_effect = restore
+        async with asyncio.timeout(1):
+            read = asyncio.create_task(backend.read_file("/workspace/schedule-spec.yaml"))
+            await restore_started.wait()
+            close = asyncio.create_task(backend.close())
+            await asyncio.sleep(0)
+            sandbox.kill.assert_not_awaited()
+            release_restore.set()
+            await asyncio.gather(read, close)
+
+        sandbox.kill.assert_awaited_once()
+        assert backend.lifecycle_state is E2BSandboxState.CLOSED
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("pause_outcome", ["cancelled", "timed-out", "failed"])
+def test_unconfirmed_pause_reconciles_the_clock_before_reading(pause_outcome):
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        pause_started = asyncio.Event()
+
+        async def pause(**_kwargs):
+            pause_started.set()
+            if pause_outcome == "cancelled":
+                await asyncio.Event().wait()
+            if pause_outcome == "timed-out":
+                raise httpx.ReadTimeout("pause acknowledgement timed out")
+            raise SandboxException("pause request failed")
+
+        sandbox.pause.side_effect = pause
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(1000.0)
+        async with asyncio.timeout(1):
+            await pause_started.wait()
+            if pause_outcome != "cancelled":
+                await wait_for_state(backend, E2BSandboxState.PAUSE_UNKNOWN)
+            await backend.read_file("/workspace/schedule-spec.yaml")
+        sandbox.files.exists.assert_awaited_once()
+        assert sandbox.commands.run.await_count == 2
+        assert backend.lifecycle_metrics.resume_count == 1
+        await backend.close()
+
+    asyncio.run(exercise())
+
+
+def test_interrupted_dated_resume_probe_can_be_retried():
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(1000.0)
+        await wait_for_state(backend, E2BSandboxState.PAUSED)
+        probe_started = asyncio.Event()
+
+        async def probe(*_args, **_kwargs):
+            probe_started.set()
+            await asyncio.Event().wait()
+
+        sandbox.files.exists.side_effect = probe
+        async with asyncio.timeout(1):
+            read_task = asyncio.create_task(backend.read_file("/workspace/schedule-spec.yaml"))
+            await probe_started.wait()
+            read_task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await read_task
+        assert backend.lifecycle_state is E2BSandboxState.PAUSED
+        sandbox.commands.run.assert_awaited_once()
+        sandbox.files.read.assert_not_awaited()
+
+        sandbox.files.exists.side_effect = [SandboxException("temporary failure"), True]
+        await backend.read_file("/workspace/schedule-spec.yaml")
+        assert sandbox.files.exists.await_count == 3
+        assert sandbox.commands.run.await_count == 2
+        assert backend.lifecycle_metrics.resume_count == 1
+        await backend.close()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("failure", ["transport", "deadline", "cancelled"])
+def test_unconfirmed_clock_restore_blocks_tools_until_disposal(monkeypatch, failure):
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.side_effect = clock_command_result
+        backend = make_backend(sandbox)
+        await backend.set_simulated_clock(1000.0)
+        await wait_for_state(backend, E2BSandboxState.PAUSED)
+        restore_started = asyncio.Event()
+
+        async def restore(*_args, **_kwargs):
+            restore_started.set()
+            if failure == "transport":
+                raise httpx.ReadTimeout("clock command acknowledgement timed out")
+            await asyncio.Event().wait()
+
+        sandbox.commands.run.side_effect = restore
+        if failure == "deadline":
+            monkeypatch.setattr(e2b_module, "CLOCK_COMMAND_TIMEOUT_SECONDS", 0.05)
+        async with asyncio.timeout(1):
+            read_task = asyncio.create_task(backend.read_file("/workspace/schedule-spec.yaml"))
+            await restore_started.wait()
+            if failure == "cancelled":
+                read_task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await read_task
+            else:
+                with pytest.raises(SandboxError, match="could not set and verify"):
+                    await read_task
+
+        sandbox.files.read.assert_not_awaited()
+        assert backend.lifecycle_metrics.resume_count == 0
+        with pytest.raises(SandboxError, match="is closed"):
+            await backend.read_file("/workspace/schedule-spec.yaml")
+        assert sandbox.commands.run.await_count == 2
+        await backend.close()
+        sandbox.kill.assert_awaited_once()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "output"),
+    [(1, "1000\n1000\n"), (0, "1000\n"), (0, "1000\ninvalid\n"), (0, "1000\nnan\n"), (0, "1000\n1200\n")],
+    ids=["nonzero-exit", "missing-readback", "invalid-readback", "nonfinite-readback", "wrong-clock"],
+)
+def test_simulated_clock_rejects_unverified_setup(exit_code, output):
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        sandbox.commands.run.return_value = SimpleNamespace(exit_code=exit_code, stdout=output)
+        backend = make_backend(sandbox)
+        with pytest.raises(SandboxError, match="could not set and verify"):
+            await backend.set_simulated_clock(1000.0)
+        with pytest.raises(SandboxError, match="is closed"):
+            await backend.read_file("/workspace/schedule-spec.yaml")
+        sandbox.commands.run.assert_awaited_once()
+        sandbox.files.read.assert_not_awaited()
+        await backend.close()
+        sandbox.kill.assert_awaited_once()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    "timestamp", [float("nan"), float("inf"), float("-inf")], ids=["nan", "positive-inf", "negative-inf"]
+)
+def test_simulated_clock_rejects_nonfinite_timestamps(timestamp):
+    async def exercise():
+        sandbox = FakeE2BSandbox()
+        backend = make_backend(sandbox)
+        with pytest.raises(ValueError, match="must be finite"):
+            await backend.set_simulated_clock(timestamp)
+        sandbox.commands.run.assert_not_awaited()
+        await backend.close()
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("exit_code", [2, 124, 137])

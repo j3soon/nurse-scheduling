@@ -133,6 +133,7 @@ and workspace state. Each step has exactly one primary key:
 | `yaml` | Schedule fixture name relative to `fixtures/`. Replaces current Schedule Spec. |
 | `user` | Starts a new turn. Optional `attachment` accepts a fixture name or list. |
 | `tool` | Requires a tool call with the exact name and matching supplied arguments. |
+| `tool_result` | Requires a successful tool result containing the supplied literal text. |
 | `assistant` | Requires `contains_any`, `contains_all`, a `judge` rubric, or a combination. Optional `case_sensitive` applies to phrase matching. |
 | `schedule` | Requires `unchanged: true`, an `added` mapping, `equals: <fixture.yaml>`, or `allow_changes: true`. |
 | `optimizer` | Requires `invoked: false` to forbid optimizer calls during the preceding user turn. |
@@ -158,12 +159,13 @@ Attachments remain available in later turns. Production paths include the
 one-based upload position, for example `/workspace/attachments/01-people.txt`.
 Use the actual production path when asserting a read.
 
-Tool and assistant assertions match chronological events within the preceding
-user turn. Unasserted events are allowed between matches. Each match consumes
-an event, so duplicate assertions require separate events. Tool argument
-mappings match supplied fields and allow other arguments. Tool assertions
-verify attempted calls, not successful results. Require a specific tool only
-when using that tool is part of the intended behavior.
+Tool, tool result, and assistant assertions match chronological events within
+the preceding user turn. Unasserted events are allowed between matches. Each
+match consumes an event, so duplicate assertions require separate events.
+`tool` matches an attempted call with the supplied arguments and allows other
+arguments. Require a specific tool only when it is part of the intended behavior.
+Use `tool_result` when any tool may provide the required text. Match a short,
+distinctive excerpt from the expected output.
 
 Assistant assertions inspect individual completed messages, including text
 before a tool call. They exclude reasoning and failed responses. Matching is
@@ -244,11 +246,25 @@ schedule assertion. See `testcases/basics/00_reset_empty-schedule-spec.yaml` for
 the existing 87-person solver fixture without duplication.
 
 When a date is configured, the tester sets and verifies the E2B system clock
-immediately after sandbox creation, before hydration. Time then advances
-normally. Each new sandbox starts at the persisted configured instant, even
-across turns. The timestamp offset determines sandbox timezone. Host clocks
-and timeout accounting remain real. A clock setup failure fails the testcase
-and closes the sandbox. No production clock or prompt changes are required.
+immediately after sandbox creation, before hydration. E2B synchronizes the
+guest clock on resume, so the backend restores and verifies the simulated clock
+before letting the next tool run. The simulated time advances from the configured
+instant using elapsed host monotonic time, including time spent paused. Each new
+sandbox starts at that instant, even across turns. The timestamp offset determines
+the sandbox timezone. A failed clock check discards the sandbox and allows the
+runner to retry with a fresh one. Run deadlines still use host monotonic time.
+
+To check the clock across an explicit E2B pause and resume, load the live E2B
+settings and run this from `core/`:
+
+```sh
+RUN_E2B_INTEGRATION=1 pytest -rx tests/test_ai_sandbox_e2b_live.py::test_simulated_clock_across_manual_pause_resume
+```
+
+This checks the raw E2B clock reset as an expected failure. Use `--runxfail` to
+see the failing clock assertion directly. In the same file,
+`test_dated_sandbox_restores_clock_before_first_tool_after_each_resume` checks the
+application's restoration across repeated resumes.
 
 ## CI
 
@@ -273,3 +289,39 @@ unless the case defines a fixed attempt count and pass threshold as described ab
 Read failed attempts' full conversations and the final summary in the
 **Run human-reviewed AI conversations** step's job log. CI uploads all saved
 transcripts in the `ai-testcase-conversations` artifact, on success and failure.
+
+### Qwen4 reasoning effort
+
+Keep `high` for the default Qwen4 35B-A3B GGUF deployment. Two comparisons used
+20 runs per effort on each of three primary cases under a shared limit of 16
+conversations. The cases cover new-schedule intake, A-shift rest and continuity,
+and head-nurse seniority and staffing totals. Timings measure assistant work
+through the end of the turn. The judge used `high` in both arms.
+
+| Turn limit | `high` passes | `xhigh` passes | `high` p95 | `xhigh` p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 5 minutes (`e05f2e15`) | 58/60 | 24/60 | 184 s | 300 s |
+| 10 minutes (`3208691d`) | 56/60 | 58/60 | 172 s | 470 s |
+
+In the five-minute run, `xhigh` hit the deadline 32 times and `high` never did.
+Accepting equivalent guide reads raised the `xhigh` score to 27/60 on the same
+transcripts. The ten-minute comparison used the corrected guide-read and dated
+sandbox handling. Within that run, 56 `high` passes and 40 `xhigh` passes took
+at most five minutes. The extra time yielded 18 more `xhigh` passes. The final
+gain of 3.3 percentage points had a 95% confidence interval of −7.3 to +14.6
+points. The observed gain was uncertain, and `xhigh` took about 2.7 times as
+long at p95. Keep the five-minute CI limit to catch slow turns.
+
+The gateway exposes `none`, `low`, `high`, and `xhigh` for this model. The
+application rejects a `medium` selection with HTTP 422. Qwen's
+[chat template](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/tokenizer-compat/chat_template.jinja)
+supports `off`, `low`, `high`, and `xhigh`.
+
+The `low` comparison (`67f7c276`) used the same three cases, 20 runs per
+effort per case, 16 shared slots, a ten-minute turn limit, and a `high` judge.
+`low` passed 57/60 and `high` passed 55/60. The 3.3-point difference had a 95%
+confidence interval of −8.0 to +14.8 points. All passes occurred within five
+minutes. For `low` versus `high`, median assistant time was 69 s versus 100 s,
+p95 was 112 s versus 174 s, and median reasoning tokens were 967 versus 2,050.
+This shows a latency benefit on these cases. Use broader testcase coverage
+to check quality before changing the default.

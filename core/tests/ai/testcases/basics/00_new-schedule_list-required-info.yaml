@@ -7,8 +7,8 @@ attempts: 3
 required_passes: 2
 steps:
   - user: Help me create a new schedule. What information should I provide?
-  - tool: read
-    path: /reference/user-guide/build-a-real-schedule.md
+  # Verify that a tool returned the build guide before the assistant answered.
+  - tool_result: The steps start from an empty Schedule Spec.
   - assistant:
       count: 12
       judge: >-

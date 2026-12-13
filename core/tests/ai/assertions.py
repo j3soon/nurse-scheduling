@@ -69,6 +69,8 @@ def check_event(step: Step, events: list[dict], cursor: int) -> int:
             matched = (
                 event["kind"] == "tool" and event["name"] == step.value and _partial(step.options, event["arguments"])
             )
+        elif step.kind == "tool_result":
+            matched = event["kind"] == "tool_result" and event["ok"] is True and step.value in event["text"]
         else:
             expected_any = step.value.get("contains_any")
             expected_all = step.value.get("contains_all")
@@ -88,7 +90,7 @@ def check_event(step: Step, events: list[dict], cursor: int) -> int:
             )
         if matched:
             return index + 1
-    observed = repr([event for event in events[cursor:] if event["kind"] in {"tool", "assistant"}])
+    observed = repr([event for event in events[cursor:] if event["kind"] in {"tool", "assistant", step.kind}])
     if len(observed) > 1500:
         observed = observed[:1500] + "... (full events in evidence)"
     raise AssertionError(

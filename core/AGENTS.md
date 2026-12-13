@@ -855,6 +855,10 @@ and current session recovery working.
   Let production provider retries finish before reporting an execution failure.
   Keep interrupted drafts in transcripts, but exclude them from assertions and
   judge input.
+- Keep `high` as the CI default for Qwen4 35B-A3B and keep the five-minute turn
+  limit. The [reasoning effort benchmark](tests/ai/README.md#qwen4-reasoning-effort)
+  found a clear latency cost and an uncertain pass-rate gain with `xhigh`.
+  Confirm that the gateway exposes each effort before comparing it.
 - Use `--show-model-build-stats` when checking or benchmarking model-building
   optimizations against real testcases. It emits a compact aggregated summary
   and suppresses the full schedule output.
