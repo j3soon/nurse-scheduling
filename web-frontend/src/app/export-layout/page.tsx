@@ -22,13 +22,14 @@
 
 import { translator, type Translator } from '@/i18n/messages';
 import { useI18n } from '@/i18n/I18nProvider';
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FiAlertCircle, FiPlus, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
+import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { defaultExportEntry } from '@/hooks/schedulingExportConfig';
 import {
   ExportExtraColumn,
+  ExportConfig,
   ExportExtraRow,
   ExportFormatting,
   ExportFormattingType,
@@ -193,6 +194,8 @@ export default function ExportFormattingPage() {
   } = useScheduleSpec();
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(null);
+  // The form opened from a section header returns to that section when it closes, like Edit.
+  const [isAddingFromSection, setIsAddingFromSection] = useState(false);
   const [errors, setErrors] = useState<ExportLayoutErrors>({});
   const [draft, setDraft] = useState<DraftRule>(createEmptyDraft);
   useTabSwitchWarning(isFormVisible);
@@ -200,47 +203,15 @@ export default function ExportFormattingPage() {
   const formattingRules = effectiveExportData.formatting || [];
   const extraColumns = effectiveExportData.extraColumns || [];
   const extraRows = effectiveExportData.extraRows || [];
-  const entriesByKind = { style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows };
+  const entriesByKind = {
+    style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows,
+  };
   const editingTargetChanged = editingTarget !== null
     && entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule;
 
-  const clearAllExportLayoutEntries = () => {
-    if (confirm(t("Are you sure you want to clear ALL export layout entries?"))) {
-      dismissEditingDraft();
-      updateExportConfig({
-        formatting: [],
-        extraColumns: [],
-        extraRows: []
-      });
-    }
-  };
-
   const resetExportLayout = () => {
-    if (confirm(t("Reset all three export sections to Defaults?"))) {
-      dismissEditingDraft();
-      updateExportConfig(undefined);
-    }
-  };
-
-  const clearStyleRules = () => {
-    if (confirm(t("Are you sure you want to clear all export style rules?"))) {
-      dismissEditingDraft();
-      updateExportFormatting([]);
-    }
-  };
-
-  const clearExtraColumns = () => {
-    if (confirm(t("Are you sure you want to clear all export extra columns?"))) {
-      dismissEditingDraft();
-      updateExportExtraColumns([]);
-    }
-  };
-
-  const clearExtraRows = () => {
-    if (confirm(t("Are you sure you want to clear all export extra rows?"))) {
-      dismissEditingDraft();
-      updateExportExtraRows([]);
-    }
+    dismissEditingDraft();
+    updateExportConfig(undefined);
   };
 
   const dismissEditingDraft = () => {
@@ -311,6 +282,191 @@ export default function ExportFormattingPage() {
     </button>
   );
 
+  // Replace one section with its Defaults entry.
+  const resetSection = (defaults: Partial<ExportConfig>) => {
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, ...defaults });
+  };
+
+  const sectionDefaults = {
+    formatting: { formatting: [defaultExportEntry] },
+    extraColumns: { extraColumns: [defaultExportEntry] },
+    extraRows: { extraRows: [defaultExportEntry] },
+  } satisfies Record<string, Partial<ExportConfig>>;
+
+  const renderReset = (title: string, defaults: Partial<ExportConfig>) => (
+    <button
+      type="button"
+      aria-label={t("Reset {value0}", { value0: title })}
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-900 sm:min-h-0"
+      onClick={() => resetSection(defaults)}
+    >
+      <FiRefreshCw aria-hidden="true" />
+      {t("Reset")}
+    </button>
+  );
+
+  const renderAddEntry = (kind: RuleKind, kindLabel: string) => (
+    <button
+      type="button"
+      aria-label={t("Add {value0}", { value0: kindLabel })}
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+      onClick={() => handleStartAddInSection(kind)}
+    >
+      <FiPlus aria-hidden="true" />
+      {t("Add")}
+    </button>
+  );
+
+  const renderSectionActions = (add: ReactNode, addDefaults: ReactNode, reset: ReactNode) => (
+    <div className="flex flex-wrap items-center gap-3">{add}{addDefaults}{reset}</div>
+  );
+
+  const renderStyleRuleContent = (rule: ExportFormatting) => (
+    <>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        {'people' in rule && rule.people.length > 0 && (
+          <div>
+            <span className="font-medium">{t("People:")}</span> {rule.people.join(', ')}
+          </div>
+        )}
+        {'dates' in rule && rule.dates.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Dates:")}</span> {rule.dates.join(', ')}
+          </div>
+        )}
+        {'shiftTypes' in rule && rule.shiftTypes.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Shift Types:")}</span> {rule.shiftTypes.join(', ')}
+          </div>
+        )}
+        {rule.backgroundColor && (
+          <div>
+            <span className="font-medium">{t("Background:")}</span> {rule.backgroundColor}
+          </div>
+        )}
+        {rule.bottomBorderColor && (
+          <div>
+            <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
+          </div>
+        )}
+        {rule.rightBorderColor && (
+          <div>
+            <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
+          </div>
+        )}
+        {rule.fontColor && (
+          <div>
+            <span className="font-medium">{t("Font:")}</span> {rule.fontColor}
+          </div>
+        )}
+        {'appendText' in rule && rule.appendText && (
+          <div>
+            <span className="font-medium">{t("Append Text:")}</span> {rule.appendText}
+          </div>
+        )}
+        {'note' in rule && rule.note && (
+          <div>
+            <span className="font-medium">{t("Note:")}</span> {rule.note.text}
+          </div>
+        )}
+        {'when' in rule && rule.when && (
+          <div className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
+            <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+              <div>
+                <span className="font-medium">{t("Preference:")}</span>{t(" shift request")}</div>
+              {rule.when.preference.requestShape && (
+                <div>
+                  <span className="font-medium">{t("Request Shape:")}</span>{' '}
+                  {rule.when.preference.requestShape.join(', ')}
+                </div>
+              )}
+              {rule.when.preference.satisfied !== undefined && (
+                <div>
+                  <span className="font-medium">{t("Satisfied:")}</span>{' '}
+                  {String(rule.when.preference.satisfied)}
+                </div>
+              )}
+              {rule.when.preference.weightRange && (
+                <div>
+                  <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
+                  {rule.when.preference.weightRange.join(' to ')}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderExtraColumnContent = (rule: ExportExtraColumn) => (
+    <>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Header:")}</span> {rule.header}
+        </div>
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        <div>
+          <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
+        </div>
+        {rule.countShiftTypeCoefficients && (
+          <div>
+            <span className="font-medium">{t("Coefficients:")}</span>{' '}
+            {rule.countShiftTypeCoefficients.map(([id, coefficient]) => `[${id}, ${coefficient}]`).join(', ')}
+          </div>
+        )}
+        <div>
+          <span className="font-medium">{t("Count Dates:")}</span> {rule.countDates.join(', ')}
+        </div>
+        {rule.rightBorderColor && (
+          <div>
+            <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderExtraRowContent = (rule: ExportExtraRow) => (
+    <>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Header:")}</span> {rule.header}
+        </div>
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        <div>
+          <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
+        </div>
+        <div>
+          <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
+        </div>
+        {rule.bottomBorderColor && (
+          <div>
+            <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   const defaultsContent = (
     <>
       <h4 className="font-medium text-gray-900">{t("Defaults")}</h4>
@@ -370,11 +526,21 @@ export default function ExportFormattingPage() {
     setDraft(createEmptyDraft());
     setErrors({});
     setEditingTarget(null);
+    setIsAddingFromSection(false);
   };
 
   const handleStartAdd = () => {
     resetForm();
     setIsFormVisible(true);
+  };
+
+  const handleStartAddInSection = (kind: RuleKind) => {
+    resetForm();
+    setDraft({ ...createEmptyDraft(), kind });
+    setIsAddingFromSection(true);
+    setIsFormVisible(true);
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const handleStartEditStyle = (index: number) => {
@@ -456,10 +622,10 @@ export default function ExportFormattingPage() {
   };
 
   const handleCancel = () => {
-    const wasEditing = editingTarget !== null;
+    const returnsToSection = editingTarget !== null || isAddingFromSection;
     setIsFormVisible(false);
     resetForm();
-    if (wasEditing) {
+    if (returnsToSection) {
       restoreScrollPosition();
     }
   };
@@ -502,6 +668,29 @@ export default function ExportFormattingPage() {
       const error = getSelectedOptionsError(t("shift types"), draft.shiftTypes, shiftTypeOptions);
       if (error) nextErrors.shiftTypes = error;
     }
+  };
+
+  // When the Rule Kind changes, remove the edited entry from its old section before the save adds it to the new one.
+  const exportDataWithoutEditedEntry = (): ExportConfig => {
+    if (editingTarget === null || editingTarget.kind === draft.kind) return effectiveExportData;
+    const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
+    const sections = {
+      style: { formatting: removeEdited(formattingRules) },
+      'extra column': { extraColumns: removeEdited(extraColumns) },
+      'extra row': { extraRows: removeEdited(extraRows) },
+    } satisfies Record<RuleKind, Partial<ExportConfig>>;
+    return { ...effectiveExportData, ...sections[editingTarget.kind] };
+  };
+
+  // Replace the edited entry of this kind, or add the entry at the end of its section.
+  const withSavedEntry = <T,>(entries: T[] | undefined, entry: T, kind: RuleKind) => {
+    const next = [...(entries ?? [])];
+    if (editingTarget?.kind === kind) {
+      next[editingTarget.index] = entry;
+    } else {
+      next.push(entry);
+    }
+    return next;
   };
 
   const parseOptionalWeightRange = (nextErrors: ExportLayoutErrors): [number, number] | undefined | null => {
@@ -620,25 +809,8 @@ export default function ExportFormattingPage() {
       };
     }
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'style') {
-      nextFormatting[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'extra column') {
-        nextExtraColumns.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra row') {
-        nextExtraRows.splice(editingTarget.index, 1);
-      }
-      nextFormatting.push(newRule);
-    }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
+    const exportData = exportDataWithoutEditedEntry();
+    updateExportConfig({ ...exportData, formatting: withSavedEntry(exportData.formatting, newRule, 'style') });
     return true;
   };
 
@@ -700,7 +872,7 @@ export default function ExportFormattingPage() {
     }
 
     const newRule: ExportExtraColumn = {
-      description,
+      ...(description ? { description } : {}),
       type: 'count',
       header,
       countShiftTypes: draft.countShiftTypes,
@@ -709,25 +881,8 @@ export default function ExportFormattingPage() {
       ...(rightBorderColor ? { rightBorderColor } : {})
     };
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'extra column') {
-      nextExtraColumns[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'style') {
-        nextFormatting.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra row') {
-        nextExtraRows.splice(editingTarget.index, 1);
-      }
-      nextExtraColumns.push(newRule);
-    }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
+    const exportData = exportDataWithoutEditedEntry();
+    updateExportConfig({ ...exportData, extraColumns: withSavedEntry(exportData.extraColumns, newRule, 'extra column') });
     return true;
   };
 
@@ -772,7 +927,7 @@ export default function ExportFormattingPage() {
     }
 
     const newRule: ExportExtraRow = {
-      description,
+      ...(description ? { description } : {}),
       type: 'count',
       header,
       countShiftTypes: draft.countShiftTypes,
@@ -780,41 +935,25 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'extra row') {
-      nextExtraRows[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'style') {
-        nextFormatting.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra column') {
-        nextExtraColumns.splice(editingTarget.index, 1);
-      }
-      nextExtraRows.push(newRule);
-    }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
+    const exportData = exportDataWithoutEditedEntry();
+    updateExportConfig({ ...exportData, extraRows: withSavedEntry(exportData.extraRows, newRule, 'extra row') });
     return true;
   };
 
   const handleSave = () => {
     if (editingTargetChanged) return;
-    const wasEditing = editingTarget !== null;
-    const didSave = draft.kind === 'style'
-      ? saveStyleRule()
-      : draft.kind === 'extra column'
-        ? saveExtraColumn()
-        : saveExtraRow();
+    const returnsToSection = editingTarget !== null || isAddingFromSection;
+    const saveByKind: Record<RuleKind, () => boolean> = {
+      style: saveStyleRule,
+      'extra column': saveExtraColumn,
+      'extra row': saveExtraRow,
+    };
+    const didSave = saveByKind[draft.kind]();
     if (!didSave) return;
 
     setIsFormVisible(false);
     resetForm();
-    if (wasEditing) {
+    if (returnsToSection) {
       restoreScrollPosition();
     }
   };
@@ -1034,7 +1173,7 @@ export default function ExportFormattingPage() {
     }
 
     return (
-      <div className="space-y-4 pt-6">
+      <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">{t("Append Text")}</label>
           <input
@@ -1154,55 +1293,6 @@ export default function ExportFormattingPage() {
         />
       </div>
 
-      <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-800">{t("Clear Data")}</h3>
-        </div>
-        <div className="px-4 py-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <button
-              onClick={clearAllExportLayoutEntries}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export layout entries completely")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear All")}</button>
-
-            <button
-              onClick={resetExportLayout}
-              className="px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Replace all export layout entries with Defaults")}
-            >
-              <FiRefreshCw className="h-4 w-4" />
-              {t("Reset to Defaults")}</button>
-
-            <button
-              onClick={clearStyleRules}
-              className="px-4 py-2 text-sm font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export style rules")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Style Rules")}</button>
-
-            <button
-              onClick={clearExtraColumns}
-              className="px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export extra columns")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Extra Columns")}</button>
-
-            <button
-              onClick={clearExtraRows}
-              className="px-4 py-2 text-sm font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export extra rows")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Extra Rows")}</button>
-          </div>
-        </div>
-      </div>
-
       {isFormVisible && (
         <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
           <div className="px-6 py-4">
@@ -1242,7 +1332,7 @@ export default function ExportFormattingPage() {
                         countShiftTypes: [],
                         countShiftTypeCoefficients: [],
                         countDates: [],
-                        countPeople: []
+                        countPeople: [],
                       }));
                     }}
                     className="px-3 py-2 border border-gray-300 rounded-md w-full"
@@ -1280,18 +1370,6 @@ export default function ExportFormattingPage() {
                         <option value="cell">{t("cell")}</option>
                       </select>
                     </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('backgroundColor', t("Background Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('rightBorderColor', t("Right Border Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('fontColor', t("Font Color"))}
-                    </div>
                   </>
                 ) : (
                   <>
@@ -1319,13 +1397,30 @@ export default function ExportFormattingPage() {
                   </>
                 )}
               </div>
-              {draft.kind === 'style' && renderErrorMessages(errors.styleFields)}
 
               {draft.kind === 'style' ? (
                 <>
-                  {renderCellAnnotationActionFields()}
                   {renderStyleTargetRows()}
                   {renderCellWhenFields()}
+                  <div className="space-y-4 border-t border-gray-200 pt-6">
+                    <div className="flex flex-wrap items-start gap-4">
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('backgroundColor', t("Background Color"))}
+                      </div>
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
+                      </div>
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('rightBorderColor', t("Right Border Color"))}
+                      </div>
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('fontColor', t("Font Color"))}
+                      </div>
+                    </div>
+                    {renderErrorMessages(errors.styleFields)}
+                    <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
+                    {renderCellAnnotationActionFields()}
+                  </div>
                 </>
               ) : (
                 <div className="space-y-6">
@@ -1399,183 +1494,92 @@ export default function ExportFormattingPage() {
         </div>
       )}
 
+      <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
+        <div className="px-4 py-3 border-b border-gray-200">
+          <h3 className="text-lg font-semibold text-gray-800">{t("Reset Data")}</h3>
+        </div>
+        <div className="px-4 py-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <button
+              onClick={resetExportLayout}
+              className="px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors flex items-center gap-2"
+              title={t("Replace all export layout entries with Defaults")}
+            >
+              <FiRefreshCw className="h-4 w-4" />
+              {t("Reset to Defaults")}</button>
+            {([
+              [t("Style Rules"), sectionDefaults.formatting, 'text-rose-700 bg-rose-50 hover:bg-rose-100'],
+              [t("Extra Columns"), sectionDefaults.extraColumns, 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100'],
+              [t("Extra Rows"), sectionDefaults.extraRows, 'text-purple-700 bg-purple-50 hover:bg-purple-100'],
+            ] as const).map(([title, defaults, colorClassName]) => (
+              <button
+                key={title}
+                onClick={() => resetSection(defaults)}
+                className={`px-4 py-2 text-sm font-medium ${colorClassName} rounded-md transition-colors flex items-center gap-2`}
+              >
+                <FiRefreshCw className="h-4 w-4" />
+                {t("Reset {value0}", { value0: title })}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       <div className="space-y-6">
         <DraggableCardList
           title={t("Style Rules")}
           items={formattingRules}
-          headerAction={renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules]))}
+          headerAction={renderSectionActions(
+            renderAddEntry('style', t("Style")),
+            renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules])),
+            renderReset(t("Style Rules"), sectionDefaults.formatting),
+          )}
           isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No style rules defined yet. Click \"Add Export Rule\" to get started.")}
+          emptyMessage={t("Cells use the base workbook style when no style rule applies.")}
           onEdit={handleStartEditStyle}
           onDuplicate={handleDuplicateStyleRule}
           onDelete={deleteStyleRule}
           onReorder={handleReorderStyleRules}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                {'people' in rule && rule.people.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("People:")}</span> {rule.people.join(', ')}
-                  </div>
-                )}
-                {'dates' in rule && rule.dates.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("Dates:")}</span> {rule.dates.join(', ')}
-                  </div>
-                )}
-                {'shiftTypes' in rule && rule.shiftTypes.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("Shift Types:")}</span> {rule.shiftTypes.join(', ')}
-                  </div>
-                )}
-                {rule.backgroundColor && (
-                  <div>
-                    <span className="font-medium">{t("Background:")}</span> {rule.backgroundColor}
-                  </div>
-                )}
-                {rule.bottomBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
-                  </div>
-                )}
-                {rule.rightBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
-                  </div>
-                )}
-                {rule.fontColor && (
-                  <div>
-                    <span className="font-medium">{t("Font:")}</span> {rule.fontColor}
-                  </div>
-                )}
-                {'appendText' in rule && rule.appendText && (
-                  <div>
-                    <span className="font-medium">{t("Append Text:")}</span> {rule.appendText}
-                  </div>
-                )}
-                {'note' in rule && rule.note && (
-                  <div>
-                    <span className="font-medium">{t("Note:")}</span> {rule.note.text}
-                  </div>
-                )}
-                {'when' in rule && rule.when && (
-                  <div className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
-                    <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-                      <div>
-                        <span className="font-medium">{t("Preference:")}</span>{t(" shift request")}</div>
-                      {rule.when.preference.requestShape && (
-                        <div>
-                          <span className="font-medium">{t("Request Shape:")}</span>{' '}
-                          {rule.when.preference.requestShape.join(', ')}
-                        </div>
-                      )}
-                      {rule.when.preference.satisfied !== undefined && (
-                        <div>
-                          <span className="font-medium">{t("Satisfied:")}</span>{' '}
-                          {String(rule.when.preference.satisfied)}
-                        </div>
-                      )}
-                      {rule.when.preference.weightRange && (
-                        <div>
-                          <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
-                          {rule.when.preference.weightRange.join(' to ')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          renderContent={(rule) => rule.type === 'defaults'
+            ? defaultsContent
+            : renderStyleRuleContent(rule)}
         />
 
         <DraggableCardList
           title={t("Extra Columns")}
           items={extraColumns}
-          headerAction={renderAddDefaults(extraColumns, () => updateExportExtraColumns([defaultExportEntry, ...extraColumns]))}
+          headerAction={renderSectionActions(
+            renderAddEntry('extra column', t("Extra Column")),
+            renderAddDefaults(extraColumns, () => updateExportExtraColumns([defaultExportEntry, ...extraColumns])),
+            renderReset(t("Extra Columns"), sectionDefaults.extraColumns),
+          )}
           isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No extra columns defined yet. Click \"Add Export Rule\" to get started.")}
+          emptyMessage={t("The workbook shows no extra columns after the dates.")}
           onEdit={handleStartEditExtraColumn}
           onDuplicate={handleDuplicateExtraColumn}
           onDelete={deleteExtraColumn}
           onReorder={handleReorderExtraColumns}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Header:")}</span> {rule.header}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-                </div>
-                {rule.countShiftTypeCoefficients && (
-                  <div>
-                    <span className="font-medium">{t("Coefficients:")}</span>{' '}
-                    {rule.countShiftTypeCoefficients.map(([id, coefficient]) => `[${id}, ${coefficient}]`).join(', ')}
-                  </div>
-                )}
-                <div>
-                  <span className="font-medium">{t("Count Dates:")}</span> {rule.countDates.join(', ')}
-                </div>
-                {rule.rightBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          renderContent={(rule) => rule.type === 'defaults'
+            ? defaultsContent
+            : renderExtraColumnContent(rule)}
         />
 
         <DraggableCardList
           title={t("Extra Rows")}
           items={extraRows}
-          headerAction={renderAddDefaults(extraRows, () => updateExportExtraRows([defaultExportEntry, ...extraRows]))}
+          headerAction={renderSectionActions(
+            renderAddEntry('extra row', t("Extra Row")),
+            renderAddDefaults(extraRows, () => updateExportExtraRows([defaultExportEntry, ...extraRows])),
+            renderReset(t("Extra Rows"), sectionDefaults.extraRows),
+          )}
           isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No extra rows defined yet. Click \"Add Export Rule\" to get started.")}
+          emptyMessage={t("The workbook shows no extra rows below the Score and Status rows.")}
           onEdit={handleStartEditExtraRow}
           onDuplicate={handleDuplicateExtraRow}
           onDelete={deleteExtraRow}
           onReorder={handleReorderExtraRows}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Header:")}</span> {rule.header}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
-                </div>
-                {rule.bottomBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          renderContent={(rule) => rule.type === 'defaults'
+            ? defaultsContent
+            : renderExtraRowContent(rule)}
         />
       </div>
     </div>

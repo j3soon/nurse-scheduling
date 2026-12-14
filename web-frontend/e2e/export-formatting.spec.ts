@@ -53,7 +53,7 @@ test('export formatting rules can be added, edited, and deleted through the page
 
   await page.goto('/export-layout');
   await expect(page.getByRole('heading', { name: 'Export Layout' })).toBeVisible();
-  await expect(page.getByText('No style rules defined yet. Click "Add Export Rule" to get started.')).toBeVisible();
+  await expect(page.getByText('Cells use the base workbook style when no style rule applies.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
@@ -74,5 +74,5 @@ test('export formatting rules can be added, edited, and deleted through the page
   await expect(page.getByText('Bottom Border: #ff0000')).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByText('No style rules defined yet. Click "Add Export Rule" to get started.')).toBeVisible();
+  await expect(page.getByText('Cells use the base workbook style when no style rule applies.')).toBeVisible();
 });

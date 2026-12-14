@@ -19,7 +19,7 @@
 
 // This test is mostly AI generated.
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExportLayoutPage from '@/app/export-layout/page';
 import { I18nProvider } from '@/i18n/I18nProvider';
@@ -125,8 +125,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
     expect(updateExportConfig).toHaveBeenCalledOnce();
+    // A blank description stays out of the saved entry.
     expect(updateExportConfig.mock.calls[0][0].extraColumns).toEqual([{
-      description: '',
       type: 'count',
       header: 'Score',
       countShiftTypes: ['D', 'N'],
@@ -226,6 +226,87 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
 
     expect(updateExportConfig.mock.calls[0][0].extraColumns[0].countShiftTypeCoefficients).toEqual([['D', 4]]);
+  });
+
+  it('resets the layout or one section from the Reset Data panel without a confirm box', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const exportData: ExportConfig = {
+      formatting: [], extraColumns: [], extraRows: [],
+    };
+    renderExportLayoutPage(exportData);
+    const panel = within(screen.getByRole('heading', { name: 'Reset Data' }).parentElement!.parentElement!);
+    expect(screen.queryByRole('button', { name: 'Clear All' })).not.toBeInTheDocument();
+
+    // Undo restores the replaced entries, so the buttons apply at once.
+    for (const [name, defaults] of [
+      ['Reset Style Rules', { formatting: [{ type: 'defaults' }] }],
+      ['Reset Extra Columns', { extraColumns: [{ type: 'defaults' }] }],
+      ['Reset Extra Rows', { extraRows: [{ type: 'defaults' }] }],
+    ] as const) {
+      await user.click(panel.getByRole('button', { name }));
+      expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, ...defaults });
+    }
+    await user.click(panel.getByRole('button', { name: 'Reset to Defaults' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(undefined);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it('offers Reset in every section header and describes empty sections', async () => {
+    const user = userEvent.setup();
+    const exportData: ExportConfig = {
+      formatting: [], extraColumns: [], extraRows: [],
+    };
+    renderExportLayoutPage(exportData);
+    const resetButtons = screen.getAllByText('Reset', { selector: 'button' });
+    expect(resetButtons.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Reset Style Rules',
+      'Reset Extra Columns',
+      'Reset Extra Rows',
+    ]);
+    expect(screen.getAllByRole('button', { name: 'Add Defaults' })).toHaveLength(3);
+    for (const message of [
+      'Cells use the base workbook style when no style rule applies.',
+      'The workbook shows no extra columns after the dates.',
+      'The workbook shows no extra rows below the Score and Status rows.',
+    ]) {
+      expect(screen.getByText(message)).toBeInTheDocument();
+    }
+
+    await user.click(resetButtons[0]);
+    expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, formatting: [{ type: 'defaults' }] });
+  });
+
+  it('shows the export rule form above the Reset Data panel', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    const form = screen.getByRole('heading', { name: 'Add Export Rule' });
+    const panel = screen.getByRole('heading', { name: 'Reset Data' });
+    expect(form.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('adds an entry from its section header with the Rule Kind selected and returns to the section', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
+    renderExportLayoutPage({ formatting: [], extraColumns: [], extraRows: [] });
+
+    for (const [label, kind] of [
+      ['Add Style', 'style'],
+      ['Add Extra Column', 'extra column'],
+      ['Add Extra Row', 'extra row'],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: label }));
+      expect(screen.getByRole('heading', { name: 'Add Export Rule' })).toBeVisible();
+      expect(screen.getAllByRole('combobox')[0]).toHaveValue(kind);
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' }));
+    }
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    scrollTo.mockRestore();
   });
 
   it('duplicates an export rule under the original with a copied description', async () => {

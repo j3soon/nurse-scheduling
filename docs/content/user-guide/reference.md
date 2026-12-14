@@ -26,7 +26,7 @@
 - Drag rows to change display and export order.
 - Drag across checkbox lists or request cells for repeated selection.
 - Use the edit, duplicate, and delete actions on saved rules.
-- On **Shift Requests**, **Clear Data** applies at once. Select **Undo** to
+- **Clear Data** and **Reset Data** buttons apply at once. Select **Undo** to
   restore the previous data.
 - Save or cancel an open form before changing tabs. Leaving an unfinished form
   discards its edits after confirmation.
