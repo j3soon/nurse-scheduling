@@ -27,17 +27,19 @@ Workbook shift display, formatting and count summaries.
 
 Fields:
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to show days off as blank cells.
+- optional `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, a History column.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
 - optional `extraRows`: list, default []
 
 Rules:
 - Omit `export` to use the current defaults in all three sections.
-- In an explicit `export` mapping, a missing or empty `formatting`, `extraColumns` or `extraRows` list has no entries. A missing `shiftDisplay` uses its defaults.
+- In an explicit `export` mapping, a missing or empty `formatting`, `extraColumns` or `extraRows` list has no entries. A missing `shiftDisplay` or `leadingColumns` uses its defaults.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
 - export.shiftDisplay
+- export.leadingColumns
 - export.defaults
 - export.formatting
 - export.extraColumns
@@ -74,6 +76,85 @@ export:
   extraColumns: [{type: defaults}]
   extraRows: [{type: defaults}]
 ```
+
+---
+
+Path: export.leadingColumns
+
+Choose the columns before the dates in a prettified workbook.
+
+Fields:
+- required `type`: `person id`, `people display`, `history` or `freeze`
+- optional `header`: text in the first header row. `person id` defaults to empty and `history` defaults to `History`. `freeze` has no header.
+- optional `description`: string
+
+Rules:
+- Include at least one `person id` column. Columns can appear in any order, and each type can repeat.
+- A listed `history` column appears only when a person has history. Leave out every `history` column to hide history.
+- Without a `freeze` entry, no column stays visible while scrolling the dates.
+
+Related paths:
+- export.leadingColumns.people display
+- export.leadingColumns.peopleDisplay
+- export.leadingColumns.freeze
+
+Example:
+
+```yaml
+export:
+  leadingColumns:
+    - type: person id
+      header: "人員"
+    - type: people display
+      header: "身分"
+      peopleDisplay:
+        - people: ["ALL"]
+          displayValue: "一般"
+        - people: ["Senior"]
+          displayValue: "資深"
+    - type: freeze
+    - type: history
+  formatting: [{type: defaults}]
+  extraColumns: [{type: defaults}]
+  extraRows: [{type: defaults}]
+```
+
+---
+
+Path: export.leadingColumns.people display
+
+Show a value for each person, such as a role or team.
+
+Fields:
+- required `type`: `people display`
+- required `header`: text in the first header row
+- required `peopleDisplay`: ordered list of people display rules
+- optional `description`: string
+
+---
+
+Path: export.leadingColumns.peopleDisplay
+
+Fields:
+- required `people`: flat list of person IDs, people group IDs or `ALL`
+- required `displayValue`: nonblank, single-line string
+- optional `description`: string
+
+Rules:
+- Later rules override earlier rules. Put an `ALL` rule first as the fallback. People without a matching rule show a blank cell.
+
+---
+
+Path: export.leadingColumns.freeze
+
+Keep the leading columns listed before this entry visible while scrolling the dates.
+
+Fields:
+- required `type`: `freeze`
+- optional `description`: string
+
+Rules:
+- Use at most one `freeze` entry. It adds no column and has no header.
 
 ---
 

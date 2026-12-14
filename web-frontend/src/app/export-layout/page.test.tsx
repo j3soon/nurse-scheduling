@@ -41,6 +41,7 @@ const duplicateExportFormatting = vi.fn();
 const duplicateExportExtraColumn = vi.fn();
 const duplicateExportExtraRow = vi.fn();
 const duplicateExportShiftDisplayRule = vi.fn();
+const duplicateExportLeadingColumn = vi.fn();
 
 function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] }) {
   mockUseScheduleSpec.mockReturnValue({
@@ -53,6 +54,7 @@ function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], ext
     duplicateExportExtraColumn,
     duplicateExportExtraRow,
     duplicateExportShiftDisplayRule,
+    duplicateExportLeadingColumn,
     peopleData: {
       items: [{ id: 'P1', description: 'Person 1', history: [] }],
       groups: [],
@@ -104,6 +106,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     duplicateExportExtraColumn.mockReset();
     duplicateExportExtraRow.mockReset();
     duplicateExportShiftDisplayRule.mockReset();
+    duplicateExportLeadingColumn.mockReset();
   });
 
   it('shows Defaults as a single entry without edit or duplicate actions', () => {
@@ -113,8 +116,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
       extraRows: [{ type: 'defaults' }],
     });
 
-    // Shift Display Rules without listed entries also shows a Defaults entry, which cannot be deleted.
-    expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(4);
+    // Leading Columns and Shift Display Rules without listed entries also show a Defaults entry, which cannot be deleted.
+    expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(5);
     expect(screen.queryByRole('button', { name: 'Edit', exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Delete', exact: true })).toHaveLength(3);
@@ -132,6 +135,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
 
     // The test Schedule Spec has shift types D and N and the group WORK.
+    expect(section('Leading Columns').getByRole('button', { name: 'Show Entries (3)' })).toBeInTheDocument();
     expect(section('Shift Display Rules').getByRole('button', { name: 'Show Entries (1)' })).toBeInTheDocument();
     expect(section('Extra Columns').getByRole('button', { name: 'Show Entries (6)' })).toBeInTheDocument();
     expect(section('Extra Rows').getByRole('button', { name: 'Show Entries (3)' })).toBeInTheDocument();
@@ -145,6 +149,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(expanded).toHaveLength(7);
     expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
 
+    await user.click(section('Leading Columns').getByRole('button', { name: 'Expand' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      leadingColumns: [{ type: 'person id' }, { type: 'freeze' }, { type: 'history' }],
+    });
     await user.click(section('Shift Display Rules').getByRole('button', { name: 'Show Entries (1)' }));
     expect(section('Shift Display Rules').getByText('Blank cell')).toBeVisible();
     await user.click(section('Shift Display Rules').getByRole('button', { name: 'Expand' }));
@@ -266,10 +275,197 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig.mock.calls[0][0].extraColumns[0].countShiftTypeCoefficients).toEqual([['D', 4]]);
   });
 
+  it('adds a people display column before the freeze entry from the export rule form', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    expect(screen.getByText('Person IDs stay visible while you scroll the dates. History follows when any person has history.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Add Column' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'leading column');
+    expect(screen.getByPlaceholderText('Optional note for this export rule')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Role');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Select at least one person or group.')).toBeVisible();
+    // The people list of the new empty rule starts open.
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Enter a nonblank, single-line display value.')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'Lead');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [], extraColumns: [], extraRows: [],
+      leadingColumns: [
+        { type: 'person id' },
+        { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
+        { type: 'freeze' },
+        { type: 'history' },
+      ],
+    });
+  });
+
+  it('moves, repeats and deletes person ID columns while one remains and keeps one freeze entry', async () => {
+    const user = userEvent.setup();
+    const exportData: ExportConfig = {
+      leadingColumns: [{ type: 'history' }, { type: 'person id', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' }],
+      formatting: [], extraColumns: [], extraRows: [],
+    };
+    renderExportLayoutPage(exportData);
+    const section = within(screen.getByRole('heading', { name: 'Leading Columns' }).parentElement!.parentElement!);
+    expect(screen.getByText('Columns above stay visible while you scroll the dates.')).toBeVisible();
+    expect(section.getAllByRole('button', { name: 'Delete' })).toHaveLength(4);
+    expect(section.getAllByRole('button', { name: 'Duplicate' })).toHaveLength(3);
+
+    // The person ID column moves without returning to the top.
+    await user.click(section.getByRole('button', { name: 'Move Leading Columns item 2 down' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      leadingColumns: [{ type: 'history' }, { type: 'freeze' }, { type: 'person id', header: 'A' }, { type: 'person id', header: 'B' }],
+    });
+
+    // With another person ID column, this one can change its type. Another entry already freezes the columns.
+    await user.click(section.getAllByRole('button', { name: 'Edit', exact: true })[1]);
+    const columnType = screen.getByRole('combobox', { name: 'Column Type' });
+    expect(columnType).toBeEnabled();
+    expect(within(columnType).getAllByRole('option').map(option => option.textContent))
+      .toEqual(['Person ID', 'People Display', 'History']);
+    await user.selectOptions(columnType, 'history');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      leadingColumns: [{ type: 'history' }, { type: 'history', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' }],
+    });
+
+    // The freeze entry has no header field.
+    await user.click(section.getAllByRole('button', { name: 'Edit', exact: true })[2]);
+    expect(screen.queryByRole('textbox', { name: 'Column Header' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Column Type' })).getByRole('option', { name: 'Freeze' })).toBeInTheDocument();
+  });
+
+  it('edits a leading column in the shared form and opens one people list at a time', async () => {
+    const user = userEvent.setup();
+    const styleRule = { type: 'row' as const, people: ['P1'], backgroundColor: '#ffffff' };
+    renderExportLayoutPage({
+      formatting: [styleRule], extraColumns: [], extraRows: [],
+      leadingColumns: [
+        { type: 'person id' },
+        {
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ people: ['P1'], displayValue: 'Nurse' }, { people: ['P1'], displayValue: 'Lead' }],
+        },
+        { type: 'history' },
+      ],
+    });
+    const editButtons = screen.getAllByRole('button', { name: 'Edit', exact: true });
+    await user.click(editButtons[3]);
+    expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
+    await user.click(editButtons[1]);
+    // The leading column replaces the style rule in the one export rule form.
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+    expect(screen.getAllByRole('combobox')[0]).toHaveValue('leading column');
+    expect(screen.getAllByRole('combobox')[0]).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Column Type' })).toBeEnabled();
+    expect(screen.queryByRole('checkbox', { name: 'P1' })).not.toBeInTheDocument();
+
+    const chooseButtons = screen.getAllByRole('button', { name: 'Choose People' });
+    expect(chooseButtons).toHaveLength(2);
+    await user.click(chooseButtons[1]);
+    expect(screen.getAllByRole('checkbox', { name: 'P1' })).toHaveLength(1);
+    await user.click(screen.getAllByRole('button', { name: 'Choose People' })[0]);
+    expect(screen.getAllByRole('checkbox', { name: 'P1' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Hide People' })).toHaveLength(1);
+
+    const valueInputs = screen.getAllByRole('textbox', { name: 'Display Value' });
+    await user.clear(valueInputs[1]);
+    await user.type(valueInputs[1], 'Charge');
+    // Rules move by drag and drop like the other export lists. Touch screens show move buttons.
+    expect(screen.getByRole('button', { name: 'Move People Display Rules item 2 up' }).parentElement)
+      .toHaveClass('hidden');
+    const dataTransfer = { setData: vi.fn(), getData: vi.fn() };
+    fireEvent.pointerDown(valueInputs[1].closest('[draggable]')!);
+    fireEvent.dragStart(valueInputs[1].closest('[draggable]')!, { dataTransfer });
+    fireEvent.drop(valueInputs[0].closest('[draggable]')!, { dataTransfer, clientY: 0 });
+    const rows = screen.getAllByRole('textbox', { name: 'Display Value' }).map(input => input.closest('[draggable]') as HTMLElement);
+    expect(rows.map(row => within(row).getByRole('textbox', { name: 'Display Value' }))).toEqual([
+      expect.objectContaining({ value: 'Charge' }), expect.objectContaining({ value: 'Nurse' }),
+    ]);
+    // The open people list follows its rule.
+    expect(within(rows[1]).getByRole('button', { name: 'Hide People' })).toBeVisible();
+    await user.click(within(rows[1]).getByRole('button', { name: 'Delete' }));
+    expect(screen.getAllByRole('textbox', { name: 'Display Value' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Add Rule' }));
+    await user.click(screen.getAllByRole('checkbox', { name: 'P1' })[0]);
+    await user.type(screen.getAllByRole('textbox', { name: 'Display Value' })[1], 'Nurse');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [styleRule], extraColumns: [], extraRows: [],
+      leadingColumns: [
+        { type: 'person id' },
+        {
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ people: ['P1'], displayValue: 'Charge' }, { people: ['P1'], displayValue: 'Nurse' }],
+        },
+        { type: 'history' },
+      ],
+    });
+  });
+
+  it('moves entries between leading columns and other rule kinds but keeps the person ID column', async () => {
+    const user = userEvent.setup();
+    const roleColumn = {
+      type: 'people display' as const, header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }],
+    };
+    const shiftDisplayRule = { shiftTypes: ['D'], displayValue: 'D' };
+    const exportData: ExportConfig = {
+      leadingColumns: [{ type: 'person id', header: 'Name' }, roleColumn, { type: 'history' }],
+      shiftDisplay: [shiftDisplayRule],
+      formatting: [], extraColumns: [], extraRows: [],
+    };
+    renderExportLayoutPage(exportData);
+    const editButtons = () => screen.getAllByRole('button', { name: 'Edit', exact: true });
+
+    await user.click(editButtons()[0]);
+    expect(screen.getAllByRole('combobox')[0]).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Column Type' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // A people display column becomes a shift display rule.
+    await user.click(editButtons()[1]);
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'X');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      leadingColumns: [{ type: 'person id', header: 'Name' }, { type: 'history' }],
+      shiftDisplay: [shiftDisplayRule, { shiftTypes: ['D'], displayValue: 'X' }],
+    });
+
+    // A shift display rule becomes a leading column before History.
+    await user.click(editButtons()[3]);
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'leading column');
+    await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Team');
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'A');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      leadingColumns: [
+        { type: 'person id', header: 'Name' },
+        roleColumn,
+        { type: 'people display', header: 'Team', peopleDisplay: [{ people: ['P1'], displayValue: 'A' }] },
+        { type: 'history' },
+      ],
+      shiftDisplay: [],
+    });
+  });
+
   it('resets the layout or one section from the Reset Data panel without a confirm box', async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, 'confirm');
     const exportData: ExportConfig = {
+      leadingColumns: [{ type: 'person id', header: 'Name' }, { type: 'history' }],
       shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'D' }],
       formatting: [], extraColumns: [], extraRows: [],
     };
@@ -279,6 +475,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     // Undo restores the replaced entries, so the buttons apply at once.
     for (const [name, defaults] of [
+      ['Reset Leading Columns', { leadingColumns: undefined }],
       ['Reset Shift Display Rules', { shiftDisplay: undefined }],
       ['Reset Style Rules', { formatting: [{ type: 'defaults' }] }],
       ['Reset Extra Columns', { extraColumns: [{ type: 'defaults' }] }],
@@ -293,6 +490,24 @@ describe('ExportLayoutPage extra column coefficients', () => {
     confirmSpy.mockRestore();
   });
 
+  it('hides Delete for the last person ID column and returns to the default columns', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    renderExportLayoutPage({
+      formatting: [], extraColumns: [], extraRows: [],
+      leadingColumns: [{ type: 'person id', header: 'Name' }, { type: 'freeze' }, { type: 'history' }],
+    });
+    expect(screen.getAllByRole('button', { name: 'Delete' })).toHaveLength(2);
+    const leadingColumnsHeader = within(screen.getByRole('heading', { name: 'Leading Columns' }).parentElement!);
+    await user.click(leadingColumnsHeader.getByRole('button', { name: 'Reset Leading Columns' }));
+    // Undo restores the columns, so no confirm box asks first.
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [], extraColumns: [], extraRows: [], leadingColumns: undefined,
+    });
+    confirmSpy.mockRestore();
+  });
+
   it('offers Reset in every section header and describes empty sections', async () => {
     const user = userEvent.setup();
     const exportData: ExportConfig = {
@@ -301,6 +516,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage(exportData);
     const resetButtons = screen.getAllByText('Reset', { selector: 'button' });
     expect(resetButtons.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Reset Leading Columns',
       'Reset Shift Display Rules',
       'Reset Style Rules',
       'Reset Extra Columns',
@@ -316,9 +532,9 @@ describe('ExportLayoutPage extra column coefficients', () => {
       expect(screen.getByText(message)).toBeInTheDocument();
     }
 
-    await user.click(resetButtons[1]);
+    await user.click(resetButtons[2]);
     expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, formatting: [{ type: 'defaults' }] });
-    await user.click(resetButtons[0]);
+    await user.click(resetButtons[1]);
     expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, shiftDisplay: undefined });
   });
 
@@ -331,14 +547,25 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(form.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('saves descriptions of shift display rules', async () => {
+  it('saves descriptions of shift display rules, leading columns and people display rules', async () => {
     const user = userEvent.setup();
     const shiftDisplayRule = { description: 'Working shifts', shiftTypes: ['WORK'], displayValue: 'W' };
     renderExportLayoutPage({
       formatting: [], extraColumns: [], extraRows: [],
       shiftDisplay: [shiftDisplayRule],
+      leadingColumns: [
+        { type: 'person id' },
+        {
+          description: 'Role of each person',
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ description: 'Fallback', people: ['P1'], displayValue: 'Nurse' }],
+        },
+      ],
     });
     expect(screen.getByRole('heading', { name: 'Working shifts' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Role of each person' })).toBeVisible();
+    expect(screen.getByText('· Fallback')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
@@ -350,6 +577,26 @@ describe('ExportLayoutPage extra column coefficients', () => {
       shiftDisplay: [shiftDisplayRule, { description: 'Day', shiftTypes: ['D'], displayValue: 'D' }],
     }));
 
+    await user.click(screen.getAllByRole('button', { name: 'Edit', exact: true })[1]);
+    const columnDescription = screen.getByPlaceholderText('Optional note for this export rule');
+    expect(columnDescription).toHaveValue('Role of each person');
+    await user.clear(columnDescription);
+    await user.type(columnDescription, 'Team');
+    const ruleDescription = screen.getByPlaceholderText('Optional note for this rule');
+    await user.clear(ruleDescription);
+    await user.type(ruleDescription, ' Default ');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      leadingColumns: [
+        { type: 'person id' },
+        {
+          description: 'Team',
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ description: 'Default', people: ['P1'], displayValue: 'Nurse' }],
+        },
+      ],
+    }));
   });
 
   it('adds an entry from its section header with the Rule Kind selected and returns to the section', async () => {
@@ -359,6 +606,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage({ formatting: [], extraColumns: [], extraRows: [] });
 
     for (const [label, kind] of [
+      ['Add Leading Column', 'leading column'],
       ['Add Shift Display', 'shift display'],
       ['Add Style', 'style'],
       ['Add Extra Column', 'extra column'],
@@ -529,14 +777,24 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(duplicateExportExtraRow).toHaveBeenCalledWith(0);
   });
 
-  it('duplicates shift display rules', async () => {
+  it('duplicates leading columns and shift display rules but not the freeze entry', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
+      leadingColumns: [
+        { type: 'person id' },
+        { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
+        { type: 'freeze' },
+        { type: 'history' },
+      ],
       shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'D' }],
       formatting: [], extraColumns: [], extraRows: [],
     });
     const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
 
+    const columnDuplicates = section('Leading Columns').getAllByRole('button', { name: 'Duplicate' });
+    expect(columnDuplicates).toHaveLength(3);
+    await user.click(columnDuplicates[2]);
+    expect(duplicateExportLeadingColumn).toHaveBeenCalledWith(3);
     await user.click(section('Shift Display Rules').getByRole('button', { name: 'Duplicate' }));
     expect(duplicateExportShiftDisplayRule).toHaveBeenCalledWith(0);
   });

@@ -117,8 +117,23 @@ export interface ExportShiftDisplayRule {
   displayValue: string;
 }
 
+export interface ExportPeopleDisplayRule {
+  description?: string;
+  people: string[];
+  displayValue: string;
+}
+
+export type ExportLeadingColumn =
+  | { description?: string; type: 'person id'; header?: string }
+  | { description?: string; type: 'people display'; header: string; peopleDisplay: ExportPeopleDisplayRule[] }
+  | { description?: string; type: 'history'; header?: string }
+  // Freeze the columns listed before this entry while the dates scroll.
+  | { description?: string; type: 'freeze' };
+
 export interface ExportConfig {
   shiftDisplay?: ExportShiftDisplayRule[];
+  // Omit to show person IDs and, when any person has history, a History column.
+  leadingColumns?: ExportLeadingColumn[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
   extraRows?: (ExportExtraRow | ExportDefaults)[];

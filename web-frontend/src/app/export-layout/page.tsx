@@ -38,6 +38,7 @@ import {
   ExportExtraRow,
   ExportFormatting,
   ExportFormattingType,
+  ExportLeadingColumn,
   ExportRequestShape,
   ExportShiftDisplayRule,
   ShiftCountTypeCoefficient
@@ -48,6 +49,18 @@ import ToggleButton from '@/components/ToggleButton';
 import PageDocumentationLink from '@/components/PageDocumentationLink';
 import { DOCUMENTATION_URLS } from '@/constants/urls';
 import { DraggableCardList } from '@/components/DraggableCardList';
+import {
+  ExportLeadingColumnList,
+  LeadingColumnDraft,
+  LeadingColumnErrors,
+  LeadingColumnFields,
+  PeopleDisplayRulesEditor,
+  createLeadingColumnDraft,
+  hasOtherFreezeEntry,
+  isOnlyPersonIdColumn,
+  saveLeadingColumn,
+  validateLeadingColumnDraft,
+} from '@/components/ExportLeadingColumns';
 import WeightInput from '@/components/WeightInput';
 import { saveScrollPosition, restoreScrollPosition } from '@/utils/scrolling';
 import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
@@ -59,7 +72,7 @@ import {
   validateCoefficientPairs,
 } from '@/utils/countShiftTypeCoefficients';
 
-type RuleKind = 'style' | 'extra column' | 'extra row' | 'shift display';
+type RuleKind = 'leading column' | 'style' | 'extra column' | 'extra row' | 'shift display';
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countShiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
 
@@ -86,12 +99,13 @@ interface DraftRule {
   weightRangeMax: number | string;
   appendText: string;
   noteText: string;
+  leadingColumn: LeadingColumnDraft;
 }
 
 interface EditingTarget {
   kind: RuleKind;
   index: number;
-  rule: ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule;
+  rule: ExportLeadingColumn | ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule;
 }
 
 // A type alias, unlike an interface, lets Object.values infer the value types.
@@ -114,9 +128,10 @@ type ExportLayoutErrors = {
   weightRangeMin?: string;
   weightRangeMax?: string;
   styleFields?: string;
+  leadingColumn?: LeadingColumnErrors;
 };
 
-type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'countShiftTypeCoefficientsById'>;
+type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'countShiftTypeCoefficientsById' | 'leadingColumn'>;
 
 interface SelectOption {
   id: string;
@@ -164,6 +179,7 @@ const createEmptyDraft = (): DraftRule => ({
   weightRangeMax: '',
   appendText: '',
   noteText: '',
+  leadingColumn: createLeadingColumnDraft(),
 });
 
 const getPickerDisplay = (value: string, t: Translator = translator('en')) => {
@@ -198,6 +214,7 @@ export default function ExportFormattingPage() {
     duplicateExportExtraColumn,
     duplicateExportExtraRow,
     duplicateExportShiftDisplayRule,
+    duplicateExportLeadingColumn,
     peopleData,
     dateData,
     shiftTypeData
@@ -214,7 +231,9 @@ export default function ExportFormattingPage() {
   const extraColumns = effectiveExportData.extraColumns || [];
   const extraRows = effectiveExportData.extraRows || [];
   const shiftDisplayRules = effectiveExportData.shiftDisplay || [];
+  const leadingColumns = effectiveExportData.leadingColumns || [];
   const entriesByKind = {
+    'leading column': leadingColumns,
     style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows, 'shift display': shiftDisplayRules,
   };
   const editingTargetChanged = editingTarget !== null
@@ -261,6 +280,11 @@ export default function ExportFormattingPage() {
     duplicateExportShiftDisplayRule(index);
   };
 
+  const handleDuplicateLeadingColumn = (index: number) => {
+    dismissEditingDraft();
+    duplicateExportLeadingColumn(index);
+  };
+
   const handleDuplicateExtraRow = (index: number) => {
     dismissEditingDraft();
     duplicateExportExtraRow(index);
@@ -305,6 +329,7 @@ export default function ExportFormattingPage() {
   };
 
   const sectionDefaults = {
+    leadingColumns: { leadingColumns: undefined },
     shiftDisplay: { shiftDisplay: undefined },
     formatting: { formatting: [defaultExportEntry] },
     extraColumns: { extraColumns: [defaultExportEntry] },
@@ -675,6 +700,26 @@ export default function ExportFormattingPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const handleStartEditLeadingColumn = (index: number) => {
+    const column = leadingColumns[index];
+    setDraft({
+      ...createEmptyDraft(),
+      description: column.description || '',
+      kind: 'leading column',
+      leadingColumn: createLeadingColumnDraft(column),
+    });
+    setEditingTarget({ kind: 'leading column', index, rule: column });
+    setIsFormVisible(true);
+    setErrors({});
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const updateLeadingColumns = (columns: ExportLeadingColumn[]) => {
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, leadingColumns: columns });
+  };
+
   const handleCancel = () => {
     const returnsToSection = editingTarget !== null || isAddingFromSection;
     setIsFormVisible(false);
@@ -729,6 +774,7 @@ export default function ExportFormattingPage() {
     if (editingTarget === null || editingTarget.kind === draft.kind) return effectiveExportData;
     const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
     const sections = {
+      'leading column': { leadingColumns: removeEdited(leadingColumns) },
       'shift display': { shiftDisplay: removeEdited(shiftDisplayRules) },
       style: { formatting: removeEdited(formattingRules) },
       'extra column': { extraColumns: removeEdited(extraColumns) },
@@ -1019,10 +1065,30 @@ export default function ExportFormattingPage() {
     return true;
   };
 
+  const saveLeadingColumnEntry = () => {
+    const leadingColumnErrors = validateLeadingColumnDraft(draft.leadingColumn, t);
+    if (leadingColumnErrors.header || leadingColumnErrors.rules) {
+      setErrors({ leadingColumn: leadingColumnErrors });
+      return false;
+    }
+    const exportData = exportDataWithoutEditedEntry();
+    updateExportConfig({
+      ...exportData,
+      leadingColumns: saveLeadingColumn(
+        exportData.leadingColumns,
+        draft.leadingColumn,
+        editingTarget?.kind === 'leading column' ? editingTarget.index : null,
+        draft.description,
+      ),
+    });
+    return true;
+  };
+
   const handleSave = () => {
     if (editingTargetChanged) return;
     const returnsToSection = editingTarget !== null || isAddingFromSection;
     const saveByKind: Record<RuleKind, () => boolean> = {
+      'leading column': saveLeadingColumnEntry,
       style: saveStyleRule,
       'extra column': saveExtraColumn,
       'extra row': saveExtraRow,
@@ -1416,6 +1482,9 @@ export default function ExportFormattingPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">{t("Rule Kind")}</label>
                   <select
                     value={draft.kind}
+                    // The last person ID column cannot be deleted, so it cannot become another entry kind.
+                    disabled={editingTarget?.kind === 'leading column'
+                      && isOnlyPersonIdColumn(effectiveExportData.leadingColumns, editingTarget.index)}
                     onChange={(e) => {
                       setErrors({});
                       setDraft(prev => ({
@@ -1428,10 +1497,12 @@ export default function ExportFormattingPage() {
                         countShiftTypeCoefficients: [],
                         countDates: [],
                         countPeople: [],
+                        leadingColumn: createLeadingColumnDraft(),
                       }));
                     }}
                     className="px-3 py-2 border border-gray-300 rounded-md w-full disabled:bg-gray-100"
                   >
+                    <option value="leading column">{t("Leading Column")}</option>
                     <option value="shift display">{t("Shift Display")}</option>
                     <option value="style">{t("Style")}</option>
                     <option value="extra column">{t("Extra Column")}</option>
@@ -1439,7 +1510,25 @@ export default function ExportFormattingPage() {
                   </select>
                 </div>
 
-                {draft.kind === 'style' ? (
+                {draft.kind === 'leading column' ? (
+                  <LeadingColumnFields
+                    draft={draft.leadingColumn}
+                    hasOtherFreeze={hasOtherFreezeEntry(
+                      effectiveExportData.leadingColumns,
+                      editingTarget?.kind === 'leading column' ? editingTarget.index : null,
+                    )}
+                    isOnlyPersonId={editingTarget?.kind === 'leading column'
+                      && isOnlyPersonIdColumn(effectiveExportData.leadingColumns, editingTarget.index)}
+                    errors={errors.leadingColumn}
+                    onChange={(leadingColumn, changed) => {
+                      setDraft(prev => ({ ...prev, leadingColumn }));
+                      setErrors(prev => ({
+                        ...prev,
+                        leadingColumn: changed === 'type' ? undefined : { ...prev.leadingColumn, header: undefined },
+                      }));
+                    }}
+                  />
+                ) : draft.kind === 'style' ? (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
                       <label className="block text-sm font-medium text-gray-700 mb-2">{t("Type")}</label>
@@ -1494,7 +1583,24 @@ export default function ExportFormattingPage() {
                 )}
               </div>
 
-              {draft.kind === 'style' ? (
+              {draft.kind === 'leading column' ? (
+                draft.leadingColumn.type === 'people display' ? (
+                  <PeopleDisplayRulesEditor
+                    key={editingTarget === null ? 'new' : editingTarget.index}
+                    rules={draft.leadingColumn.peopleDisplay}
+                    peopleOptions={peopleOptions}
+                    errors={errors.leadingColumn?.rules}
+                    onChange={(peopleDisplay) => {
+                      setDraft(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, peopleDisplay } }));
+                      setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, rules: undefined } }));
+                    }}
+                  />
+                ) : draft.leadingColumn.type === 'history' ? (
+                  <p className="text-sm text-gray-600">{t("The History column appears only when a person has history.")}</p>
+                ) : draft.leadingColumn.type === 'freeze' ? (
+                  <p className="text-sm text-gray-600">{t("Columns above this entry stay visible while you scroll the dates. A layout has at most one freeze entry.")}</p>
+                ) : null
+              ) : draft.kind === 'style' ? (
                 <>
                   {renderStyleTargetRows()}
                   {renderCellWhenFields()}
@@ -1633,6 +1739,7 @@ export default function ExportFormattingPage() {
               <FiRefreshCw className="h-4 w-4" />
               {t("Reset to Defaults")}</button>
             {([
+              [t("Leading Columns"), sectionDefaults.leadingColumns, 'text-amber-700 bg-amber-50 hover:bg-amber-100'],
               [t("Shift Display Rules"), sectionDefaults.shiftDisplay, 'text-sky-700 bg-sky-50 hover:bg-sky-100'],
               [t("Style Rules"), sectionDefaults.formatting, 'text-rose-700 bg-rose-50 hover:bg-rose-100'],
               [t("Extra Columns"), sectionDefaults.extraColumns, 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100'],
@@ -1651,6 +1758,17 @@ export default function ExportFormattingPage() {
       </div>
 
       <div className="space-y-6">
+        <ExportLeadingColumnList
+          columns={effectiveExportData.leadingColumns}
+          headerAction={renderSectionActions(
+            renderAddEntry('leading column', t("Leading Column")),
+            null,
+            renderReset(t("Leading Columns"), sectionDefaults.leadingColumns),
+          )}
+          onEdit={handleStartEditLeadingColumn}
+          onDuplicate={handleDuplicateLeadingColumn}
+          onChange={updateLeadingColumns}
+        />
         <DraggableCardList
           title={t("Shift Display Rules")}
           headerAction={renderSectionActions(

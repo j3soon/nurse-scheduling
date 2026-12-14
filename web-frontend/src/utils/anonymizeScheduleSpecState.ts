@@ -28,6 +28,7 @@ import {
 import type { Preference } from '@/types/scheduling';
 import type { ScheduleSpecState } from '@/hooks/useScheduleSpec';
 import { mapReferenceIdTree } from '@/utils/referenceIds';
+import { mapPeopleDisplayRules } from '@/hooks/schedulingExportConfig';
 
 export interface SchedulingAnonymizationOptions {
   anonymizePeopleItems: boolean;
@@ -131,6 +132,10 @@ export function anonymizeScheduleSpecStateWithMapping(
             formatting: state.export.formatting?.map(rule =>
               'people' in rule ? { ...rule, people: anonymizeIds(rule.people) } : rule
             ),
+            leadingColumns: mapPeopleDisplayRules(state.export.leadingColumns, rule => ({
+              ...rule,
+              people: anonymizeIds(rule.people)
+            })),
             extraRows: state.export.extraRows?.map(rule => rule.type === 'defaults' ? rule : ({
               ...rule,
               countPeople: anonymizeIds(rule.countPeople)

@@ -38,6 +38,13 @@ from . import constants, models
 from .context import Context
 from .version import get_app_version
 
+# Person IDs stay visible while the dates scroll. History follows when a person has history.
+_DEFAULT_LEADING_COLUMNS = (
+    models.CompiledExportLeadingColumn(models.ExportPersonIdColumn(type="person id")),
+    models.CompiledExportLeadingColumn(models.ExportFreezeColumn(type="freeze")),
+    models.CompiledExportLeadingColumn(models.ExportHistoryColumn(type="history")),
+)
+
 
 def _date_labels(dates: Sequence[date]) -> list[int | str]:
     if dates[0].year != dates[-1].year:
@@ -51,7 +58,12 @@ def _date_labels(dates: Sequence[date]) -> list[int | str]:
 class ScheduleSheetLayout:
     people_count: int
     date_count: int
-    has_history: bool
+    # 1-based column of the first date.
+    first_date_col: int
+    # Leading columns that stay visible while scrolling the dates.
+    frozen_cols: int = 1
+    # 0-based columns that hold the person IDs.
+    person_id_cols: tuple[int, ...] = (0,)
 
 
 def _get_font_color_for_background(hex_color: str) -> str:
@@ -69,8 +81,9 @@ def _build_custom_export_style_info(
     n_rows: int,
     n_cols: int,
     n_leading_rows: int,
-    n_leading_cols: int,
-    n_history_cols: int,
+    first_date_col: int,
+    person_id_cols: tuple[int, ...],
+    history_cols: tuple[int, ...],
 ):
     """Build cell-level style overrides from the scenario export rules."""
     style_map = {}
@@ -119,20 +132,21 @@ def _build_custom_export_style_info(
         elif rule.type == "people header":
             for p in target_people:
                 row_idx = n_leading_rows + p
-                set_style(
-                    row_idx,
-                    0,
-                    rule.backgroundColor,
-                    rule.bottomBorderColor,
-                    rule.rightBorderColor,
-                    rule.fontColor,
-                )
+                for col_idx in person_id_cols:
+                    set_style(
+                        row_idx,
+                        col_idx,
+                        rule.backgroundColor,
+                        rule.bottomBorderColor,
+                        rule.rightBorderColor,
+                        rule.fontColor,
+                    )
 
         elif rule.type == "column":
             score_row_idx = n_leading_rows + ctx.n_people
             status_row_idx = score_row_idx + 1
             for d in target_dates:
-                col_idx = n_leading_cols + n_history_cols + d
+                col_idx = first_date_col + d
                 for row_idx in range(n_rows):
                     if row_idx in (score_row_idx, status_row_idx):
                         # Skip styling for score/status summary rows since they are not part of the main schedule grid and should not be affected by column styles.
@@ -148,7 +162,7 @@ def _build_custom_export_style_info(
 
         elif rule.type == "date header":
             for d in target_dates:
-                col_idx = n_leading_cols + n_history_cols + d
+                col_idx = first_date_col + d
                 set_style(
                     0,
                     col_idx,
@@ -159,7 +173,7 @@ def _build_custom_export_style_info(
                 )
 
         elif rule.type == "history header":
-            for col_idx in range(n_leading_cols, n_leading_cols + n_history_cols):
+            for col_idx in history_cols:
                 set_style(
                     0,
                     col_idx,
@@ -179,7 +193,7 @@ def _build_custom_export_style_info(
                     condition=rule.when,
                 ):
                     row_idx = n_leading_rows + p
-                    col_idx = n_leading_cols + n_history_cols + d
+                    col_idx = first_date_col + d
                     set_style(
                         row_idx,
                         col_idx,
@@ -204,7 +218,7 @@ def _build_custom_export_style_info(
                         if not any(s in actual_target_shift_types for s in assigned_shift_types):
                             continue
                         row_idx = n_leading_rows + p
-                        col_idx = n_leading_cols + n_history_cols + d
+                        col_idx = first_date_col + d
                         set_style(
                             row_idx,
                             col_idx,
@@ -217,7 +231,7 @@ def _build_custom_export_style_info(
         elif rule.type == "history":
             for p in target_people:
                 row_idx = n_leading_rows + p
-                for col_idx in range(n_leading_cols, n_leading_cols + n_history_cols):
+                for col_idx in history_cols:
                     set_style(
                         row_idx,
                         col_idx,
@@ -372,15 +386,26 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     export = ctx.compiled_schedule_spec.export
 
     # Initialize dataframe with size including leading rows and columns
-    n_leading_rows, n_leading_cols = 2, 1
+    n_leading_rows = 2
     n_trailing_rows, n_trailing_cols = 2, 0
 
     # Dictionary to track cells with generated Excel notes
     cell_comment_info = {}
 
-    has_history = prettify and any(person.history for person in people)
-    n_history_cols = int(has_history)
-    layout = ScheduleSheetLayout(len(people), len(dates), has_history)
+    if prettify and export.leading_columns is not None:
+        columns = export.leading_columns
+    else:
+        columns = _DEFAULT_LEADING_COLUMNS
+    # Plain output and schedules without history omit the History columns.
+    show_history = prettify and any(person.history for person in people)
+    columns = [column for column in columns if column.rule.type != "history" or show_history]
+    # The freeze entry adds no column. The columns before it stay visible while the dates scroll.
+    frozen_cols = next((col for col, column in enumerate(columns) if column.rule.type == "freeze"), 0)
+    leading_columns = [column for column in columns if column.rule.type != "freeze"]
+    first_date_col = len(leading_columns)
+    person_id_cols = tuple(col for col, column in enumerate(leading_columns) if column.rule.type == "person id")
+    history_cols = tuple(col for col, column in enumerate(leading_columns) if column.rule.type == "history")
+    layout = ScheduleSheetLayout(len(people), len(dates), first_date_col + 1, frozen_cols, person_id_cols)
 
     extra_column_rules = export.extra_columns if prettify else ()
     extra_row_rules = export.extra_rows if prettify else ()
@@ -391,30 +416,32 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     df = pd.DataFrame(
         "",
         index=range(n_leading_rows + len(people) + n_trailing_rows + extra_rows),
-        columns=range(n_leading_cols + n_history_cols + len(dates) + n_trailing_cols + extra_cols),
+        columns=range(first_date_col + len(dates) + n_trailing_cols + extra_cols),
         # We could cast every write to str, but object dtype is much simpler for mixed cells.
         dtype=object,
     )
-
-    if has_history:
-        df.iloc[0, n_leading_cols] = "History"
 
     # Fill day numbers and weekdays
     # - row 0 contains day number
     # - row 1 contains weekday
     for d, (day, label) in enumerate(zip(dates, _date_labels(dates), strict=True)):
-        col_idx = n_leading_cols + n_history_cols + d
+        col_idx = first_date_col + d
         df.iloc[0, col_idx] = label
         df.iloc[1, col_idx] = day.strftime("%a")
 
-    # Fill person descriptions and history
-    # - column 0 contains person description
-    # - columns 1 to n_history_cols contain history data (padded with empty strings, only if prettify)
-    for p, person in enumerate(people):
-        df.iloc[n_leading_rows + p, 0] = person.id
-
-        if has_history and person.history:
-            df.iloc[n_leading_rows + p, n_leading_cols] = ",".join(person.history)
+    # Fill leading columns. Row 0 holds each header.
+    for col_idx, column in enumerate(leading_columns):
+        rule = column.rule
+        assert not isinstance(rule, models.ExportFreezeColumn)
+        df.iloc[0, col_idx] = rule.header
+        for p, person in enumerate(people):
+            if rule.type == "person id":
+                value = person.id
+            elif rule.type == "history":
+                value = ",".join(person.history or [])
+            else:
+                value = column.values[p]
+            df.iloc[n_leading_rows + p, col_idx] = value
 
     annotation_rules = _build_cell_annotation_rules(ctx) if prettify else []
     cell_annotations = {}
@@ -470,7 +497,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     original_assignments = [[] for _ in people] if prettify and scenario.export.shiftDisplay else None
     for d in range(len(dates)):
         for p in range(len(people)):
-            col_idx = n_leading_cols + n_history_cols + d
+            col_idx = first_date_col + d
             assert df.iloc[n_leading_rows + p, col_idx] == ""
             assignments = [s for s in range(ctx.n_shift_types) if solver.get_value(ctx.shifts[(d, s, p)]) == 1]
             original_ids = [str(shift_types[s].id) for s in assignments]
@@ -486,29 +513,29 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                     cell_value += append_text
                 if cell_annotations[(d, p)]["notes"]:
                     excel_row = n_leading_rows + p + 1  # +1 for 1-based Excel indexing
-                    excel_col = n_leading_cols + n_history_cols + d + 1  # +1 for 1-based Excel indexing
+                    excel_col = first_date_col + d + 1  # +1 for 1-based Excel indexing
                     cell_comment_info[(excel_row, excel_col)] = cell_annotations[(d, p)]["notes"]
             df.iloc[n_leading_rows + p, col_idx] = cell_value
 
     # Fill objective value
     df.iloc[n_leading_rows + len(people), 0] = "Score"
     objective_value = solver.get_objective_value()
-    df.iloc[n_leading_rows + len(people), n_leading_cols + n_history_cols] = objective_value
+    df.iloc[n_leading_rows + len(people), first_date_col] = objective_value
     # Fill solver status
     df.iloc[n_leading_rows + len(people) + 1, 0] = "Status"
-    df.iloc[n_leading_rows + len(people) + 1, n_leading_cols + n_history_cols] = ctx.solver_status
+    df.iloc[n_leading_rows + len(people) + 1, first_date_col] = ctx.solver_status
 
     # Sanity check with offs variables
     if not prettify:
         for d, p in ctx.offs:
-            col_idx = n_leading_cols + n_history_cols + d
+            col_idx = first_date_col + d
             if solver.get_value(ctx.offs[(d, p)]) == 1:
                 assert df.iloc[n_leading_rows + p, col_idx] == ""
             else:
                 assert df.iloc[n_leading_rows + p, col_idx] != ""
 
     if prettify:
-        extra_col_start = n_leading_cols + n_history_cols + len(dates) + 1
+        extra_col_start = first_date_col + len(dates) + 1
         for rule_idx, compiled_rule in enumerate(extra_column_rules):
             col_idx = extra_col_start + rule_idx
             coefficients = dict(compiled_rule.coefficients)
@@ -527,7 +554,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             row_idx = extra_row_start + rule_idx
             df.iloc[row_idx, 0] = compiled_rule.rule.header
             for d in range(len(dates)):
-                df.iloc[row_idx, n_leading_cols + n_history_cols + d] = _count_extra_row_for_date(
+                df.iloc[row_idx, first_date_col + d] = _count_extra_row_for_date(
                     ctx,
                     d,
                     compiled_rule.people,
@@ -553,11 +580,10 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             summary_row_end = people_row_end + n_trailing_rows  # End of summary region
             extra_rows_end = summary_row_end + len(extra_row_rules) + 1
 
-            # Vertical borders
-            name_col_end = n_leading_cols - 1  # End of name column
-            history_col_end = name_col_end + n_history_cols  # End of history columns
-            date_col_end = history_col_end + len(dates)  # End of date columns
+            # Vertical borders separate each leading column, the dates and the extra columns.
+            date_col_end = first_date_col + len(dates) - 1
             extra_columns_end = date_col_end + len(extra_column_rules) + 1
+            vertical_border_cols = {*range(first_date_col), date_col_end, extra_columns_end}
 
             # Apply borders to all cells, then add specific border styles
             for row_idx in range(len(df)):
@@ -575,12 +601,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                         borders.append("border-bottom: 2px solid #374151")
 
                     # Add vertical borders
-                    if col_idx in [
-                        name_col_end,
-                        history_col_end,
-                        date_col_end,
-                        extra_columns_end,
-                    ]:
+                    if col_idx in vertical_border_cols:
                         borders.append("border-right: 2px solid #374151")
 
                     # Combine base style with borders
@@ -596,7 +617,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         # Apply the styling and return the styled DataFrame
         styled_df = df.style.apply(lambda x: apply_styling(df), axis=None)
         style_info = _build_custom_export_style_info(
-            ctx, len(df.index), len(df.columns), n_leading_rows, n_leading_cols, n_history_cols
+            ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols
         )
         for rule_idx, compiled_rule in enumerate(extra_column_rules):
             rule = compiled_rule.rule
@@ -622,7 +643,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         return styled_df, info
 
     style_info = _build_custom_export_style_info(
-        ctx, len(df.index), len(df.columns), n_leading_rows, n_leading_cols, n_history_cols
+        ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols
     )
     return df, {"comments": cell_comment_info, "styles": style_info, "layout": layout}
 
@@ -637,7 +658,7 @@ def _content_column_width(cells) -> int:
 
 
 def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
-    first_date_col = 3 if layout.has_history else 2
+    first_date_col = layout.first_date_col
     last_date_col = first_date_col + layout.date_count - 1
     ws.print_area = f"A1:{get_column_letter(last_date_col)}{ws.max_row}"
     ws.print_title_rows = "1:2"
@@ -658,11 +679,13 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
         date_width = max(date_width, _content_column_width(footer_cells))
     for col, cells in enumerate(ws.iter_cols(), start=1):
         letter = get_column_letter(col)
-        if col == 1:
+        if col - 1 in layout.person_id_cols:
             # Allow four full-width characters even when the names are anonymized.
             width = max(10, _content_column_width(cells[2 : 2 + layout.people_count]))
         elif first_date_col <= col <= last_date_col:
             width = date_width
+        elif col < first_date_col:
+            width = _content_column_width(cells[: 2 + layout.people_count])
         else:
             width = _content_column_width(cells)
         ws.column_dimensions[letter].width = width
@@ -741,7 +764,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     wb = load_workbook(temp_buffer)
     ws = wb.active
 
-    # Freeze the first two rows and first column (B3 is the cell after frozen area)
+    # Freeze the two header rows and the person ID column.
     ws.freeze_panes = "B3"
 
     comment_info = {}
@@ -760,6 +783,8 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         original_assignments = cell_export_info.get("original_assignments")
         layout = cell_export_info.get("layout")
         if layout is not None:
+            # Keep the leading columns before the freeze entry visible.
+            ws.freeze_panes = ws.cell(3, layout.frozen_cols + 1).coordinate
             last_date_col = _set_schedule_print_layout(ws, layout)
 
     # Put notes in a separate sheet so many annotations remain readable without

@@ -1855,14 +1855,80 @@ describe('useScheduleSpec', () => {
     });
   });
 
-  it('duplicates a shift display rule under the original', () => {
+  it('keeps leading columns through YAML round trips and updates people references', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const leadingColumns = [
+      { type: 'person id', header: '人員' },
+      {
+        type: 'people display',
+        header: '身分',
+        peopleDisplay: [
+          { people: ['ALL'], displayValue: '一般' },
+          { people: ['Senior'], displayValue: '資深' },
+          { people: ['P2'], displayValue: '組長' },
+        ],
+      },
+      { type: 'freeze' },
+      { type: 'history' },
+      // Person ID and History columns can repeat in any order.
+      { type: 'person id', header: 'Again' },
+      { type: 'history', header: 'Past' },
+    ];
+    act(() => {
+      result.current.loadFromYaml({
+        people: {
+          items: [{ id: 'P1', description: '' }, { id: 'P2', description: '' }],
+          groups: [{ id: 'Senior', members: ['P1'], description: '' }],
+        },
+        export: { leadingColumns, formatting: [{ type: 'defaults' }], extraColumns: [], extraRows: [] },
+      });
+    });
+    expect(result.current.exportData?.leadingColumns).toEqual(leadingColumns);
+    const previous = result.current.exportData;
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual(previous);
+
+    act(() => result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Senior', 'Lead'));
+    act(() => result.current.updateItem(DataType.PEOPLE, result.current.peopleData, 'P2', 'P2X'));
+    expect(result.current.exportData?.leadingColumns?.[1]).toEqual({
+      type: 'people display',
+      header: '身分',
+      peopleDisplay: [
+        { people: ['ALL'], displayValue: '一般' },
+        { people: ['Lead'], displayValue: '資深' },
+        { people: ['P2X'], displayValue: '組長' },
+      ],
+    });
+    act(() => result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P2X'));
+    expect(result.current.exportData?.leadingColumns?.[1]).toMatchObject({
+      peopleDisplay: [{ people: ['ALL'], displayValue: '一般' }, { people: ['Lead'], displayValue: '資深' }],
+    });
+
+    for (const [columns, message] of [
+      [[{ type: 'history' }], 'must contain a person ID column'],
+      [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'only one freeze entry'],
+      [[{ type: 'person id' }, { type: 'freeze', header: 'F' }], 'Invalid leading column'],
+      [[{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
+        { people: ['Missing'], displayValue: 'X' },
+      ] }], 'known people or groups'],
+      [[{ type: 'person id', extra: true }], 'Invalid leading column'],
+    ] as const) {
+      expect(() => result.current.loadFromYaml({ export: { leadingColumns: columns } })).toThrow(message);
+    }
+    expect(result.current.exportData?.leadingColumns?.[0]).toEqual({ type: 'person id', header: '人員' });
+  });
+
+  it('duplicates shift display rules and leading columns except the freeze entry under the original', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const roleColumn = { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }] };
     act(() => {
       result.current.loadFromYaml({
         people: { items: [{ id: 'P1', description: '' }], groups: [] },
         shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
         export: {
           shiftDisplay: [{ description: 'Day', shiftTypes: ['D'], displayValue: 'D' }, { shiftTypes: ['OFF'], displayValue: 'O' }],
+          leadingColumns: [{ type: 'person id' }, roleColumn, { type: 'freeze' }, { type: 'history' }],
           formatting: [], extraColumns: [], extraRows: [],
         },
       });
@@ -1874,6 +1940,16 @@ describe('useScheduleSpec', () => {
       { description: 'Day copy', shiftTypes: ['D'], displayValue: 'D' },
       { shiftTypes: ['OFF'], displayValue: 'O' },
     ]);
+    act(() => result.current.duplicateExportLeadingColumn(1));
+    act(() => result.current.duplicateExportLeadingColumn(0));
+    expect(result.current.exportData?.leadingColumns).toEqual([
+      { type: 'person id' }, { type: 'person id', description: 'Copy 2' }, roleColumn, { ...roleColumn, description: 'Copy' },
+      { type: 'freeze' }, { type: 'history' },
+    ]);
+    // A layout keeps at most one freeze entry.
+    const columns = result.current.exportData?.leadingColumns;
+    act(() => result.current.duplicateExportLeadingColumn(4));
+    expect(result.current.exportData?.leadingColumns).toBe(columns);
   });
 
   it('keeps empty display values and an empty shift display list through YAML round trips', () => {
@@ -1892,10 +1968,20 @@ describe('useScheduleSpec', () => {
     }
   });
 
-  it('keeps shift display rule descriptions and rejects non-text ones', () => {
+  it('keeps descriptions of shift display rules and leading columns and rejects non-text ones', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const exportConfig = {
       shiftDisplay: [{ description: 'Day shifts', shiftTypes: ['D'], displayValue: 'D' }],
+      leadingColumns: [
+        { description: 'Staff ID', type: 'person id' },
+        {
+          description: 'Role of each person',
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ description: 'Fallback', people: ['ALL'], displayValue: 'Nurse' }],
+        },
+        { description: 'Past shifts', type: 'history' },
+      ],
       formatting: [{ type: 'defaults' }],
       extraColumns: [],
       extraRows: [],
@@ -1908,6 +1994,7 @@ describe('useScheduleSpec', () => {
       });
     });
     expect(result.current.exportData?.shiftDisplay).toEqual(exportConfig.shiftDisplay);
+    expect(result.current.exportData?.leadingColumns).toEqual(exportConfig.leadingColumns);
     const previous = result.current.exportData;
     act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
     expect(result.current.exportData).toEqual(previous);
@@ -1915,6 +2002,10 @@ describe('useScheduleSpec', () => {
     for (const [exportPart, message] of [
       [{ shiftDisplay: [{ description: 1, shiftTypes: ['D'], displayValue: 'D' }] }, 'Invalid shift display rule'],
       [{ shiftDisplay: [{ shiftTypes: ['D'], displayValue: ' ' }] }, 'or an empty one for a blank cell'],
+      [{ leadingColumns: [{ description: 1, type: 'person id' }] }, 'Invalid leading column'],
+      [{ leadingColumns: [{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
+        { description: 1, people: ['ALL'], displayValue: 'X' },
+      ] }] }, 'Invalid people display rule'],
     ] as const) {
       expect(() => result.current.loadFromYaml({ export: exportPart })).toThrow(message);
     }

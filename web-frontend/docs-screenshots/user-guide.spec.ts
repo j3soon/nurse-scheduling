@@ -360,7 +360,7 @@ test.describe('page guides', () => {
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
       if (route === '/export-layout') {
         // Every export layout section shows one Defaults entry.
-        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
+        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(5);
       }
       if (route === '/optimize-and-export') {
         await expect(page.getByRole('button', { name: 'Optimize and Download', exact: true })).toBeEnabled();

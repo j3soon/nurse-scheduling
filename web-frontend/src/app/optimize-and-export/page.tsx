@@ -37,6 +37,7 @@ import OptimizationFeedbackNudge from '@/components/OptimizationFeedbackNudge';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { anonymizeScheduleSpecStateWithMapping } from '@/utils/anonymizeScheduleSpecState';
 import { restorePeopleIdsInXlsx } from '@/utils/restorePeopleIdsInXlsx';
+import { workbookPersonIdColumns } from '@/hooks/schedulingExportConfig';
 import { generateYamlFromState } from '@/utils/yamlGenerator';
 import { DOCUMENTATION_URLS, GITHUB_PRIVACY_URL } from '@/constants/urls';
 import {
@@ -1372,7 +1373,8 @@ export default function OptimizeAndExportPage() {
         ? await restorePeopleIdsInXlsx(
             downloadedBlob,
             anonymizationResult.originalIdByAnonymizedId,
-            anonymizationResult.state.people.items.length
+            anonymizationResult.state.people.items.length,
+            workbookPersonIdColumns(anonymizationResult.state, prettifyArg)
           )
         : downloadedBlob;
 

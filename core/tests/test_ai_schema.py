@@ -106,6 +106,11 @@ MODEL_TOPIC_COVERAGE = {
     models.ShiftAffinityPreference: ("preferences.shift affinity",),
     models.ExportConfig: ("export",),
     models.ExportShiftDisplayRule: ("export.shiftDisplay",),
+    models.ExportPersonIdColumn: ("export.leadingColumns",),
+    models.ExportPeopleDisplayColumn: ("export.leadingColumns", "export.leadingColumns.people display"),
+    models.ExportHistoryColumn: ("export.leadingColumns",),
+    models.ExportFreezeColumn: ("export.leadingColumns.freeze",),
+    models.ExportPeopleDisplayRule: ("export.leadingColumns.peopleDisplay",),
     models.ExportDefaults: ("export.defaults",),
     models.BaseExportFormattingRule: ("export.formatting",),
     models.ExportPersonFormattingRule: ("export.formatting", "export.formatting.row"),
@@ -158,8 +163,15 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("date", "people1", "people2", "shiftTypes"),
         "optional": ("description", "weight"),
     },
-    "export": {"optional": ("shiftDisplay", "formatting", "extraColumns", "extraRows")},
+    "export": {"optional": ("shiftDisplay", "leadingColumns", "formatting", "extraColumns", "extraRows")},
     "export.shiftDisplay": {"required": ("shiftTypes", "displayValue"), "optional": ("description",)},
+    "export.leadingColumns": {"required": ("type",), "optional": ("header", "description")},
+    "export.leadingColumns.people display": {
+        "required": ("type", "header", "peopleDisplay"),
+        "optional": ("description",),
+    },
+    "export.leadingColumns.peopleDisplay": {"required": ("people", "displayValue"), "optional": ("description",)},
+    "export.leadingColumns.freeze": {"required": ("type",), "optional": ("description",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
         "optional": ("description", "backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor")
@@ -191,6 +203,7 @@ BACKEND_FIELD_REQUIREMENTS = {
 }
 FRONTEND_FLAT_LIST_FIELDS = {
     "export.shiftDisplay": ("shiftTypes",),
+    "export.leadingColumns.peopleDisplay": ("people",),
     "dates.groups": ("members",),
     "people.items": ("history",),
     "people.groups": ("members",),

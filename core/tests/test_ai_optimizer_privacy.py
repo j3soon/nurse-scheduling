@@ -63,6 +63,10 @@ def named_schedule() -> str:
         ]
     )
     payload["export"]["formatting"] = [{"type": "row", "people": ["Alice"], "description": "Private formatting note"}]
+    payload["export"]["leadingColumns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": [{"people": ["Bob"], "displayValue": "Lead"}]},
+    ]
     payload["export"]["extraRows"] = [
         {"type": "defaults"},
         {"type": "count", "header": "Count", "countShiftTypes": ["D"], "countPeople": ["Bob"]},
@@ -83,6 +87,7 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     assert outbound["preferences"][3]["people1"] == ["P2"]
     assert outbound["preferences"][3]["people2"] == ["P3"]
     assert outbound["export"]["formatting"][0]["people"] == ["P2"]
+    assert outbound["export"]["leadingColumns"][1]["peopleDisplay"][0]["people"] == ["P3"]
     assert outbound["export"]["extraRows"][0] == {"type": "defaults"}
     assert outbound["export"]["extraRows"][1]["countPeople"] == ["P3"]
     assert "description" not in prepared.submission_yaml

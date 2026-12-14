@@ -19,7 +19,36 @@
 
 // This test is mostly AI generated.
 import type { Group, Item } from '@/types/scheduling';
-import { defaultExportConfig, getBlankShiftTypeIds, usesOnlyExportDefaults } from './schedulingExportConfig';
+import { createDefaultState } from './scheduleSpecState';
+import { defaultExportConfig, getBlankShiftTypeIds, usesOnlyExportDefaults, workbookPersonIdColumns } from './schedulingExportConfig';
+
+describe('workbookPersonIdColumns', () => {
+  const stateWith = (hasHistory: boolean) => {
+    const state = createDefaultState();
+    state.people.items = [{ id: 'P1', description: '', ...(hasHistory ? { history: ['D'] } : {}) }];
+    state.export = {
+      leadingColumns: [
+        { type: 'history' },
+        { type: 'person id' },
+        { type: 'freeze' },
+        { type: 'people display', header: 'Role', peopleDisplay: [] },
+        { type: 'person id' },
+      ],
+      formatting: [], extraColumns: [], extraRows: [],
+    };
+    return state;
+  };
+
+  it('skips the freeze entry and the History columns that the workbook omits', () => {
+    expect(workbookPersonIdColumns(stateWith(true), true)).toEqual([1, 3]);
+    expect(workbookPersonIdColumns(stateWith(false), true)).toEqual([0, 2]);
+  });
+
+  it('uses column A without prettify or listed leading columns', () => {
+    expect(workbookPersonIdColumns(stateWith(true), false)).toEqual([0]);
+    expect(workbookPersonIdColumns(createDefaultState(), true)).toEqual([0]);
+  });
+});
 
 describe('getBlankShiftTypeIds', () => {
   // Like the app state, the data includes the generated OFF item and ALL group.

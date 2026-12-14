@@ -16,6 +16,7 @@ requested and unmet shifts and includes counts for its shift types.
 
 ## Customize the layout
 
+- **Leading Columns** sets the columns before the dates.
 - **Shift Display** changes visible assignments in a prettified workbook.
 - **Style** changes selected cells, rows, columns, or history areas.
 - **Extra Column** adds a per-person count over selected dates and shifts.
@@ -24,8 +25,25 @@ requested and unmet shifts and includes counts for its shift types.
 Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
 section header to start with the **Rule Kind** of that section.
 
-Each entry can have a **Description**. It
+Each entry and each people display rule can have a **Description**. It
 appears in the editor and the Schedule Spec YAML, but not in the workbook.
+
+By default, the workbook shows person IDs and, when any person has history, a
+**History** column. The person IDs stay visible while you scroll the dates.
+**Leading Columns** then shows one **Defaults** entry. Select **Expand** on it
+to list the person ID, **Freeze**, and **History** entries, so you can change
+them. Select **Add** in the **Leading Columns** header to add a
+**People Display** column, such as a role or team.
+Each rule selects people or groups and sets the text to display. Select
+**Choose People** to show the people list of a rule. Drag a rule to change
+its order. Later rules override earlier rules, so put an `ALL` rule first as
+the fallback. People without a matching rule show a blank cell.
+
+Drag leading columns into any order. Each column type can repeat, but the
+layout needs at least one person ID column. Delete every **History** column to
+hide history. The columns above the **Freeze** entry stay visible while you
+scroll the dates. A layout has at most one **Freeze** entry. Without it, no
+column stays visible.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
@@ -81,11 +99,20 @@ dates for each person.
 YAML omits `export` for the default layout. A custom layout can place
 `type: defaults` at any position in the formatting and count lists.
 Within an explicit `export` mapping, a missing or empty formatting or count list
-has no entries. A missing `shiftDisplay` list uses its
+has no entries. A missing `shiftDisplay` or `leadingColumns` list uses its
 defaults.
 
 ```yaml
 export:
+  leadingColumns:
+    - {type: person id, header: 人員}
+    - type: people display
+      header: 身分
+      peopleDisplay:
+        - {people: [ALL], displayValue: 一般}
+        - {people: [Senior], displayValue: 資深}
+    - {type: freeze}
+    - {type: history}
   shiftDisplay:
     - shiftTypes: [Evening]
       displayValue: E

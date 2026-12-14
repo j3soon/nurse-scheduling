@@ -43,7 +43,11 @@ const state: ScheduleSpecState = {
   ],
   export: {
     formatting: [{ type: 'row', description: 'Highlight Alice', people: ['ALL', 'Alice', 'Team'], backgroundColor: '#ffffff' }],
-    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }]
+    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }],
+    leadingColumns: [
+      { type: 'person id' },
+      { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['Team', 'Bob'], displayValue: 'Lead' }] },
+    ],
   }
 };
 
@@ -65,6 +69,7 @@ describe('anonymizeScheduleSpecState', () => {
     ]);
     expect(result.export?.formatting?.[0]).toMatchObject({ people: ['ALL', 'P1', 'Team'] });
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'P2', 'Team'] });
+    expect(result.export?.leadingColumns?.[1]).toMatchObject({ peopleDisplay: [{ people: ['Team', 'P2'], displayValue: 'Lead' }] });
     expect(state.people.items.map(item => item.id)).toEqual(['Alice', 'Bob']);
   });
 

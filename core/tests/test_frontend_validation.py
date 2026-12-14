@@ -124,6 +124,21 @@ def test_frontend_model_rejects_numeric_ids_and_scalar_references():
         validate_frontend_data(model)
 
 
+def test_frontend_model_rejects_numeric_people_display_references():
+    payload = _base_payload()
+    payload["people"]["items"][0]["id"] = 1
+    payload["people"]["groups"][0]["members"][0] = 1
+    payload["preferences"][1]["person"] = ["P2"]
+    payload["export"]["leadingColumns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": [{"people": [1], "displayValue": "Lead"}]},
+    ]
+    model = _model(payload)
+
+    with pytest.raises(ValidationError, match=r"leadingColumns\[1\]\.peopleDisplay\[0\]\.people\[0\] must be a string"):
+        validate_frontend_data(model)
+
+
 def test_load_frontend_data_runs_yaml_backend_and_frontend_validation():
     content = b"""
 apiVersion: alpha

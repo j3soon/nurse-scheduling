@@ -168,6 +168,9 @@ class _FrontendScheduleSpec(ScheduleSpec):
 
         for rule_index, rule in enumerate(self.export.shiftDisplay or []):
             strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
+        for column_index, column in enumerate(self.export.leadingColumns or []):
+            for rule_index, rule in enumerate(getattr(column, "peopleDisplay", [])):
+                strings(rule.people, f"export.leadingColumns[{column_index}].peopleDisplay[{rule_index}].people")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
                 if hasattr(rule, field_name):

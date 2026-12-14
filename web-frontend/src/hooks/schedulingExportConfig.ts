@@ -17,8 +17,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { Translator } from '@/i18n/messages';
 import {
-  ExportConfig, ExportDefaults, ExportShiftDisplayRule, Group, Item,
+  ExportConfig, ExportDefaults, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, Group, Item,
 } from '@/types/scheduling';
 import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
 import { ALL, OFF } from '@/utils/keywords';
@@ -104,6 +105,93 @@ export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows
   }));
 }
 
+const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'], string[]> = {
+  'person id': ['description', 'type', 'header'],
+  'people display': ['description', 'type', 'header', 'peopleDisplay'],
+  history: ['description', 'type', 'header'],
+  freeze: ['description', 'type'],
+};
+const PEOPLE_DISPLAY_RULE_FIELDS = ['description', 'people', 'displayValue'];
+
+const isOptionalString = (value: unknown) => value === undefined || typeof value === 'string';
+
+/** Check imported leading columns with the same rules as the backend. */
+export function validateLeadingColumnsForImport(
+  columns: unknown,
+  state: ScheduleSpecState,
+  t: Translator,
+): ExportLeadingColumn[] {
+  if (!Array.isArray(columns)) {
+    throw new Error(t("Leading columns must be a list."));
+  }
+  const people = new Set([ALL, ...state.people.items.map(item => item.id), ...state.people.groups.map(group => group.id)]);
+  const entries = columns.map((column: unknown) =>
+    column && typeof column === 'object' ? column as Record<string, unknown> : {});
+  const types = entries.map(column => column.type);
+  if (!types.includes('person id')) {
+    throw new Error(t("Leading columns must contain a person ID column."));
+  }
+  if (types.filter(type => type === 'freeze').length > 1) {
+    throw new Error(t("Leading columns can contain only one freeze entry."));
+  }
+  return entries.map((column, index): ExportLeadingColumn => {
+    const path = `export.leadingColumns[${index}]`;
+    const type = column.type as ExportLeadingColumn['type'];
+    const fields = LEADING_COLUMN_FIELDS[type] as string[] | undefined;
+    const { description, header, peopleDisplay } = column;
+    if (!fields || Object.keys(column).some(key => !fields.includes(key))
+      || !isOptionalString(header) || !isOptionalString(description)) {
+      throw new Error(t("Invalid leading column at {value0}.", { value0: path }));
+    }
+    const descriptionField = description !== undefined ? { description } : {};
+    if (type !== 'people display') {
+      return { ...descriptionField, type, ...(header !== undefined ? { header } : {}) };
+    }
+    if (typeof header !== 'string' || !Array.isArray(peopleDisplay)) {
+      throw new Error(t("Invalid leading column at {value0}.", { value0: path }));
+    }
+    return {
+      ...descriptionField,
+      type,
+      header,
+      peopleDisplay: peopleDisplay.map((rule: unknown, ruleIndex: number) => {
+        const rulePath = `${path}.peopleDisplay[${ruleIndex}]`;
+        const { description: ruleDescription, people: targets, displayValue } = (
+          rule && typeof rule === 'object' ? rule : {}
+        ) as Record<string, unknown>;
+        if (!rule || typeof rule !== 'object' || Object.keys(rule).some(key => !PEOPLE_DISPLAY_RULE_FIELDS.includes(key))
+          || !isOptionalString(ruleDescription)) {
+          throw new Error(t("Invalid people display rule at {value0}.", { value0: rulePath }));
+        }
+        if (!isShiftDisplayValue(displayValue)) {
+          throw new Error(t("{value0} needs a nonblank, single-line display value.", { value0: rulePath }));
+        }
+        if (!Array.isArray(targets) || !targets.length || targets.some((target: unknown) =>
+          (typeof target !== 'string' && typeof target !== 'number') || !people.has(String(target)))) {
+          throw new Error(t("{value0} needs a list of known people or groups.", { value0: rulePath }));
+        }
+        return {
+          ...(ruleDescription !== undefined ? { description: ruleDescription } : {}),
+          people: targets.map(String),
+          displayValue,
+        };
+      }),
+    };
+  });
+}
+
+export function mapPeopleDisplayRules(
+  columns: ExportConfig['leadingColumns'],
+  mapRule: (rule: ExportPeopleDisplayRule) => ExportPeopleDisplayRule | undefined,
+) {
+  return columns?.map(column => column.type === 'people display'
+    ? {
+      ...column,
+      peopleDisplay: column.peopleDisplay.flatMap(rule => mapRule(rule) ?? []),
+    }
+    : column);
+}
+
 export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefined, state: ScheduleSpecState) {
   if (!exportConfig) return exportConfig;
 
@@ -114,6 +202,10 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
       ...rule,
       shiftTypes: sortIdsByEntryOrder(rule.shiftTypes, shiftTypeEntries),
     })),
+    leadingColumns: mapPeopleDisplayRules(exportConfig.leadingColumns, rule => ({
+      ...rule,
+      people: sortIdsByEntryOrder(rule.people, getOrderedEntries(state.people)),
+    })),
     formatting: normalizeExportFormattingOrder(exportConfig.formatting, state),
     extraColumns: normalizeExportExtraColumnsOrder(exportConfig.extraColumns, state),
     extraRows: normalizeExportExtraRowsOrder(exportConfig.extraRows, state),
@@ -122,6 +214,21 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
 
 export const defaultExportEntry: ExportDefaults = { type: 'defaults' };
 
+// The leading columns that the workbook shows when the Schedule Spec lists none.
+export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
+  { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
+];
+
+/** Return the 0-based workbook columns that hold person IDs, as the backend lays them out. */
+export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: boolean): number[] {
+  const columns = (prettify ? state.export?.leadingColumns : undefined) ?? DEFAULT_LEADING_COLUMNS;
+  // Plain output and schedules without history omit the History columns. The freeze entry adds no column.
+  const showHistory = prettify && state.people.items.some(person => person.history?.length);
+  return columns
+    .filter(column => column.type !== 'freeze' && (column.type !== 'history' || showHistory))
+    .flatMap((column, index) => column.type === 'person id' ? [index] : []);
+}
+
 export const defaultExportConfig: ExportConfig = {
   formatting: [defaultExportEntry],
   extraColumns: [defaultExportEntry],
@@ -129,7 +236,7 @@ export const defaultExportConfig: ExportConfig = {
 };
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && !config.shiftDisplay && (['formatting', 'extraColumns', 'extraRows'] as const).every(section =>
+  return config && !config.shiftDisplay && !config.leadingColumns && (['formatting', 'extraColumns', 'extraRows'] as const).every(section =>
     config[section]?.length === 1 && config[section][0].type === 'defaults'
   );
 }

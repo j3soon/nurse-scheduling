@@ -56,7 +56,8 @@ describe('restorePeopleIdsInXlsx', () => {
         ['P1', '陳小華測試姓名'],
         ['P2', 'Bob'],
       ]),
-      2
+      2,
+      [0]
     );
     const outputWorkbook = new ExcelJS.Workbook();
     await outputWorkbook.xlsx.load(
@@ -80,6 +81,27 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputSnapshot.getCell('B2').value).toBe('P1');
     expect(outputSnapshot.getCell('B3').value).toBe('OFF');
     expect(outputWorkbook.getWorksheet('Version')!.getCell('A1').value).toBe('v0.2.0-1462-g90212328');
+  });
+
+  it('restores people IDs in every listed person ID column of the schedule worksheet', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Schedule');
+    worksheet.pageSetup = { fitToPage: true };
+    worksheet.getColumn(2).width = 10;
+    worksheet.getColumn(28).width = 10;
+    worksheet.getRow(3).values = ['P1', 'P1'];
+    worksheet.getCell('AB3').value = 'P1';
+    const inputBuffer = await workbook.xlsx.writeBuffer();
+    const inputBytes = Uint8Array.from(inputBuffer as unknown as ArrayLike<number>);
+
+    // Column A holds a people display value that equals an anonymized ID.
+    const outputBlob = await restorePeopleIdsInXlsx(new Blob([inputBytes.buffer]), new Map([['P1', '陳小華測試姓名']]), 1, [1, 27]);
+    const output = new ExcelJS.Workbook();
+    await output.xlsx.load(await outputBlob.arrayBuffer() as unknown as Parameters<typeof output.xlsx.load>[0]);
+    const outputWorksheet = output.getWorksheet('Schedule')!;
+    expect(['A3', 'B3', 'AB3'].map(cell => outputWorksheet.getCell(cell).value)).toEqual(['P1', '陳小華測試姓名', '陳小華測試姓名']);
+    expect(outputWorksheet.getColumn(2).width).toBeGreaterThanOrEqual(16);
+    expect(outputWorksheet.getColumn(28).width).toBeGreaterThanOrEqual(16);
   });
 
   it('keeps the backend print definitions and worksheet property order when restoring inline names', async () => {
@@ -113,7 +135,7 @@ describe('restorePeopleIdsInXlsx', () => {
     original.file(workbookPart, workbookXml);
     const blob = new Blob([await original.generateAsync({ type: 'arraybuffer' })]);
 
-    const restored = await restorePeopleIdsInXlsx(blob, new Map([['P1', ' =林<&>_x0008_\r\b ']]), 1);
+    const restored = await restorePeopleIdsInXlsx(blob, new Map([['P1', ' =林<&>_x0008_\r\b ']]), 1, [0]);
     const output = await JSZip.loadAsync(await restored.arrayBuffer());
     const xml = await output.file(schedulePart)!.async('string');
     const sheet = new DOMParser().parseFromString(xml, 'application/xml');

@@ -198,6 +198,192 @@ def test_default_shift_display_shows_days_off_as_blank_cells(export, pretty_cell
         assert "Original Assignments" not in workbook.sheetnames
 
 
+LEADING_COLUMNS_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: P1, history: [D]}, {id: P2}, {id: P3}]
+  groups: [{id: Senior, members: [P1, P2]}]
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+export:
+  leadingColumns:
+    - {type: person id, header: Name, description: Staff ID}
+    - type: people display
+      description: Role of each person
+      header: Role
+      peopleDisplay:
+        - {people: [ALL], displayValue: Staff, description: Fallback}
+        - {people: [Senior], displayValue: Senior}
+        - {people: [P2], displayValue: Lead}
+    - {type: freeze}
+%s
+  formatting:
+    - {type: history, people: [P1], backgroundColor: "#ffff00"}
+    - {type: date header, dates: ["2025-01-02"], fontColor: "#ff0000"}
+"""
+
+
+def _export_leading_columns(tmp_path, history_entry):
+    from nurse_scheduling.ai.attachment_tools.inspect_optimizer_result import _read_assignments
+
+    content = (LEADING_COLUMNS_SPEC % history_entry).encode()
+    solution = {(day, 0, person): int(day == person % 2) for day in range(2) for person in range(3)}
+    plain = schedule(content, forced_solution=solution)
+    pretty = schedule(content, forced_solution=solution, prettify=True)
+    assert list(plain.dataframe.iloc[2]) == ["P1", "D", ""]
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    path = tmp_path / "schedule.xlsx"
+    path.write_bytes(output.getvalue())
+    dates = ["2025-01-01", "2025-01-02"]
+    assignments, score, _status = _read_assignments(
+        path, {"people": ["P1", "P2", "P3"], "dates": dates, "shift_types": ["D"]}
+    )
+    assert assignments == {
+        "P1": dict(zip(dates, ["D", "OFF"], strict=True)),
+        "P2": dict(zip(dates, ["OFF", "D"], strict=True)),
+        "P3": dict(zip(dates, ["D", "OFF"], strict=True)),
+    }
+    assert score == pretty.score
+    return load_workbook(path)
+
+
+def test_leading_columns_show_people_display_values_and_listed_history(tmp_path):
+    workbook = _export_leading_columns(tmp_path, "    - {type: history, header: Past}")
+    sheet = workbook.active
+    assert [cell.value for cell in sheet[1][:5]] == ["Name", "Role", "Past", 1, 2]
+    assert [[cell.value for cell in row[:5]] for row in sheet.iter_rows(min_row=3, max_row=5)] == [
+        ["P1", "Senior", "D", "D", None],
+        ["P2", "Lead", None, None, "D"],
+        ["P3", "Staff", None, "D", None],
+    ]
+    # The later P2 rule overrides the Senior group rule, which overrides ALL.
+    assert sheet.freeze_panes == "C3"
+    assert sheet.print_area == "'Sheet1'!$A$1:$E$7"
+    assert sheet["C3"].fill.start_color.rgb == "FFFFFF00"
+    assert sheet["E1"].font.color.rgb == "FFFF0000"
+    assert (sheet["A6"].value, sheet["D6"].value) == ("Score", 0)
+    assert sheet.column_dimensions["B"].width == len("Senior") + 2
+    assert all(sheet.cell(3, col).border.right.style for col in (1, 2, 3))
+    workbook.close()
+
+
+def test_leading_columns_without_history_entry_omit_history(tmp_path):
+    workbook = _export_leading_columns(tmp_path, "")
+    sheet = workbook.active
+    assert [cell.value for cell in sheet[1][:4]] == ["Name", "Role", 1, 2]
+    assert sheet.freeze_panes == "C3"
+    assert sheet["C3"].fill.fill_type is None
+    workbook.close()
+
+
+MOVED_PERSON_ID_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-01}
+people:
+  items: [{id: P1, history: [D]}, {id: P2}]
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+export:
+  leadingColumns:
+    - type: people display
+      header: Role
+      peopleDisplay: [{people: [ALL], displayValue: Staff}]
+    - {type: person id, header: Name}
+    - {type: freeze}
+    - {type: history, header: Past}
+    - {type: person id, header: Again}
+    - {type: history}
+  formatting:
+    - {type: people header, people: [P2], backgroundColor: "#ffff00"}
+    - {type: history header, backgroundColor: "#00ff00"}
+    - {type: history, people: [P1], backgroundColor: "#0000ff"}
+"""
+
+
+def test_leading_columns_repeat_and_move_person_id_and_history_columns():
+    pretty = schedule(MOVED_PERSON_ID_SPEC.encode(), forced_solution={(0, 0, 0): 1, (0, 0, 1): 0}, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    sheet = load_workbook(output).active
+    assert [cell.value for cell in sheet[1][:6]] == ["Role", "Name", "Past", "Again", "History", 1]
+    assert [cell.value for cell in sheet[3][:6]] == ["Staff", "P1", "D", "P1", "D", "D"]
+    assert sheet.freeze_panes == "C3"
+
+    # Styles for person IDs and history apply to every column of that type.
+    def filled_columns(row, rgb):
+        return [col for col in range(1, 6) if sheet.cell(row, col).fill.start_color.rgb == rgb]
+
+    assert filled_columns(4, "FFFFFF00") == [2, 4]
+    assert filled_columns(1, "FF00FF00") == [3, 5]
+    assert filled_columns(3, "FF0000FF") == [3, 5]
+    assert sheet.column_dimensions["B"].width == sheet.column_dimensions["D"].width == 10
+
+
+@pytest.mark.parametrize(
+    ("columns", "freeze_panes"),
+    [
+        # Without a freeze entry, only the header rows stay visible.
+        ([{"type": "person id"}, {"type": "history"}], "A3"),
+        ([{"type": "freeze"}, {"type": "person id"}], "A3"),
+        # The omitted History column does not count toward the frozen columns.
+        ([{"type": "person id"}, {"type": "history"}, {"type": "freeze"}], "B3"),
+    ],
+)
+def test_leading_columns_freeze_the_columns_before_the_freeze_entry(columns, freeze_panes):
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"leadingColumns": columns}}).encode()
+    pretty = schedule(content, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    assert load_workbook(output).active.freeze_panes == freeze_panes
+
+
+@pytest.mark.parametrize(
+    ("columns", "message"),
+    [
+        ([], "must contain a 'person id' column"),
+        ([{"type": "history"}, {"type": "freeze"}], "must contain a 'person id' column"),
+        ([{"type": "person id"}, {"type": "freeze"}, {"type": "freeze"}], "only one 'freeze' entry"),
+        (
+            [
+                {"type": "person id"},
+                {
+                    "type": "people display",
+                    "header": "R",
+                    "peopleDisplay": [{"people": ["Unknown"], "displayValue": "X"}],
+                },
+            ],
+            "Invalid person identifier 'Unknown'",
+        ),
+        (
+            [
+                {"type": "person id"},
+                {"type": "people display", "header": "R", "peopleDisplay": [{"people": ["P1"], "displayValue": " "}]},
+            ],
+            "nonblank",
+        ),
+        (
+            [
+                {"type": "person id"},
+                {"type": "people display", "header": "R", "peopleDisplay": [{"people": [], "displayValue": "X"}]},
+            ],
+            "at least 1 item",
+        ),
+    ],
+)
+def test_leading_columns_reject_invalid_layouts(columns, message):
+    from nurse_scheduling.loader import load_schedule_spec
+
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"leadingColumns": columns}}).encode()
+    with pytest.raises(ValueError, match=message):
+        load_schedule_spec(content)
+
+
 @pytest.mark.parametrize(
     ("shift_types", "values", "weight", "expected"),
     [
@@ -1215,8 +1401,9 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
         n_rows=0,
         n_cols=1,
         n_leading_rows=2,
-        n_leading_cols=1,
-        n_history_cols=0,
+        first_date_col=1,
+        person_id_cols=(0,),
+        history_cols=(),
     )
     assert style_map == {}
 

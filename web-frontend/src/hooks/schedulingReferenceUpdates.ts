@@ -21,7 +21,7 @@ import { DataType, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPr
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { usesOnlyExportDefaults } from './schedulingExportConfig';
+import { mapPeopleDisplayRules, usesOnlyExportDefaults } from './schedulingExportConfig';
 
 const renameReferenceIds = (ids: ReferenceIdTree, oldId: string, newId: string): ReferenceIdTree =>
   mapReferenceIdTree(ids, id => id === oldId ? newId : id);
@@ -325,6 +325,12 @@ export const applyExportLayoutForIdDeletion = (
           ?.map(rule => ({ ...rule, shiftTypes: filterIds(rule.shiftTypes) }))
           .filter(rule => rule.shiftTypes.length > 0)
         : state.export.shiftDisplay,
+      leadingColumns: dataType === DataType.PEOPLE
+        ? mapPeopleDisplayRules(state.export.leadingColumns, rule => {
+          const people = filterIds(rule.people);
+          return people.length > 0 ? { ...rule, people } : undefined;
+        })
+        : state.export.leadingColumns,
       formatting: state.export.formatting
         ?.map(rule => {
           if (dataType === DataType.PEOPLE && 'people' in rule) {
@@ -401,6 +407,9 @@ export const applyExportLayoutForIdChange = (
       shiftDisplay: dataType === DataType.SHIFT_TYPES
         ? state.export.shiftDisplay?.map(rule => ({ ...rule, shiftTypes: renameIds(rule.shiftTypes) }))
         : state.export.shiftDisplay,
+      leadingColumns: dataType === DataType.PEOPLE
+        ? mapPeopleDisplayRules(state.export.leadingColumns, rule => ({ ...rule, people: renameIds(rule.people) }))
+        : state.export.leadingColumns,
       formatting: state.export.formatting?.map(rule => {
         if (dataType === DataType.PEOPLE && 'people' in rule) {
           return { ...rule, people: renameIds(rule.people) };

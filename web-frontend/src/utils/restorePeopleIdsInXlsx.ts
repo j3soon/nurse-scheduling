@@ -81,64 +81,87 @@ function escapeSpreadsheetText(text: string): string {
   });
 }
 
-function restorePersonColumn(
+// Split a cell reference such as AB3 into its 1-based column and row numbers.
+function parseCellReference(reference: string | null): [number, number] | undefined {
+  const match = reference?.match(/^([A-Z]+)(\d+)$/);
+  if (!match) {
+    return undefined;
+  }
+  let column = 0;
+  for (const letter of match[1]) {
+    column = column * 26 + letter.charCodeAt(0) - 64;
+  }
+  return [column, Number(match[2])];
+}
+
+function restorePersonColumns(
   worksheet: Document,
   namespace: string | null,
   sharedStrings: HTMLCollectionOf<Element> | Element[],
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
   endRow: number,
-  isSnapshot: boolean
+  isSnapshot: boolean,
+  // 1-based columns that hold person IDs.
+  personIdColumns: ReadonlySet<number>
 ): boolean {
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
   const firstCell = sheetData.firstElementChild?.firstElementChild;
   const firstPersonRow = isSnapshot && firstCell?.getAttribute('r') === 'A1'
     && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3;
-  let restoredNameWidth = 0;
+  const restoredNameWidths = new Map<number, number>();
   for (const row of sheetData.children) {
     const rowNumber = Number(row.getAttribute('r'));
-    const cell = row.firstElementChild;
-    if (rowNumber < firstPersonRow || rowNumber >= endRow || cell?.getAttribute('r') !== `A${rowNumber}`) {
+    if (rowNumber < firstPersonRow || rowNumber >= endRow) {
       continue;
     }
-
-    const anonymizedId = textCellValue(cell, sharedStrings);
-    const originalId = anonymizedId === undefined ? undefined : originalIdByAnonymizedId.get(anonymizedId);
-    if (originalId === undefined) {
-      continue;
-    }
-
-    const inlineString = worksheet.createElementNS(namespace, 'is');
-    const text = worksheet.createElementNS(namespace, 't');
-    if (originalId.trim() !== originalId) {
-      text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-    }
-    text.textContent = escapeSpreadsheetText(originalId);
-    inlineString.append(text);
-    cell.firstElementChild?.replaceWith(inlineString);
-    cell.setAttribute('t', 'inlineStr');
-
-    for (const line of originalId.split(/\r?\n/)) {
-      // Estimate wide glyphs in units of the default font's digit width.
-      let width = 2;
-      for (const ch of line) {
-        width += /[MWmw]|[^ -~]/.test(ch) ? 2 : 1;
+    for (const cell of row.children) {
+      const [column, cellRow] = parseCellReference(cell.getAttribute('r')) ?? [];
+      if (column === undefined || cellRow !== rowNumber || !personIdColumns.has(column)) {
+        continue;
       }
-      restoredNameWidth = Math.max(restoredNameWidth, width);
+
+      const anonymizedId = textCellValue(cell, sharedStrings);
+      const originalId = anonymizedId === undefined ? undefined : originalIdByAnonymizedId.get(anonymizedId);
+      if (originalId === undefined) {
+        continue;
+      }
+
+      const inlineString = worksheet.createElementNS(namespace, 'is');
+      const text = worksheet.createElementNS(namespace, 't');
+      if (originalId.trim() !== originalId) {
+        text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+      }
+      text.textContent = escapeSpreadsheetText(originalId);
+      inlineString.append(text);
+      cell.firstElementChild?.replaceWith(inlineString);
+      cell.setAttribute('t', 'inlineStr');
+
+      for (const line of originalId.split(/\r?\n/)) {
+        // Estimate wide glyphs in units of the default font's digit width.
+        let width = 2;
+        for (const ch of line) {
+          width += /[MWmw]|[^ -~]/.test(ch) ? 2 : 1;
+        }
+        restoredNameWidths.set(column, Math.max(restoredNameWidths.get(column) ?? 0, width));
+      }
     }
   }
 
-  if (restoredNameWidth === 0) {
+  if (restoredNameWidths.size === 0) {
     return false;
   }
   const fitToPage = worksheet.getElementsByTagNameNS(namespace, 'pageSetUpPr')[0]?.getAttribute('fitToPage');
   if (isSnapshot || fitToPage === '1' || fitToPage === 'true') {
-    const names = Array.from(worksheet.getElementsByTagNameNS(namespace, 'col'))
-      .find(column => column.getAttribute('min') === '1' && column.getAttribute('max') === '1');
-    if (names) {
-      const width = Math.max(Number(names.getAttribute('width') ?? 9), Math.min(restoredNameWidth, 255));
-      names.setAttribute('width', String(width));
-      names.setAttribute('customWidth', '1');
+    const columns = Array.from(worksheet.getElementsByTagNameNS(namespace, 'col'));
+    for (const [column, restoredNameWidth] of restoredNameWidths) {
+      const names = columns.find(element =>
+        element.getAttribute('min') === String(column) && element.getAttribute('max') === String(column));
+      if (names) {
+        const width = Math.max(Number(names.getAttribute('width') ?? 9), Math.min(restoredNameWidth, 255));
+        names.setAttribute('width', String(width));
+        names.setAttribute('customWidth', '1');
+      }
     }
   }
   return true;
@@ -147,7 +170,9 @@ function restorePersonColumn(
 export async function restorePeopleIdsInXlsx(
   xlsxBlob: Blob,
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
-  peopleCount: number
+  peopleCount: number,
+  // 0-based schedule worksheet columns that hold person IDs.
+  personIdColumns: readonly number[]
 ): Promise<Blob> {
   if (originalIdByAnonymizedId.size === 0 || peopleCount === 0) {
     return xlsxBlob;
@@ -182,8 +207,11 @@ export async function restorePeopleIdsInXlsx(
       throw new Error('Missing XLSX schedule worksheet');
     }
     const worksheet = await readXmlPart(zip, sheetPath);
-    const endRow = sheet === snapshot ? Infinity : 3 + peopleCount;
-    if (restorePersonColumn(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, endRow, sheet === snapshot)) {
+    const isSnapshot = sheet === snapshot;
+    const endRow = isSnapshot ? Infinity : 3 + peopleCount;
+    // The Original Assignments worksheet keeps the person IDs in column A.
+    const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
+    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, endRow, isSnapshot, columns)) {
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
       restored = true;
     }

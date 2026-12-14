@@ -248,13 +248,77 @@ class ExportShiftDisplayRule(BaseModel):
 DEFAULT_SHIFT_DISPLAY = (ExportShiftDisplayRule(shiftTypes=[OFF], displayValue=""),)
 
 
+class ExportPeopleDisplayRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    people: Annotated[list[int | str], Field(min_length=1)]
+    displayValue: Annotated[str, Field(max_length=32767)]
+
+    @field_validator("displayValue")
+    @classmethod
+    def validate_display_value(cls, value: str) -> str:
+        if not value.strip() or "\n" in value or "\r" in value:
+            raise ValueError("Use nonblank, single-line text for the people display value.")
+        _validate_workbook_id(value)
+        return value
+
+
+class ExportPersonIdColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    type: Literal["person id"]
+    header: Annotated[str, AfterValidator(_validate_workbook_id)] = ""
+
+
+class ExportPeopleDisplayColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    type: Literal["people display"]
+    header: Annotated[str, AfterValidator(_validate_workbook_id)]
+    peopleDisplay: list[ExportPeopleDisplayRule]
+
+
+class ExportHistoryColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    type: Literal["history"]
+    header: Annotated[str, AfterValidator(_validate_workbook_id)] = "History"
+
+
+class ExportFreezeColumn(BaseModel):
+    """Freeze the leading columns listed before this entry while the dates scroll."""
+
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    type: Literal["freeze"]
+
+
+ExportLeadingColumn = Annotated[
+    ExportPersonIdColumn | ExportPeopleDisplayColumn | ExportHistoryColumn | ExportFreezeColumn,
+    Field(discriminator="type"),
+]
+
+
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # None uses DEFAULT_SHIFT_DISPLAY.
     shiftDisplay: list[ExportShiftDisplayRule] | None = None
+    leadingColumns: list[ExportLeadingColumn] | None = None
     formatting: list[ExportFormattingRule | ExportDefaults] = Field(default_factory=list)
     extraColumns: list[ExportExtraColumn | ExportDefaults] = Field(default_factory=list)
     extraRows: list[ExportExtraRow | ExportDefaults] = Field(default_factory=list)
+
+    @field_validator("leadingColumns")
+    @classmethod
+    def validate_leading_columns(cls, columns):
+        if columns is None:
+            return columns
+        types = [column.type for column in columns]
+        if "person id" not in types:
+            raise ValueError("leadingColumns must contain a 'person id' column")
+        if types.count("freeze") > 1:
+            raise ValueError("leadingColumns can contain only one 'freeze' entry")
+        return columns
 
     @field_validator("formatting", "extraColumns", "extraRows")
     @classmethod
@@ -516,12 +580,22 @@ class CompiledExportExtraRow:
 
 
 @dataclass(frozen=True)
+class CompiledExportLeadingColumn:
+    """One leading column with its value for each person."""
+
+    rule: ExportPersonIdColumn | ExportPeopleDisplayColumn | ExportHistoryColumn | ExportFreezeColumn
+    values: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class CompiledExport:
     """Workbook rules in display order with their resolved selectors."""
 
     shift_display: Mapping[int, str]
     # Plain output ignores custom shift display rules and uses the default rules.
     default_shift_display: Mapping[int, str]
+    # None keeps the person ID column and automatic history column.
+    leading_columns: tuple[CompiledExportLeadingColumn, ...] | None
     formatting: tuple[CompiledExportFormattingRule, ...]
     extra_columns: tuple[CompiledExportExtraColumn, ...]
     extra_rows: tuple[CompiledExportExtraRow, ...]
@@ -979,6 +1053,22 @@ def _compile_export(data, people_map, shift_map, date_map):
     shift_display = (
         default_shift_display if export.shiftDisplay is None else _compile_shift_display(export.shiftDisplay, shift_map)
     )
+    leading_columns = None
+    if export.leadingColumns is not None:
+        leading_columns = []
+        for column in export.leadingColumns:
+            values = ()
+            if isinstance(column, ExportPeopleDisplayColumn):
+                person_values = [""] * len(data.people.items)
+                for rule in column.peopleDisplay:
+                    for target in rule.people:
+                        if str(target) not in people_map:
+                            raise ValueError(f"Invalid person identifier '{target}' in export people display rule")
+                    for p in utils.parse_pids(rule.people, people_map):
+                        person_values[p] = rule.displayValue
+                values = tuple(person_values)
+            leading_columns.append(CompiledExportLeadingColumn(column, values))
+        leading_columns = tuple(leading_columns)
     defaults = ExportConfig()
     if any(
         isinstance(entry, ExportDefaults)
@@ -1055,6 +1145,7 @@ def _compile_export(data, people_map, shift_map, date_map):
     return CompiledExport(
         shift_display,
         default_shift_display,
+        leading_columns,
         tuple(formatting),
         tuple(extra_columns),
         extra_rows,
