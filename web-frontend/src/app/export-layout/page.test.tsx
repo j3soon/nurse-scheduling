@@ -40,6 +40,7 @@ const updateExportExtraRows = vi.fn();
 const duplicateExportFormatting = vi.fn();
 const duplicateExportExtraColumn = vi.fn();
 const duplicateExportExtraRow = vi.fn();
+const duplicateExportShiftDisplayRule = vi.fn();
 
 function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] }) {
   mockUseScheduleSpec.mockReturnValue({
@@ -51,6 +52,7 @@ function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], ext
     duplicateExportFormatting,
     duplicateExportExtraColumn,
     duplicateExportExtraRow,
+    duplicateExportShiftDisplayRule,
     peopleData: {
       items: [{ id: 'P1', description: 'Person 1', history: [] }],
       groups: [],
@@ -101,6 +103,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     duplicateExportFormatting.mockReset();
     duplicateExportExtraColumn.mockReset();
     duplicateExportExtraRow.mockReset();
+    duplicateExportShiftDisplayRule.mockReset();
   });
 
   it('shows Defaults as a single entry without edit or duplicate actions', () => {
@@ -110,7 +113,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
       extraRows: [{ type: 'defaults' }],
     });
 
-    expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(3);
+    // Shift Display Rules without listed entries also shows a Defaults entry, which cannot be deleted.
+    expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(4);
     expect(screen.queryByRole('button', { name: 'Edit', exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Delete', exact: true })).toHaveLength(3);
@@ -128,6 +132,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
 
     // The test Schedule Spec has shift types D and N and the group WORK.
+    expect(section('Shift Display Rules').getByRole('button', { name: 'Show Entries (1)' })).toBeInTheDocument();
     expect(section('Extra Columns').getByRole('button', { name: 'Show Entries (6)' })).toBeInTheDocument();
     expect(section('Extra Rows').getByRole('button', { name: 'Show Entries (3)' })).toBeInTheDocument();
     await user.click(section('Extra Rows').getByRole('button', { name: 'Show Entries (3)' }));
@@ -140,6 +145,13 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(expanded).toHaveLength(7);
     expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
 
+    await user.click(section('Shift Display Rules').getByRole('button', { name: 'Show Entries (1)' }));
+    expect(section('Shift Display Rules').getByText('Blank cell')).toBeVisible();
+    await user.click(section('Shift Display Rules').getByRole('button', { name: 'Expand' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      ...exportData,
+      shiftDisplay: [{ shiftTypes: ['OFF'], displayValue: '' }],
+    });
   });
 
   it('saves only non-default coefficients on an extra column', async () => {
@@ -258,6 +270,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, 'confirm');
     const exportData: ExportConfig = {
+      shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'D' }],
       formatting: [], extraColumns: [], extraRows: [],
     };
     renderExportLayoutPage(exportData);
@@ -266,6 +279,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     // Undo restores the replaced entries, so the buttons apply at once.
     for (const [name, defaults] of [
+      ['Reset Shift Display Rules', { shiftDisplay: undefined }],
       ['Reset Style Rules', { formatting: [{ type: 'defaults' }] }],
       ['Reset Extra Columns', { extraColumns: [{ type: 'defaults' }] }],
       ['Reset Extra Rows', { extraRows: [{ type: 'defaults' }] }],
@@ -282,17 +296,19 @@ describe('ExportLayoutPage extra column coefficients', () => {
   it('offers Reset in every section header and describes empty sections', async () => {
     const user = userEvent.setup();
     const exportData: ExportConfig = {
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraColumns: [], extraRows: [], shiftDisplay: [],
     };
     renderExportLayoutPage(exportData);
     const resetButtons = screen.getAllByText('Reset', { selector: 'button' });
     expect(resetButtons.map(button => button.getAttribute('aria-label'))).toEqual([
+      'Reset Shift Display Rules',
       'Reset Style Rules',
       'Reset Extra Columns',
       'Reset Extra Rows',
     ]);
     expect(screen.getAllByRole('button', { name: 'Add Defaults' })).toHaveLength(3);
     for (const message of [
+      'Without a matching rule, each shift shows its shift ID, and a day off shows OFF.',
       'Cells use the base workbook style when no style rule applies.',
       'The workbook shows no extra columns after the dates.',
       'The workbook shows no extra rows below the Score and Status rows.',
@@ -300,8 +316,10 @@ describe('ExportLayoutPage extra column coefficients', () => {
       expect(screen.getByText(message)).toBeInTheDocument();
     }
 
-    await user.click(resetButtons[0]);
+    await user.click(resetButtons[1]);
     expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, formatting: [{ type: 'defaults' }] });
+    await user.click(resetButtons[0]);
+    expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, shiftDisplay: undefined });
   });
 
   it('shows the export rule form above the Reset Data panel', async () => {
@@ -313,6 +331,27 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(form.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('saves descriptions of shift display rules', async () => {
+    const user = userEvent.setup();
+    const shiftDisplayRule = { description: 'Working shifts', shiftTypes: ['WORK'], displayValue: 'W' };
+    renderExportLayoutPage({
+      formatting: [], extraColumns: [], extraRows: [],
+      shiftDisplay: [shiftDisplayRule],
+    });
+    expect(screen.getByRole('heading', { name: 'Working shifts' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
+    await user.type(screen.getByPlaceholderText('Optional note for this export rule'), ' Day ');
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'D');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      shiftDisplay: [shiftDisplayRule, { description: 'Day', shiftTypes: ['D'], displayValue: 'D' }],
+    }));
+
+  });
+
   it('adds an entry from its section header with the Rule Kind selected and returns to the section', async () => {
     const user = userEvent.setup();
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
@@ -320,6 +359,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage({ formatting: [], extraColumns: [], extraRows: [] });
 
     for (const [label, kind] of [
+      ['Add Shift Display', 'shift display'],
       ['Add Style', 'style'],
       ['Add Extra Column', 'extra column'],
       ['Add Extra Row', 'extra row'],
@@ -331,8 +371,84 @@ describe('ExportLayoutPage extra column coefficients', () => {
       await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' }));
     }
 
+    await user.click(screen.getByRole('button', { name: 'Add Shift Display' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'X');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    // The first listed rule replaces the default rules, so the saved list keeps OFF as a blank cell.
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [], extraColumns: [], extraRows: [],
+      shiftDisplay: [{ shiftTypes: ['OFF'], displayValue: '' }, { shiftTypes: ['D'], displayValue: 'X' }],
+    });
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' }));
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     scrollTo.mockRestore();
+  });
+
+  it('orders export rule fields from description to selection to the mapped value', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    const inOrder = (...elements: Element[]) => elements.slice(1).every((element, index) =>
+      Boolean(elements[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    expect(inOrder(
+      screen.getByPlaceholderText('Optional note for this export rule'),
+      screen.getByText('People *'),
+      screen.getByText('When (optional)'),
+      screen.getByText('Background Color'),
+      screen.getByText('Later rules override earlier rules.'),
+      screen.getByText('Append Text'),
+    )).toBe(true);
+
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
+    expect(inOrder(
+      screen.getByPlaceholderText('Optional note for this export rule'),
+      screen.getByText('Shift Types *'),
+      screen.getByRole('textbox', { name: 'Display Value' }),
+    )).toBe(true);
+  });
+
+  it('adds a shift display rule for a group and preserves the display text', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
+    await user.click(screen.getByRole('checkbox', { name: 'WORK' }));
+    const displayValue = screen.getByRole('textbox', { name: 'Display Value' });
+    // Spaces look like a blank cell but are not empty.
+    await user.type(displayValue, '  ');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Enter a single-line display value, or leave it empty for a blank cell.')).toBeVisible();
+    await user.clear(displayValue);
+    await user.type(displayValue, '01');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenCalledWith({
+      formatting: [], extraColumns: [], extraRows: [],
+      shiftDisplay: [{ shiftTypes: ['OFF'], displayValue: '' }, { shiftTypes: ['WORK'], displayValue: '01' }],
+    });
+  });
+
+  it('saves an empty display value and warns about blank working shifts', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderExportLayoutPage();
+    expect(screen.queryByText('Shift display warnings')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add Shift Display' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      shiftDisplay: [{ shiftTypes: ['OFF'], displayValue: '' }, { shiftTypes: ['D'], displayValue: '' }],
+    }));
+    unmount();
+
+    // A later rule overrides an earlier one, so only N stays blank.
+    renderExportLayoutPage({
+      formatting: [], extraColumns: [], extraRows: [],
+      shiftDisplay: [{ shiftTypes: ['WORK'], displayValue: '' }, { shiftTypes: ['D'], displayValue: 'Day' }],
+    });
+    const warning = within(screen.getByText('Shift display warnings').parentElement!);
+    expect(warning.getByRole('listitem')).toHaveTextContent('N');
+    expect(screen.getByText('Blank cell')).toBeVisible();
   });
 
   it('duplicates an export rule under the original with a copied description', async () => {
@@ -411,6 +527,18 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(duplicateExportFormatting).toHaveBeenCalledWith(0);
     expect(duplicateExportExtraColumn).toHaveBeenCalledWith(0);
     expect(duplicateExportExtraRow).toHaveBeenCalledWith(0);
+  });
+
+  it('duplicates shift display rules', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'D' }],
+      formatting: [], extraColumns: [], extraRows: [],
+    });
+    const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
+
+    await user.click(section('Shift Display Rules').getByRole('button', { name: 'Duplicate' }));
+    expect(duplicateExportShiftDisplayRule).toHaveBeenCalledWith(0);
   });
 
   it('dismisses an added export draft before duplicating export entries', async () => {

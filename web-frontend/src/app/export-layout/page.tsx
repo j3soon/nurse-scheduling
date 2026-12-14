@@ -26,7 +26,9 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
-import { defaultExportEntry } from '@/hooks/schedulingExportConfig';
+import {
+  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, isShiftDisplayRuleValue,
+} from '@/hooks/schedulingExportConfig';
 import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
@@ -37,6 +39,7 @@ import {
   ExportFormatting,
   ExportFormattingType,
   ExportRequestShape,
+  ExportShiftDisplayRule,
   ShiftCountTypeCoefficient
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
@@ -56,7 +59,7 @@ import {
   validateCoefficientPairs,
 } from '@/utils/countShiftTypeCoefficients';
 
-type RuleKind = 'style' | 'extra column' | 'extra row';
+type RuleKind = 'style' | 'extra column' | 'extra row' | 'shift display';
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countShiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
 
@@ -67,6 +70,7 @@ interface DraftRule {
   people: string[];
   dates: string[];
   shiftTypes: string[];
+  displayValue: string;
   backgroundColor: string;
   bottomBorderColor: string;
   rightBorderColor: string;
@@ -87,7 +91,7 @@ interface DraftRule {
 interface EditingTarget {
   kind: RuleKind;
   index: number;
-  rule: ExportFormatting | ExportExtraColumn | ExportExtraRow;
+  rule: ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule;
 }
 
 // A type alias, unlike an interface, lets Object.values infer the value types.
@@ -100,6 +104,7 @@ type ExportLayoutErrors = {
   people?: string;
   dates?: string;
   shiftTypes?: string;
+  displayValue?: string;
   countShiftTypes?: string;
   countShiftTypeCoefficients?: string;
   countShiftTypeCoefficientsById?: Record<string, string>;
@@ -143,6 +148,7 @@ const createEmptyDraft = (): DraftRule => ({
   people: [],
   dates: [],
   shiftTypes: [],
+  displayValue: '',
   backgroundColor: '',
   bottomBorderColor: '',
   rightBorderColor: '',
@@ -191,6 +197,7 @@ export default function ExportFormattingPage() {
     duplicateExportFormatting,
     duplicateExportExtraColumn,
     duplicateExportExtraRow,
+    duplicateExportShiftDisplayRule,
     peopleData,
     dateData,
     shiftTypeData
@@ -206,8 +213,9 @@ export default function ExportFormattingPage() {
   const formattingRules = effectiveExportData.formatting || [];
   const extraColumns = effectiveExportData.extraColumns || [];
   const extraRows = effectiveExportData.extraRows || [];
+  const shiftDisplayRules = effectiveExportData.shiftDisplay || [];
   const entriesByKind = {
-    style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows,
+    style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows, 'shift display': shiftDisplayRules,
   };
   const editingTargetChanged = editingTarget !== null
     && entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule;
@@ -248,6 +256,11 @@ export default function ExportFormattingPage() {
     duplicateExportExtraColumn(index);
   };
 
+  const handleDuplicateShiftDisplayRule = (index: number) => {
+    dismissEditingDraft();
+    duplicateExportShiftDisplayRule(index);
+  };
+
   const handleDuplicateExtraRow = (index: number) => {
     dismissEditingDraft();
     duplicateExportExtraRow(index);
@@ -285,13 +298,14 @@ export default function ExportFormattingPage() {
     </button>
   );
 
-  // Replace one section with its Defaults entry.
+  // Replace one section with its defaults, such as one Defaults entry or the default leading columns.
   const resetSection = (defaults: Partial<ExportConfig>) => {
     dismissEditingDraft();
     updateExportConfig({ ...effectiveExportData, ...defaults });
   };
 
   const sectionDefaults = {
+    shiftDisplay: { shiftDisplay: undefined },
     formatting: { formatting: [defaultExportEntry] },
     extraColumns: { extraColumns: [defaultExportEntry] },
     extraRows: { extraRows: [defaultExportEntry] },
@@ -470,6 +484,19 @@ export default function ExportFormattingPage() {
     </>
   );
 
+  const renderShiftDisplayRuleContent = (rule: ExportShiftDisplayRule) => (
+    <div className="break-words text-sm text-gray-700">
+      {rule.description && <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>}
+      {rule.shiftTypes.join(', ')} → {rule.displayValue
+        ? <span className="font-medium whitespace-pre-wrap">{rule.displayValue}</span>
+        : <span className="italic text-gray-500">{t("Blank cell")}</span>}
+    </div>
+  );
+
+  const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData);
+  // Without listed rules, one Defaults entry stands for the default rules.
+  const shiftDisplayItems: (ExportShiftDisplayRule | ExportDefaults)[] = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
+
   const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
@@ -638,6 +665,16 @@ export default function ExportFormattingPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const handleStartEditShiftDisplay = (index: number) => {
+    const rule = shiftDisplayRules[index];
+    setDraft({ ...createEmptyDraft(), ...rule, kind: 'shift display' });
+    setEditingTarget({ kind: 'shift display', index, rule });
+    setIsFormVisible(true);
+    setErrors({});
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
   const handleCancel = () => {
     const returnsToSection = editingTarget !== null || isAddingFromSection;
     setIsFormVisible(false);
@@ -692,6 +729,7 @@ export default function ExportFormattingPage() {
     if (editingTarget === null || editingTarget.kind === draft.kind) return effectiveExportData;
     const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
     const sections = {
+      'shift display': { shiftDisplay: removeEdited(shiftDisplayRules) },
       style: { formatting: removeEdited(formattingRules) },
       'extra column': { extraColumns: removeEdited(extraColumns) },
       'extra row': { extraRows: removeEdited(extraRows) },
@@ -708,6 +746,30 @@ export default function ExportFormattingPage() {
       next.push(entry);
     }
     return next;
+  };
+
+  const saveShiftDisplayRule = () => {
+    const nextErrors: ExportLayoutErrors = {
+      shiftTypes: getSelectedOptionsError(t("shift types"), draft.shiftTypes, shiftTypeOptions),
+    };
+    if (!isShiftDisplayRuleValue(draft.displayValue)) {
+      nextErrors.displayValue = t("Enter a single-line display value, or leave it empty for a blank cell.");
+    }
+    if (hasErrors(nextErrors)) {
+      setErrors(nextErrors);
+      return false;
+    }
+    const description = draft.description.trim();
+    const rule = {
+      ...(description ? { description } : {}),
+      shiftTypes: draft.shiftTypes,
+      displayValue: draft.displayValue,
+    };
+    const exportData = exportDataWithoutEditedEntry();
+    // The first listed rule replaces the default rules, so keep them before it.
+    const rules = exportData.shiftDisplay ?? DEFAULT_SHIFT_DISPLAY.map(defaultRule => ({ ...defaultRule }));
+    updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
+    return true;
   };
 
   const parseOptionalWeightRange = (nextErrors: ExportLayoutErrors): [number, number] | undefined | null => {
@@ -964,6 +1026,7 @@ export default function ExportFormattingPage() {
       style: saveStyleRule,
       'extra column': saveExtraColumn,
       'extra row': saveExtraRow,
+      'shift display': saveShiftDisplayRule,
     };
     const didSave = saveByKind[draft.kind]();
     if (!didSave) return;
@@ -1310,6 +1373,21 @@ export default function ExportFormattingPage() {
         />
       </div>
 
+      {blankShiftTypeIds.length > 0 && (
+        <div className="mb-6 bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm text-amber-900">
+          <div className="flex items-center gap-2 font-semibold text-amber-950">
+            <FiAlertCircle className="h-5 w-5" />
+            {t("Shift display warnings")}</div>
+          <p className="mt-2">
+            {t("Blank shift display: these shift types show a blank cell, so their assignments look like days off.")}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {blankShiftTypeIds.map(shiftTypeId => (
+              <li key={shiftTypeId} className="font-medium">{shiftTypeId}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {isFormVisible && (
         <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
           <div className="px-6 py-4">
@@ -1352,8 +1430,9 @@ export default function ExportFormattingPage() {
                         countPeople: [],
                       }));
                     }}
-                    className="px-3 py-2 border border-gray-300 rounded-md w-full"
+                    className="px-3 py-2 border border-gray-300 rounded-md w-full disabled:bg-gray-100"
                   >
+                    <option value="shift display">{t("Shift Display")}</option>
                     <option value="style">{t("Style")}</option>
                     <option value="extra column">{t("Extra Column")}</option>
                     <option value="extra row">{t("Extra Row")}</option>
@@ -1388,7 +1467,7 @@ export default function ExportFormattingPage() {
                       </select>
                     </div>
                   </>
-                ) : (
+                ) : draft.kind === 'shift display' ? null : (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[280px]">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1437,6 +1516,35 @@ export default function ExportFormattingPage() {
                     {renderErrorMessages(errors.styleFields)}
                     <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
                     {renderCellAnnotationActionFields()}
+                  </div>
+                </>
+              ) : draft.kind === 'shift display' ? (
+                <>
+                  {renderCheckboxes(
+                    t("Shift Types *"),
+                    shiftTypeOptions,
+                    draft.shiftTypes,
+                    (id) => toggleDraftArrayField('shiftTypes', id),
+                    t("No shift types available. Please set up shift types in the"),
+                    '/shift-types', t("Shift Types"), false, errors.shiftTypes
+                  )}
+                  <div className="w-full min-w-0 sm:max-w-xs">
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="shift-display-value">
+                      {t("Display Value")}
+                    </label>
+                    <input
+                      id="shift-display-value"
+                      type="text"
+                      value={draft.displayValue}
+                      onChange={(e) => {
+                        clearError('displayValue');
+                        setDraft(prev => ({ ...prev, displayValue: e.target.value }));
+                      }}
+                      placeholder={t("Blank cell")}
+                      className={inputClassName(Boolean(errors.displayValue))}
+                    />
+                    {renderErrorMessages(errors.displayValue)}
+                    <p className="mt-1 text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
                   </div>
                 </>
               ) : (
@@ -1525,6 +1633,7 @@ export default function ExportFormattingPage() {
               <FiRefreshCw className="h-4 w-4" />
               {t("Reset to Defaults")}</button>
             {([
+              [t("Shift Display Rules"), sectionDefaults.shiftDisplay, 'text-sky-700 bg-sky-50 hover:bg-sky-100'],
               [t("Style Rules"), sectionDefaults.formatting, 'text-rose-700 bg-rose-50 hover:bg-rose-100'],
               [t("Extra Columns"), sectionDefaults.extraColumns, 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100'],
               [t("Extra Rows"), sectionDefaults.extraRows, 'text-purple-700 bg-purple-50 hover:bg-purple-100'],
@@ -1542,6 +1651,47 @@ export default function ExportFormattingPage() {
       </div>
 
       <div className="space-y-6">
+        <DraggableCardList
+          title={t("Shift Display Rules")}
+          headerAction={renderSectionActions(
+            renderAddEntry('shift display', t("Shift Display")),
+            null,
+            renderReset(t("Shift Display Rules"), sectionDefaults.shiftDisplay),
+          )}
+          items={shiftDisplayItems}
+          emptyMessage={t("Without a matching rule, each shift shows its shift ID, and a day off shows OFF.")}
+          isEditable={rule => !('type' in rule)}
+          isDeletable={rule => !('type' in rule)}
+          onEdit={handleStartEditShiftDisplay}
+          onDuplicate={handleDuplicateShiftDisplayRule}
+          onDelete={(index) => {
+            dismissEditingDraft();
+            updateExportConfig({
+              ...effectiveExportData,
+              shiftDisplay: shiftDisplayRules.filter((_, ruleIndex) => ruleIndex !== index),
+            });
+          }}
+          onReorder={effectiveExportData.shiftDisplay && ((rules) => {
+            dismissEditingDraft();
+            updateExportConfig({ ...effectiveExportData, shiftDisplay: rules.filter((rule): rule is ExportShiftDisplayRule => !('type' in rule)) });
+          })}
+          renderContent={(rule) => 'type' in rule
+            ? (
+              <ExportDefaultsCard
+                summary={t("Days off show a blank cell. Other shifts show their shift IDs.")}
+                entries={DEFAULT_SHIFT_DISPLAY}
+                renderEntry={renderShiftDisplayRuleContent}
+                onExpand={() => {
+                  dismissEditingDraft();
+                  updateExportConfig({
+                    ...effectiveExportData,
+                    shiftDisplay: DEFAULT_SHIFT_DISPLAY.map(defaultRule => ({ ...defaultRule })),
+                  });
+                }}
+              />
+            )
+            : renderShiftDisplayRuleContent(rule)}
+        />
         <DraggableCardList
           title={t("Style Rules")}
           items={formattingRules}

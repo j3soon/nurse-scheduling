@@ -19,6 +19,7 @@
 
 # This test is mostly AI generated.
 
+import json
 import os
 import re
 import shutil
@@ -38,6 +39,163 @@ from openpyxl import load_workbook
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling import exporter, schedule
+
+
+def test_shift_display_keeps_original_assignments_and_plain_output(tmp_path, monkeypatch):
+    from nurse_scheduling.ai.attachment_tools.inspect_optimizer_result import _read_assignments
+
+    build_version = "v0.2.0-1458-ga75dc143"
+    monkeypatch.setattr(exporter, "get_app_version", lambda: build_version)
+    dates = [f"2025-01-0{day}" for day in range(1, 5)]
+    content = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-04}
+people:
+  items: [{id: "001", history: ["D+"]}]
+shiftTypes:
+  items: [{id: "D+"}, {id: "01"}, {id: '["D+"]'}]
+  groups: [{id: Day, members: ["D+", "01"]}]
+preferences: [{type: at most one shift per day}]
+export:
+  shiftDisplay:
+    - {description: Day shifts, shiftTypes: [Day], displayValue: D}
+    - {shiftTypes: ["D+"], displayValue: "=D"}
+    - {shiftTypes: [OFF], displayValue: O}
+  extraColumns:
+    - {type: count, header: "Raw D+", countShiftTypes: ["D+"], countDates: [ALL]}
+"""
+    selected = {0: 0, 1: 1, 3: 2}
+    solution = {(day, shift, 0): int(selected.get(day) == shift) for day in range(4) for shift in range(3)}
+    plain = schedule(content, forced_solution=solution)
+    pretty = schedule(content, forced_solution=solution, prettify=True)
+    assert pretty.solution == plain.solution == solution
+    assert pretty.score == plain.score
+    assert list(plain.dataframe.iloc[2]) == ["001", "D+", "01", "", '["D+"]']
+    assert "original_assignments" not in plain.cell_export_info
+
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    path = tmp_path / "schedule.xlsx"
+    path.write_bytes(output.getvalue())
+    with path.open("rb") as stream:
+        workbook = load_workbook(stream)
+        assert workbook.sheetnames == ["Sheet1", "Original Assignments", "Version"]
+        assert [cell.value for cell in workbook.active[3]] == ["001", "D+", "=D", "D", "O", '["D+"]', None, 1]
+        assert workbook.active["C3"].data_type == "s"
+        snapshot = workbook["Original Assignments"]
+        version = workbook["Version"]
+        assert list(version.values) == [(build_version,)]
+        assert snapshot["A1"].value == "Person ID"
+        assert [cell.value for cell in snapshot[1][1:5]] == [1, 2, 3, 4]
+        assert snapshot.row_dimensions[6].hidden is True
+        assert [cell.value for cell in snapshot[6][:5]] == ["Full dates", *dates]
+        assert [cell.value for cell in snapshot[2]][:5] == ["001", "D+", "01", "OFF", json.dumps(['["D+"]'])]
+        assert all(cell.data_type == "s" for cell in snapshot[2][:5])
+        assert snapshot.freeze_panes == "B2"
+        assert snapshot.column_dimensions["A"].width == 11
+        assert {snapshot.column_dimensions[col].width for col in "BCDE"} == {len(snapshot["E2"].value) + 2}
+        assert snapshot.auto_filter.ref == "A1:E2"
+        date_filters = snapshot.auto_filter.filterColumn
+        assert [column.colId for column in date_filters] == [1, 2, 3, 4]
+        assert all(column.hiddenButton and not column.showButton for column in date_filters)
+        assert all(cell.alignment.horizontal == "center" for cell in snapshot[1][1:5])
+        assert (snapshot["A4"].value, snapshot["B4"].value) == ("Score", pretty.score)
+        assert (snapshot["A5"].value, snapshot["B5"].value) == ("Status", pretty.solver_status)
+        workbook.close()
+
+    assignments, score, status = _read_assignments(
+        path, {"people": ["001"], "dates": dates, "shift_types": ["D+", "01", '["D+"]']}
+    )
+    assert assignments["001"] == dict(zip(dates, ["D+", "01", "OFF", '["D+"]'], strict=True))
+    assert (score, status) == (pretty.score, pretty.solver_status)
+
+
+@pytest.mark.parametrize(
+    ("dates", "displayed_dates"),
+    [
+        ([date(2025, 1, 30), date(2025, 1, 31)], [30, 31]),
+        ([date(2025, 1, 31), date(2025, 2, 1)], ["1/31", "2/1"]),
+        ([date(2025, 12, 31), date(2026, 1, 1)], ["2025/12/31", "2026/1/1"]),
+    ],
+)
+def test_original_assignment_grid_preserves_multiple_shifts_in_one_cell(dates, displayed_dates):
+    shift_ids = ["D, E", "N"]
+    dataframe = pd.DataFrame([["", "01"], ["", ""], ["P1", "D, E, N"]])
+    score = 44_773_248_376_799
+    info = {"original_assignments": (["P1"], dates, [[shift_ids, ["OFF"]]], score, "OPTIMAL")}
+    output = BytesIO()
+    exporter.export_to_excel(dataframe, output, info)
+    workbook = load_workbook(output)
+    try:
+        snapshot = workbook["Original Assignments"]
+        assert json.loads(snapshot["B2"].value) == shift_ids
+        assert snapshot.column_dimensions["B"].width == len(snapshot["B2"].value) + 2
+        assert [cell.value for cell in snapshot[1][1:3]] == displayed_dates
+        assert snapshot.column_dimensions["B"].width == snapshot.column_dimensions["C"].width
+        assert snapshot["B4"].value == score
+        assert "B4:C4" in snapshot.merged_cells
+    finally:
+        workbook.close()
+
+
+@pytest.mark.parametrize(
+    ("rule", "message"),
+    [
+        ({"shiftTypes": ["Unknown"], "displayValue": "D"}, "Unknown shift type ID"),
+        ({"shiftTypes": [], "displayValue": "D"}, "at least 1 item"),
+        ({"shiftTypes": ["D"], "displayValue": "   "}, "leave it empty for a blank cell"),
+        ({"shiftTypes": ["D"], "displayValue": "D\nE"}, "single-line"),
+    ],
+)
+def test_shift_display_rejects_invalid_rules(rule, message):
+    from nurse_scheduling.loader import load_schedule_spec
+
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"shiftDisplay": [rule]}}).encode()
+    with pytest.raises(ValueError, match=message):
+        load_schedule_spec(content)
+
+
+OFF_DISPLAY_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+"""
+
+
+@pytest.mark.parametrize(
+    ("export", "pretty_cells", "keeps_original_assignments"),
+    [
+        # Without listed rules, the default OFF rule shows a blank cell.
+        ({}, ["D", None], False),
+        # Listed rules replace the default, so an unmapped day off shows its ID.
+        ({"export": {"shiftDisplay": []}}, ["D", "OFF"], False),
+        # An empty display value shows a blank cell for any shift type.
+        ({"export": {"shiftDisplay": [{"shiftTypes": ["D"], "displayValue": ""}]}}, [None, "OFF"], True),
+    ],
+)
+def test_default_shift_display_shows_days_off_as_blank_cells(export, pretty_cells, keeps_original_assignments):
+    content = OFF_DISPLAY_SPEC.encode() + yaml.safe_dump(export).encode() if export else OFF_DISPLAY_SPEC.encode()
+    solution = {(0, 0, 0): 1, (1, 0, 0): 0}
+    plain = schedule(content, forced_solution=solution)
+    pretty = schedule(content, forced_solution=solution, prettify=True)
+    # Plain output ignores custom rules and keeps the default blank days off.
+    assert list(plain.dataframe.iloc[2]) == ["P1", "D", ""]
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    workbook = load_workbook(output)
+    assert [cell.value for cell in workbook.active[3][1:3]] == pretty_cells
+    # Only listed rules can hide shift IDs. Tagged release frontends restore person IDs only in the first
+    # worksheet, and they never send shiftDisplay, so their workbooks never get this worksheet.
+    if keeps_original_assignments:
+        assert [cell.value for cell in workbook["Original Assignments"][2][:3]] == ["P1", "D", "OFF"]
+    else:
+        assert "Original Assignments" not in workbook.sheetnames
 
 
 @pytest.mark.parametrize(
@@ -1089,7 +1247,8 @@ def test_dataframe_generation_supports_multiple_assigned_shift_types():
     ctx = SimpleNamespace(
         scenario=scenario,
         compiled_schedule_spec=SimpleNamespace(
-            dates=(date,), export=SimpleNamespace(formatting=(), extra_columns=(), extra_rows=())
+            dates=(date,),
+            export=SimpleNamespace(formatting=(), extra_columns=(), extra_rows=(), default_shift_display={}),
         ),
         n_days=1,
         n_shift_types=2,

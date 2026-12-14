@@ -34,7 +34,7 @@ export function getCoefficientForShiftType(
   return coefficients.find(([id]) => id === shiftTypeId)?.[1] ?? '';
 }
 
-function getExpandedShiftTypeIdsById(shiftTypeData: { items: Item[]; groups: Group[] }): Map<string, readonly string[]> {
+export function getExpandedShiftTypeIdsById(shiftTypeData: { items: Item[]; groups: Group[] }): Map<string, readonly string[]> {
   const expanded = new Map<string, readonly string[]>(
     shiftTypeData.items.map(shiftType => [shiftType.id, [shiftType.id]])
   );

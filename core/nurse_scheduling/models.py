@@ -228,8 +228,30 @@ class ExportDefaults(BaseModel):
     type: Literal["defaults"]
 
 
+class ExportShiftDisplayRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    shiftTypes: Annotated[list[int | str], Field(min_length=1)]
+    displayValue: Annotated[str, Field(max_length=32767)]
+
+    @field_validator("displayValue")
+    @classmethod
+    def validate_display_value(cls, value: str) -> str:
+        # An empty value shows a blank cell. A value of only spaces looks blank but is not empty.
+        if (value and not value.strip()) or "\n" in value or "\r" in value:
+            raise ValueError("Use single-line text for the shift display value, or leave it empty for a blank cell.")
+        _validate_workbook_id(value)
+        return value
+
+
+# Without listed shift display rules, days off show a blank cell.
+DEFAULT_SHIFT_DISPLAY = (ExportShiftDisplayRule(shiftTypes=[OFF], displayValue=""),)
+
+
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    # None uses DEFAULT_SHIFT_DISPLAY.
+    shiftDisplay: list[ExportShiftDisplayRule] | None = None
     formatting: list[ExportFormattingRule | ExportDefaults] = Field(default_factory=list)
     extraColumns: list[ExportExtraColumn | ExportDefaults] = Field(default_factory=list)
     extraRows: list[ExportExtraRow | ExportDefaults] = Field(default_factory=list)
@@ -497,6 +519,9 @@ class CompiledExportExtraRow:
 class CompiledExport:
     """Workbook rules in display order with their resolved selectors."""
 
+    shift_display: Mapping[int, str]
+    # Plain output ignores custom shift display rules and uses the default rules.
+    default_shift_display: Mapping[int, str]
     formatting: tuple[CompiledExportFormattingRule, ...]
     extra_columns: tuple[CompiledExportExtraColumn, ...]
     extra_rows: tuple[CompiledExportExtraRow, ...]
@@ -939,9 +964,21 @@ def _expand_export_entries(entries, defaults):
             yield entry.model_copy(deep=True)
 
 
+def _compile_shift_display(rules, shift_map):
+    shift_display = {}
+    for rule in rules:
+        for shift in utils.parse_sids(rule.shiftTypes, shift_map):
+            shift_display[shift] = rule.displayValue
+    return _FrozenMapping(shift_display)
+
+
 def _compile_export(data, people_map, shift_map, date_map):
     """Expand defaults and resolve export references against the current Schedule Spec."""
     export = data.export
+    default_shift_display = _compile_shift_display(DEFAULT_SHIFT_DISPLAY, shift_map)
+    shift_display = (
+        default_shift_display if export.shiftDisplay is None else _compile_shift_display(export.shiftDisplay, shift_map)
+    )
     defaults = ExportConfig()
     if any(
         isinstance(entry, ExportDefaults)
@@ -1015,7 +1052,13 @@ def _compile_export(data, people_map, shift_map, date_map):
         )
         for rule in _expand_export_entries(export.extraRows, defaults.extraRows)
     )
-    return CompiledExport(tuple(formatting), tuple(extra_columns), extra_rows)
+    return CompiledExport(
+        shift_display,
+        default_shift_display,
+        tuple(formatting),
+        tuple(extra_columns),
+        extra_rows,
+    )
 
 
 def _validate_and_compile_schedule_spec(data: ScheduleSpec) -> CompiledScheduleSpec:

@@ -105,6 +105,7 @@ MODEL_TOPIC_COVERAGE = {
     models.ShiftCountPreference: ("preferences.shift count",),
     models.ShiftAffinityPreference: ("preferences.shift affinity",),
     models.ExportConfig: ("export",),
+    models.ExportShiftDisplayRule: ("export.shiftDisplay",),
     models.ExportDefaults: ("export.defaults",),
     models.BaseExportFormattingRule: ("export.formatting",),
     models.ExportPersonFormattingRule: ("export.formatting", "export.formatting.row"),
@@ -157,7 +158,8 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("date", "people1", "people2", "shiftTypes"),
         "optional": ("description", "weight"),
     },
-    "export": {"optional": ("formatting", "extraColumns", "extraRows")},
+    "export": {"optional": ("shiftDisplay", "formatting", "extraColumns", "extraRows")},
+    "export.shiftDisplay": {"required": ("shiftTypes", "displayValue"), "optional": ("description",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
         "optional": ("description", "backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor")
@@ -188,6 +190,7 @@ BACKEND_FIELD_REQUIREMENTS = {
     },
 }
 FRONTEND_FLAT_LIST_FIELDS = {
+    "export.shiftDisplay": ("shiftTypes",),
     "dates.groups": ("members",),
     "people.items": ("history",),
     "people.groups": ("members",),

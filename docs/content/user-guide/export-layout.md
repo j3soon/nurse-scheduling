@@ -16,6 +16,7 @@ requested and unmet shifts and includes counts for its shift types.
 
 ## Customize the layout
 
+- **Shift Display** changes visible assignments in a prettified workbook.
 - **Style** changes selected cells, rows, columns, or history areas.
 - **Extra Column** adds a per-person count over selected dates and shifts.
 - **Extra Row** adds a per-date count over selected people and shifts.
@@ -25,6 +26,29 @@ section header to start with the **Rule Kind** of that section.
 
 Each entry can have a **Description**. It
 appears in the editor and the Schedule Spec YAML, but not in the workbook.
+
+Add a **Shift Display** rule, select shift types or groups, and enter the
+text to display. Later rules override earlier rules, so put a group rule
+first and its exceptions after it.
+Select **OFF** to show a day-off value such as `O`. Unmapped shifts display
+their IDs, including `OFF`. Leave **Display Value** empty to show a blank
+cell. Request annotations can append text to any of these cells.
+
+By default, **Shift Display Rules** holds one **Defaults** entry with the rule
+`OFF` → blank, so days off show a blank cell. Select **Expand** on it to edit
+the rule. Your own rules replace the default rule, so the first rule that you
+add keeps `OFF` → blank before it. The page warns when a rule shows a working
+shift as a blank cell, because that cell looks like a day off.
+
+For the ward, one rule can select `Evening` and show `E` for `E`,
+`E+`, and `E~`. When you list shift display rules, the workbook includes an
+**Original Assignments** worksheet. It shows one person per row and one date
+per column. Date headers show just the day within one month, month and day
+across multiple months, or the year too when the schedule crosses a year
+boundary. A hidden row retains the full dates. Each assignment cell shows the
+original shift ID at export time, or `OFF` for a day off. The score and solver
+status appear below the grid. The **Version** worksheet contains the app build
+version in cell A1. History and count rules use the original IDs.
 
 Use `#RRGGBB` color values. Count coefficients are optional and default to `1`.
 Rules apply in displayed order within each section, so later styles can change
@@ -57,10 +81,16 @@ dates for each person.
 YAML omits `export` for the default layout. A custom layout can place
 `type: defaults` at any position in the formatting and count lists.
 Within an explicit `export` mapping, a missing or empty formatting or count list
-has no entries.
+has no entries. A missing `shiftDisplay` list uses its
+defaults.
 
 ```yaml
 export:
+  shiftDisplay:
+    - shiftTypes: [Evening]
+      displayValue: E
+    - shiftTypes: [OFF]
+      displayValue: O
   formatting:
     - {type: defaults}
   extraColumns: [{type: defaults}]

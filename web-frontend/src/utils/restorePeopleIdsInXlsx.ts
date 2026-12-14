@@ -24,6 +24,7 @@ const XLSX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadshee
 const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const PACKAGE_ROOT = 'https://xlsx.invalid/';
+const ORIGINAL_ASSIGNMENTS_SHEET = 'Original Assignments';
 
 async function readXmlPart(zip: JSZip, path: string): Promise<Document> {
   const file = zip.file(path);
@@ -60,6 +61,17 @@ function spreadsheetText(container: Element | undefined): string | undefined {
   }
 }
 
+function textCellValue(
+  cell: Element,
+  sharedStrings: HTMLCollectionOf<Element> | Element[]
+): string | undefined {
+  const type = cell.getAttribute('t');
+  const value = cell.firstElementChild;
+  if (value && (type === 'inlineStr' || type === 's')) {
+    return spreadsheetText(type === 's' ? sharedStrings[Number(value.textContent)] : value);
+  }
+}
+
 function escapeSpreadsheetText(text: string): string {
   // Escape literal XLSX escape sequences before encoding characters that XML cannot store.
   const escaped = text.replace(/_(?=x[0-9a-f]{4}_)/gi, '_x005F_');
@@ -67,6 +79,69 @@ function escapeSpreadsheetText(text: string): string {
     const hex = character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
     return `_x${hex}_`;
   });
+}
+
+function restorePersonColumn(
+  worksheet: Document,
+  namespace: string | null,
+  sharedStrings: HTMLCollectionOf<Element> | Element[],
+  originalIdByAnonymizedId: ReadonlyMap<string, string>,
+  endRow: number,
+  isSnapshot: boolean
+): boolean {
+  const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
+
+  const firstCell = sheetData.firstElementChild?.firstElementChild;
+  const firstPersonRow = isSnapshot && firstCell?.getAttribute('r') === 'A1'
+    && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3;
+  let restoredNameWidth = 0;
+  for (const row of sheetData.children) {
+    const rowNumber = Number(row.getAttribute('r'));
+    const cell = row.firstElementChild;
+    if (rowNumber < firstPersonRow || rowNumber >= endRow || cell?.getAttribute('r') !== `A${rowNumber}`) {
+      continue;
+    }
+
+    const anonymizedId = textCellValue(cell, sharedStrings);
+    const originalId = anonymizedId === undefined ? undefined : originalIdByAnonymizedId.get(anonymizedId);
+    if (originalId === undefined) {
+      continue;
+    }
+
+    const inlineString = worksheet.createElementNS(namespace, 'is');
+    const text = worksheet.createElementNS(namespace, 't');
+    if (originalId.trim() !== originalId) {
+      text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+    }
+    text.textContent = escapeSpreadsheetText(originalId);
+    inlineString.append(text);
+    cell.firstElementChild?.replaceWith(inlineString);
+    cell.setAttribute('t', 'inlineStr');
+
+    for (const line of originalId.split(/\r?\n/)) {
+      // Estimate wide glyphs in units of the default font's digit width.
+      let width = 2;
+      for (const ch of line) {
+        width += /[MWmw]|[^ -~]/.test(ch) ? 2 : 1;
+      }
+      restoredNameWidth = Math.max(restoredNameWidth, width);
+    }
+  }
+
+  if (restoredNameWidth === 0) {
+    return false;
+  }
+  const fitToPage = worksheet.getElementsByTagNameNS(namespace, 'pageSetUpPr')[0]?.getAttribute('fitToPage');
+  if (isSnapshot || fitToPage === '1' || fitToPage === 'true') {
+    const names = Array.from(worksheet.getElementsByTagNameNS(namespace, 'col'))
+      .find(column => column.getAttribute('min') === '1' && column.getAttribute('max') === '1');
+    if (names) {
+      const width = Math.max(Number(names.getAttribute('width') ?? 9), Math.min(restoredNameWidth, 255));
+      names.setAttribute('width', String(width));
+      names.setAttribute('customWidth', '1');
+    }
+  }
+  return true;
 }
 
 export async function restorePeopleIdsInXlsx(
@@ -90,77 +165,32 @@ export async function restorePeopleIdsInXlsx(
   }
   const workbook = await readXmlPart(zip, workbookPath);
   const namespace = workbook.documentElement.namespaceURI;
-  const sheetId = workbook.getElementsByTagNameNS(namespace, 'sheet')[0]?.getAttributeNS(RELATIONSHIP_NS, 'id');
+  const sheets = Array.from(workbook.getElementsByTagNameNS(namespace, 'sheet'));
   const relationships = await readRelationships(zip, workbookPath);
-  const sheetPath = partTarget(workbookPath, relationships.find(relation => relation.getAttribute('Id') === sheetId));
-  if (!sheetPath) {
-    throw new Error('Missing XLSX schedule worksheet');
-  }
-  const worksheet = await readXmlPart(zip, sheetPath);
-  const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
   const sharedStringsPath = partTarget(workbookPath, relationships.find(
     relation => relation.getAttribute('Type') === `${RELATIONSHIP_NS}/sharedStrings`
   ));
   const sharedStrings = sharedStringsPath
     ? (await readXmlPart(zip, sharedStringsPath)).getElementsByTagNameNS(namespace, 'si')
     : [];
-
-  let restoredNameWidth = 0;
-  for (const row of sheetData.children) {
-    const rowNumber = Number(row.getAttribute('r'));
-    const cell = row.firstElementChild;
-    if (rowNumber < 3 || rowNumber >= 3 + peopleCount || cell?.getAttribute('r') !== `A${rowNumber}`) {
-      continue;
+  const snapshot = sheets.find(sheet => sheet.getAttribute('name') === ORIGINAL_ASSIGNMENTS_SHEET);
+  let restored = false;
+  for (const sheet of snapshot ? [sheets[0], snapshot] : [sheets[0]]) {
+    const sheetId = sheet?.getAttributeNS(RELATIONSHIP_NS, 'id');
+    const sheetPath = partTarget(workbookPath, relationships.find(relation => relation.getAttribute('Id') === sheetId));
+    if (!sheetPath) {
+      throw new Error('Missing XLSX schedule worksheet');
     }
-
-    const type = cell.getAttribute('t');
-    const value = cell.firstElementChild;
-    if (!value || (type !== 'inlineStr' && type !== 's')) {
-      continue;
-    }
-    const string = type === 's' ? sharedStrings[Number(value.textContent)] : value;
-    const anonymizedId = spreadsheetText(string);
-    const originalId = anonymizedId === undefined ? undefined : originalIdByAnonymizedId.get(anonymizedId);
-    if (originalId === undefined) {
-      continue;
-    }
-
-    const inlineString = worksheet.createElementNS(namespace, 'is');
-    const text = worksheet.createElementNS(namespace, 't');
-    if (originalId.trim() !== originalId) {
-      text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-    }
-    text.textContent = escapeSpreadsheetText(originalId);
-    inlineString.append(text);
-    value.replaceWith(inlineString);
-    cell.setAttribute('t', 'inlineStr');
-
-    for (const line of originalId.split(/\r?\n/)) {
-      // Estimate wide glyphs in units of the default font's digit width.
-      let width = 2;
-      for (const ch of line) {
-        width += /[MWmw]|[^ -~]/.test(ch) ? 2 : 1;
-      }
-      restoredNameWidth = Math.max(restoredNameWidth, width);
+    const worksheet = await readXmlPart(zip, sheetPath);
+    const endRow = sheet === snapshot ? Infinity : 3 + peopleCount;
+    if (restorePersonColumn(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, endRow, sheet === snapshot)) {
+      zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
+      restored = true;
     }
   }
-
-  if (restoredNameWidth === 0) {
+  if (!restored) {
     return xlsxBlob;
   }
-
-  const fitToPage = worksheet.getElementsByTagNameNS(namespace, 'pageSetUpPr')[0]?.getAttribute('fitToPage');
-  if (fitToPage === '1' || fitToPage === 'true') {
-    const names = Array.from(worksheet.getElementsByTagNameNS(namespace, 'col'))
-      .find(column => column.getAttribute('min') === '1' && column.getAttribute('max') === '1');
-    if (names) {
-      const width = Math.max(Number(names.getAttribute('width') ?? 9), Math.min(restoredNameWidth, 255));
-      names.setAttribute('width', String(width));
-      names.setAttribute('customWidth', '1');
-    }
-  }
-
-  zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
   const output = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
   return new Blob([output], { type: XLSX_MIME_TYPE });
 }

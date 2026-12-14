@@ -31,6 +31,7 @@ from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
+from ..constants import ORIGINAL_ASSIGNMENTS_SHEET
 from ..exporter import _content_column_width
 from ..loader import _load_yaml
 from ..models import (
@@ -99,7 +100,7 @@ class _OptimizerWorkbookReader(ExcelReader):
 
 
 def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, str], people_count: int) -> bytes:
-    """Restore first-sheet person IDs before either sandbox inspection or browser download."""
+    """Restore person IDs in the roster and original assignments."""
     if not DEFUSEDXML:
         raise OptimizerResultError("Safe XLSX parsing is unavailable.")
     if not content.startswith(b"PK\x03\x04"):
@@ -128,18 +129,18 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
             if identity_mapping:
                 return content
             sheet = workbook.worksheets[0]
-            for row_number in range(3, 3 + people_count):
-                cell = sheet.cell(row_number, 1)
-                if isinstance(cell.value, str):
-                    original_id = original_id_by_anonymized_id.get(cell.value)
-                    if original_id is not None:
-                        cell.value = original_id
-                        # Assignment infers formulas and error cells, so restore IDs as literal text.
-                        cell.data_type = "s"
+            _restore_person_column(sheet, 3 + people_count - 1, original_id_by_anonymized_id)
             if sheet.sheet_properties.pageSetUpPr.fitToPage:
                 name_column = sheet.column_dimensions["A"]
                 people_cells = (sheet.cell(row, 1) for row in range(3, 3 + people_count))
                 name_column.width = max(name_column.width, _content_column_width(people_cells))
+            if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
+                snapshot = workbook[ORIGINAL_ASSIGNMENTS_SHEET]
+                first_row = 2 if snapshot["A1"].value == "Person ID" else 3
+                _restore_person_column(snapshot, snapshot.max_row, original_id_by_anonymized_id, first_row=first_row)
+                person_column = snapshot.column_dimensions["A"]
+                person_cells = snapshot["A"][first_row - 1 :]
+                person_column.width = max(person_column.width, _content_column_width(person_cells))
             output = BytesIO()
             workbook.save(output)
             return output.getvalue()
@@ -152,6 +153,15 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
         if isinstance(exc.__cause__, OptimizerResultError):
             raise exc.__cause__ from None
         raise OptimizerResultError("The optimizer workbook could not be restored.") from exc
+
+
+def _restore_person_column(sheet, last_row: int, identities: dict[str, str], *, first_row: int = 3) -> None:
+    for row_number in range(first_row, last_row + 1):
+        cell = sheet.cell(row_number, 1)
+        if isinstance(cell.value, str) and cell.value in identities:
+            cell.value = identities[cell.value]
+            # Assignment infers formulas and error cells, so restore IDs as literal text.
+            cell.data_type = "s"
 
 
 def _map_references(value: Any, anonymized_id_by_original_id: dict[str, str]) -> Any:

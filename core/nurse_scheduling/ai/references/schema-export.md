@@ -23,23 +23,57 @@ Selector fidelity:
 
 Path: export
 
-Spreadsheet formatting and count-based extra rows or columns.
+Workbook shift display, formatting and count summaries.
 
 Fields:
+- optional `shiftDisplay`: ordered list of shift display rules. Omit it to show days off as blank cells.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
 - optional `extraRows`: list, default []
 
 Rules:
 - Omit `export` to use the current defaults in all three sections.
-- In an explicit `export` mapping, a missing or empty list has no entries.
+- In an explicit `export` mapping, a missing or empty `formatting`, `extraColumns` or `extraRows` list has no entries. A missing `shiftDisplay` uses its defaults.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
+- export.shiftDisplay
 - export.defaults
 - export.formatting
 - export.extraColumns
 - export.extraRows
+
+---
+
+Path: export.shiftDisplay
+
+Replace the text of selected assignments in a prettified workbook.
+
+Fields:
+- required `shiftTypes`: flat list of shift IDs or group IDs. Use `OFF` for days off and `ALL` for all working shifts.
+- required `displayValue`: single-line string. Use an empty string for a blank cell. A value of only spaces is invalid.
+- optional `description`: string
+
+Rules:
+- Later rules override earlier rules. Put a group rule first and its exceptions after it. Unmapped shifts display their original IDs, including `OFF`.
+- The default rules are `[{shiftTypes: [OFF], displayValue: ""}]`. A listed `shiftDisplay` replaces them, so keep that rule to keep days off blank.
+- Map only `OFF` to an empty value. A blank working shift looks like a day off.
+- When `shiftDisplay` lists rules, the prettified workbook has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
+- History, count rules and request targets continue to use original shift IDs.
+
+Example:
+
+```yaml
+export:
+  shiftDisplay:
+    - shiftTypes: ["Evening"]
+      displayValue: "E"
+    - shiftTypes: ["OFF"]
+      displayValue: "O"
+  formatting: [{type: defaults}]
+  extraColumns: [{type: defaults}]
+  extraRows: [{type: defaults}]
+```
 
 ---
 
@@ -51,7 +85,7 @@ Fields:
 - required `type`: defaults
 
 Rules:
-- Each section accepts at most one Defaults entry. The entry has no other fields.
+- Each formatting or count list accepts at most one Defaults entry. The entry has no other fields.
 - Rules run in list order. The workbook expands the entry in place from the current Schedule Spec.
 - Insert a custom style after Defaults to override a default style property. Move count entries before or after Defaults to change their display order.
 

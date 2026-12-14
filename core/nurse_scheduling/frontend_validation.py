@@ -166,6 +166,8 @@ class _FrontendScheduleSpec(ScheduleSpec):
                 strings(preference.people2, f"{path}.people2")
                 strings(preference.shiftTypes, f"{path}.shiftTypes")
 
+        for rule_index, rule in enumerate(self.export.shiftDisplay or []):
+            strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
                 if hasattr(rule, field_name):

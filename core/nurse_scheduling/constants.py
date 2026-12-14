@@ -22,6 +22,7 @@ from enum import Enum
 ALL = "ALL"  # For dates, shift types, and people
 OFF = "OFF"  # For shift types
 OFF_sid = -1  # For shift types
+ORIGINAL_ASSIGNMENTS_SHEET = "Original Assignments"
 
 MAP_WEEKDAY_TO_STR = [
     "MONDAY",

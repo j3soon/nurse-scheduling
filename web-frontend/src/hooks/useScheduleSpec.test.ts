@@ -21,6 +21,7 @@
 
 import { createElement } from 'react';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import yaml from 'js-yaml';
 import { ScheduleSpecProvider, useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { loadStateFromStorage } from '@/hooks/schedulingStorage';
 import {
@@ -36,6 +37,7 @@ import {
 import { anonymizeScheduleSpecStateWithMapping } from '@/utils/anonymizeScheduleSpecState';
 import { ALL, OFF } from '@/utils/keywords';
 import { TAIWAN_FREEDAY_GROUP_ID, TAIWAN_WORKDAY_GROUP_ID } from '@/utils/taiwanHolidays';
+import { generateYamlFromState } from '@/utils/yamlGenerator';
 
 const STORAGE_KEY = 'nurse-scheduling-spec';
 
@@ -1851,6 +1853,109 @@ describe('useScheduleSpec', () => {
     await waitFor(() => {
       expect(result.current.exportData.formatting).toBeUndefined();
     });
+  });
+
+  it('duplicates a shift display rule under the original', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: {
+          shiftDisplay: [{ description: 'Day', shiftTypes: ['D'], displayValue: 'D' }, { shiftTypes: ['OFF'], displayValue: 'O' }],
+          formatting: [], extraColumns: [], extraRows: [],
+        },
+      });
+    });
+
+    act(() => result.current.duplicateExportShiftDisplayRule(0));
+    expect(result.current.exportData?.shiftDisplay).toEqual([
+      { description: 'Day', shiftTypes: ['D'], displayValue: 'D' },
+      { description: 'Day copy', shiftTypes: ['D'], displayValue: 'D' },
+      { shiftTypes: ['OFF'], displayValue: 'O' },
+    ]);
+  });
+
+  it('keeps empty display values and an empty shift display list through YAML round trips', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    // An empty list has no rules, so OFF shows OFF instead of the default blank cell.
+    for (const shiftDisplay of [[{ shiftTypes: ['OFF'], displayValue: '' }, { shiftTypes: ['D'], displayValue: '' }], []]) {
+      act(() => {
+        result.current.loadFromYaml({
+          shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+          export: { shiftDisplay, formatting: [{ type: 'defaults' }], extraColumns: [{ type: 'defaults' }], extraRows: [{ type: 'defaults' }] },
+        });
+      });
+      expect(result.current.exportData?.shiftDisplay).toEqual(shiftDisplay);
+      act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
+      expect(result.current.exportData?.shiftDisplay).toEqual(shiftDisplay);
+    }
+  });
+
+  it('keeps shift display rule descriptions and rejects non-text ones', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const exportConfig = {
+      shiftDisplay: [{ description: 'Day shifts', shiftTypes: ['D'], displayValue: 'D' }],
+      formatting: [{ type: 'defaults' }],
+      extraColumns: [],
+      extraRows: [],
+    };
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: exportConfig,
+      });
+    });
+    expect(result.current.exportData?.shiftDisplay).toEqual(exportConfig.shiftDisplay);
+    const previous = result.current.exportData;
+    act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
+    expect(result.current.exportData).toEqual(previous);
+
+    for (const [exportPart, message] of [
+      [{ shiftDisplay: [{ description: 1, shiftTypes: ['D'], displayValue: 'D' }] }, 'Invalid shift display rule'],
+      [{ shiftDisplay: [{ shiftTypes: ['D'], displayValue: ' ' }] }, 'or an empty one for a blank cell'],
+    ] as const) {
+      expect(() => result.current.loadFromYaml({ export: exportPart })).toThrow(message);
+    }
+  });
+
+  it('keeps shift display order through YAML round trips and updates group references', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => {
+      result.current.loadFromYaml({
+        shiftTypes: {
+          items: [{ id: 'D', description: '' }, { id: 'E', description: '' }],
+          groups: [{ id: 'Evening', members: ['E'], description: '' }],
+        },
+        export: {
+          shiftDisplay: [
+            { shiftTypes: ['Evening'], displayValue: '01' },
+            { shiftTypes: ['ALL'], displayValue: 'W' },
+          ],
+          formatting: [{ type: 'defaults' }],
+          extraColumns: [{ type: 'defaults' }],
+          extraRows: [{ type: 'defaults' }],
+        },
+      });
+    });
+    const previous = result.current.exportData;
+    act(() => result.current.updateExportConfig(previous));
+    expect(result.current.exportData).toEqual(previous);
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual(previous);
+    act(() => result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Evening', 'Late'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([
+      { shiftTypes: ['Late'], displayValue: '01' },
+      { shiftTypes: ['ALL'], displayValue: 'W' },
+    ]);
+    act(() => result.current.deleteGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Late'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ shiftTypes: ['ALL'], displayValue: 'W' }]);
+    expect(() => result.current.loadFromYaml({
+      export: { shiftDisplay: [{ shiftTypes: ['Missing'], displayValue: 'D' }] },
+    })).toThrow('known shift types or groups');
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ shiftTypes: ['ALL'], displayValue: 'W' }]);
   });
 
   it('sorts unordered export layout ID arrays without reordering rules', async () => {

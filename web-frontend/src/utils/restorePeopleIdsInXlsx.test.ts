@@ -22,7 +22,7 @@ import JSZip from 'jszip';
 import { restorePeopleIdsInXlsx } from '@/utils/restorePeopleIdsInXlsx';
 
 describe('restorePeopleIdsInXlsx', () => {
-  it('restores only people IDs in the first worksheet person-header range', async () => {
+  it('restores people IDs in roster and original assignment columns', async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Schedule');
     worksheet.getColumn(1).width = 10;
@@ -42,6 +42,11 @@ describe('restorePeopleIdsInXlsx', () => {
     worksheet.getCell('A5').value = 'P1';
     worksheet.getCell('B3').value = 'P1';
     workbook.addWorksheet('Notes').getCell('A3').value = 'P1';
+    const snapshot = workbook.addWorksheet('Original Assignments');
+    snapshot.addRow(['Person ID', '2026-05-01']);
+    snapshot.addRow(['P1', 'P1']);
+    snapshot.addRow(['P2', 'OFF']);
+    workbook.addWorksheet('Version').getCell('A1').value = 'v0.2.0-1462-g90212328';
     const inputBuffer = await workbook.xlsx.writeBuffer();
     const inputBytes = Uint8Array.from(inputBuffer as unknown as ArrayLike<number>);
 
@@ -68,6 +73,13 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputWorksheet.getColumn(1).width).toBeGreaterThanOrEqual(16);
     expect(outputWorksheet.pageSetup).toMatchObject(worksheet.pageSetup);
     expect(outputWorkbook.getWorksheet('Notes')!.getCell('A3').value).toBe('P1');
+    const outputSnapshot = outputWorkbook.getWorksheet('Original Assignments')!;
+    expect(outputSnapshot.getCell('A1').value).toBe('Person ID');
+    expect(outputSnapshot.getCell('A2').value).toBe('陳小華測試姓名');
+    expect(outputSnapshot.getCell('A3').value).toBe('Bob');
+    expect(outputSnapshot.getCell('B2').value).toBe('P1');
+    expect(outputSnapshot.getCell('B3').value).toBe('OFF');
+    expect(outputWorkbook.getWorksheet('Version')!.getCell('A1').value).toBe('v0.2.0-1462-g90212328');
   });
 
   it('keeps the backend print definitions and worksheet property order when restoring inline names', async () => {

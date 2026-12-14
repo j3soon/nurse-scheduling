@@ -17,8 +17,11 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import json
+from collections.abc import Sequence
 from copy import copy
 from dataclasses import dataclass
+from datetime import date
 from io import BytesIO, StringIO
 from math import ceil
 from unicodedata import east_asian_width
@@ -26,12 +29,22 @@ from unicodedata import east_asian_width
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Border, PatternFill
+from openpyxl.styles import Alignment, Border, PatternFill
 from openpyxl.styles.borders import Side
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.filters import FilterColumn
 
 from . import constants, models
 from .context import Context
+from .version import get_app_version
+
+
+def _date_labels(dates: Sequence[date]) -> list[int | str]:
+    if dates[0].year != dates[-1].year:
+        return [f"{day.year}/{day.month}/{day.day}" for day in dates]
+    if dates[0].month != dates[-1].month:
+        return [f"{day.month}/{day.day}" for day in dates]
+    return [day.day for day in dates]
 
 
 @dataclass(frozen=True)
@@ -389,15 +402,10 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     # Fill day numbers and weekdays
     # - row 0 contains day number
     # - row 1 contains weekday
-    for d, date in enumerate(dates):
+    for d, (day, label) in enumerate(zip(dates, _date_labels(dates), strict=True)):
         col_idx = n_leading_cols + n_history_cols + d
-        if dates[0].year != dates[-1].year:
-            df.iloc[0, col_idx] = f"{date.year}/{date.month}/{date.day}"
-        elif dates[0].month != dates[-1].month:
-            df.iloc[0, col_idx] = f"{date.month}/{date.day}"
-        else:
-            df.iloc[0, col_idx] = date.day
-        df.iloc[1, col_idx] = date.strftime("%a")
+        df.iloc[0, col_idx] = label
+        df.iloc[1, col_idx] = day.strftime("%a")
 
     # Fill person descriptions and history
     # - column 0 contains person description
@@ -456,16 +464,23 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     solver = ctx.solver
     assert solver is not None
 
-    for d in range(ctx.n_days):
-        for p in range(ctx.n_people):
+    display = export.shift_display if prettify else export.default_shift_display
+    # Only listed rules can hide shift IDs. Tagged release frontends never list them, and they restore
+    # person IDs only in the first worksheet, so their workbooks must not get the extra worksheet.
+    original_assignments = [[] for _ in people] if prettify and scenario.export.shiftDisplay else None
+    for d in range(len(dates)):
+        for p in range(len(people)):
             col_idx = n_leading_cols + n_history_cols + d
             assert df.iloc[n_leading_rows + p, col_idx] == ""
-            cell_value = ""
-            for s in range(ctx.n_shift_types):
-                if solver.get_value(ctx.shifts[(d, s, p)]) == 1:
-                    if cell_value != "":
-                        cell_value += ", "
-                    cell_value += str(shift_types[s].id)
+            assignments = [s for s in range(ctx.n_shift_types) if solver.get_value(ctx.shifts[(d, s, p)]) == 1]
+            original_ids = [str(shift_types[s].id) for s in assignments]
+            cell_value = ", ".join(
+                display.get(s, shift_id) for s, shift_id in zip(assignments, original_ids, strict=True)
+            )
+            if not assignments:
+                cell_value = display.get(constants.OFF_sid, constants.OFF)
+            if original_assignments is not None:
+                original_assignments[p].append(original_ids or [constants.OFF])
             if prettify and (d, p) in cell_annotations:
                 for append_text in cell_annotations[(d, p)]["append_text"]:
                     cell_value += append_text
@@ -477,7 +492,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     # Fill objective value
     df.iloc[n_leading_rows + len(people), 0] = "Score"
-    df.iloc[n_leading_rows + len(people), n_leading_cols + n_history_cols] = solver.get_objective_value()
+    objective_value = solver.get_objective_value()
+    df.iloc[n_leading_rows + len(people), n_leading_cols + n_history_cols] = objective_value
     # Fill solver status
     df.iloc[n_leading_rows + len(people) + 1, 0] = "Status"
     df.iloc[n_leading_rows + len(people) + 1, n_leading_cols + n_history_cols] = ctx.solver_status
@@ -594,7 +610,16 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 row_idx = extra_row_start + rule_idx
                 for col_idx in range(len(df.columns)):
                     style_info.setdefault((row_idx + 1, col_idx + 1), {})["bottomBorderColor"] = rule.bottomBorderColor
-        return styled_df, {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+        info = {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+        if original_assignments is not None:
+            info["original_assignments"] = (
+                [str(person.id) for person in people],
+                dates,
+                original_assignments,
+                objective_value,
+                ctx.solver_status,
+            )
+        return styled_df, info
 
     style_info = _build_custom_export_style_info(
         ctx, len(df.index), len(df.columns), n_leading_rows, n_leading_cols, n_history_cols
@@ -722,13 +747,17 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     comment_info = {}
     style_info = {}
     last_date_col = None
+    original_assignments = None
     if cell_export_info is not None:
-        if not isinstance(cell_export_info, dict) or not {"comments", "styles", "layout"}.issuperset(cell_export_info):
+        supported_keys = {"comments", "styles", "layout", "original_assignments"}
+        if not isinstance(cell_export_info, dict) or not supported_keys.issuperset(cell_export_info):
             raise ValueError(
-                "cell_export_info must be a dictionary with optional 'comments', 'styles' and 'layout' keys"
+                "cell_export_info must be a dictionary with optional 'comments', 'styles', 'layout' "
+                "and 'original_assignments' keys"
             )
         comment_info = cell_export_info.get("comments") or {}
         style_info = cell_export_info.get("styles") or {}
+        original_assignments = cell_export_info.get("original_assignments")
         layout = cell_export_info.get("layout")
         if layout is not None:
             last_date_col = _set_schedule_print_layout(ws, layout)
@@ -809,6 +838,54 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
 
     if last_date_col is not None:
         _set_schedule_print_frame(ws, last_date_col)
+
+    if original_assignments is not None:
+        people_ids, dates, assignments, score, status = original_assignments
+        original_ws = wb.create_sheet(constants.ORIGINAL_ASSIGNMENTS_SHEET)
+        original_ws.append(["Person ID", *_date_labels(dates)])
+        for person_id, person_assignments in zip(people_ids, assignments, strict=True):
+            values = [person_id]
+            for shift_ids in person_assignments:
+                # Reserve leading "[" for JSON arrays, including single IDs that start with it.
+                if len(shift_ids) == 1 and shift_ids[0] and not shift_ids[0].startswith("["):
+                    values.append(shift_ids[0])
+                else:
+                    values.append(json.dumps(shift_ids, ensure_ascii=False))
+            if any(len(value) > 32767 for value in values):
+                raise ValueError("Original assignments exceed the XLSX cell text limit")
+            original_ws.append(values)
+        original_ws.freeze_panes = "B2"
+        last_date_col = len(dates) + 1
+        original_ws.auto_filter.ref = f"A1:{get_column_letter(last_date_col)}{original_ws.max_row}"
+        # Keep sorting across whole rows and clear the date headers of filter buttons.
+        original_ws.auto_filter.filterColumn = [
+            FilterColumn(colId=col, hiddenButton=True, showButton=False) for col in range(1, last_date_col)
+        ]
+        for header in original_ws[1][1:]:
+            header.alignment = Alignment(horizontal="center")
+        original_ws.column_dimensions["A"].width = _content_column_width(original_ws["A"])
+        date_columns = list(original_ws.iter_cols(min_col=2))
+        date_width = max(
+            max(_content_column_width(col[:1]) + 2, _content_column_width(col[1:])) for col in date_columns
+        )
+        for col in date_columns:
+            original_ws.column_dimensions[col[0].column_letter].width = date_width
+
+        original_ws.append([])
+        for label, value in (("Score", score), ("Status", status)):
+            original_ws.append([label, value])
+            row = original_ws.max_row
+            span = ceil(_content_column_width([original_ws.cell(row, 2)]) / date_width)
+            if span > 1:
+                original_ws.merge_cells(start_row=row, start_column=2, end_row=row, end_column=span + 1)
+
+        # Keep the full dates available to readers even when the visible labels are abbreviated.
+        original_ws.append(["Full dates", *(day.isoformat() for day in dates)])
+        original_ws.row_dimensions[original_ws.max_row].hidden = True
+
+        version_ws = wb.create_sheet("Version")
+        version_ws.append([get_app_version()])
+        version_ws.column_dimensions["A"].width = _content_column_width(version_ws["A"])
 
     # Schedule and note text must remain literal, including strings that Excel
     # or the writer recognizes as formulas or error values. Preserve other types.

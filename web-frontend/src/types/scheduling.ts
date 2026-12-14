@@ -111,7 +111,14 @@ export interface ExportDefaults {
   description?: never;
 }
 
+export interface ExportShiftDisplayRule {
+  description?: string;
+  shiftTypes: string[];
+  displayValue: string;
+}
+
 export interface ExportConfig {
+  shiftDisplay?: ExportShiftDisplayRule[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
   extraRows?: (ExportExtraRow | ExportDefaults)[];

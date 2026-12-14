@@ -17,9 +17,45 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ExportConfig, ExportDefaults } from '@/types/scheduling';
+import {
+  ExportConfig, ExportDefaults, ExportShiftDisplayRule, Group, Item,
+} from '@/types/scheduling';
+import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
+import { ALL, OFF } from '@/utils/keywords';
 import { getOrderedEntries, sortIdsByEntryOrder, sortPairsByFirstIdEntryOrder } from '@/utils/entityOrdering';
 import { ScheduleSpecState } from './scheduleSpecState';
+
+export function isShiftDisplayValue(value: unknown): value is string {
+  return typeof value === 'string' && Boolean(value.trim()) && [...value].length <= 32767
+    && !/[\x00-\x08\x0a-\x1f\ud800-\udfff\ufffe\uffff]/u.test(value);
+}
+
+// A shift display rule can also show a blank cell with an empty value.
+export function isShiftDisplayRuleValue(value: unknown): value is string {
+  return value === '' || isShiftDisplayValue(value);
+}
+
+// The shift display rules that the workbook uses when the Schedule Spec lists none.
+export const DEFAULT_SHIFT_DISPLAY: ExportShiftDisplayRule[] = [{ shiftTypes: [OFF], displayValue: '' }];
+
+/** List the shift types other than OFF that the shift display rules show as a blank cell. */
+export function getBlankShiftTypeIds(
+  rules: ExportShiftDisplayRule[] | undefined,
+  shiftTypeData: { items: Item[]; groups: Group[] },
+): string[] {
+  const expanded = getExpandedShiftTypeIdsById(shiftTypeData);
+  // The shift type data includes the generated OFF item, which ALL leaves out.
+  const workingShiftTypeIds = shiftTypeData.items.map(item => item.id).filter(id => id !== OFF);
+  const displayValues = new Map<string, string>();
+  for (const rule of rules ?? DEFAULT_SHIFT_DISPLAY) {
+    for (const id of rule.shiftTypes) {
+      const shiftTypeIds = id === ALL ? workingShiftTypeIds : expanded.get(id) ?? [];
+      // Later rules override earlier rules.
+      shiftTypeIds.forEach(shiftTypeId => displayValues.set(shiftTypeId, rule.displayValue));
+    }
+  }
+  return workingShiftTypeIds.filter(id => displayValues.get(id) === '');
+}
 
 export function normalizeExportFormattingOrder(formatting: ExportConfig['formatting'], state: ScheduleSpecState) {
   if (!formatting) return formatting;
@@ -71,8 +107,13 @@ export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows
 export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefined, state: ScheduleSpecState) {
   if (!exportConfig) return exportConfig;
 
+  const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   return {
     ...exportConfig,
+    shiftDisplay: exportConfig.shiftDisplay?.map(rule => ({
+      ...rule,
+      shiftTypes: sortIdsByEntryOrder(rule.shiftTypes, shiftTypeEntries),
+    })),
     formatting: normalizeExportFormattingOrder(exportConfig.formatting, state),
     extraColumns: normalizeExportExtraColumnsOrder(exportConfig.extraColumns, state),
     extraRows: normalizeExportExtraRowsOrder(exportConfig.extraRows, state),
@@ -88,7 +129,7 @@ export const defaultExportConfig: ExportConfig = {
 };
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && (['formatting', 'extraColumns', 'extraRows'] as const).every(section =>
+  return config && !config.shiftDisplay && (['formatting', 'extraColumns', 'extraRows'] as const).every(section =>
     config[section]?.length === 1 && config[section][0].type === 'defaults'
   );
 }
