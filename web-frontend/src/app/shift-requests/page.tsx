@@ -793,10 +793,6 @@ export default function ShiftRequestsPage() {
 
   // Clear functions for different types of requests and history
   const clearAllPeopleHistory = () => {
-    if (!confirm(t("Are you sure you want to clear all people history?"))) {
-      return;
-    }
-
     const updatedPeopleData = {
       ...peopleData,
       items: peopleData.items.map(person => ({
@@ -809,10 +805,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearIndividualPersonDateRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between individual people and individual dates?"))) {
-      return;
-    }
-
     // Filter out preferences where both person and date are individual items (not groups)
     const individualPeopleIds = new Set(peopleData.items.map(p => p.id));
     const individualDateIds = new Set(dateData.items.map(d => d.id));
@@ -830,10 +822,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearGroupToIndividualDateRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between people groups and individual dates?"))) {
-      return;
-    }
-
     // Filter out preferences where person is a group and dates are individual
     const peopleGroupIds = new Set(peopleData.groups.map(g => g.id));
     const individualDateIds = new Set(dateData.items.map(d => d.id));
@@ -851,10 +839,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearIndividualPersonToDateGroupRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between individual people and date groups?"))) {
-      return;
-    }
-
     // Filter out preferences where person is individual and dates include groups
     const individualPeopleIds = new Set(peopleData.items.map(p => p.id));
     const dateGroupIds = new Set(dateData.groups.map(g => g.id));
@@ -872,10 +856,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearGroupToGroupRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between people groups and date groups?"))) {
-      return;
-    }
-
     // Filter out preferences where both person and dates are groups
     const peopleGroupIds = new Set(peopleData.groups.map(g => g.id));
     const dateGroupIds = new Set(dateData.groups.map(g => g.id));
@@ -893,9 +873,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearAllRequests = () => {
-    if (!confirm(t("Are you sure you want to clear ALL shift requests?"))) {
-      return;
-    }
     updateShiftRequestPreferences([]);
   };
 
