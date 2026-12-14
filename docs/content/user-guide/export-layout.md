@@ -37,8 +37,12 @@ contents from the current Schedule Spec. Select **Add Export Rule** to add a
 custom entry, then move it before or after **Defaults**. Put a custom style
 after **Defaults** to override a property set by a default style.
 
-Remove **Defaults** to use only your own entries in that section. Select
-**Add Defaults** in the section header to restore it.
+Select **Show Entries** on a **Defaults** entry to list the entries that it
+generates now. Select **Expand** to replace it with those entries, so you can
+edit, move, or delete each one. Expanded entries stay as they are when people,
+dates, or shift types change later. Remove **Defaults** to use only your own
+entries in that section. Select **Add Defaults** in the section header to
+restore it.
 
 Select **Reset** in a section header, or the matching button in the
 **Reset Data** panel, to replace all entries of that section with its defaults.

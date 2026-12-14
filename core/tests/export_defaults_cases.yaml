@@ -1,0 +1,244 @@
+# This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
+#
+# Copyright (C) 2023-2026 Johnson Sun
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# This file is mostly AI generated.
+# Workbook defaults for sample Schedule Spec entities. Both
+# core/nurse_scheduling/export_defaults.py and the frontend copy in
+# web-frontend/src/hooks/exportDefaults.ts must generate each expected value.
+- shiftTypeIds: []
+  shiftGroupIds: []
+  dateGroups: []
+  expected:
+    formatting:
+    - type: cell
+      appendText: ' [{shortShiftType}]'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+    - type: cell
+      fontColor: '#c00000'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+          satisfied: false
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countShiftTypes: ['OFF']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    extraRows: []
+- shiftTypeIds: [D]
+  shiftGroupIds: []
+  dateGroups: [FREEDAY]
+  expected:
+    formatting:
+    - type: cell
+      appendText: ' [{shortShiftType}]'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+    - type: cell
+      fontColor: '#c00000'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+          satisfied: false
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    - type: column
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countShiftTypes: ['OFF']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (FREEDAY)
+      countShiftTypes: ['OFF']
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countShiftTypes: [D]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    extraRows:
+    - type: count
+      header: D Count
+      countShiftTypes: [D]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+- shiftTypeIds: [D, E, N]
+  shiftGroupIds: [WORK]
+  dateGroups: [FREEDAY, WORKDAY]
+  expected:
+    formatting:
+    - type: cell
+      appendText: ' [{shortShiftType}]'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+    - type: cell
+      fontColor: '#c00000'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        preference:
+          types: [shift request]
+          requestShape: [person-item-to-date-item]
+          weightRange: [-.inf, .inf]
+          satisfied: false
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    - type: column
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countShiftTypes: ['OFF']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (WORKDAY)
+      countShiftTypes: ['OFF']
+      countDates: [WORKDAY]
+    - type: count
+      header: OFF (FREEDAY)
+      countShiftTypes: ['OFF']
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countShiftTypes: ['OFF']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countShiftTypes: [D]
+      countDates: [ALL]
+    - type: count
+      header: E Count
+      countShiftTypes: [E]
+      countDates: [ALL]
+    - type: count
+      header: N Count
+      countShiftTypes: [N]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: WORK Count
+      countShiftTypes: [WORK]
+      countDates: [ALL]
+    extraRows:
+    - type: count
+      header: D Count
+      countShiftTypes: [D]
+      countPeople: [ALL]
+    - type: count
+      header: E Count
+      countShiftTypes: [E]
+      countPeople: [ALL]
+    - type: count
+      header: N Count
+      countShiftTypes: [N]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+    - type: count
+      header: WORK Count
+      countShiftTypes: [WORK]
+      countPeople: [ALL]

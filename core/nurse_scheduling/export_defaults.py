@@ -1,4 +1,8 @@
-"""Generate workbook defaults from the current Schedule Spec."""
+"""Generate workbook defaults from the current Schedule Spec.
+
+web-frontend/src/hooks/exportDefaults.ts copies this generator to expand a Defaults entry in the editor.
+Update both copies and core/tests/export_defaults_cases.yaml together.
+"""
 
 # This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
 #

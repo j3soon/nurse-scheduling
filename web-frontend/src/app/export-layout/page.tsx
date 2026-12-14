@@ -27,9 +27,12 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { defaultExportEntry } from '@/hooks/schedulingExportConfig';
+import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
+import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
   ExportExtraColumn,
   ExportConfig,
+  ExportDefaults,
   ExportExtraRow,
   ExportFormatting,
   ExportFormattingType,
@@ -467,11 +470,25 @@ export default function ExportFormattingPage() {
     </>
   );
 
-  const defaultsContent = (
-    <>
-      <h4 className="font-medium text-gray-900">{t("Defaults")}</h4>
-      <p className="text-sm text-gray-600">{t("Generated from the current Schedule Spec when you export.")}</p>
-    </>
+  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData);
+
+  // Replace the Defaults entry of a section with the entries that it generates now.
+  const expandDefaults = <T extends { type: string },>(
+    entries: (T | ExportDefaults)[],
+    generated: T[],
+    update: (entries: (T | ExportDefaults)[]) => void,
+  ) => {
+    dismissEditingDraft();
+    update(entries.flatMap(entry => entry.type === 'defaults' ? generated : [entry]));
+  };
+
+  const renderDefaults = <T,>(generated: T[], renderEntry: (entry: T) => ReactNode, onExpand: () => void) => (
+    <ExportDefaultsCard
+      summary={t("Generated from the current Schedule Spec when you export.")}
+      entries={generated}
+      renderEntry={renderEntry}
+      onExpand={onExpand}
+    />
   );
 
   const peopleOptions = [
@@ -1540,7 +1557,7 @@ export default function ExportFormattingPage() {
           onDelete={deleteStyleRule}
           onReorder={handleReorderStyleRules}
           renderContent={(rule) => rule.type === 'defaults'
-            ? defaultsContent
+            ? renderDefaults(generatedDefaults.formatting, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedDefaults.formatting, updateExportFormatting))
             : renderStyleRuleContent(rule)}
         />
 
@@ -1559,7 +1576,7 @@ export default function ExportFormattingPage() {
           onDelete={deleteExtraColumn}
           onReorder={handleReorderExtraColumns}
           renderContent={(rule) => rule.type === 'defaults'
-            ? defaultsContent
+            ? renderDefaults(generatedDefaults.extraColumns, renderExtraColumnContent, () => expandDefaults(extraColumns, generatedDefaults.extraColumns, updateExportExtraColumns))
             : renderExtraColumnContent(rule)}
         />
 
@@ -1578,7 +1595,7 @@ export default function ExportFormattingPage() {
           onDelete={deleteExtraRow}
           onReorder={handleReorderExtraRows}
           renderContent={(rule) => rule.type === 'defaults'
-            ? defaultsContent
+            ? renderDefaults(generatedDefaults.extraRows, renderExtraRowContent, () => expandDefaults(extraRows, generatedDefaults.extraRows, updateExportExtraRows))
             : renderExtraRowContent(rule)}
         />
       </div>

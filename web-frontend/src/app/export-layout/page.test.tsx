@@ -116,6 +116,32 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.getAllByRole('button', { name: 'Delete', exact: true })).toHaveLength(3);
   });
 
+  it('previews each Defaults entry and expands it into editable entries', async () => {
+    const user = userEvent.setup();
+    const colorRule = { type: 'cell' as const, people: ['ALL'], dates: ['ALL'], shiftTypes: ['D'], backgroundColor: '#fef9c3' };
+    const exportData: ExportConfig = {
+      formatting: [colorRule, { type: 'defaults' }],
+      extraColumns: [{ type: 'defaults' }],
+      extraRows: [{ type: 'defaults' }],
+    };
+    renderExportLayoutPage(exportData);
+    const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
+
+    // The test Schedule Spec has shift types D and N and the group WORK.
+    expect(section('Extra Columns').getByRole('button', { name: 'Show Entries (6)' })).toBeInTheDocument();
+    expect(section('Extra Rows').getByRole('button', { name: 'Show Entries (3)' })).toBeInTheDocument();
+    await user.click(section('Extra Rows').getByRole('button', { name: 'Show Entries (3)' }));
+    expect(section('Extra Rows').getByText('WORK Count')).toBeVisible();
+    expect(section('Extra Rows').getByRole('button', { name: 'Hide Entries' })).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(section('Style Rules').getByRole('button', { name: 'Expand' }));
+    const expanded = updateExportFormatting.mock.lastCall![0];
+    expect(expanded[0]).toBe(colorRule);
+    expect(expanded).toHaveLength(7);
+    expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
+
+  });
+
   it('saves only non-default coefficients on an extra column', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
