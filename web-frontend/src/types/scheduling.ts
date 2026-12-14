@@ -71,7 +71,7 @@ export interface ExportHistoryHeaderFormatting extends BaseExportFormatting {
   type: 'history header';
 }
 
-export interface ExportCellFormatting extends BaseExportFormatting {
+export interface ExportShiftCellFormatting extends BaseExportFormatting {
   type: 'cell';
   appendText?: string;
   note?: ExportFormattingNote;
@@ -80,6 +80,17 @@ export interface ExportCellFormatting extends BaseExportFormatting {
   shiftTypes: string[];
   when?: ExportFormattingCondition;
 }
+
+// Matches the displayed cell text, so the color follows edits in the workbook.
+// The backend accepts only backgroundColor and fontColor here.
+export interface ExportDisplayValueCellFormatting extends BaseExportFormatting {
+  type: 'cell';
+  people: string[];
+  dates: string[];
+  displayValues: string[];
+}
+
+export type ExportCellFormatting = ExportShiftCellFormatting | ExportDisplayValueCellFormatting;
 
 export type ExportFormatting =
   | ExportPersonFormatting

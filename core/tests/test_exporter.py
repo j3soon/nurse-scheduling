@@ -384,6 +384,116 @@ def test_leading_columns_reject_invalid_layouts(columns, message):
         load_schedule_spec(content)
 
 
+DISPLAY_VALUE_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-03, endDate: 2025-01-04}
+people:
+  items: [{id: P1}, {id: P2}, {id: P3}]
+shiftTypes:
+  items: [{id: D}, {id: N}]
+preferences: [{type: at most one shift per day}]
+export:
+  shiftDisplay:
+    - {shiftTypes: [OFF], displayValue: '"q"'}
+  formatting:
+    - {type: defaults}
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: "#fef9c3"}
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [N, '"q"'], backgroundColor: "#1f3864"}
+    - {type: row, people: [P2], backgroundColor: "#eeeeee"}
+    - {type: cell, people: [P3], dates: [ALL], displayValues: [D], fontColor: "#ff0000"}
+"""
+
+
+def _conditional_rules(sheet):
+    rules = []
+    for formatting in sheet.conditional_formatting:
+        for rule in formatting.rules:
+            fill = rule.dxf.fill.fgColor.rgb if rule.dxf.fill else None
+            font = rule.dxf.font.color.rgb if rule.dxf.font else None
+            rules.append((rule.priority, str(formatting.sqref), rule.formula[0], fill, font))
+    return sorted(rules)
+
+
+def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
+    # P1 works D then N, P2 works N then is off, and P3 is off then works D.
+    selected = {(0, 0): 0, (1, 0): 1, (0, 1): 1, (1, 2): 0}
+    solution = {
+        (day, shift, person): int(selected.get((day, person)) == shift)
+        for day in range(2)
+        for shift in range(2)
+        for person in range(3)
+    }
+    content = DISPLAY_VALUE_SPEC.encode()
+    plain = schedule(content, forced_solution=solution)
+    assert "conditional_styles" not in plain.cell_export_info
+    pretty = schedule(content, forced_solution=solution, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    workbook = load_workbook(output)
+    sheet = workbook.active
+
+    assert [[cell.value for cell in row[:3]] for row in sheet.iter_rows(min_row=3, max_row=5)] == [
+        ["P1", "D", "N"],
+        ["P2", "N", '"q"'],
+        ["P3", '"q"', "D"],
+    ]
+    # Rules apply from the last one. The P2 row fill is later, so P2 keeps its fixed fill and font.
+    assert _conditional_rules(sheet) == [
+        (1, "B5:C5", 'EXACT(B5,"D")', None, "FFFF0000"),
+        (2, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', "FF1F3864", None),
+        (3, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', "FF1F3864", None),
+        (4, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', None, "FFFFFFFF"),
+        (5, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', None, "FFFFFFFF"),
+        (6, "B3:C3", 'EXACT(B3,"D")', "FFFEF9C3", None),
+        (7, "B5:C5", 'EXACT(B5,"D")', "FFFEF9C3", None),
+    ]
+    assert sheet["B4"].fill.start_color.rgb == "FFEEEEEE"
+    # Default weekend fills move to the date headers when assignment colors exist.
+    assert sheet["C1"].fill.start_color.rgb == "FFDBEAFE"
+    assert sheet["C3"].fill.fill_type is None
+    assert sheet["B1"].fill.fill_type is None
+    workbook.close()
+
+
+def test_default_weekend_fills_stay_on_columns_without_display_value_rules():
+    spec = DISPLAY_VALUE_SPEC.split("    - {type: cell")[0]
+    solution = {(day, shift, person): 0 for day in range(2) for shift in range(2) for person in range(3)}
+    pretty = schedule(spec.encode(), forced_solution=solution, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    workbook = load_workbook(output)
+    sheet = workbook.active
+    assert sheet["C3"].fill.start_color.rgb == "FFDBEAFE"
+    assert not list(sheet.conditional_formatting)
+    workbook.close()
+
+
+@pytest.mark.parametrize(
+    ("rule", "message"),
+    [
+        (
+            {"shiftTypes": ["D"], "displayValues": ["D"], "fontColor": "#000000"},
+            "either 'shiftTypes' or 'displayValues'",
+        ),
+        ({"fontColor": "#000000"}, "either 'shiftTypes' or 'displayValues'"),
+        ({"displayValues": [], "fontColor": "#000000"}, "at least 1 item"),
+        ({"displayValues": [" "], "fontColor": "#000000"}, "nonblank, single-line"),
+        ({"displayValues": ["D" * 256], "fontColor": "#000000"}, "at most 255 characters"),
+        ({"displayValues": ["D"]}, "needs backgroundColor or fontColor"),
+        ({"displayValues": ["D"], "fontColor": "#000000", "rightBorderColor": "#000000"}, "supports only"),
+        ({"displayValues": ["D"], "fontColor": "#000000", "appendText": "!"}, "supports only"),
+    ],
+)
+def test_display_value_rules_reject_invalid_fields(rule, message):
+    from nurse_scheduling.loader import load_schedule_spec
+
+    rule = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], **rule}
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"formatting": [rule]}}).encode()
+    with pytest.raises(ValueError, match=message):
+        load_schedule_spec(content)
+
+
 @pytest.mark.parametrize(
     ("shift_types", "values", "weight", "expected"),
     [
@@ -1396,7 +1506,7 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
     ctx = SimpleNamespace(compiled_schedule_spec=SimpleNamespace(export=SimpleNamespace(formatting=[compiled_rule])))
 
     # n_rows=0 forces set_style to hit out-of-bounds guard and skip writes.
-    style_map = exporter._build_custom_export_style_info(
+    style_map, conditional_styles = exporter._build_custom_export_style_info(
         ctx,
         n_rows=0,
         n_cols=1,
@@ -1406,6 +1516,7 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
         history_cols=(),
     )
     assert style_map == {}
+    assert conditional_styles == []
 
 
 def test_dataframe_generation_supports_multiple_assigned_shift_types():

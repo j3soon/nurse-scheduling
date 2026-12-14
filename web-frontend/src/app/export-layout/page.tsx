@@ -27,7 +27,7 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, isShiftDisplayRuleValue,
+  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, isShiftDisplayRuleValue, isShiftDisplayValue,
 } from '@/hooks/schedulingExportConfig';
 import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
@@ -84,6 +84,10 @@ interface DraftRule {
   dates: string[];
   shiftTypes: string[];
   displayValue: string;
+  // A cell rule matches original shift types or the displayed text.
+  cellMatch: 'shift types' | 'display values';
+  // One display value per line.
+  displayValuesText: string;
   backgroundColor: string;
   bottomBorderColor: string;
   rightBorderColor: string;
@@ -119,6 +123,7 @@ type ExportLayoutErrors = {
   dates?: string;
   shiftTypes?: string;
   displayValue?: string;
+  displayValues?: string;
   countShiftTypes?: string;
   countShiftTypeCoefficients?: string;
   countShiftTypeCoefficientsById?: Record<string, string>;
@@ -156,6 +161,8 @@ const styleUsesDates = (type: ExportFormattingType) =>
 
 const styleUsesShiftTypes = (type: ExportFormattingType) => type === 'cell';
 
+const parseDisplayValues = (text: string) => text.split(/\r?\n/).filter(value => value.trim() !== '');
+
 const createEmptyDraft = (): DraftRule => ({
   description: '',
   kind: 'style',
@@ -164,6 +171,8 @@ const createEmptyDraft = (): DraftRule => ({
   dates: [],
   shiftTypes: [],
   displayValue: '',
+  cellMatch: 'shift types',
+  displayValuesText: '',
   backgroundColor: '',
   bottomBorderColor: '',
   rightBorderColor: '',
@@ -388,6 +397,12 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Shift Types:")}</span> {rule.shiftTypes.join(', ')}
           </div>
         )}
+        {'displayValues' in rule && (
+          <div>
+            <span className="font-medium">{t("Display Values:")}</span>{' '}
+            <span className="whitespace-pre-wrap">{rule.displayValues.join(', ')}</span>
+          </div>
+        )}
         {rule.backgroundColor && (
           <div>
             <span className="font-medium">{t("Background:")}</span> {rule.backgroundColor}
@@ -522,7 +537,7 @@ export default function ExportFormattingPage() {
   // Without listed rules, one Defaults entry stands for the default rules.
   const shiftDisplayItems: (ExportShiftDisplayRule | ExportDefaults)[] = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
 
-  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData);
+  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, formattingRules);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends { type: string },>(
@@ -625,6 +640,8 @@ export default function ExportFormattingPage() {
       people: 'people' in rule ? rule.people : [],
       dates: 'dates' in rule ? rule.dates : [],
       shiftTypes: 'shiftTypes' in rule ? rule.shiftTypes : [],
+      cellMatch: 'displayValues' in rule ? 'display values' : 'shift types',
+      displayValuesText: 'displayValues' in rule ? rule.displayValues.join('\n') : '',
       backgroundColor: rule.backgroundColor || '',
       bottomBorderColor: rule.bottomBorderColor || '',
       rightBorderColor: rule.rightBorderColor || '',
@@ -754,6 +771,8 @@ export default function ExportFormattingPage() {
     return undefined;
   };
 
+  const usesDisplayValues = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'display values';
+
   const addStyleTargetErrors = (nextErrors: ExportLayoutErrors) => {
     if (styleUsesPeople(draft.type)) {
       const error = getSelectedOptionsError('people', draft.people, peopleOptions);
@@ -763,7 +782,14 @@ export default function ExportFormattingPage() {
       const error = getSelectedOptionsError('dates', draft.dates, dateOptions);
       if (error) nextErrors.dates = error;
     }
-    if (styleUsesShiftTypes(draft.type)) {
+    if (usesDisplayValues) {
+      const values = parseDisplayValues(draft.displayValuesText);
+      if (values.length === 0) {
+        nextErrors.displayValues = t("Enter at least one display value.");
+      } else if (values.some(value => !isShiftDisplayValue(value) || [...value].length > 255)) {
+        nextErrors.displayValues = t("Enter single-line display values of at most 255 characters.");
+      }
+    } else if (styleUsesShiftTypes(draft.type)) {
       const error = getSelectedOptionsError(t("shift types"), draft.shiftTypes, shiftTypeOptions);
       if (error) nextErrors.shiftTypes = error;
     }
@@ -851,16 +877,17 @@ export default function ExportFormattingPage() {
   const saveStyleRule = () => {
     const description = draft.description.trim();
     const backgroundColor = draft.backgroundColor.trim().toLowerCase();
-    const bottomBorderColor = draft.bottomBorderColor.trim().toLowerCase();
-    const rightBorderColor = draft.rightBorderColor.trim().toLowerCase();
+    // Display value rules become Excel conditional formats, which support only fill and font here.
+    const bottomBorderColor = usesDisplayValues ? '' : draft.bottomBorderColor.trim().toLowerCase();
+    const rightBorderColor = usesDisplayValues ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
-    const appendText = draft.appendText;
-    const noteText = draft.noteText.trim();
-    const hasCondition = draft.requestShape.length > 0 || draft.satisfied !== '' || Boolean(String(draft.weightRangeMin).trim() || String(draft.weightRangeMax).trim());
+    const appendText = usesDisplayValues ? '' : draft.appendText;
+    const noteText = usesDisplayValues ? '' : draft.noteText.trim();
+    const hasCondition = !usesDisplayValues && (draft.requestShape.length > 0 || draft.satisfied !== '' || Boolean(String(draft.weightRangeMin).trim() || String(draft.weightRangeMax).trim()));
     const nextErrors: ExportLayoutErrors = {};
 
     addStyleTargetErrors(nextErrors);
-    const weightRange = parseOptionalWeightRange(nextErrors);
+    const weightRange = usesDisplayValues ? undefined : parseOptionalWeightRange(nextErrors);
 
     const backgroundColorError = validateColor(backgroundColor, t("Background Color"));
     if (backgroundColorError) {
@@ -878,7 +905,9 @@ export default function ExportFormattingPage() {
     if (fontColorError) {
       nextErrors.fontColor = fontColorError;
     }
-    if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !appendText && !noteText) {
+    if (usesDisplayValues && !backgroundColor && !fontColor) {
+      nextErrors.styleFields = t("Select a background or font color");
+    } else if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !appendText && !noteText) {
       nextErrors.styleFields = t("At least one style or annotation field is required");
     }
 
@@ -895,7 +924,15 @@ export default function ExportFormattingPage() {
       ...(fontColor ? { fontColor } : {}),
     };
     let newRule: ExportFormatting;
-    if (draft.type === 'cell') {
+    if (usesDisplayValues) {
+      newRule = {
+        ...styleFields,
+        type: 'cell',
+        people: draft.people,
+        dates: draft.dates,
+        displayValues: parseDisplayValues(draft.displayValuesText),
+      };
+    } else if (draft.type === 'cell') {
       newRule = {
         ...styleFields,
         type: draft.type,
@@ -1108,7 +1145,8 @@ export default function ExportFormattingPage() {
     if (!isFormVisible) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e)) {
+      // Enter adds a line in the display values text area.
+      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !(e.target instanceof HTMLTextAreaElement)) {
         e.preventDefault();
         handleSave();
       } else if (e.key === 'Escape') {
@@ -1299,7 +1337,45 @@ export default function ExportFormattingPage() {
         errors.dates
       )}
 
-      {styleUsesShiftTypes(draft.type) && renderCheckboxes(
+      {draft.type === 'cell' && (
+        <div className="w-full min-w-0 sm:w-auto sm:max-w-xs">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-match">{t("Match")}</label>
+          <select
+            id="cell-rule-match"
+            value={draft.cellMatch}
+            onChange={(e) => {
+              setErrors({});
+              setDraft(prev => ({ ...prev, cellMatch: e.target.value as DraftRule['cellMatch'] }));
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-md w-full"
+          >
+            <option value="shift types">{t("Shift types")}</option>
+            <option value="display values">{t("Display values")}</option>
+          </select>
+        </div>
+      )}
+
+      {usesDisplayValues ? (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-display-values">
+            {t("Display Values *")}
+          </label>
+          <textarea
+            id="cell-rule-display-values"
+            rows={3}
+            value={draft.displayValuesText}
+            onChange={(e) => {
+              clearError('displayValues');
+              setDraft(prev => ({ ...prev, displayValuesText: e.target.value }));
+            }}
+            className={inputClassName(Boolean(errors.displayValues))}
+          />
+          {renderErrorMessages(errors.displayValues)}
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Enter one value per line. The color follows edits in the prettified workbook.")}
+          </p>
+        </div>
+      ) : styleUsesShiftTypes(draft.type) && renderCheckboxes(
         t("Shift Types *"),
         shiftTypeOptions,
         draft.shiftTypes,
@@ -1314,7 +1390,7 @@ export default function ExportFormattingPage() {
   );
 
   const renderCellAnnotationActionFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell') {
+    if (draft.kind !== 'style' || draft.type !== 'cell' || usesDisplayValues) {
       return null;
     }
 
@@ -1352,7 +1428,7 @@ export default function ExportFormattingPage() {
   };
 
   const renderCellWhenFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell') {
+    if (draft.kind !== 'style' || draft.type !== 'cell' || usesDisplayValues) {
       return null;
     }
 
@@ -1609,12 +1685,16 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('backgroundColor', t("Background Color"))}
                       </div>
-                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                        {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
-                      </div>
-                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                        {renderColorField('rightBorderColor', t("Right Border Color"))}
-                      </div>
+                      {!usesDisplayValues && (
+                        <>
+                          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                            {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
+                          </div>
+                          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                            {renderColorField('rightBorderColor', t("Right Border Color"))}
+                          </div>
+                        </>
+                      )}
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('fontColor', t("Font Color"))}
                       </div>

@@ -173,7 +173,7 @@ class _FrontendScheduleSpec(ScheduleSpec):
                 strings(rule.people, f"export.leadingColumns[{column_index}].peopleDisplay[{rule_index}].people")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
-                if hasattr(rule, field_name):
+                if getattr(rule, field_name, None) is not None:
                     strings(getattr(rule, field_name), f"export.formatting[{rule_index}].{field_name}")
         for rule_index, rule in enumerate(self.export.extraColumns):
             if isinstance(rule, ExportDefaults):

@@ -189,8 +189,33 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
     note: ExportFormattingNote | None = None
     people: list[int | str]
     dates: list[int | str]
-    shiftTypes: list[int | str]
+    shiftTypes: list[int | str] | None = None
+    # Match the displayed text, so the color follows edits in the workbook.
+    displayValues: Annotated[list[str], Field(min_length=1)] | None = None
     when: ExportFormattingCondition | None = None
+
+    @field_validator("displayValues")
+    @classmethod
+    def validate_display_values(cls, values: list[str] | None) -> list[str] | None:
+        for value in values or ():
+            # Excel limits each formula string to 255 characters.
+            if not value.strip() or "\n" in value or "\r" in value or len(value) > 255:
+                raise ValueError("Use nonblank, single-line display values of at most 255 characters.")
+            _validate_workbook_id(value)
+        return values
+
+    @model_validator(mode="after")
+    def validate_cell_target(self) -> Self:
+        if (self.shiftTypes is None) == (self.displayValues is None):
+            raise ValueError("Export cell formatting needs either 'shiftTypes' or 'displayValues'")
+        if self.displayValues is not None:
+            if self.when or self.appendText is not None or self.note or self.bottomBorderColor or self.rightBorderColor:
+                raise ValueError(
+                    "Export cell formatting with 'displayValues' supports only backgroundColor and fontColor"
+                )
+            if not self.backgroundColor and not self.fontColor:
+                raise ValueError("Export cell formatting with 'displayValues' needs backgroundColor or fontColor")
+        return self
 
 
 ExportFormattingRule = Annotated[
@@ -1080,6 +1105,7 @@ def _compile_export(data, people_map, shift_map, date_map):
                 [item.id for item in data.shiftTypes.items],
                 [group.id for group in data.shiftTypes.groups],
                 {group.id for group in data.dates.groups},
+                date_header_fills=any(getattr(rule, "displayValues", None) for rule in export.formatting),
             )
         )
     formatting = []
@@ -1096,7 +1122,7 @@ def _compile_export(data, people_map, shift_map, date_map):
             people = tuple(utils.parse_pids(rule.people, people_map))
         if hasattr(rule, "dates"):
             dates = tuple(utils.parse_dates(rule.dates, date_map, data.dates.range))
-        if hasattr(rule, "shiftTypes"):
+        if getattr(rule, "shiftTypes", None) is not None:
             for target in rule.shiftTypes:
                 if str(target) not in shift_map:
                     raise ValueError(

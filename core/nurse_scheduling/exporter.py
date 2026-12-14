@@ -29,7 +29,8 @@ from unicodedata import east_asian_width
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Alignment, Border, PatternFill
+from openpyxl.formatting.rule import FormulaRule
+from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.styles.borders import Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.filters import FilterColumn
@@ -66,6 +67,47 @@ class ScheduleSheetLayout:
     person_id_cols: tuple[int, ...] = (0,)
 
 
+@dataclass(frozen=True)
+class ConditionalCellStyle:
+    """An Excel conditional format that colors cells whose text equals a display value."""
+
+    # 1-based (min_row, min_col, max_row, max_col) rectangles.
+    ranges: tuple[tuple[int, int, int, int], ...]
+    display_values: tuple[str, ...]
+    background_color: str | None = None
+    font_color: str | None = None
+
+
+def _cell_rectangles(cells: set[tuple[int, int]]) -> tuple[tuple[int, int, int, int], ...]:
+    """Cover cells with rectangles by merging equal column runs on consecutive rows."""
+    columns_by_row: dict[int, list[int]] = {}
+    for row, col in cells:
+        columns_by_row.setdefault(row, []).append(col)
+    rectangles = []
+    open_runs: dict[tuple[int, int], list[int]] = {}
+    for row in sorted(columns_by_row):
+        runs = []
+        for col in sorted(columns_by_row[row]):
+            if runs and runs[-1][1] == col - 1:
+                runs[-1][1] = col
+            else:
+                runs.append([col, col])
+        next_runs = {}
+        for start, end in runs:
+            run = open_runs.pop((start, end), None)
+            if run is not None and run[1] == row - 1:
+                run[1] = row
+            else:
+                if run is not None:
+                    rectangles.append((run[0], start, run[1], end))
+                run = [row, row]
+            next_runs[(start, end)] = run
+        rectangles.extend((first, start, last, end) for (start, end), (first, last) in open_runs.items())
+        open_runs = next_runs
+    rectangles.extend((first, start, last, end) for (start, end), (first, last) in open_runs.items())
+    return tuple(sorted(rectangles))
+
+
 def _get_font_color_for_background(hex_color: str) -> str:
     """Return ARGB font color (black/white) for readable contrast on a hex background."""
     r = int(hex_color[1:3], 16)
@@ -84,9 +126,17 @@ def _build_custom_export_style_info(
     first_date_col: int,
     person_id_cols: tuple[int, ...],
     history_cols: tuple[int, ...],
+    display_values: bool = False,
 ):
-    """Build cell-level style overrides from the scenario export rules."""
+    """Build cell-level style overrides from the scenario export rules.
+
+    Return the fixed styles and the conditional styles for display value rules,
+    with the highest-priority conditional style first.
+    """
     style_map = {}
+    # The last rule index that set each fixed (cell, property) style.
+    property_order = {}
+    rule_index = 0
 
     def set_style(
         row_idx: int,
@@ -101,6 +151,14 @@ def _build_custom_export_style_info(
         key = (row_idx + 1, col_idx + 1)  # Store in 1-based Excel coordinates
         if key not in style_map:
             style_map[key] = {}
+        for name, value in (
+            ("backgroundColor", background_color),
+            ("bottomBorderColor", bottom_border_color),
+            ("rightBorderColor", right_border_color),
+            ("fontColor", font_color),
+        ):
+            if value:
+                property_order[(key, name)] = rule_index
         if background_color:
             style_map[key]["backgroundColor"] = background_color
         if bottom_border_color:
@@ -110,13 +168,17 @@ def _build_custom_export_style_info(
         if font_color:
             style_map[key]["fontColor"] = font_color
 
-    for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
+    display_value_rules = []
+    for rule_index, compiled_rule in enumerate(ctx.compiled_schedule_spec.export.formatting):
         rule = compiled_rule.rule
         target_people = set(compiled_rule.people)
         target_dates = set(compiled_rule.dates)
         target_shift_types = set(compiled_rule.shift_types)
 
-        if rule.type == "row":
+        if rule.type == "cell" and rule.displayValues:
+            if display_values:
+                display_value_rules.append((rule_index, rule, target_people, target_dates))
+        elif rule.type == "row":
             for p in target_people:
                 row_idx = n_leading_rows + p
                 for col_idx in range(n_cols):
@@ -241,7 +303,39 @@ def _build_custom_export_style_info(
                         rule.fontColor,
                     )
 
-    return style_map
+    conditional_styles = []
+    for rule_index, rule, target_people, target_dates in reversed(display_value_rules):
+        cells = {
+            (n_leading_rows + p + 1, first_date_col + d + 1)
+            for p in target_people
+            for d in target_dates
+            if n_leading_rows + p < n_rows and first_date_col + d < n_cols
+        }
+
+        def unless_later(properties, cells=cells, rule_index=rule_index):
+            # A later fixed rule keeps the properties it sets, as later rules override earlier ones.
+            return {
+                cell for cell in cells if all(property_order.get((cell, name), -1) < rule_index for name in properties)
+            }
+
+        values = tuple(rule.displayValues or ())
+        if rule.backgroundColor:
+            ranges = _cell_rectangles(unless_later(("backgroundColor",)))
+            if ranges:
+                conditional_styles.append(ConditionalCellStyle(ranges, values, background_color=rule.backgroundColor))
+        # The default font is black, so set a font only when it differs. This keeps request fonts visible.
+        font_color = rule.fontColor
+        if (
+            font_color is None
+            and rule.backgroundColor
+            and _get_font_color_for_background(rule.backgroundColor) == "FFFFFFFF"
+        ):
+            font_color = "#ffffff"
+        if font_color:
+            ranges = _cell_rectangles(unless_later(("fontColor", "backgroundColor")))
+            if ranges:
+                conditional_styles.append(ConditionalCellStyle(ranges, values, font_color=font_color))
+    return style_map, conditional_styles
 
 
 def _count_extra_column_for_person(ctx: Context, p: int, count_dates, count_shift_types, coefficients) -> int:
@@ -616,8 +710,15 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
         # Apply the styling and return the styled DataFrame
         styled_df = df.style.apply(lambda x: apply_styling(df), axis=None)
-        style_info = _build_custom_export_style_info(
-            ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols
+        style_info, conditional_styles = _build_custom_export_style_info(
+            ctx,
+            len(df.index),
+            len(df.columns),
+            n_leading_rows,
+            first_date_col,
+            person_id_cols,
+            history_cols,
+            display_values=True,
         )
         for rule_idx, compiled_rule in enumerate(extra_column_rules):
             rule = compiled_rule.rule
@@ -632,6 +733,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 for col_idx in range(len(df.columns)):
                     style_info.setdefault((row_idx + 1, col_idx + 1), {})["bottomBorderColor"] = rule.bottomBorderColor
         info = {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+        if conditional_styles:
+            info["conditional_styles"] = conditional_styles
         if original_assignments is not None:
             info["original_assignments"] = (
                 [str(person.id) for person in people],
@@ -642,7 +745,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             )
         return styled_df, info
 
-    style_info = _build_custom_export_style_info(
+    # Plain output shows the original shift IDs, so display value colors do not apply.
+    style_info, _conditional_styles = _build_custom_export_style_info(
         ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols
     )
     return df, {"comments": cell_comment_info, "styles": style_info, "layout": layout}
@@ -772,11 +876,11 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     last_date_col = None
     original_assignments = None
     if cell_export_info is not None:
-        supported_keys = {"comments", "styles", "layout", "original_assignments"}
+        supported_keys = {"comments", "styles", "layout", "original_assignments", "conditional_styles"}
         if not isinstance(cell_export_info, dict) or not supported_keys.issuperset(cell_export_info):
             raise ValueError(
-                "cell_export_info must be a dictionary with optional 'comments', 'styles', 'layout' "
-                "and 'original_assignments' keys"
+                "cell_export_info must be a dictionary with optional 'comments', 'styles', 'layout', "
+                "'original_assignments' and 'conditional_styles' keys"
             )
         comment_info = cell_export_info.get("comments") or {}
         style_info = cell_export_info.get("styles") or {}
@@ -860,6 +964,23 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                     vertical=existing_border.vertical,
                     horizontal=existing_border.horizontal,
                 )
+
+    # openpyxl gives each added rule a lower priority, so add the highest-priority style first.
+    for style in (cell_export_info or {}).get("conditional_styles", ()):
+        fill = font = None
+        if style.background_color:
+            argb = f"FF{style.background_color[1:].upper()}"
+            fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
+        if style.font_color:
+            font = Font(color=f"FF{style.font_color[1:].upper()}")
+        for min_row, min_col, max_row, max_col in style.ranges:
+            anchor = f"{get_column_letter(min_col)}{min_row}"
+            # EXACT compares text case-sensitively. A value typed as a number still matches its text.
+            tests = [f'EXACT({anchor},"{value.replace(chr(34), chr(34) * 2)}")' for value in style.display_values]
+            formula = tests[0] if len(tests) == 1 else f"OR({','.join(tests)})"
+            ws.conditional_formatting.add(
+                f"{anchor}:{get_column_letter(max_col)}{max_row}", FormulaRule(formula=[formula], fill=fill, font=font)
+            )
 
     if last_date_col is not None:
         _set_schedule_print_frame(ws, last_date_col)

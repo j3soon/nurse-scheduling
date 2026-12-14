@@ -125,7 +125,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
   it('previews each Defaults entry and expands it into editable entries', async () => {
     const user = userEvent.setup();
-    const colorRule = { type: 'cell' as const, people: ['ALL'], dates: ['ALL'], shiftTypes: ['D'], backgroundColor: '#fef9c3' };
+    const colorRule = { type: 'cell' as const, people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' };
     const exportData: ExportConfig = {
       formatting: [colorRule, { type: 'defaults' }],
       extraColumns: [{ type: 'defaults' }],
@@ -147,7 +147,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const expanded = updateExportFormatting.mock.lastCall![0];
     expect(expanded[0]).toBe(colorRule);
     expect(expanded).toHaveLength(7);
-    expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
+    // With a display value rule, the default weekend fill marks only the date headers.
+    expect(expanded).toContainEqual({ type: 'date header', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
 
     await user.click(section('Leading Columns').getByRole('button', { name: 'Expand' }));
     expect(updateExportConfig).toHaveBeenLastCalledWith({
@@ -273,6 +274,30 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
 
     expect(updateExportConfig.mock.calls[0][0].extraColumns[0].countShiftTypeCoefficients).toEqual([['D', 4]]);
+  });
+
+  it('adds a display value cell rule with only fill and font fields', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'display values');
+    expect(screen.queryByText('Bottom Border Color')).not.toBeInTheDocument();
+    expect(screen.queryByText('Append Text')).not.toBeInTheDocument();
+    expect(screen.queryByText('When (optional)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Enter at least one display value.')).toBeVisible();
+    expect(screen.getByText('Select a background or font color')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D{Enter}{Enter}O');
+    await user.type(screen.getAllByPlaceholderText('#RRGGBB')[0], '#FEF9C3');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [{
+        type: 'cell', people: ['P1'], dates: ['2026-01-01'], displayValues: ['D', 'O'], backgroundColor: '#fef9c3',
+      }],
+      extraColumns: [], extraRows: [], shiftDisplay: undefined,
+    });
   });
 
   it('adds a people display column before the freeze entry from the export rule form', async () => {

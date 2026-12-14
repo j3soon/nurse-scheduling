@@ -31,6 +31,11 @@ CASES = yaml.safe_load((Path(__file__).parent / "export_defaults_cases.yaml").re
 @pytest.mark.parametrize("case", CASES, ids=lambda case: ",".join(case["shiftTypeIds"]) or "no shift types")
 def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
     assert (
-        generate_export_defaults(case["shiftTypeIds"], case["shiftGroupIds"], set(case["dateGroups"]))
+        generate_export_defaults(
+            case["shiftTypeIds"],
+            case["shiftGroupIds"],
+            set(case["dateGroups"]),
+            date_header_fills=case["dateHeaderFills"],
+        )
         == case["expected"]
     )

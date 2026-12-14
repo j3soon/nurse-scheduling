@@ -21,7 +21,7 @@
 // Generate the entries of each Defaults entry like core/nurse_scheduling/export_defaults.py.
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
-  ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportPreferenceCondition,
+  ExportConfig, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportPreferenceCondition,
 } from '@/types/scheduling';
 
 export interface GeneratedExportDefaults {
@@ -34,7 +34,10 @@ export function generateExportDefaults(
   shiftTypeIds: string[],
   shiftGroupIds: string[],
   dateGroups: ReadonlySet<string>,
+  dateHeaderFills = false,
 ): GeneratedExportDefaults {
+  // With assignment colors, weekend and holiday fills mark only the date headers.
+  const dateFillType = dateHeaderFills ? 'date header' : 'column';
   const selector = () => ({ people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL', 'OFF'] });
   const preference = (): ExportPreferenceCondition => ({
     types: ['shift request'],
@@ -52,11 +55,11 @@ export function generateExportDefaults(
     },
     { type: 'history header', backgroundColor: '#fefce8' },
     { type: 'history', people: ['ALL'], backgroundColor: '#fefce8' },
-    { type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' },
+    { type: dateFillType, dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' },
     { type: 'column', dates: ['SATURDAY'], rightBorderColor: '#9ca3af' },
   ];
   if (dateGroups.has('FREEDAY')) {
-    formatting.push({ type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+    formatting.push({ type: dateFillType, dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
   }
   const columns: ExportExtraColumn[] = [{
     type: 'count', header: 'OFF (Total)', countShiftTypes: ['OFF'], countDates: ['ALL'], rightBorderColor: '#000000',
@@ -102,10 +105,12 @@ interface IdEntries {
 export function generateCurrentExportDefaults(
   shiftTypes: IdEntries,
   dates: IdEntries,
+  formatting: ExportConfig['formatting'],
 ): GeneratedExportDefaults {
   return generateExportDefaults(
     shiftTypes.items.map(item => item.id),
     shiftTypes.groups.map(group => group.id),
     new Set(dates.groups.map(group => group.id)),
+    (formatting ?? []).some(rule => 'displayValues' in rule && rule.displayValues.length > 0),
   );
 }

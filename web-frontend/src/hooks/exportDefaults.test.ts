@@ -27,6 +27,7 @@ interface DefaultsCase {
   shiftTypeIds: string[];
   shiftGroupIds: string[];
   dateGroups: string[];
+  dateHeaderFills: boolean;
   expected: unknown;
 }
 
@@ -35,16 +36,18 @@ const cases = yaml.load(readFileSync(resolve('../core/tests/export_defaults_case
 
 describe('generateExportDefaults', () => {
   it.each(cases)('matches the backend defaults for shift types $shiftTypeIds', (testCase) => {
-    expect(generateExportDefaults(testCase.shiftTypeIds, testCase.shiftGroupIds, new Set(testCase.dateGroups)))
-      .toEqual(testCase.expected);
+    expect(generateExportDefaults(
+      testCase.shiftTypeIds, testCase.shiftGroupIds, new Set(testCase.dateGroups), testCase.dateHeaderFills,
+    )).toEqual(testCase.expected);
   });
 
-  it('reads the entities of the current Schedule Spec', () => {
+  it('reads the entities and display value rules of the current Schedule Spec', () => {
     const defaults = generateCurrentExportDefaults(
       { items: [{ id: 'D' }], groups: [] },
       { items: [], groups: [{ id: 'FREEDAY' }] },
+      [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' }],
     );
-    expect(defaults.formatting).toContainEqual({ type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+    expect(defaults.formatting.filter(rule => rule.type === 'date header')).toHaveLength(2);
     expect(defaults.extraRows).toEqual([
       { type: 'count', header: 'D Count', countShiftTypes: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },
     ]);

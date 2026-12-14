@@ -183,8 +183,8 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.formatting.date header": {"required": ("type", "dates")},
     "export.formatting.history header": {"required": ("type",)},
     "export.formatting.cell": {
-        "required": ("type", "people", "dates", "shiftTypes"),
-        "optional": ("appendText", "note", "when"),
+        "required": ("type", "people", "dates"),
+        "optional": ("shiftTypes", "displayValues", "appendText", "note", "when"),
     },
     "export.formatting.condition": {"required": ("preference",)},
     "export.formatting.condition.preference": {
@@ -218,7 +218,7 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.history": ("people",),
     "export.formatting.column": ("dates",),
     "export.formatting.date header": ("dates",),
-    "export.formatting.cell": ("people", "dates", "shiftTypes"),
+    "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
     "export.extraColumns": ("countShiftTypes", "countDates"),
     "export.extraRows": ("countShiftTypes", "countPeople"),
 }

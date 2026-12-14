@@ -68,6 +68,16 @@ original shift ID at export time, or `OFF` for a day off. The score and solver
 status appear below the grid. The **Version** worksheet contains the app build
 version in cell A1. History and count rules use the original IDs.
 
+To color assignments, add a **Style** rule with type **cell** and set
+**Match** to **Display values**. Enter one value per line, such as `D` or `O`,
+and choose a background or font color. The workbook stores the rule as an Excel
+conditional format, so a cell changes color when someone edits its text.
+These rules compare the whole cell text, so a cell with request text appended,
+such as `D [D]`, keeps its default color. They support only background and font
+colors and apply only to prettified workbooks. When a display value rule exists,
+the default weekend and holiday fills mark only the date headers. Put the rules
+before **Defaults** so the default red font for unmet requests stays visible.
+
 Use `#RRGGBB` color values. Count coefficients are optional and default to `1`.
 Rules apply in displayed order within each section, so later styles can change
 earlier ones. In request annotations, `{shiftType}` uses the original target.
@@ -119,6 +129,7 @@ export:
     - shiftTypes: [OFF]
       displayValue: O
   formatting:
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: "#fef9c3"}
     - {type: defaults}
   extraColumns: [{type: defaults}]
   extraRows: [{type: defaults}]

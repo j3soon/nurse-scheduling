@@ -1855,6 +1855,40 @@ describe('useScheduleSpec', () => {
     });
   });
 
+  it('keeps display value cell rules through YAML round trips and rejects mixed targets', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: {
+          formatting: [
+            { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D', 1], backgroundColor: '#fef9c3' },
+            { type: 'defaults' },
+          ],
+          extraColumns: [],
+          extraRows: [],
+        },
+      });
+    });
+    const expected = { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D', '1'], backgroundColor: '#fef9c3' };
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+    act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D'));
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+
+    for (const rule of [
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], displayValues: ['D'], fontColor: '#000000' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [], fontColor: '#000000' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D\nE'], fontColor: '#000000' },
+    ]) {
+      expect(() => result.current.loadFromYaml({ export: { formatting: [rule] } }))
+        .toThrow('needs either shift types or a list of single-line display values');
+    }
+  });
+
   it('keeps leading columns through YAML round trips and updates people references', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const leadingColumns = [

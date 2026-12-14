@@ -360,16 +360,22 @@ Related paths:
 
 Path: export.formatting.cell
 
-Format schedule cells selected by people, dates, and shift types.
+Format schedule cells selected by people, dates, and shift types or display values.
 
 Fields:
 - required `type`: cell
-- required `people`, `dates`, and `shiftTypes`: flat string-reference lists
+- required `people` and `dates`: flat string-reference lists
+- optional `shiftTypes`: flat string-reference list that matches the original assignments
+- optional `displayValues`: flat list of nonblank, single-line texts of at most 255 characters that match the displayed cell text
 - optional common formatting fields and `appendText`: string
 - optional `note`: mapping with required `text`
 - optional `when`: formatting condition mapping
 
 Rules:
+- Use exactly one of `shiftTypes` and `displayValues`.
+- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor` and `fontColor`, without `when`, `appendText` or `note`. It applies only to prettified workbooks.
+- With a `displayValues` rule, default weekend and holiday fills mark only the date headers.
+- Put `displayValues` rules before Defaults so the default request font stays visible.
 - `when.preference.types` currently supports only [shift request].
 - `when` has the exact shape `preference: {types: [shift request], requestShape: [...], satisfied: true, weightRange: [MIN, MAX]}`. `requestShape`, `satisfied`, and `weightRange` are independently optional.
 
@@ -377,6 +383,11 @@ Minimal frontend-compatible YAML:
 
 export:
   formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
     - type: cell
       people: [ALL]
       dates: [ALL]
