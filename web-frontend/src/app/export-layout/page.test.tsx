@@ -114,6 +114,32 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.queryByRole('button', { name: /^Reset / })).not.toBeInTheDocument();
   });
 
+  it('shows style and count colors as filled hex chips with contrasting text', () => {
+    renderExportLayoutPage({
+      formatting: [{
+        type: 'row', people: ['P1'], backgroundColor: '#ff0000', fontColor: '#c00000',
+        bottomBorderColor: '#ffffff', rightBorderColor: '#000000',
+      }],
+      extraColumns: [{
+        type: 'count', header: 'Days', countDisplayValues: ['D'], countDates: ['ALL'], rightBorderColor: '#9ca3af',
+      }],
+      extraRows: [{
+        type: 'count', header: 'People', countDisplayValues: ['D'], countPeople: ['ALL'], bottomBorderColor: '#374151',
+      }],
+    });
+
+    for (const [hex, backgroundColor, color] of [
+      ['#ff0000', 'rgb(255, 0, 0)', 'rgb(0, 0, 0)'],
+      ['#c00000', 'rgb(192, 0, 0)', 'rgb(255, 255, 255)'],
+      ['#ffffff', 'rgb(255, 255, 255)', 'rgb(0, 0, 0)'],
+      ['#000000', 'rgb(0, 0, 0)', 'rgb(255, 255, 255)'],
+      ['#9ca3af', 'rgb(156, 163, 175)', 'rgb(0, 0, 0)'],
+      ['#374151', 'rgb(55, 65, 81)', 'rgb(255, 255, 255)'],
+    ]) {
+      expect(screen.getByText(hex)).toHaveStyle({ backgroundColor, color });
+    }
+  });
+
   it('previews each Defaults entry and expands it into editable entries', async () => {
     const user = userEvent.setup();
     const colorRule = { type: 'cell' as const, people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' };

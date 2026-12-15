@@ -158,6 +158,30 @@ const styleUsesShiftTypes = (type: ExportFormattingType) => type === 'cell';
 
 const parseDisplayValues = (text: string) => text.split(/\r?\n/).filter(value => value.trim() !== '');
 
+const getContrastingTextColor = (hexColor: string) => {
+  const [red, green, blue] = [1, 3, 5].map(offset => {
+    const channel = parseInt(hexColor.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const contrastWithBlack = (luminance + 0.05) / 0.05;
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  return contrastWithBlack >= contrastWithWhite ? '#000000' : '#ffffff';
+};
+
+const renderColorValue = (color: string) => {
+  if (!HEX_COLOR_PATTERN.test(color)) return color;
+
+  return (
+    <span
+      className="inline-block whitespace-nowrap rounded-sm border border-black/25 px-1.5 py-0.5 font-mono text-xs leading-none"
+      style={{ backgroundColor: color, color: getContrastingTextColor(color) }}
+    >
+      {color}
+    </span>
+  );
+};
+
 const createEmptyDraft = (): DraftRule => ({
   description: '',
   kind: 'style',
@@ -197,12 +221,7 @@ const getPickerDisplay = (value: string, t: Translator = translator('en')) => {
   const pickerTextColor = (() => {
     if (hasColorInput && !isValidHexColor) return '#b91c1c';
     if (!isValidHexColor) return '#4b5563';
-    const hex = value.slice(1);
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.6 ? '#111827' : '#f9fafb';
+    return getContrastingTextColor(value);
   })();
   return { pickerValue, pickerText, pickerTextColor };
 };
@@ -395,22 +414,22 @@ export default function ExportFormattingPage() {
         )}
         {rule.backgroundColor && (
           <div>
-            <span className="font-medium">{t("Background:")}</span> {rule.backgroundColor}
+            <span className="font-medium">{t("Background:")}</span> {renderColorValue(rule.backgroundColor)}
           </div>
         )}
         {rule.bottomBorderColor && (
           <div>
-            <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
+            <span className="font-medium">{t("Bottom Border:")}</span> {renderColorValue(rule.bottomBorderColor)}
           </div>
         )}
         {rule.rightBorderColor && (
           <div>
-            <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
+            <span className="font-medium">{t("Right Border:")}</span> {renderColorValue(rule.rightBorderColor)}
           </div>
         )}
         {rule.fontColor && (
           <div>
-            <span className="font-medium">{t("Font:")}</span> {rule.fontColor}
+            <span className="font-medium">{t("Font:")}</span> {renderColorValue(rule.fontColor)}
           </div>
         )}
         {rule.bold && (
@@ -491,7 +510,7 @@ export default function ExportFormattingPage() {
         </div>
         {rule.rightBorderColor && (
           <div>
-            <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
+            <span className="font-medium">{t("Right Border:")}</span> {renderColorValue(rule.rightBorderColor)}
           </div>
         )}
       </div>
@@ -516,7 +535,7 @@ export default function ExportFormattingPage() {
         </div>
         {rule.bottomBorderColor && (
           <div>
-            <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
+            <span className="font-medium">{t("Bottom Border:")}</span> {renderColorValue(rule.bottomBorderColor)}
           </div>
         )}
       </div>
