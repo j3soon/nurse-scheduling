@@ -60,7 +60,7 @@ export function DraggableCardList<T>({
   const { t } = useI18n();
   const dragIndexRef = useRef<number | null>(null);
   const [dragOverState, setDragOverState] = useState<{ index: number; insertAfter: boolean } | null>(null);
-  // A press in a text field or select selects text there instead of moving the item.
+  // Controls and regions with their own gestures can opt out of starting a reorder.
   const [controlPressIndex, setControlPressIndex] = useState<number | null>(null);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, index: number) => {
@@ -136,7 +136,7 @@ export function DraggableCardList<T>({
                 }`}
                 draggable={canDrag}
                 onPointerDown={isDraggable ? (e) => setControlPressIndex(
-                  e.target instanceof Element && e.target.closest('input, textarea, select') ? index : null,
+                  e.target instanceof Element && e.target.closest('input, textarea, select, [data-card-no-drag]') ? index : null,
                 ) : undefined}
                 onDragStart={canDrag ? (e) => handleDragStart(e, index) : undefined}
                 onDragEnd={isDraggable ? handleDragEnd : undefined}

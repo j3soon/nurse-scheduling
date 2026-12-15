@@ -361,6 +361,8 @@ To test specific source files from the repository root, run:
   display rule shows Shift Types before Display Value.
 - Reorder list items by dragging with a mouse. Show move buttons only for coarse
   pointers, as `DraggableCardList` and `DataTable` do.
+- Mark a card region with `data-card-no-drag` when it has its own drag gesture.
+  Include the whole checkbox list so its labels and gaps cannot start a reorder.
 - Show an add or edit form above the data management panels of a page, such as
   **Clear Data**.
 - In an empty list, describe what the empty list does in the result, such as

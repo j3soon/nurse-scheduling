@@ -263,7 +263,7 @@ interface PeopleDisplayRulesEditorProps {
   rules: ExportPeopleDisplayRule[];
   peopleOptions: PeopleOption[];
   errors?: Record<number, string>;
-  onChange: (rules: ExportPeopleDisplayRule[]) => void;
+  onChange: (update: (rules: ExportPeopleDisplayRule[]) => ExportPeopleDisplayRule[]) => void;
 }
 
 // List each rule as description, then people, then display value. Open the people list of one rule at a time.
@@ -276,7 +276,7 @@ export function PeopleDisplayRulesEditor({ rules, peopleOptions, errors, onChang
   });
 
   const updateRule = (ruleIndex: number, update: (rule: ExportPeopleDisplayRule) => ExportPeopleDisplayRule) => {
-    onChange(rules.map((rule, index) => index === ruleIndex ? update(rule) : rule));
+    onChange(previous => previous.map((rule, index) => index === ruleIndex ? update(rule) : rule));
   };
 
   return (
@@ -290,7 +290,7 @@ export function PeopleDisplayRulesEditor({ rules, peopleOptions, errors, onChang
           <button
             type="button"
             onClick={() => {
-              onChange([...rules, { people: [], displayValue: '' }]);
+              onChange(previous => [...previous, { people: [], displayValue: '' }]);
               setOpenIndex(rules.length);
             }}
             className="flex min-h-11 shrink-0 whitespace-nowrap items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -302,12 +302,12 @@ export function PeopleDisplayRulesEditor({ rules, peopleOptions, errors, onChang
         items={rules}
         emptyMessage={t("No rules. Every cell in this column is blank.")}
         onDelete={ruleIndex => {
-          onChange(rules.filter((_, index) => index !== ruleIndex));
+          onChange(previous => previous.filter((_, index) => index !== ruleIndex));
           if (openIndex === ruleIndex) setOpenIndex(null);
           else if (openIndex !== null && openIndex > ruleIndex) setOpenIndex(openIndex - 1);
         }}
         onReorder={next => {
-          onChange(next);
+          onChange(() => next);
           if (openIndex !== null) setOpenIndex(next.indexOf(rules[openIndex]));
         }}
         renderContent={(rule, ruleIndex) => {
@@ -345,7 +345,7 @@ export function PeopleDisplayRulesEditor({ rules, peopleOptions, errors, onChang
                 </button>
               </div>
               {isOpen && (
-                <div id={peopleListId} className="sm:col-start-2">
+                <div id={peopleListId} data-card-no-drag className="cursor-default sm:col-start-2">
                   <CheckboxList
                     items={peopleOptions}
                     selectedIds={rule.people}

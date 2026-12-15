@@ -1678,8 +1678,14 @@ export default function ExportFormattingPage() {
                     rules={draft.leadingColumn.peopleDisplay}
                     peopleOptions={peopleOptions}
                     errors={errors.leadingColumn?.rules}
-                    onChange={(peopleDisplay) => {
-                      setDraft(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, peopleDisplay } }));
+                    onChange={(updatePeopleDisplay) => {
+                      setDraft(prev => ({
+                        ...prev,
+                        leadingColumn: {
+                          ...prev.leadingColumn,
+                          peopleDisplay: updatePeopleDisplay(prev.leadingColumn.peopleDisplay),
+                        },
+                      }));
                       setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, rules: undefined } }));
                     }}
                   />
