@@ -19,16 +19,21 @@ the other commands.
   run tests related to uncommitted `src/` changes with compact output. Shared
   config and deleted source files trigger the full unit/component suite. An
   unmatched source path fails instead of passing with zero tests.
-- `bun run test`: run the full unit/component suite.
+- `bun run test`: run the full unit/component suite, or pass a test file for a
+  focused run while editing.
 - `bun run test:e2e`: run Playwright integration tests.
 - `bun run test:e2e:affected`: lint the full frontend and run changed or
   explicitly provided E2E specs with compact output on an isolated server.
   Stop after the first failure.
+- `bun run test:affected --e2e e2e/NAME.spec.ts`: run both affected checks
+  with one dependency reconciliation and lint run. Arguments before `--e2e`
+  select unit tests. Arguments after it select browser tests.
 
-Use `bun run test:affected` for routine changes. Run the full unit/component
-and browser suites when checking the full app or broad shared behavior.
-Run affected unit and browser commands sequentially in one checkout. They share
-a dependency-reconciliation lock, so parallel invocations wait on each other.
+Use focused tests while editing and the affected commands to validate the
+finished change before committing. Use the combined command when both test
+suites are needed. The unit and browser commands share a dependency lock, so
+running them in parallel does not save time. Run the full suites when checking
+the full app or broad shared behavior.
 After a large frontend change, such as a commit series or a change to shared
 components, layout, or global CSS, run `bun run test:e2e:affected --full` once
 before the branch is pushed. Changed-spec runs miss other specs that the change

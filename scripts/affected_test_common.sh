@@ -81,3 +81,13 @@ affected_changed_files() {
     git -C "$root_dir" ls-files --others --exclude-standard -z -- "$pathspec"
   } | LC_ALL=C sort -zu
 }
+
+affected_prepare_frontend() {
+  cd "$1" || return
+  # Keep dependency repair and both test runners under the same lock.
+  exec 9>"/tmp/nurse-scheduling-frontend-tests.lock"
+  flock 9
+  # Bind-mounted node_modules can be incomplete after rebuilding or switching hosts.
+  bun install --frozen-lockfile --silent
+  bun run lint
+}

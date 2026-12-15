@@ -94,9 +94,11 @@ browser, or live evaluation run. Do not rerun a broad suite after each individua
 fix. Broaden validation when the slice is coherent or a failure exposes a wider
 dependency. Keep the final affected checks before committing.
 
-Check once whether repository wrapper commands honor path or test filters. If a
-wrapper always runs a broad suite, use an allowed direct narrow command for each
-slice and reserve the broad wrapper for final combined validation.
+While editing, run named tests directly. Use affected wrappers for the finished
+slice and confirm they honor the intended filters. Group related browser specs
+into one invocation to avoid rebuilding between specs. When both frontend
+checks are needed, use the combined command in `web-frontend/AGENTS.md` to run
+dependency reconciliation and lint once.
 
 For AI backend or client changes, use the
 [AI validation ladder](references/ai-validation.md) to choose focused, affected,
@@ -138,6 +140,12 @@ For an authorized local history rewrite:
    the final attribution line.
 6. Report the old-to-new hash mapping because all descendants may change. Remove
    the temporary recovery reference only after verification succeeds.
+
+For a message-only rewrite, verify that each rewritten commit has the same
+file tree as its original. Reuse recorded results for checks that do not
+read Git metadata. When regrouping commits, validate intermediate commits
+whose behavior or test coverage changes. Do not rerun checks on an unchanged
+final tree only because the commit hash changed.
 
 Never force-push rewritten history unless the user separately authorizes that
 external change.
