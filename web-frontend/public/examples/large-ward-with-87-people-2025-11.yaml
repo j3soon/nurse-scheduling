@@ -1319,4 +1319,6 @@ preferences:
     expression: '|x - T|^2'
     target: 4
     weight: -1000
+export:
+  template: nurse-ward-compact
 appVersion: v0.1.1-189-g32fa152

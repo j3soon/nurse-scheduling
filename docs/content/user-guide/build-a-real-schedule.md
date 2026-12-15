@@ -11,7 +11,7 @@ with the **AI Assistant (AI 助理)**. The steps start from an empty Schedule Sp
 example (`large-ward-with-87-people-2025-11.yaml`). The exported YAML is not
 byte-for-byte identical: the running app stamps `appVersion` and can write
 requests or fields in a different order. See
-[Validate the result](#12-validate-the-result).
+[Validate the result](#13-validate-the-result).
 
 People are anonymized as `P1` through `P87`. Most group descriptions keep the
 original ward's mix of English and Chinese labels. The imported calendar groups
@@ -758,7 +758,17 @@ schedule meets the ward's policy.
 
 ![Three workload-balancing count rules](../assets/images/user-guide/build-a-real-schedule/build-real-counts.png)
 
-## 12. Validate the result
+## 12. Choose the export layout
+
+Open **Export Layout (匯出版面)** and set **Template** to **Nurse ward
+(compact)**. The ward's groups already use the names that this template reads.
+The workbook shows the `Day`, `Evening`, and `Night` groups as `D`, `E`, and
+`N`, and days off as `O`. It adds **Role** and **Shift** columns from
+groups such as `Senior Nurses` and `Day People`, shows History in compact form,
+and gives each shift letter its own fill. See
+[Templates](export-layout.md#templates).
+
+## 13. Validate the result
 
 1. Open **Save and Load** and select **Download**.
 2. Check that it has 87 people, 5 ward date groups, 13 ward people groups,
@@ -768,8 +778,8 @@ schedule meets the ward's policy.
    and `After 4`, plus the `11b` and `11m` CSV tiers. The downloaded YAML
    stores these weights as `11,000,000,000` and `11,000,000`.
 3. Compare the values in the downloaded YAML with the bundled example. The
-   `apiVersion`, `description`, `dates`, `people`, and `shiftTypes` sections
-   should match. All 183 preferences should have the same values, although
+   `apiVersion`, `description`, `dates`, `people`, `shiftTypes`, and `export`
+   sections should match. All 183 preferences should have the same values, although
    requests and fields can appear in a different order. `appVersion` records
    the running app version and can also differ.
 
@@ -782,7 +792,7 @@ schedule meets the ward's policy.
 
 ![Downloaded Schedule Spec YAML](../assets/images/user-guide/build-a-real-schedule/build-real-final-yaml.png)
 
-## 13. Optimize and review the schedule
+## 14. Optimize and review the schedule
 
 Before optimizing, have the person preparing the schedule review the roster and
 group memberships, the dates in `WORKDAY` and `FREEDAY`, previous-shift history, staffing levels,
@@ -801,9 +811,9 @@ when the schedule is crowded. Review every staffing coverage warning.
    timeout settings, and download options.
 3. Review the downloaded workbook with the person preparing the schedule. Check
    daily ordinary and senior staffing, unmet requests, and each person's total and freeday
-   `OFF` counts. In the default output, a blank assignment cell means `OFF`,
-   bold text marks an individual person-date request, and red text marks an
-   unmet one. Open the **Request Review** worksheet to see each request, its
+   `OFF` counts. With the nurse ward template, `O` marks a day off, each shift
+   letter has its own fill, bold text marks an individual person-date request,
+   and red text marks an unmet one. Open the **Request Review** worksheet to see each request, its
    weight, and whether the current cell text meets it.
 4. A feasible schedule should normally be found for this example. If none is
    found, check hard staffing counts, qualifications, mandatory requests,

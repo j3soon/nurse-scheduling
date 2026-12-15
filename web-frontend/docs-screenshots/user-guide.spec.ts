@@ -359,8 +359,9 @@ test.describe('page guides', () => {
       await page.goto(route);
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
       if (route === '/export-layout') {
-        // Every export layout section shows one Defaults entry.
-        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(5);
+        // Columns show their generated entries. Every other section shows one Defaults entry.
+        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
+        await expect(page.getByRole('combobox', { name: 'Template' })).toHaveValue('nurse-ward-compact');
       }
       if (route === '/optimize-and-export') {
         await expect(page.getByRole('button', { name: 'Optimize and Download', exact: true })).toBeEnabled();

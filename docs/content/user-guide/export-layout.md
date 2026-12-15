@@ -9,10 +9,12 @@ marks dates in `FREEDAY` and includes common counts.
 
 ## Real scenario example
 
-The anonymized ward uses the default layout. The workbook highlights
-requested and unmet shifts and includes counts for its shift types.
+The anonymized ward uses the nurse ward compact template. The workbook shows
+shift letters with their own fills, adds Role and Shift columns, and
+highlights requested and unmet shifts. It also includes counts for its shift
+display values.
 
-![The ward’s generated style and count rules](../assets/images/user-guide/18-real-export-layout.png)
+![The ward’s template and the columns that it generates](../assets/images/user-guide/18-real-export-layout.png)
 
 ## Customize the layout
 
