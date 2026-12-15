@@ -38,9 +38,9 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(page.locator('pre')).not.toContainText('export:');
   await page.goto('/export-layout');
   // Every export layout section shows one Defaults entry.
-  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(5);
+  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
   const columns = page.locator('div.bg-white').filter({
-    has: page.getByRole('heading', { name: 'Extra Columns', exact: true }),
+    has: page.getByRole('heading', { name: 'Columns', exact: true }),
   });
   await columns.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(columns.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(0);

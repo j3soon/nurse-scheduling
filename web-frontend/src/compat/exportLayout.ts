@@ -20,6 +20,38 @@
 // This code is mostly AI generated.
 
 import type { ScheduleSpecState } from '@/hooks/scheduleSpecState';
+import type { ExportColumn, ExportConfig, ExportLeadingColumn } from '@/types/scheduling';
+
+export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
+  { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
+];
+
+export function getDefaultLeadingColumns(columns: readonly ExportColumn[] | undefined) {
+  const hasExplicitFreeze = columns?.some(column => column.type === 'freeze');
+  return DEFAULT_LEADING_COLUMNS.filter(column => !hasExplicitFreeze || column.type !== 'freeze');
+}
+
+/** Read old layouts in order without expanding the dynamic count defaults. */
+export function readExportColumns(config: ExportConfig | undefined): ExportColumn[] {
+  if (config?.columns) return config.columns;
+  const leading = config?.leadingColumns ?? [{ type: 'defaults' }];
+  const counts = config?.extraColumns ?? [{ type: 'defaults' }];
+  if (leading.length === 1 && leading[0].type === 'defaults' && counts.length === 1 && counts[0].type === 'defaults') {
+    return [{ type: 'defaults' }];
+  }
+  return [
+    ...leading.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(leading) : [column]),
+    { type: 'dates' },
+    ...counts.map((column): ExportColumn => column.type === 'defaults' ? { type: 'default counts' } : column),
+  ];
+}
+
+export function withExportColumns(config: ExportConfig, columns: ExportColumn[]): ExportConfig {
+  const next = { ...config, columns };
+  delete next.leadingColumns;
+  delete next.extraColumns;
+  return next;
+}
 
 export const LEGACY_EXPORT_LAYOUT_WARNING =
   'The Export Layout used appendText or when.preference, which the workbook no longer supports. ' +

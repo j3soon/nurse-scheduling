@@ -19,12 +19,13 @@
 
 import type { Translator } from '@/i18n/messages';
 import {
-  ExportConfig, ExportDefaults, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, Group, Item,
+  ExportColumn, ExportConfig, ExportDefaults, ExportExtraColumn, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, Group, Item,
 } from '@/types/scheduling';
 import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
 import { ALL, OFF } from '@/utils/keywords';
 import { getOrderedEntries, sortIdsByEntryOrder, sortPairsByFirstIdEntryOrder } from '@/utils/entityOrdering';
 import { ScheduleSpecState } from './scheduleSpecState';
+import { DEFAULT_LEADING_COLUMNS, getDefaultLeadingColumns, readExportColumns } from '@/compat/exportLayout';
 
 export function isShiftDisplayValue(value: unknown): value is string {
   return typeof value === 'string' && Boolean(value.trim()) && [...value].length <= 32767
@@ -91,19 +92,21 @@ export function normalizeExportFormattingOrder(formatting: ExportConfig['formatt
   });
 }
 
-export function normalizeExportExtraColumnsOrder(extraColumns: ExportConfig['extraColumns'], state: ScheduleSpecState) {
-  if (!extraColumns) return extraColumns;
+export function normalizeExportExtraColumnsOrder<T extends ExportColumn>(columns: T[] | undefined, state: ScheduleSpecState) {
+  if (!columns) return columns;
 
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   const dateEntries = getOrderedEntries(state.dates);
-  return extraColumns.map(rule => {
-    if (rule.type === 'defaults') return rule;
-    const normalized = { ...rule, countDates: sortIdsByEntryOrder(rule.countDates, dateEntries) };
-    if (normalized.countShiftTypes === undefined) return normalized;
+  return columns.map(rule => {
+    if (rule.type !== 'count') return rule;
+    const countRule: ExportExtraColumn = rule;
     return {
-      ...normalized,
-      countShiftTypes: sortIdsByEntryOrder(normalized.countShiftTypes, shiftTypeEntries),
-      countShiftTypeCoefficients: sortPairsByFirstIdEntryOrder(normalized.countShiftTypeCoefficients, shiftTypeEntries),
+      ...rule,
+      countDates: sortIdsByEntryOrder(countRule.countDates, dateEntries),
+      ...(countRule.countShiftTypes !== undefined && {
+        countShiftTypes: sortIdsByEntryOrder(countRule.countShiftTypes, shiftTypeEntries),
+        countShiftTypeCoefficients: sortPairsByFirstIdEntryOrder(countRule.countShiftTypeCoefficients, shiftTypeEntries),
+      }),
     };
   });
 }
@@ -198,8 +201,8 @@ export function validateLeadingColumnsForImport(
   });
 }
 
-export function mapPeopleDisplayRules(
-  columns: ExportConfig['leadingColumns'],
+export function mapPeopleDisplayRules<T extends ExportColumn>(
+  columns: T[] | undefined,
   mapRule: (rule: ExportPeopleDisplayRule) => ExportPeopleDisplayRule | undefined,
 ) {
   return columns?.map(column => column.type === 'people display'
@@ -220,6 +223,10 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
       ...rule,
       shiftTypes: sortIdsByEntryOrder(rule.shiftTypes, shiftTypeEntries),
     })),
+    ...(exportConfig.columns && { columns: mapPeopleDisplayRules(normalizeExportExtraColumnsOrder(exportConfig.columns, state), rule => ({
+      ...rule,
+      people: sortIdsByEntryOrder(rule.people, getOrderedEntries(state.people)),
+    })) }),
     leadingColumns: mapPeopleDisplayRules(exportConfig.leadingColumns, rule => ({
       ...rule,
       people: sortIdsByEntryOrder(rule.people, getOrderedEntries(state.people)),
@@ -232,26 +239,34 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
 
 export const defaultExportEntry: ExportDefaults = { type: 'defaults' };
 
-// The leading columns that the workbook shows when the Schedule Spec lists none.
-export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
-  { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
-];
-
-export function getDefaultLeadingColumns(columns: ExportConfig['leadingColumns']) {
-  const hasExplicitFreeze = columns?.some(column => column.type === 'freeze');
-  return DEFAULT_LEADING_COLUMNS.filter(column => !hasExplicitFreeze || column.type !== 'freeze');
+export function expandColumnDefaults(columns: ExportColumn[]): ExportColumn[] {
+  return columns.flatMap(column => column.type === 'defaults'
+    ? [...getDefaultLeadingColumns(columns), { type: 'dates' }, { type: 'default counts' }]
+    : [column]);
 }
 
 /** Return the 0-based workbook columns that hold person IDs, as the backend lays them out. */
-export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: boolean): number[] {
-  const entries = prettify ? state.export?.leadingColumns : undefined;
-  const columns = entries?.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(entries) : [column])
-    ?? DEFAULT_LEADING_COLUMNS;
-  // Plain output and schedules without history omit the History columns. The freeze entry adds no column.
+export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: boolean, defaultCounts: ExportExtraColumn[] = []): number[] {
+  const columns = prettify ? expandColumnDefaults(readExportColumns(state.export)) : DEFAULT_LEADING_COLUMNS;
   const showHistory = prettify && state.people.items.some(person => person.history?.length);
-  return columns
-    .filter(column => column.type !== 'freeze' && (column.type !== 'history' || showHistory))
-    .flatMap((column, index) => column.type === 'person id' ? [index] : []);
+  const { startDate, endDate } = state.dates.range;
+  const dateCount = startDate && endDate ? Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1 : 0;
+  const ids: number[] = [];
+  let index = 0;
+  let afterDates = false;
+  for (const column of columns.flatMap(column => column.type === 'default counts' ? defaultCounts : [column])) {
+    if (column.type === 'freeze' || (column.type === 'history' && !showHistory)) continue;
+    if (column.type === 'dates') {
+      index += dateCount;
+      afterDates = true;
+    } else {
+      if (afterDates && column.type === 'count') index++;
+      if (column.type === 'person id') ids.push(index);
+      index++;
+      afterDates = false;
+    }
+  }
+  return ids;
 }
 
 export const defaultExportConfig = {
@@ -264,7 +279,7 @@ export function getEffectiveExportConfig(config: ExportConfig | undefined): Expo
   return {
     ...config,
     formatting: config?.formatting ?? defaultExportConfig.formatting,
-    extraColumns: config?.extraColumns ?? defaultExportConfig.extraColumns,
+    ...(config?.columns ? {} : { extraColumns: config?.extraColumns ?? defaultExportConfig.extraColumns }),
     extraRows: config?.extraRows ?? defaultExportConfig.extraRows,
   };
 }
@@ -276,6 +291,6 @@ export function usesExportSectionDefaults(config: ExportConfig, section: keyof E
 }
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && (['shiftDisplay', 'leadingColumns', 'formatting', 'extraColumns', 'extraRows'] as const)
+  return config && (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'extraRows'] as const)
     .every(section => usesExportSectionDefaults(config, section));
 }

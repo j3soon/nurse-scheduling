@@ -132,6 +132,9 @@ export function anonymizeScheduleSpecStateWithMapping(
             formatting: state.export.formatting?.map(rule =>
               'people' in rule ? { ...rule, people: anonymizeIds(rule.people) } : rule
             ),
+            ...(state.export.columns && { columns: mapPeopleDisplayRules(state.export.columns, rule => ({
+              ...rule, people: anonymizeIds(rule.people),
+            })) }),
             leadingColumns: mapPeopleDisplayRules(state.export.leadingColumns, rule => ({
               ...rule,
               people: anonymizeIds(rule.people)

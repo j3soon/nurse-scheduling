@@ -61,6 +61,8 @@ test('extra column coefficients persist through Save and Load YAML and page navi
 
   await page.goto('/save-and-load');
   const yamlPreview = page.locator('pre');
+  await expect(yamlPreview).toContainText('columns:');
+  await expect(yamlPreview).not.toContainText('extraColumns:');
   await expect(yamlPreview).toContainText('header: Weighted shifts');
   await expect(yamlPreview).toContainText('countDisplayValueCoefficients');
   await expect(yamlPreview).toContainText('[N, 3]');
@@ -78,6 +80,6 @@ test('extra column coefficients persist through Save and Load YAML and page navi
 
   const resetButtons = page.getByRole('button', { name: /^Reset / });
   await expect(resetButtons).toHaveCount(1);
-  await page.getByRole('button', { name: 'Reset Extra Columns', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset Columns', exact: true }).click();
   await expect(resetButtons).toHaveCount(0);
 });

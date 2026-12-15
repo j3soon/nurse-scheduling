@@ -20,15 +20,14 @@
 // This code is mostly AI generated.
 // List the workbook columns before the dates and edit one of them in the export rule form.
 'use client';
-import { ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { FiChevronDown, FiChevronUp, FiPlus } from 'react-icons/fi';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { Translator } from '@/i18n/messages';
-import { defaultExportEntry, getDefaultLeadingColumns, isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
-import { ExportConfig, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
+import { isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
+import { ExportColumn, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
 import { CheckboxList } from './CheckboxList';
 import { DraggableCardList } from './DraggableCardList';
-import { ExportDefaultsCard } from './ExportDefaultsCard';
 
 type ColumnType = ExportLeadingColumn['type'];
 
@@ -60,8 +59,8 @@ const useTypeLabels = (): Record<ColumnType, string> => {
 };
 
 // A layout has at most one freeze entry.
-export const hasOtherFreezeEntry = (columns: ExportConfig['leadingColumns'], editingIndex: number | null) =>
-  columns?.some((column, index) => column.type === 'freeze' && index !== editingIndex) ?? false;
+export const hasOtherFreezeEntry = (columns: ExportColumn[], editingIndex: number | null) =>
+  columns.some((column, index) => column.type === 'freeze' && index !== editingIndex);
 
 export const createLeadingColumnDraft = (column?: ExportLeadingColumn): LeadingColumnDraft => column
   ? {
@@ -95,15 +94,9 @@ const withDescription = (description: string | undefined) => {
   return text ? { description: text } : {};
 };
 
-// Replace the column at index, or add a new column.
-export const saveLeadingColumn = (
-  columns: ExportConfig['leadingColumns'],
-  draft: LeadingColumnDraft,
-  index: number | null,
-  description: string,
-): NonNullable<ExportConfig['leadingColumns']> => {
+export const buildLeadingColumn = (draft: LeadingColumnDraft, description: string): ExportLeadingColumn => {
   const header = draft.header;
-  const column: ExportLeadingColumn = draft.type === 'people display'
+  return draft.type === 'people display'
     ? {
       ...withDescription(description),
       type: 'people display',
@@ -117,27 +110,9 @@ export const saveLeadingColumn = (
     : draft.type === 'freeze'
       ? { ...withDescription(description), type: 'freeze' }
       : { ...withDescription(description), type: draft.type, ...(header ? { header } : {}) };
-  const next = [...(columns ?? [defaultExportEntry])];
-  if (index !== null) {
-    next[index] = column;
-  } else {
-    // Add History last. Add other columns before the freeze entry and History, beside the person IDs.
-    const insertIndex = next.findIndex(item => item.type === 'freeze' || item.type === 'history');
-    next.splice(insertIndex === -1 || column.type === 'history' ? next.length : insertIndex, 0, column);
-  }
-  return next;
 };
 
-interface ExportLeadingColumnListProps {
-  // undefined uses the default columns.
-  columns: ExportConfig['leadingColumns'];
-  headerAction?: ReactNode;
-  onEdit: (index: number) => void;
-  onDuplicate: (index: number) => void;
-  onChange: (columns: NonNullable<ExportConfig['leadingColumns']>) => void;
-}
-
-function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
+export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
   const { t } = useI18n();
   const typeLabels = useTypeLabels();
   return (
@@ -155,34 +130,6 @@ function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
         </div>
       ))}
     </div>
-  );
-}
-
-export function ExportLeadingColumnList({ columns, headerAction, onEdit, onDuplicate, onChange }: ExportLeadingColumnListProps) {
-  const { t } = useI18n();
-  const items = columns ?? [defaultExportEntry];
-  const defaults = getDefaultLeadingColumns(columns);
-  return (
-    <DraggableCardList
-      title={t("Leading Columns")}
-      headerAction={headerAction}
-      items={items}
-      emptyMessage={t("The workbook starts with the date columns.")}
-      isEditable={column => column.type !== 'defaults'}
-      isDuplicable={column => column.type !== 'freeze'}
-      onEdit={onEdit}
-      onDuplicate={onDuplicate}
-      onDelete={index => onChange(items.filter((_, columnIndex) => columnIndex !== index))}
-      onReorder={onChange}
-      renderContent={column => column.type === 'defaults' ? (
-        <ExportDefaultsCard
-          summary={t("Adds person IDs and, when available, history. An explicit Freeze entry controls which columns stay visible.")}
-          entries={defaults}
-          renderEntry={entry => <LeadingColumnSummary column={entry} />}
-          onExpand={() => onChange(items.flatMap(item => item.type === 'defaults' ? defaults.map(entry => ({ ...entry })) : [item]))}
-        />
-      ) : <LeadingColumnSummary column={column} />}
-    />
   );
 }
 

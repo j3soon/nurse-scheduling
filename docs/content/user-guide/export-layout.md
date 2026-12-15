@@ -16,10 +16,9 @@ requested and unmet shifts and includes counts for its shift types.
 
 ## Customize the layout
 
-- **Leading Columns** sets the columns before the dates.
+- **Columns** orders person information, the Dates block, and per-person count columns.
 - **Shift Display** changes visible assignments in a prettified workbook.
 - **Style** changes selected cells, rows, columns, or history areas.
-- **Extra Column** adds a per-person count over selected dates and shifts.
 - **Extra Row** adds a per-date count over selected people and shifts.
 
 Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
@@ -30,21 +29,21 @@ appears in the editor and the Schedule Spec YAML, but not in the workbook.
 
 By default, the workbook shows person IDs and, when any person has history, a
 **History** column. The person IDs stay visible while you scroll the dates.
-**Leading Columns** then shows one **Defaults** entry. Select **Expand** on it
-to list the person ID, **Freeze**, and **History** entries, so you can change
-them. Select **Add** in the **Leading Columns** header to add a
-**People Display** column, such as a role or team.
+**Columns** starts with one **Defaults** entry. Select **Expand** to list
+Person ID, **Freeze**, **History**, **Dates**, and **Default Counts**. Select
+**Add Column** to add person information, such as a **People Display** column
+for a role or team. Select **Add Count Column** to add a total for each person.
 Each rule selects people or groups and sets the text to display. Select
 **Choose People** to show the people list of a rule. Drag a rule to change
 its order. Later rules override earlier rules, so put an `ALL` rule first as
 the fallback. People without a matching rule show a blank cell.
 
-Drag leading columns into any order. You can repeat or remove Person ID,
-People Display, and History columns. Delete every **History** entry to hide
-history. Delete **Defaults** to remove all the columns it provides. The
-columns before **Freeze** stay visible while you scroll the dates. A layout
-can have one explicit **Freeze** entry, which replaces the freeze in
-**Defaults**. With no freeze entry, no column stays visible.
+Drag entries into workbook order. You can repeat or remove Person ID,
+People Display, and History columns. All dates stay together in one block.
+You can move other columns before or after it, but not between dates.
+Deleting **Defaults** leaves the Dates block in place. Columns before
+**Freeze** stay visible while you scroll. One explicit **Freeze** entry
+replaces the freeze in **Defaults**. Without Freeze, no column stays visible.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
@@ -127,7 +126,7 @@ default layout has no alert rules.
 
 ### Counts that update when you edit the workbook
 
-Add an **Extra Column** or **Extra Row**. Select the labels to count or enter
+Add a **Count Column** or an **Extra Row**. Select the labels to count or enter
 one display value per line. Selecting a label adds its line. Selecting it
 again removes that line.
 Choose the dates or people to include and turn on **Prettify XLSX**. Every
@@ -143,7 +142,11 @@ total. Default request details appear on the **Request Review** worksheet.
 
 ```yaml
 export:
-  extraColumns:
+  columns:
+    - {type: person id}
+    - {type: freeze}
+    - {type: history}
+    - {type: dates}
     - type: count
       header: Days off
       countDisplayValues: ['']
@@ -157,34 +160,36 @@ export:
 
 ### Defaults and reset
 
-All five sections start with one **Defaults** entry each. The workbook
+All four sections start with one **Defaults** entry each. The workbook
 generates their contents from the current Schedule Spec. Select **Add Export Rule** to add a
 custom entry, then move it before or after **Defaults**. Put a custom style
 after **Defaults** to override a property set by a default style.
 
 Select **Show Entries** on a **Defaults** entry to list the entries that it
 generates now. Select **Expand** to replace it with those entries, so you can
-edit, move, or delete each one. Expanded entries stay as they are when people,
-dates, or shift types change later. Remove **Defaults** to use only your own
-entries in that section. Select **Add Defaults** in the section header to
-restore it.
+edit, move, or delete individual entries. Under Columns, **Default Counts**
+still updates as the Schedule Spec changes. Expand that entry too to edit
+individual counts. Remove **Defaults** to use your own entries instead.
+**Add Defaults** restores it when available.
 
 Select **Reset** in a section header to replace that section's entries with its
 defaults. The button appears when the section differs from its defaults.
 Select **Undo** to restore the replaced entries.
 
 Renaming or deleting people, dates, or shifts updates references in custom
-entries. For example, an **Extra Column** can count one shift across `ALL`
+entries. For example, a **Count Column** can count one shift across `ALL`
 dates for each person.
 
-Omit `export` to use the default layout. Omit any of its five lists to use
-that section's defaults. In a custom list, place one `type: defaults` entry at
-any position to include the defaults there. Set a list to `[]` to leave that
-section empty.
+Omit `export` or a list to use its defaults. A custom list can contain one
+`type: defaults` entry. Set other lists to `[]` to disable them. The `columns`
+list needs exactly one Dates block, either `type: dates` or the block supplied
+by `type: defaults`. Older `leadingColumns` and `extraColumns` lists retain
+their order around the Dates block. Editing Columns saves that layout as one
+`columns` list.
 
 ```yaml
 export:
-  leadingColumns:
+  columns:
     - {type: person id, header: 人員}
     - type: people display
       header: 身分
@@ -193,6 +198,8 @@ export:
         - {people: [Senior], displayValue: 資深}
     - {type: freeze}
     - {type: history}
+    - {type: dates}
+    - {type: default counts}
   shiftDisplay:
     - shiftTypes: [Evening]
       displayValue: E
@@ -201,7 +208,6 @@ export:
   formatting:
     - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: "#fef9c3"}
     - {type: defaults}
-  extraColumns: [{type: defaults}]
   extraRows: [{type: defaults}]
 ```
 

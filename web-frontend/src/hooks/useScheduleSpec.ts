@@ -24,7 +24,7 @@ import { migrateExportCounts } from '@/compat/exportCounts';
 import { dropExportNotes, hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
-import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
+import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
 import { isReservedKeyword, API_VERSION, ALL, OFF } from '@/utils/keywords';
 import { hasNonAsciiDateDigits, isDateSelectorShape } from '@/utils/calendar';
@@ -958,6 +958,27 @@ export function useScheduleSpecInternal() {
         leadingColumns: validateLeadingColumnsForImport(newState.export.leadingColumns, newState, t),
       };
     }
+    if (newState.export?.columns !== undefined) {
+      const exportConfig = newState.export;
+      const columns = exportConfig.columns;
+      if (!Array.isArray(columns) || exportConfig.leadingColumns !== undefined || exportConfig.extraColumns !== undefined) {
+        throw new Error(t("Use a Columns list without Leading Columns or Extra Columns."));
+      }
+      const types = columns.map(column => column?.type);
+      const countType = (type: string) => types.filter(value => value === type).length;
+      if (countType('dates') + countType('defaults') !== 1 || countType('freeze') > 1
+        || countType('default counts') + countType('defaults') > 1) {
+        throw new Error(t("Columns needs one Dates block and at most one Freeze and one set of default counts."));
+      }
+      exportConfig.columns = columns.flatMap<ExportColumn>(column => {
+        if (column?.type === 'count') return [column];
+        if (column?.type === 'dates' || column?.type === 'default counts' || column?.type === 'defaults') {
+          if (Object.keys(column).length !== 1) throw new Error(t("Invalid Columns entry."));
+          return [column];
+        }
+        return validateLeadingColumnsForImport([column], newState, t);
+      });
+    }
     newState.export?.formatting?.forEach((rule, ruleIndex) => {
       if ('displayValues' in rule) {
         const path = `export.formatting[${ruleIndex}]`;
@@ -1002,9 +1023,10 @@ export function useScheduleSpecInternal() {
         delete rule.countDisplayValues;
       }
     };
-    newState.export?.extraColumns?.forEach((rule, ruleIndex) => {
-      if (rule.type === 'defaults') return;
-      const path = `export.extraColumns[${ruleIndex}]`;
+    const columnKey = newState.export?.columns ? 'columns' : 'extraColumns';
+    newState.export?.[columnKey]?.forEach((rule, ruleIndex) => {
+      if (rule.type !== 'count') return;
+      const path = `export.${columnKey}[${ruleIndex}]`;
       normalizeCountTarget(rule, path);
       if (rule.countShiftTypeCoefficients) {
         rule.countShiftTypeCoefficients = rule.countShiftTypeCoefficients.map(([id, coefficient]) => [

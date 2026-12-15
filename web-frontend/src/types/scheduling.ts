@@ -152,7 +152,10 @@ export type ExportLeadingColumn =
   // Freeze the columns listed before this entry while the dates scroll.
   | { description?: string; type: 'freeze' };
 
+export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | { type: 'dates' | 'default counts'; description?: never };
+
 export interface ExportConfig {
+  columns?: ExportColumn[];
   shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
   // Omit to show person IDs and, when any person has history, a History column.
   leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];

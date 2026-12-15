@@ -44,6 +44,14 @@ describe('workbookPersonIdColumns', () => {
     expect(workbookPersonIdColumns(stateWith(false), true)).toEqual([0, 2]);
   });
 
+  it('locates person IDs after dates, the gutter, and generated counts', () => {
+    const state = stateWith(false);
+    state.dates.range = { startDate: new Date('2026-01-01'), endDate: new Date('2026-01-02') };
+    const count = { type: 'count' as const, header: 'Days', countDisplayValues: ['D'], countDates: ['ALL'] };
+    state.export = { columns: [count, { type: 'freeze' }, { type: 'dates' }, { type: 'default counts' }, { type: 'person id' }] };
+    expect(workbookPersonIdColumns(state, true, [count, count])).toEqual([6]);
+  });
+
   it('uses column A without prettify or listed leading columns', () => {
     expect(workbookPersonIdColumns(stateWith(true), false)).toEqual([0]);
     expect(workbookPersonIdColumns(createDefaultState(), true)).toEqual([0]);
