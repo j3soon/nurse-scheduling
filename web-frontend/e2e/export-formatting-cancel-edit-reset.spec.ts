@@ -53,7 +53,8 @@ test('canceling export layout style edits restores persisted rule values on reop
   await expect(page.getByText('Background: #00ff00')).toBeVisible();
   await expect(page.getByText('Bottom Border: #0000ff')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  const styleCard = page.locator('[draggable="true"]').filter({ hasText: 'Background: #00ff00' });
+  await styleCard.getByRole('button', { name: 'Edit' }).click();
   await page.getByTitle('Enter background color in hex').fill('#ff0000');
   await page.getByTitle('Enter bottom border color in hex').fill('#ffff00');
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -62,7 +63,7 @@ test('canceling export layout style edits restores persisted rule values on reop
   await expect(page.getByText('Bottom Border: #0000ff')).toBeVisible();
   await expect(page.getByText('Background: #ff0000')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await styleCard.getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByTitle('Enter background color in hex')).toHaveValue('#00ff00');
   await expect(page.getByTitle('Enter bottom border color in hex')).toHaveValue('#0000ff');
 });

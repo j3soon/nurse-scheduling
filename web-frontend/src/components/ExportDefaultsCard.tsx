@@ -25,18 +25,19 @@ import { FiChevronDown, FiChevronUp, FiMaximize2 } from 'react-icons/fi';
 import { useI18n } from '@/i18n/I18nProvider';
 
 interface ExportDefaultsCardProps<T> {
+  title?: string;
   summary: string;
   entries: T[];
   renderEntry: (entry: T) => ReactNode;
   onExpand: () => void;
 }
 
-export function ExportDefaultsCard<T>({ summary, entries, renderEntry, onExpand }: ExportDefaultsCardProps<T>) {
+export function ExportDefaultsCard<T>({ title, summary, entries, renderEntry, onExpand }: ExportDefaultsCardProps<T>) {
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   return (
     <div className="space-y-2">
-      <h4 className="font-medium text-gray-900">{t("Defaults")}</h4>
+      <h4 className="font-medium text-gray-900">{title ?? t("Defaults")}</h4>
       <p className="text-sm text-gray-600">{summary}</p>
       <div className="flex flex-wrap items-center gap-x-4 text-sm font-medium">
         <button
@@ -50,7 +51,7 @@ export function ExportDefaultsCard<T>({ summary, entries, renderEntry, onExpand 
         </button>
         <button
           type="button"
-          title={t("Replace Defaults with these entries so you can edit them.")}
+          title={t("Replace this card with the entries it generates so you can edit them.")}
           onClick={onExpand}
           className="flex min-h-11 items-center gap-1 text-blue-700 hover:text-blue-900 sm:min-h-0"
         >

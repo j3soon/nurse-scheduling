@@ -37,15 +37,20 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.goto('/save-and-load');
   await expect(page.locator('pre')).not.toContainText('export:');
   await page.goto('/export-layout');
-  // Every export layout section shows one Defaults entry.
-  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
+  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
   const columns = page.locator('div.bg-white').filter({
     has: page.getByRole('heading', { name: 'Columns', exact: true }),
   });
-  await columns.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(columns.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(0);
-  await columns.getByRole('button', { name: 'Add Defaults', exact: true }).click();
-  await expect(columns.getByRole('heading', { name: 'Defaults', exact: true })).toBeVisible();
+  const defaultCounts = columns.getByRole('heading', { name: 'Default Counts', exact: true });
+  const defaultCountsCard = columns.locator('[draggable="true"]').filter({
+    has: page.getByRole('heading', { name: 'Default Counts', exact: true }),
+  });
+  await defaultCountsCard.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(defaultCounts).toHaveCount(0);
+  await expect(columns.getByText('Person ID', { exact: true })).toBeVisible();
+  await expect(columns.getByText('Dates', { exact: true })).toBeVisible();
+  await columns.getByRole('button', { name: 'Add Default Counts', exact: true }).click();
+  await expect(defaultCounts).toBeVisible();
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
   await page.getByRole('checkbox', { name: 'P1', exact: true }).check();
@@ -85,7 +90,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
       expect.objectContaining({ type: 'cell', backgroundColor: '#00ff00', description: 'Draft after reorder' }),
       { type: 'defaults' },
     ],
-    extraColumns: [{ type: 'defaults' }],
+    columns: [{ type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'default counts' }],
     extraRows: [{ type: 'defaults' }],
   });
 
@@ -96,7 +101,8 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toHaveCount(0);
   await page.getByRole('button', { name: 'Optimize and Download' }).click();
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toBeVisible();
-  expect(submittedBody.match(/type: defaults/g)).toHaveLength(3);
+  expect(submittedBody.match(/type: defaults/g)).toHaveLength(2);
+  expect(submittedBody).toContain('type: default counts');
   expect(submittedBody).toMatch(/backgroundColor:[^\n]*00ff00[\s\S]*type: defaults/);
   expect(submittedBody).toContain('backgroundColor');
   expect(submittedBody).toContain('00ff00');

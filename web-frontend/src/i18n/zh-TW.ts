@@ -23,6 +23,7 @@ import type { Catalog } from './messages';
 // Taiwan terminology: 排班設定 is input, 班表 is output.
 export const zhTW: Catalog = {
   "Add Defaults": "新增預設項目",
+  "Add Default Counts": "新增預設計數欄",
   "AI Assistant": "AI 助理",
   "Convert assistant prose for display. Saved and exported messages keep the original text.": "轉換助理回覆的顯示文字。儲存及匯出的訊息保留原文。",
   "Convert to Taiwan Traditional Chinese": "自動轉換為臺灣繁體中文",
@@ -31,7 +32,7 @@ export const zhTW: Catalog = {
   "Show Entries ({value0})": "顯示項目（{value0}）",
   "Hide Entries": "隱藏項目",
   "Expand": "展開",
-  "Replace Defaults with these entries so you can edit them.": "以這些項目取代預設項目，以便編輯。",
+  "Replace this card with the entries it generates so you can edit them.": "以此卡片產生的項目取代卡片，以便個別編輯。",
   "Download YAML": "下載 YAML",
   "Copy failed. Select the YAML to copy it.": "複製失敗。請選取 YAML 後複製。",
   "Copy YAML": "複製 YAML",

@@ -116,15 +116,17 @@ export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }
   const { t } = useI18n();
   const typeLabels = useTypeLabels();
   return (
-    <div className="text-sm text-gray-700 space-y-1">
+    <div className="text-sm text-gray-700">
       {column.description && <h4 className="font-medium text-gray-900 mb-3">{column.description}</h4>}
       <div>
         <span className="font-medium">{typeLabels[column.type]}</span>
         {column.type !== 'freeze' && column.header ? <> · {column.header}</> : null}
       </div>
-      {column.type === 'freeze' && <div className="text-gray-600">{t("Columns above stay visible while you scroll the dates.")}</div>}
+      {column.type === 'freeze' && (
+        <p className="mt-1 text-xs text-gray-600">{t("Columns above stay visible while you scroll the dates.")}</p>
+      )}
       {column.type === 'people display' && column.peopleDisplay.map((rule, index) => (
-        <div key={index} className="break-words">
+        <div key={index} className="mt-1 break-words">
           {rule.people.join(', ')} → <span className="font-medium whitespace-pre-wrap">{rule.displayValue}</span>
           {rule.description && <span className="text-gray-500"> · {rule.description}</span>}
         </div>

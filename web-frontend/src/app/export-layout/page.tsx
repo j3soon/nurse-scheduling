@@ -73,6 +73,9 @@ type RuleKind = 'leading column' | 'style' | 'extra column' | 'extra row' | 'shi
 const isColumnKind = (kind: RuleKind) => kind === 'leading column' || kind === 'extra column';
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
+const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
+const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts';
+const DEFAULT_COLUMNS = expandColumnDefaults([defaultExportEntry]);
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
 
@@ -254,7 +257,7 @@ export default function ExportFormattingPage() {
   useTabSwitchWarning(isFormVisible);
 
   const formattingRules = effectiveExportData.formatting || [];
-  const columns = readExportColumns(effectiveExportData);
+  const columns = expandColumnDefaults(readExportColumns(effectiveExportData));
   const extraRows = effectiveExportData.extraRows || [];
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
@@ -281,10 +284,7 @@ export default function ExportFormattingPage() {
   };
 
   const deleteColumn = (index: number) => {
-    updateColumns(columns.flatMap((column, i): ExportColumn[] => {
-      if (i !== index) return [column];
-      return column.type === 'defaults' ? [{ type: 'dates' }] : [];
-    }));
+    if (canDeleteColumn(columns[index])) updateColumns(columns.filter((_, i) => i !== index));
   };
 
   const deleteExtraRow = (index: number) => {
@@ -299,7 +299,7 @@ export default function ExportFormattingPage() {
 
   const duplicateColumn = (index: number) => {
     const column = columns[index];
-    if (column.type !== 'count' && !isPersonColumn(column)) return;
+    if (!canDuplicateColumn(column)) return;
     const next = duplicateEntryWithCopiedDescription(columns, index, 'export column');
     if (next) updateColumns(next);
   };
@@ -326,8 +326,9 @@ export default function ExportFormattingPage() {
 
   const renderAddDefaults = (
     entries: object[],
-    onAdd: () => void
-  ) => entries.some(entry => 'type' in entry && entry.type === 'defaults') ? null : (
+    onAdd: () => void,
+    type: 'defaults' | 'default counts' = 'defaults',
+  ) => entries.some(entry => 'type' in entry && entry.type === type) ? null : (
     <button
       type="button"
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -337,7 +338,7 @@ export default function ExportFormattingPage() {
       }}
     >
       <FiPlus aria-hidden="true" />
-      {t("Add Defaults")}
+      {type === 'default counts' ? t("Add Default Counts") : t("Add Defaults")}
     </button>
   );
 
@@ -355,7 +356,8 @@ export default function ExportFormattingPage() {
   };
 
   const renderReset = (title: string, section: keyof typeof sectionDefaults) => (section === 'columns'
-    ? columns.length === 1 && columns[0].type === 'defaults'
+    ? columns.length === DEFAULT_COLUMNS.length
+      && columns.every((column, index) => column.type === DEFAULT_COLUMNS[index].type && Object.keys(column).length === 1)
     : usesExportSectionDefaults(effectiveExportData, section)) ? null : (
     <button
       type="button"
@@ -581,8 +583,9 @@ export default function ExportFormattingPage() {
     update(entries.flatMap(entry => 'type' in entry && entry.type === 'defaults' ? generated : [entry]));
   };
 
-  const renderDefaults = <T,>(generated: T[], renderEntry: (entry: T) => ReactNode, onExpand: () => void) => (
+  const renderDefaults = <T,>(generated: T[], renderEntry: (entry: T) => ReactNode, onExpand: () => void, title?: string) => (
     <ExportDefaultsCard
+      title={title}
       summary={t("Generated from the current Schedule Spec when you export.")}
       entries={generated}
       renderEntry={renderEntry}
@@ -1881,41 +1884,33 @@ export default function ExportFormattingPage() {
             <div className="flex flex-wrap items-center gap-3">
               {renderAddEntry('leading column', t("Column"), true)}
               {renderAddEntry('extra column', t("Count Column"), true)}
-              {!columns.some(column => column.type === 'default counts') && renderAddDefaults(columns,
-                () => updateColumns(columns.map(column => column.type === 'dates' ? defaultExportEntry : column)))}
+              {renderAddDefaults(columns, () => updateColumns([...columns, { type: 'default counts' }]), 'default counts')}
               {renderReset(t("Columns"), 'columns')}
             </div>
           )}
           emptyMessage={t("All dates stay together in one block.")}
-          isEditable={column => column.type === 'count' || isPersonColumn(column)}
-          isDuplicable={column => column.type !== 'freeze'}
-          isDeletable={column => column.type !== 'dates'}
+          isEditable={column => column.type === 'count' || (isPersonColumn(column) && column.type !== 'freeze')}
+          isDuplicable={canDuplicateColumn}
+          isDeletable={canDeleteColumn}
           onEdit={index => columns[index].type === 'count' ? handleStartEditExtraColumn(index) : handleStartEditLeadingColumn(index)}
           onDelete={deleteColumn}
           onDuplicate={duplicateColumn}
           onReorder={updateColumns}
           renderContent={column => {
-            const renderColumn = (entry: ExportColumn) => entry.type === 'count'
-              ? renderExtraColumnContent(entry)
-              : isPersonColumn(entry) ? <LeadingColumnSummary column={entry} />
-                : entry.type === 'dates' ? (
-                  <div className="text-sm text-gray-700">
-                    <div className="font-medium">{t("Dates")}</div>
-                    <div>{t("All dates stay together in one block.")}</div>
-                  </div>
-                ) : <div className="text-sm font-medium">{t("Default Counts")}</div>;
-            if (column.type === 'defaults') {
-              const expanded = expandColumnDefaults(columns);
-              const defaults = expandColumnDefaults([column, ...columns.filter(entry => entry.type === 'freeze')])
-                .filter(entry => entry.type !== 'freeze' || !columns.some(item => item.type === 'freeze'));
-              return renderDefaults(defaults, renderColumn, () => updateColumns(expanded));
-            }
             if (column.type === 'default counts') {
               return renderDefaults(generatedDefaults.extraColumns, renderExtraColumnContent, () => updateColumns(
                 columns.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraColumns : [entry]),
-              ));
+              ), t("Default Counts"));
             }
-            return renderColumn(column);
+            if (column.type === 'count') return renderExtraColumnContent(column);
+            if (isPersonColumn(column)) return <LeadingColumnSummary column={column} />;
+            if (column.type === 'dates') return (
+              <div className="text-sm text-gray-700">
+                <div className="font-medium">{t("Dates")}</div>
+                <div>{t("All dates stay together in one block.")}</div>
+              </div>
+            );
+            return null;
           }}
         />
         <DraggableCardList

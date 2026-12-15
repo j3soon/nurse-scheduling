@@ -20,6 +20,7 @@
 
 export const en = {
   "Add Defaults": "Add Defaults",
+  "Add Default Counts": "Add Default Counts",
   "AI Assistant": "AI Assistant",
   "Convert assistant prose for display. Saved and exported messages keep the original text.": "Convert assistant prose for display. Saved and exported messages keep the original text.",
   "Convert to Taiwan Traditional Chinese": "Convert to Taiwan Traditional Chinese",
@@ -28,7 +29,7 @@ export const en = {
   "Show Entries ({value0})": "Show Entries ({value0})",
   "Hide Entries": "Hide Entries",
   "Expand": "Expand",
-  "Replace Defaults with these entries so you can edit them.": "Replace Defaults with these entries so you can edit them.",
+  "Replace this card with the entries it generates so you can edit them.": "Replace this card with the entries it generates so you can edit them.",
   "Download YAML": "Download YAML",
   "Copy failed. Select the YAML to copy it.": "Copy failed. Select the YAML to copy it.",
   "Copy YAML": "Copy YAML",

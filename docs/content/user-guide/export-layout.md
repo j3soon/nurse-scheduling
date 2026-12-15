@@ -29,21 +29,20 @@ appears in the editor and the Schedule Spec YAML, but not in the workbook.
 
 By default, the workbook shows person IDs and, when any person has history, a
 **History** column. The person IDs stay visible while you scroll the dates.
-**Columns** starts with one **Defaults** entry. Select **Expand** to list
-Person ID, **Freeze**, **History**, **Dates**, and **Default Counts**. Select
-**Add Column** to add person information, such as a **People Display** column
-for a role or team. Select **Add Count Column** to add a total for each person.
+**Columns** starts with **Person ID**, **Freeze**, **History**, **Dates**,
+and **Default Counts**. Select **Add Column** to add person information,
+such as a **People Display** column for a role or team. Select **Add Count
+Column** to add a total for each person.
 Each rule selects people or groups and sets the text to display. Select
 **Choose People** to show the people list of a rule. Drag a rule to change
 its order. Later rules override earlier rules, so put an `ALL` rule first as
 the fallback. People without a matching rule show a blank cell.
 
-Drag entries into workbook order. You can repeat or remove Person ID,
-People Display, and History columns. All dates stay together in one block.
-You can move other columns before or after it, but not between dates.
-Deleting **Defaults** leaves the Dates block in place. Columns before
-**Freeze** stay visible while you scroll. One explicit **Freeze** entry
-replaces the freeze in **Defaults**. Without Freeze, no column stays visible.
+Drag entries into workbook order. You can edit the Person ID and History
+headers, and delete History if you do not need it. All dates stay together
+in one block. You can move other columns before or after it, but not between
+dates. Columns before **Freeze** stay visible while you scroll. Move Freeze
+to the top of the list if you do not want to freeze any columns.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
@@ -160,17 +159,15 @@ export:
 
 ### Defaults and reset
 
-All four sections start with one **Defaults** entry each. The workbook
-generates their contents from the current Schedule Spec. Select **Add Export Rule** to add a
-custom entry, then move it before or after **Defaults**. Put a custom style
-after **Defaults** to override a property set by a default style.
+The workbook generates **Default Counts** in Columns and **Defaults** in
+the other sections from the current Schedule Spec. Put a custom style after
+**Defaults** to override a property set by a default style.
 
-Select **Show Entries** on a **Defaults** entry to list the entries that it
-generates now. Select **Expand** to replace it with those entries, so you can
-edit, move, or delete individual entries. Under Columns, **Default Counts**
-still updates as the Schedule Spec changes. Expand that entry too to edit
-individual counts. Remove **Defaults** to use your own entries instead.
-**Add Defaults** restores it when available.
+Select **Show Entries** to see which entries a card generates. Select
+**Expand** to replace the card with individual entries you can edit, move, or
+delete. Delete the card to remove all entries it generates. **Add Default
+Counts** restores the generated counts without changing other columns. In
+the other sections use **Add Defaults**.
 
 Select **Reset** in a section header to replace that section's entries with its
 defaults. The button appears when the section differs from its defaults.
