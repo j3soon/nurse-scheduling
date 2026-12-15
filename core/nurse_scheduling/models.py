@@ -1160,7 +1160,6 @@ def _compile_export(data, people_map, shift_map, date_map):
                 [item.id for item in data.shiftTypes.items],
                 [group.id for group in data.shiftTypes.groups],
                 {group.id for group in data.dates.groups},
-                date_header_fills=any(getattr(rule, "displayValues", None) for rule in export.formatting),
                 display_values_by_id={
                     key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
                 },

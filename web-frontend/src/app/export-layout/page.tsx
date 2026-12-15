@@ -566,7 +566,7 @@ export default function ExportFormattingPage() {
       ? [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })]
       : [];
   });
-  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, formattingRules, effectiveExportData.shiftDisplay);
+  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, effectiveExportData.shiftDisplay);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends object,>(

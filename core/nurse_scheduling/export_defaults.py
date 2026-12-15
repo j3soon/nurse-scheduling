@@ -29,15 +29,9 @@ def generate_export_defaults(
     shift_group_ids: list[str],
     date_groups: set[str],
     *,
-    date_header_fills: bool = False,
     display_values_by_id: dict[str, list[str]] | None = None,
 ) -> dict:
-    """Build workbook defaults from the current Schedule Spec entities.
-
-    With assignment colors, weekend and holiday fills mark only the date headers,
-    so they do not hide or compete with the assignment colors.
-    """
-    date_fill_type = "date header" if date_header_fills else "column"
+    """Build workbook defaults from the current Schedule Spec entities."""
     selector = {"people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"]}
     request = {"requestShape": ["person-item-to-date-item"]}
     formatting = [
@@ -55,11 +49,10 @@ def generate_export_defaults(
         },
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},
-        {"type": date_fill_type, "dates": ["SATURDAY", "SUNDAY"], "backgroundColor": "#dbeafe"},
-        {"type": "column", "dates": ["SATURDAY"], "rightBorderColor": "#9ca3af"},
     ]
     if "FREEDAY" in date_groups:
-        formatting.append({"type": date_fill_type, "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
+        formatting.append({"type": "date header", "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
+    formatting.append({"type": "column", "dates": ["FRIDAY", "SUNDAY"], "rightBorderColor": "#9ca3af"})
     values = display_values_by_id or {"OFF": [""]}
     off_values = values["OFF"]
     columns = [

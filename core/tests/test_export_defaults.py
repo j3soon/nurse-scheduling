@@ -35,7 +35,6 @@ def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
             case["shiftTypeIds"],
             case["shiftGroupIds"],
             set(case["dateGroups"]),
-            date_header_fills=case["dateHeaderFills"],
         )
         == case["expected"]
     )

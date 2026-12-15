@@ -653,6 +653,7 @@ def test_leading_columns_show_people_display_values_and_listed_history(tmp_path)
     assert sheet.print_area == "'Sheet1'!$A$1:$E$7"
     assert sheet["C3"].fill.start_color.rgb == "FFFFFF00"
     assert sheet["E1"].font.color.rgb == "FFFF0000"
+    assert sheet["E2"].font.color.rgb == "FFFF0000"
     assert (sheet["A6"].value, sheet["D6"].value) == ("Score", 0)
     assert sheet.column_dimensions["B"].width == len("Senior") + 2
     assert all(sheet.cell(3, col).border.right.style for col in (1, 2, 3))
@@ -709,6 +710,7 @@ def test_leading_columns_repeat_and_move_person_id_and_history_columns():
 
     assert filled_columns(4, "FFFFFF00") == [2, 4]
     assert filled_columns(1, "FF00FF00") == [3, 5]
+    assert filled_columns(2, "FF00FF00") == [3, 5]
     assert filled_columns(3, "FF0000FF") == [3, 5]
     assert sheet.column_dimensions["B"].width == sheet.column_dimensions["D"].width == 10
 
@@ -798,6 +800,7 @@ DISPLAY_VALUE_SPEC = """
 apiVersion: alpha
 dates:
   range: {startDate: 2025-01-03, endDate: 2025-01-04}
+  groups: [{id: FREEDAY, members: ["2025-01-03"]}]
 people:
   items: [{id: P1}, {id: P2}, {id: P3}]
 shiftTypes:
@@ -859,23 +862,44 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
         (7, "B5:C5", 'EXACT(B5,"D")', "FFFEF9C3", None),
     ]
     assert sheet["B4"].fill.start_color.rgb == "FFEEEEEE"
-    # Default weekend fills move to the date headers when assignment colors exist.
-    assert sheet["C1"].fill.start_color.rgb == "FFDBEAFE"
+    assert sheet["B1"].fill.start_color.rgb == "FFDCFCE7"
+    assert sheet["B2"].fill.start_color.rgb == "FFDCFCE7"
+    assert sheet["B3"].fill.fill_type is None
+    assert sheet["B3"].border.right.color.rgb == "FF9CA3AF"
     assert sheet["C3"].fill.fill_type is None
-    assert sheet["B1"].fill.fill_type is None
+    assert sheet["C1"].fill.fill_type is None
     workbook.close()
 
 
-def test_default_weekend_fills_stay_on_columns_without_display_value_rules():
-    spec = DISPLAY_VALUE_SPEC.split("    - {type: cell")[0]
-    solution = {(day, shift, person): 0 for day in range(2) for shift in range(2) for person in range(3)}
-    pretty = schedule(spec.encode(), forced_solution=solution, prettify=True)
+def test_date_style_defaults_fill_freeday_headers_and_border_the_weekend():
+    spec = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-03, endDate: 2025-01-06}
+  groups: [{id: FREEDAY, members: ["2025-01-04"]}]
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+"""
+    pretty = schedule(spec, forced_solution={(day, 0, 0): 0 for day in range(4)}, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
     workbook = load_workbook(output)
     sheet = workbook.active
-    assert sheet["C3"].fill.start_color.rgb == "FFDBEAFE"
-    assert not list(sheet.conditional_formatting)
+
+    # Saturday is the only FREEDAY. The borders enclose the weekend independently of that group.
+    for row in (1, 2, 3):
+        dates = sheet[row][1:5]
+        assert [cell.column_letter for cell in dates if cell.fill.start_color.rgb == "FFDCFCE7"] == (
+            ["C"] if row < 3 else []
+        )
+        assert [
+            cell.column_letter
+            for cell in dates
+            if (right := cell.border.right) and right.color is not None and right.color.rgb == "FF9CA3AF"
+        ] == ["B", "D"]
     workbook.close()
 
 
@@ -1629,7 +1653,8 @@ export:
     assert labels[footer - 3 : footer] == ["N Count", "WORK Count", "People off"]
     assert sheet.cell(footer, 2).value == "=COUNTBLANK(B3:B4)"
     assert sheet["B3"].fill.fgColor.rgb == "FFEDE9FE"
-    assert sheet["C3"].fill.fgColor.rgb == "FFDCFCE7"
+    assert sheet["C1"].fill.fgColor.rgb == "FFDCFCE7"
+    assert sheet["C3"].fill.fill_type is None
 
 
 def test_prettify_off_request_markings_and_workday_freeday_headers():

@@ -316,25 +316,27 @@ def _build_custom_export_style_info(
         elif rule.type == "date header":
             for d in target_dates:
                 col_idx = first_date_col + d
-                set_style(
-                    0,
-                    col_idx,
-                    rule.backgroundColor,
-                    rule.bottomBorderColor,
-                    rule.rightBorderColor,
-                    rule.fontColor,
-                )
+                for row_idx in range(n_leading_rows):
+                    set_style(
+                        row_idx,
+                        col_idx,
+                        rule.backgroundColor,
+                        rule.bottomBorderColor,
+                        rule.rightBorderColor,
+                        rule.fontColor,
+                    )
 
         elif rule.type == "history header":
             for col_idx in history_cols:
-                set_style(
-                    0,
-                    col_idx,
-                    rule.backgroundColor,
-                    rule.bottomBorderColor,
-                    rule.rightBorderColor,
-                    rule.fontColor,
-                )
+                for row_idx in range(n_leading_rows):
+                    set_style(
+                        row_idx,
+                        col_idx,
+                        rule.backgroundColor,
+                        rule.bottomBorderColor,
+                        rule.rightBorderColor,
+                        rule.fontColor,
+                    )
 
         elif rule.type == "cell":
             if rule.when:

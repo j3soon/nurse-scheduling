@@ -22,7 +22,6 @@
 - shiftTypeIds: []
   shiftGroupIds: []
   dateGroups: []
-  dateHeaderFills: false
   expected:
     formatting:
     - type: cell
@@ -47,10 +46,7 @@
       people: [ALL]
       backgroundColor: '#fefce8'
     - type: column
-      dates: [SATURDAY, SUNDAY]
-      backgroundColor: '#dbeafe'
-    - type: column
-      dates: [SATURDAY]
+      dates: [FRIDAY, SUNDAY]
       rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count
@@ -71,7 +67,6 @@
 - shiftTypeIds: [D]
   shiftGroupIds: []
   dateGroups: [FREEDAY]
-  dateHeaderFills: false
   expected:
     formatting:
     - type: cell
@@ -95,15 +90,12 @@
     - type: history
       people: [ALL]
       backgroundColor: '#fefce8'
-    - type: column
-      dates: [SATURDAY, SUNDAY]
-      backgroundColor: '#dbeafe'
-    - type: column
-      dates: [SATURDAY]
-      rightBorderColor: '#9ca3af'
-    - type: column
+    - type: date header
       dates: [FREEDAY]
       backgroundColor: '#dcfce7'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count
       header: OFF (Total)
@@ -138,7 +130,6 @@
 - shiftTypeIds: [D, E, N]
   shiftGroupIds: [WORK]
   dateGroups: [FREEDAY, WORKDAY]
-  dateHeaderFills: true
   expected:
     formatting:
     - type: cell
@@ -163,14 +154,11 @@
       people: [ALL]
       backgroundColor: '#fefce8'
     - type: date header
-      dates: [SATURDAY, SUNDAY]
-      backgroundColor: '#dbeafe'
-    - type: column
-      dates: [SATURDAY]
-      rightBorderColor: '#9ca3af'
-    - type: date header
       dates: [FREEDAY]
       backgroundColor: '#dcfce7'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count
       header: OFF (Total)

@@ -5,7 +5,7 @@
 Export Layout controls workbook styles and count summaries. Style rules apply
 with **Prettify XLSX** on or off. When enabled, **Prettify XLSX** also adds
 history, shift request annotations, and count summaries. The default layout
-already covers weekends and common counts.
+marks dates in `FREEDAY` and includes common counts.
 
 ## Real scenario example
 
@@ -74,9 +74,13 @@ To color assignments, add a **Style** rule with type **cell** and set
 and choose a background or font color. The workbook stores the rule as an Excel
 conditional format, so a cell changes color when someone edits its text.
 These rules compare the whole cell text. They support background colors, font
-colors and bold, and apply only to prettified workbooks. When a display value rule exists,
-the default weekend and holiday fills mark only the date headers. Put the rules
-before **Defaults** so the default red font for unmet requests stays visible.
+colors and bold, and apply only to prettified workbooks. Put the rules before
+**Defaults** so the default red font for unmet requests stays visible.
+
+The default style fills both History header rows and the history cells in
+pale yellow. It fills both date header rows in pale green for dates in
+`FREEDAY`. Friday and Sunday columns get a gray right border, regardless of
+whether those dates are in `FREEDAY`.
 
 Use `#RRGGBB` color values. Count coefficients are optional and default to `1`.
 Rules apply in displayed order within each section, so later styles can change
