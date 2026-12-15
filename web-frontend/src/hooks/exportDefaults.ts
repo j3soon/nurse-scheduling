@@ -21,7 +21,7 @@
 // Generate the entries of each Defaults entry like core/nurse_scheduling/export_defaults.py.
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
-  ExportConfig, Group, Item, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportPreferenceCondition,
+  ExportConfig, Group, Item, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportShiftRequestCondition,
 } from '@/types/scheduling';
 
 import { getShiftDisplayValues } from './schedulingExportConfig';
@@ -42,20 +42,13 @@ export function generateExportDefaults(
   // With assignment colors, weekend and holiday fills mark only the date headers.
   const dateFillType = dateHeaderFills ? 'date header' : 'column';
   const selector = () => ({ people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL', 'OFF'] });
-  const preference = (): ExportPreferenceCondition => ({
-    types: ['shift request'],
-    requestShape: ['person-item-to-date-item'],
-    weightRange: [-Infinity, Infinity],
-  });
+  const request = (): ExportShiftRequestCondition => ({ requestShape: ['person-item-to-date-item'] });
   const formatting: ExportFormatting[] = [
-    { type: 'cell', note: { text: 'Requested shift: {shiftType}' }, ...selector(), when: { preference: preference() } },
     {
-      type: 'cell',
-      fontColor: '#c00000',
-      note: { text: 'Weight of unmet single-style request: {totalAbsWeight}' },
-      ...selector(),
-      when: { preference: { ...preference(), satisfied: false } },
+      type: 'cell', bold: true, ...selector(),
+      when: { shiftRequest: request() },
     },
+    { type: 'cell', fontColor: '#c00000', ...selector(), when: { shiftRequest: { ...request(), status: 'unmet' } } },
     { type: 'history header', backgroundColor: '#fefce8' },
     { type: 'history', people: ['ALL'], backgroundColor: '#fefce8' },
     { type: dateFillType, dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' },

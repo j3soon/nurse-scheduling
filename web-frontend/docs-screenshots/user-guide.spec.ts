@@ -167,7 +167,7 @@ async function mockBackend(route: Route, pathname: string) {
   if (pathname === `/optimize/${JOB_ID}/events`) {
     // A real CP-SAT solve of the Quick Start schedule reports this one solution.
     const events = [
-      ['job.progressed', { source: 'ortools/cp-sat:solution-callback', currentBestScore: 5, elapsedSeconds: 0.002, solutionIndex: 1, commentCount: 0 }],
+      ['job.progressed', { source: 'ortools/cp-sat:solution-callback', currentBestScore: 5, elapsedSeconds: 0.002, solutionIndex: 1, alertCount: 0 }],
       ['job.state_changed', { state: 'completed', terminal: true }],
     ] as const;
     return route.fulfill({

@@ -1,4 +1,4 @@
-"""Compatibility for earlier Schedule Spec count rules."""
+"""Compatibility for earlier Schedule Spec export rules."""
 
 # This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
 #
@@ -18,6 +18,56 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # This file is mostly AI generated.
+
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _uses_removed_request_annotations(export) -> bool:
+    formatting = export.get("formatting") if isinstance(export, dict) else None
+    if not isinstance(formatting, list):
+        return False
+    return any(
+        isinstance(rule, dict)
+        and ("appendText" in rule or (isinstance(rule.get("when"), dict) and "preference" in rule["when"]))
+        for rule in formatting
+    )
+
+
+def drop_legacy_export_layout(data):
+    """Replace an Export Layout that uses removed request annotations with the defaults.
+
+    Tagged frontends send `appendText` and `when.preference` rules with every export.
+    The workbook now marks requests with rules that follow edits, so their layout
+    cannot be kept as written. Other layouts keep their rules without notes.
+    """
+    if isinstance(data, dict) and _uses_removed_request_annotations(data.get("export")):
+        logger.info("Replaced an Export Layout that uses appendText or when.preference with the defaults")
+        data = {key: value for key, value in data.items() if key != "export"}
+    return _drop_export_notes(data)
+
+
+def _drop_export_notes(data):
+    """Remove the Excel note of each rule, because workbooks no longer contain notes."""
+    export = data.get("export") if isinstance(data, dict) else None
+    formatting = export.get("formatting") if isinstance(export, dict) else None
+    if not isinstance(formatting, list) or not any(isinstance(rule, dict) and "note" in rule for rule in formatting):
+        return data
+    rules = [
+        {key: value for key, value in rule.items() if key != "note"} if isinstance(rule, dict) else rule
+        for rule in formatting
+    ]
+    return {**data, "export": {**export, "formatting": rules}}
+
+
+def keep_page_setup_readable_by_exceljs(worksheet) -> None:
+    """Drop the unused outline properties of a worksheet.
+
+    ExcelJS 4.4 in tagged frontends writes `outlinePr` after `pageSetUpPr` when it
+    restores names, and Excel rejects that order.
+    """
+    worksheet.sheet_properties.outlinePr = None
 
 
 def resolve_legacy_export_count(

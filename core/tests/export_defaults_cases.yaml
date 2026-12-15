@@ -26,27 +26,22 @@
   expected:
     formatting:
     - type: cell
-      note: {text: 'Requested shift: {shiftType}'}
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
     - type: cell
       fontColor: '#c00000'
-      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
-          satisfied: false
+          status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -80,27 +75,22 @@
   expected:
     formatting:
     - type: cell
-      note: {text: 'Requested shift: {shiftType}'}
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
     - type: cell
       fontColor: '#c00000'
-      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
-          satisfied: false
+          status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -152,27 +142,22 @@
   expected:
     formatting:
     - type: cell
-      note: {text: 'Requested shift: {shiftType}'}
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
     - type: cell
       fontColor: '#c00000'
-      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
       when:
-        preference:
-          types: [shift request]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          weightRange: [-.inf, .inf]
-          satisfied: false
+          status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]

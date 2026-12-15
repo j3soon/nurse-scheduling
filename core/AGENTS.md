@@ -55,6 +55,9 @@ Check cached values in the fresh download before recalculation. Then edit an
 input cell and check the new formula result. Name the spreadsheet app used for
 the recalculation check.
 
+Do not write Excel notes (cell comments) in exported workbooks. They distract
+readers. Put request details on a worksheet, such as **Request Review**.
+
 For AI refactor slices, use the
 [AI validation ladder](../skills/implement-change-series/references/ai-validation.md)
 to choose focused, affected, browser, and selected live checks. For AI persistence

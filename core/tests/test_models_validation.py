@@ -371,11 +371,85 @@ def _weight_range_payload(weight_range: list[int | float]) -> dict:
                 "dates": ["ALL"],
                 "shiftTypes": ["ALL"],
                 "backgroundColor": "#ffffff",
-                "when": {"preference": {"types": ["shift request"], "weightRange": weight_range}},
+                "when": {"shiftRequest": {"weightRange": weight_range}},
             }
         ]
     }
     return payload
+
+
+def _request_rule(**fields) -> dict:
+    return {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL"], **fields}
+
+
+@pytest.mark.parametrize(
+    "legacy_rule",
+    [
+        _request_rule(appendText=" [{shiftType}]"),
+        _request_rule(fontColor="#c00000", when={"preference": {"types": ["shift request"], "satisfied": False}}),
+    ],
+    ids=["appendText", "when.preference"],
+)
+def test_legacy_export_layout_falls_back_to_the_defaults(legacy_rule):
+    # Tagged frontends send these rules with every export, so the backend must still accept them.
+    payload = _base_payload()
+    payload["export"] = {"formatting": [legacy_rule, {"type": "history header", "backgroundColor": "#ffffff"}]}
+    spec = ScheduleSpec.model_validate(payload)
+    assert spec.export == ScheduleSpec.model_validate(_base_payload()).export
+    assert "export" in payload
+
+
+def test_export_layout_drops_notes_and_keeps_the_other_rules():
+    # Workbooks no longer contain Excel notes. Tagged frontends can still send them.
+    rule = _request_rule(bold=True, when={"shiftRequest": {}})
+    payload = _base_payload()
+    payload["export"] = {"formatting": [{**rule, "note": {"text": "Requested: {shiftType}"}}]}
+    spec = ScheduleSpec.model_validate(payload)
+    [compiled] = spec.export.formatting
+    assert compiled.bold is True
+    assert compiled.when is not None
+    assert "note" in payload["export"]["formatting"][0]
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"bottomBorderColor": "#000000", "fontColor": "#c00000"}, "supports only"),
+        ({}, "needs backgroundColor, fontColor, bold or alert"),
+    ],
+)
+def test_shift_request_status_rules_allow_only_conditional_styles(fields, message):
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(when={"shiftRequest": {"status": "unmet"}}, **fields)]}
+    with pytest.raises(ValidationError, match=message):
+        ScheduleSpec.model_validate(payload)
+
+
+def test_shift_request_rules_accept_bold_and_status_styles():
+    payload = _base_payload()
+    payload["export"] = {
+        "formatting": [
+            _request_rule(bold=True, when={"shiftRequest": {}}),
+            _request_rule(bold=True, backgroundColor="#ffffff", when={"shiftRequest": {"status": "met"}}),
+            {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": ["D"], "bold": True},
+        ]
+    }
+    rules = ScheduleSpec.model_validate(payload).export.formatting
+    assert [rule.bold for rule in rules] == [True, True, True]
+
+
+def test_alerts_need_an_unmet_shift_request_status():
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(alert=True, when={"shiftRequest": {"status": "unmet"}})]}
+    assert ScheduleSpec.model_validate(payload).export.formatting[0].alert is True
+
+    for when in ({"shiftRequest": {}}, {"shiftRequest": {"status": "met"}}):
+        payload["export"] = {"formatting": [_request_rule(alert=True, bold=True, when=when)]}
+        with pytest.raises(ValidationError, match="alerts need"):
+            ScheduleSpec.model_validate(payload)
+    payload["export"] = {"formatting": [{"type": "row", "people": ["ALL"], "alert": True}]}
+    with pytest.raises(ValidationError, match="alerts are only supported"):
+        ScheduleSpec.model_validate(payload)
 
 
 def test_export_weight_range_rejects_nan():

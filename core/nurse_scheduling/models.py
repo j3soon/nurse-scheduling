@@ -29,7 +29,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PrivateAttr, 
 from typing_extensions import Self
 
 from . import utils
-from .compat import resolve_legacy_export_count
+from .compat import drop_legacy_export_layout, resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import generate_export_defaults
 
@@ -128,6 +128,7 @@ class BaseExportFormattingRule(BaseModel):
     bottomBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     fontColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
+    bold: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -136,8 +137,8 @@ class BaseExportFormattingRule(BaseModel):
         if isinstance(data, dict) and data.get("type") != "cell":
             if data.get("when") is not None:
                 raise ValueError("export formatting 'when' is only supported for rules with type 'cell'")
-            if data.get("appendText") is not None or data.get("note") is not None:
-                raise ValueError("export formatting annotations are only supported for rules with type 'cell'")
+            if data.get("alert") is not None:
+                raise ValueError("export formatting alerts are only supported for rules with type 'cell'")
         return data
 
 
@@ -155,9 +156,8 @@ class ExportHistoryHeaderFormattingRule(BaseExportFormattingRule):
     type: Literal["history header"]
 
 
-class ExportPreferenceCondition(BaseModel):
+class ExportShiftRequestCondition(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    types: list[Literal["shift request"]]
     requestShape: (
         list[
             Literal[
@@ -170,30 +170,26 @@ class ExportPreferenceCondition(BaseModel):
         ]
         | None
     ) = None
-    satisfied: bool | None = None
+    # The workbook checks the status against the displayed cell text, so it follows edits.
+    status: Literal["met", "unmet"] | None = None
     weightRange: list[int | float] | None = None
 
 
 class ExportFormattingCondition(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    preference: ExportPreferenceCondition
-
-
-class ExportFormattingNote(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    text: str
+    shiftRequest: ExportShiftRequestCondition
 
 
 class ExportCellFormattingRule(BaseExportFormattingRule):
     type: Literal["cell"]
-    appendText: str | None = None
-    note: ExportFormattingNote | None = None
     people: list[int | str]
     dates: list[int | str]
     shiftTypes: list[int | str] | None = None
     # Match the displayed text, so the color follows edits in the workbook.
     displayValues: Annotated[list[str], Field(min_length=1)] | None = None
     when: ExportFormattingCondition | None = None
+    # Count each unmet request that the rule matches in the solved assignments, so progress shows the misses.
+    alert: bool | None = None
 
     @field_validator("displayValues")
     @classmethod
@@ -210,12 +206,24 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
         if (self.shiftTypes is None) == (self.displayValues is None):
             raise ValueError("Export cell formatting needs either 'shiftTypes' or 'displayValues'")
         if self.displayValues is not None:
-            if self.when or self.appendText is not None or self.note or self.bottomBorderColor or self.rightBorderColor:
+            if self.when or self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(
-                    "Export cell formatting with 'displayValues' supports only backgroundColor and fontColor"
+                    "Export cell formatting with 'displayValues' supports only backgroundColor, fontColor and bold"
                 )
-            if not self.backgroundColor and not self.fontColor:
-                raise ValueError("Export cell formatting with 'displayValues' needs backgroundColor or fontColor")
+            if not self.backgroundColor and not self.fontColor and not self.bold:
+                raise ValueError("Export cell formatting with 'displayValues' needs backgroundColor, fontColor or bold")
+        if self.alert and (self.when is None or self.when.shiftRequest.status != "unmet"):
+            raise ValueError("Export cell formatting alerts need when.shiftRequest.status 'unmet'")
+        if self.when and self.when.shiftRequest.status is not None:
+            if self.bottomBorderColor or self.rightBorderColor:
+                raise ValueError(
+                    "Export cell formatting with a shift request status supports only backgroundColor, fontColor, "
+                    "bold and alert"
+                )
+            if not self.backgroundColor and not self.fontColor and not self.bold and not self.alert:
+                raise ValueError(
+                    "Export cell formatting with a shift request status needs backgroundColor, fontColor, bold or alert"
+                )
         return self
 
 
@@ -693,6 +701,11 @@ class ScheduleSpec(BaseModel):
     ]
     export: ExportConfig = Field(default_factory=ExportConfig.with_defaults)
 
+    @model_validator(mode="before")
+    @classmethod
+    def replace_legacy_export_layout(cls, data):
+        return drop_legacy_export_layout(data)
+
     @model_validator(mode="after")
     def validate_model(self) -> Self:
         # Validate preferences
@@ -1166,16 +1179,16 @@ def _compile_export(data, people_map, shift_map, date_map):
                     )
             shift_types = tuple(utils.parse_sids(rule.shiftTypes, shift_map))
         if isinstance(rule, ExportCellFormattingRule) and rule.when:
-            weight_range = rule.when.preference.weightRange
+            weight_range = rule.when.shiftRequest.weightRange
             if weight_range is not None and len(weight_range) != 2:
-                raise ValueError("export formatting preference weightRange must contain exactly two values")
+                raise ValueError("export formatting shiftRequest weightRange must contain exactly two values")
             if weight_range is not None and any(
                 isinstance(value, float) and math.isnan(value) for value in weight_range
             ):
-                raise ValueError("export formatting preference weightRange values cannot be NaN")
+                raise ValueError("export formatting shiftRequest weightRange values cannot be NaN")
             if weight_range is not None and weight_range[0] > weight_range[1]:
                 raise ValueError(
-                    "export formatting preference weightRange minimum must be less than or equal to maximum"
+                    "export formatting shiftRequest weightRange minimum must be less than or equal to maximum"
                 )
         formatting.append(CompiledExportFormattingRule(rule, people, dates, shift_types))
 

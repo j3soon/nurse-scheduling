@@ -48,12 +48,19 @@ export:
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, OFF]
-      note: {text: Unmet request}
+      bold: true
       when:
-        preference: {types: [shift request], requestShape: [person-item-to-date-item], satisfied: false}
+        shiftRequest: {requestShape: [person-item-to-date-item]}
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, OFF]
+      fontColor: '#c00000'
+      when:
+        shiftRequest: {requestShape: [person-item-to-date-item], status: unmet}
 `;
 
-test('the v0.2.0 exporter restores names in a printable schedule with Notes', async () => {
+test('the v0.2.0 exporter restores names in a printable schedule with request review', async () => {
   test.setTimeout(60_000);
   const inputPath = test.info().outputPath('schedule-spec.yaml');
   const xlsxPath = test.info().outputPath('schedule.xlsx');
@@ -92,8 +99,15 @@ test('the v0.2.0 exporter restores names in a printable schedule with Notes', as
     printTitlesRow: '1:2',
   });
   expect(sheet.pageSetup.printArea).toMatch(/^A1:AG\d+$/);
-  const notes = workbook.getWorksheet('Notes');
-  expect(notes?.getCell('C2').value).toBe('Unmet request');
-  expect(sheet.getCell('C3').hyperlink).toBe("#'Notes'!A2");
-  expect(notes?.getCell('A2').hyperlink).toBe("#'Sheet1'!C3");
+  expect(sheet.getCell('C3').note).toBeUndefined();
+  expect(sheet.getCell('C3').font?.bold).toBe(true);
+  const review = workbook.getWorksheet('Request Review');
+  expect(sheet.getCell('C3').hyperlink).toBeUndefined();
+  expect(review?.getCell('A2').hyperlink).toBe("#'Sheet1'!C3");
+  // Formulas read the restored roster, so Excel shows the name and the current status.
+  expect(review?.getCell('B2').value).toMatchObject({ formula: `'Sheet1'!A3&""` });
+  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Sheet1'!C3,"")),"Unmet","Met")` });
+
+  // The v0.2.0 restorer rewrites the workbook with ExcelJS. Keep the rules that follow edits.
+  expect(sheetXml).toContain('NOT(EXACT(C3,&quot;&quot;))');
 });

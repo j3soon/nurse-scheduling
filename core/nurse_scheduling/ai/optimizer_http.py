@@ -236,7 +236,7 @@ def _progress_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
     source = payload.get("source")
     if isinstance(source, str):
         progress["source"] = source
-    for name in ("solutionIndex", "commentCount"):
+    for name in ("solutionIndex", "alertCount"):
         value = payload.get(name)
         if value is None or (isinstance(value, int) and not isinstance(value, bool)):
             progress[name] = value

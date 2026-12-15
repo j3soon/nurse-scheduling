@@ -116,9 +116,8 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportPersonFormattingRule: ("export.formatting", "export.formatting.row"),
     models.ExportDateFormattingRule: ("export.formatting", "export.formatting.column"),
     models.ExportHistoryHeaderFormattingRule: ("export.formatting", "export.formatting.history header"),
-    models.ExportPreferenceCondition: ("export.formatting.condition.preference",),
+    models.ExportShiftRequestCondition: ("export.formatting.condition.shiftRequest",),
     models.ExportFormattingCondition: ("export.formatting.condition",),
-    models.ExportFormattingNote: ("export.formatting.note",),
     models.ExportCellFormattingRule: ("export.formatting", "export.formatting.cell"),
     models.ExportExtraColumn: ("export.extraColumns",),
     models.ExportExtraRow: ("export.extraRows",),
@@ -174,7 +173,7 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.leadingColumns.freeze": {"required": ("type",), "optional": ("description",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
-        "optional": ("description", "backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor")
+        "optional": ("description", "backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor", "bold")
     },
     "export.formatting.row": {"required": ("type", "people")},
     "export.formatting.people header": {"required": ("type", "people")},
@@ -184,14 +183,10 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.formatting.history header": {"required": ("type",)},
     "export.formatting.cell": {
         "required": ("type", "people", "dates"),
-        "optional": ("shiftTypes", "displayValues", "appendText", "note", "when"),
+        "optional": ("shiftTypes", "displayValues", "when", "alert"),
     },
-    "export.formatting.condition": {"required": ("preference",)},
-    "export.formatting.condition.preference": {
-        "required": ("types",),
-        "optional": ("requestShape", "satisfied", "weightRange"),
-    },
-    "export.formatting.note": {"required": ("text",)},
+    "export.formatting.condition": {"required": ("shiftRequest",)},
+    "export.formatting.condition.shiftRequest": {"optional": ("requestShape", "status", "weightRange")},
     "export.extraColumns": {
         "required": ("type", "header", "countDates"),
         "optional": (
@@ -282,10 +277,10 @@ def test_export_reference_includes_common_fields_and_nested_condition_shape():
     reference = load_schedule_spec_reference("export")
 
     assert reference is not None
-    for field in ("backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor"):
+    for field in ("backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor", "bold"):
         assert f"`{field}`" in reference
     assert "requestShape" in reference
-    assert "satisfied: true" in reference
+    assert "status: unmet" in reference
     assert "weightRange" in reference
 
 

@@ -34,19 +34,17 @@ export type ExportRequestShape =
   | 'people-group-to-date-group'
   | 'ALL';
 
-export interface ExportPreferenceCondition {
-  types: ['shift request'];
+export type ExportShiftRequestStatus = 'met' | 'unmet';
+
+export interface ExportShiftRequestCondition {
   requestShape?: ExportRequestShape[];
-  satisfied?: boolean;
+  // The workbook checks the status against the displayed cell text, so it follows edits.
+  status?: ExportShiftRequestStatus;
   weightRange?: [number, number];
 }
 
 export interface ExportFormattingCondition {
-  preference: ExportPreferenceCondition;
-}
-
-export interface ExportFormattingNote {
-  text: string;
+  shiftRequest: ExportShiftRequestCondition;
 }
 
 interface BaseExportFormatting {
@@ -55,6 +53,7 @@ interface BaseExportFormatting {
   bottomBorderColor?: string;
   rightBorderColor?: string;
   fontColor?: string;
+  bold?: boolean;
 }
 
 export interface ExportPersonFormatting extends BaseExportFormatting {
@@ -73,16 +72,16 @@ export interface ExportHistoryHeaderFormatting extends BaseExportFormatting {
 
 export interface ExportShiftCellFormatting extends BaseExportFormatting {
   type: 'cell';
-  appendText?: string;
-  note?: ExportFormattingNote;
   people: string[];
   dates: string[];
   shiftTypes: string[];
   when?: ExportFormattingCondition;
+  // Needs an unmet status. Optimization progress counts each unmet request that the rule matches.
+  alert?: boolean;
 }
 
 // Matches the displayed cell text, so the color follows edits in the workbook.
-// The backend accepts only backgroundColor and fontColor here.
+// The backend accepts only backgroundColor, fontColor and bold here.
 export interface ExportDisplayValueCellFormatting extends BaseExportFormatting {
   type: 'cell';
   people: string[];

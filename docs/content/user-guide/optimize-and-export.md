@@ -56,10 +56,9 @@ result can still be useful when the timeout ends first. The optimizer maximizes
 the score, so higher is better. Compare scores only between runs of the same model.
 
 Rows in the workbook are people. Date cells contain shift IDs, and a plain
-blank means `OFF`. For individual-person to individual-date requests, the
-default layout appends `[shift]`. It shows a request for a day off as `[O]`, or
-`[OFF]` if a shift type or group already uses `O`. Red text marks an unmet
-request, and the **Notes** sheet lists its weight.
+blank means `OFF`. The default layout makes each individual-person to
+individual-date request bold and turns an unmet request red. The **Request
+Review** sheet lists each of these requests with its weight and status.
 Count summaries appear at the edges. **Score** and **Status** appear below the
 schedule.
 

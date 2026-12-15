@@ -127,7 +127,7 @@ interface OptimizeProgressEvent {
   currentBestScore?: number;
   elapsedSeconds?: number;
   solutionIndex?: number | null;
-  commentCount?: number | null;
+  alertCount?: number | null;
 }
 
 interface OptimizePhaseEvent {
@@ -632,8 +632,8 @@ function formatRunStatus(status: string | null, queuePosition?: number | null, t
 
 function formatProgressSummary(data: OptimizeProgressEvent, t: Translator = translator('en')): string {
   const parts = [t("Score: {value0}", { value0: typeof data.currentBestScore === 'number' ? formatScore(data.currentBestScore) : 'N/A' })];
-  if (data.commentCount !== undefined && data.commentCount !== null) {
-    parts.push(t("Comments: {value0}", { value0: data.commentCount }));
+  if (data.alertCount !== undefined && data.alertCount !== null) {
+    parts.push(t("Alerts: {value0}", { value0: data.alertCount }));
   }
   if (data.elapsedSeconds !== undefined) {
     parts.push(t("Elapsed: {value0}s", { value0: data.elapsedSeconds }));
@@ -1179,7 +1179,7 @@ export default function OptimizeAndExportPage() {
               setProgressPoints(currentPoints => [...currentPoints, {
                 currentBestScore: parsedData.currentBestScore as number,
                 elapsedSeconds: parsedData.elapsedSeconds as number,
-                commentCount: parsedData.commentCount,
+                alertCount: parsedData.alertCount,
                 solutionIndex: parsedData.solutionIndex,
                 source: parsedData.source,
               }]);
@@ -2269,8 +2269,9 @@ export default function OptimizeAndExportPage() {
                   {incumbentResult.solutionIndex !== undefined && incumbentResult.solutionIndex !== null ? t("Solution #{value0}", { value0: incumbentResult.solutionIndex }) : t("Incumbent")}
                   {' · '}
                   {incumbentResult.elapsedSeconds !== undefined ? formatElapsedSeconds(incumbentResult.elapsedSeconds) : t("time unavailable")}
-                  {' · '}
-                  {incumbentResult.commentCount !== undefined && incumbentResult.commentCount !== null ? t("{value0} comments", { value0: incumbentResult.commentCount }) : t("comments unavailable")}
+                  {incumbentResult.alertCount !== undefined && incumbentResult.alertCount !== null
+                    ? ` · ${t("{value0} alerts", { value0: incumbentResult.alertCount })}`
+                    : ''}
                   {incumbentResult.source ? ` · ${incumbentResult.source}` : ''}
                 </p>
               ) : (

@@ -24,6 +24,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import yaml from 'js-yaml';
 import { ScheduleSpecProvider, useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { loadStateFromStorage } from '@/hooks/schedulingStorage';
+import { LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
 import {
   AT_MOST_ONE_SHIFT_PER_DAY,
   DataType,
@@ -261,7 +262,7 @@ describe('useScheduleSpec', () => {
       screen.getByRole('button', { name: 'Import YAML' }).click();
     });
 
-    expect(screen.getByText('Imported YAML contains advanced backend syntax.')).toBeInTheDocument();
+    expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
     expect(screen.getByText(/preferences\[0\]\.people1/)).toBeInTheDocument();
     expect(screen.getByText(/preferences\[0\]\.shiftTypes/)).toBeInTheDocument();
 
@@ -269,7 +270,7 @@ describe('useScheduleSpec', () => {
       screen.getByRole('button', { name: 'Dismiss' }).click();
     });
 
-    expect(screen.queryByText('Imported YAML contains advanced backend syntax.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Check these Schedule Spec warnings.')).not.toBeInTheDocument();
   });
 
   it('ignores storage events for unrelated keys and storage areas', async () => {
@@ -5392,4 +5393,65 @@ describe('useScheduleSpec', () => {
     });
   });
 
+  describe('legacy Export Layout fallback', () => {
+    const legacyExport = {
+      formatting: [
+        { type: 'cell', appendText: ' [{shiftType}]', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
+        { type: 'history header', backgroundColor: '#fefce8' },
+      ],
+      extraColumns: [],
+      extraRows: [],
+    };
+
+    it('replaces a saved legacy layout and each Undo entry with the defaults and warns', async () => {
+      const { state } = createPopulatedHistoryState();
+      const current = { ...state, description: 'current', export: legacyExport };
+      const earlier = {
+        ...state,
+        description: 'earlier',
+        export: {
+          formatting: [{
+            type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], fontColor: '#c00000',
+            when: { preference: { types: ['shift request'], satisfied: false } },
+          }],
+        },
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: current, history: [earlier, current], currentHistoryIndex: 1 }));
+
+      const warnings: string[] = [];
+      const loaded = loadStateFromStorage(warnings);
+      expect(loaded.state.description).toBe('current');
+      expect(loaded.state.export).toBeUndefined();
+      expect(loaded.history.map(entry => entry.export)).toEqual([undefined, undefined]);
+      expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+
+      const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+      await waitFor(() => expect(result.current.descriptionData).toBe('current'));
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+      expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
+      expect(screen.getByText(LEGACY_EXPORT_LAYOUT_WARNING)).toBeInTheDocument();
+    });
+
+    it('imports YAML with a legacy layout using the default layout and keeps the other content', async () => {
+      const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+
+      act(() => {
+        result.current.loadFromYaml({
+          apiVersion: 'alpha',
+          description: 'legacy layout',
+          dates: { range: { startDate: '2026-04-01', endDate: '2026-04-01' }, items: [], groups: [] },
+          people: { items: [{ id: 'P1', description: '', history: [] }], groups: [] },
+          shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+          preferences: [{ type: 'at most one shift per day' }],
+          export: legacyExport,
+        });
+      });
+
+      await waitFor(() => expect(result.current.descriptionData).toBe('legacy layout'));
+      expect(result.current.peopleData.items.map(item => item.id)).toEqual(['P1']);
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+    });
+  });
 });

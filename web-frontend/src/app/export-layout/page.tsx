@@ -42,6 +42,7 @@ import {
   ExportFormattingType,
   ExportLeadingColumn,
   ExportRequestShape,
+  ExportShiftRequestStatus,
   ExportShiftDisplayRule
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
@@ -78,14 +79,15 @@ interface DraftRule {
   dates: string[];
   shiftTypes: string[];
   displayValue: string;
-  // A cell rule matches original shift types or the displayed text.
-  cellMatch: 'shift types' | 'display values';
+  // A cell rule matches original shift types, the displayed text, or shift requests.
+  cellMatch: 'shift types' | 'display values' | 'shift requests';
   // One display value per line.
   displayValuesText: string;
   backgroundColor: string;
   bottomBorderColor: string;
   rightBorderColor: string;
   fontColor: string;
+  bold: boolean;
   header: string;
   countDisplayValuesText: string;
   countBlank: boolean;
@@ -93,11 +95,10 @@ interface DraftRule {
   countDates: string[];
   countPeople: string[];
   requestShape: string[];
-  satisfied: '' | 'true' | 'false';
+  requestStatus: '' | ExportShiftRequestStatus;
+  alert: boolean;
   weightRangeMin: number | string;
   weightRangeMax: number | string;
-  appendText: string;
-  noteText: string;
   leadingColumn: LeadingColumnDraft;
 }
 
@@ -171,6 +172,7 @@ const createEmptyDraft = (): DraftRule => ({
   bottomBorderColor: '',
   rightBorderColor: '',
   fontColor: '',
+  bold: false,
   header: '',
   countDisplayValuesText: '',
   countBlank: false,
@@ -178,11 +180,10 @@ const createEmptyDraft = (): DraftRule => ({
   countDates: [],
   countPeople: [],
   requestShape: [],
-  satisfied: '',
+  requestStatus: '',
+  alert: false,
   weightRangeMin: '',
   weightRangeMax: '',
-  appendText: '',
-  noteText: '',
   leadingColumn: createLeadingColumnDraft(),
 });
 
@@ -412,14 +413,14 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Font:")}</span> {rule.fontColor}
           </div>
         )}
-        {'appendText' in rule && rule.appendText && (
+        {rule.bold && (
           <div>
-            <span className="font-medium">{t("Append Text:")}</span> {rule.appendText}
+            <span className="font-medium">{t("Bold")}</span>
           </div>
         )}
-        {'note' in rule && rule.note && (
+        {'alert' in rule && rule.alert && (
           <div>
-            <span className="font-medium">{t("Note:")}</span> {rule.note.text}
+            <span className="font-medium">{t("Alert")}</span>
           </div>
         )}
         {'when' in rule && rule.when && (
@@ -427,23 +428,23 @@ export default function ExportFormattingPage() {
             <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
               <div>
-                <span className="font-medium">{t("Preference:")}</span>{t(" shift request")}</div>
-              {rule.when.preference.requestShape && (
+                <span className="font-medium">{t("Shift Request:")}</span>{' '}
+                {rule.when.shiftRequest.status === 'met'
+                  ? t("Met")
+                  : rule.when.shiftRequest.status === 'unmet'
+                    ? t("Unmet")
+                    : t("Any status")}
+              </div>
+              {rule.when.shiftRequest.requestShape && (
                 <div>
                   <span className="font-medium">{t("Request Shape:")}</span>{' '}
-                  {rule.when.preference.requestShape.join(', ')}
+                  {rule.when.shiftRequest.requestShape.join(', ')}
                 </div>
               )}
-              {rule.when.preference.satisfied !== undefined && (
-                <div>
-                  <span className="font-medium">{t("Satisfied:")}</span>{' '}
-                  {String(rule.when.preference.satisfied)}
-                </div>
-              )}
-              {rule.when.preference.weightRange && (
+              {rule.when.shiftRequest.weightRange && (
                 <div>
                   <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
-                  {rule.when.preference.weightRange.join(' to ')}
+                  {rule.when.shiftRequest.weightRange.join(' to ')}
                 </div>
               )}
             </div>
@@ -643,7 +644,7 @@ export default function ExportFormattingPage() {
   const handleStartEditStyle = (index: number) => {
     const rule = formattingRules[index];
     if (rule.type === 'defaults') return;
-    const weightRange = 'when' in rule ? rule.when?.preference.weightRange : undefined;
+    const weightRange = 'when' in rule ? rule.when?.shiftRequest.weightRange : undefined;
     const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
     setDraft({
       ...createEmptyDraft(),
@@ -653,20 +654,18 @@ export default function ExportFormattingPage() {
       people: 'people' in rule ? rule.people : [],
       dates: 'dates' in rule ? rule.dates : [],
       shiftTypes: 'shiftTypes' in rule ? rule.shiftTypes : [],
-      cellMatch: 'displayValues' in rule ? 'display values' : 'shift types',
+      cellMatch: 'displayValues' in rule ? 'display values' : 'when' in rule && rule.when ? 'shift requests' : 'shift types',
       displayValuesText: 'displayValues' in rule ? rule.displayValues.join('\n') : '',
       backgroundColor: rule.backgroundColor || '',
       bottomBorderColor: rule.bottomBorderColor || '',
       rightBorderColor: rule.rightBorderColor || '',
       fontColor: rule.fontColor || '',
-      requestShape: 'when' in rule && rule.when?.preference.requestShape ? rule.when.preference.requestShape : [],
-      satisfied: 'when' in rule && rule.when?.preference.satisfied !== undefined
-        ? String(rule.when.preference.satisfied) as 'true' | 'false'
-        : '',
+      bold: Boolean(rule.bold),
+      requestShape: 'when' in rule && rule.when?.shiftRequest.requestShape ? rule.when.shiftRequest.requestShape : [],
+      requestStatus: 'when' in rule ? rule.when?.shiftRequest.status ?? '' : '',
+      alert: 'alert' in rule && Boolean(rule.alert),
       weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
       weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
-      appendText: 'appendText' in rule ? rule.appendText || '' : '',
-      noteText: 'note' in rule ? rule.note?.text || '' : '',
     });
     setErrors(weightRange !== undefined && !hasValidWeightRange
       ? { weightRangeMin: t("Weight Range must contain exactly two values") }
@@ -786,6 +785,11 @@ export default function ExportFormattingPage() {
   };
 
   const usesDisplayValues = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'display values';
+  const usesShiftRequests = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'shift requests';
+  // These rules become Excel conditional formats, which support only fill and font here.
+  const usesConditionalFormat = usesDisplayValues || (usesShiftRequests && draft.requestStatus !== '');
+  // Alerts count unmet requests during optimization, so they need the Unmet status.
+  const usesAlert = usesShiftRequests && draft.requestStatus === 'unmet' && draft.alert;
 
   const addStyleTargetErrors = (nextErrors: ExportLayoutErrors) => {
     if (styleUsesPeople(draft.type)) {
@@ -891,17 +895,13 @@ export default function ExportFormattingPage() {
   const saveStyleRule = () => {
     const description = draft.description.trim();
     const backgroundColor = draft.backgroundColor.trim().toLowerCase();
-    // Display value rules become Excel conditional formats, which support only fill and font here.
-    const bottomBorderColor = usesDisplayValues ? '' : draft.bottomBorderColor.trim().toLowerCase();
-    const rightBorderColor = usesDisplayValues ? '' : draft.rightBorderColor.trim().toLowerCase();
+    const bottomBorderColor = usesConditionalFormat ? '' : draft.bottomBorderColor.trim().toLowerCase();
+    const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
-    const appendText = usesDisplayValues ? '' : draft.appendText;
-    const noteText = usesDisplayValues ? '' : draft.noteText.trim();
-    const hasCondition = !usesDisplayValues && (draft.requestShape.length > 0 || draft.satisfied !== '' || Boolean(String(draft.weightRangeMin).trim() || String(draft.weightRangeMax).trim()));
     const nextErrors: ExportLayoutErrors = {};
 
     addStyleTargetErrors(nextErrors);
-    const weightRange = usesDisplayValues ? undefined : parseOptionalWeightRange(nextErrors);
+    const weightRange = usesShiftRequests ? parseOptionalWeightRange(nextErrors) : undefined;
 
     const backgroundColorError = validateColor(backgroundColor, t("Background Color"));
     if (backgroundColorError) {
@@ -919,10 +919,12 @@ export default function ExportFormattingPage() {
     if (fontColorError) {
       nextErrors.fontColor = fontColorError;
     }
-    if (usesDisplayValues && !backgroundColor && !fontColor) {
-      nextErrors.styleFields = t("Select a background or font color");
-    } else if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !appendText && !noteText) {
-      nextErrors.styleFields = t("At least one style or annotation field is required");
+    if (usesConditionalFormat && !backgroundColor && !fontColor && !draft.bold && !usesAlert) {
+      nextErrors.styleFields = usesShiftRequests && draft.requestStatus === 'unmet'
+        ? t("Select a background color, a font color, bold or Alert")
+        : t("Select a background color, a font color or bold");
+    } else if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !draft.bold && !usesAlert) {
+      nextErrors.styleFields = t("At least one style field is required");
     }
 
     if (weightRange === null || hasErrors(nextErrors)) {
@@ -936,6 +938,7 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {}),
       ...(rightBorderColor ? { rightBorderColor } : {}),
       ...(fontColor ? { fontColor } : {}),
+      ...(draft.bold ? { bold: true } : {}),
     };
     let newRule: ExportFormatting;
     if (usesDisplayValues) {
@@ -950,21 +953,19 @@ export default function ExportFormattingPage() {
       newRule = {
         ...styleFields,
         type: draft.type,
-        ...(appendText ? { appendText } : {}),
-        ...(noteText ? { note: { text: noteText } } : {}),
         people: draft.people,
         dates: draft.dates,
         shiftTypes: draft.shiftTypes,
-        ...(hasCondition ? {
+        ...(usesShiftRequests ? {
           when: {
-            preference: {
-              types: ['shift request'],
+            shiftRequest: {
               ...(draft.requestShape.length > 0 ? { requestShape: draft.requestShape as ExportRequestShape[] } : {}),
-              ...(draft.satisfied ? { satisfied: draft.satisfied === 'true' } : {}),
+              ...(draft.requestStatus ? { status: draft.requestStatus } : {}),
               ...(weightRange ? { weightRange } : {})
             }
           }
         } : {}),
+        ...(usesAlert ? { alert: true } : {}),
       };
     } else if (draft.type === 'column' || draft.type === 'date header') {
       newRule = {
@@ -1332,6 +1333,7 @@ export default function ExportFormattingPage() {
           >
             <option value="shift types">{t("Shift types")}</option>
             <option value="display values">{t("Display values")}</option>
+            <option value="shift requests">{t("Shift requests")}</option>
           </select>
         </div>
       )}
@@ -1378,68 +1380,58 @@ export default function ExportFormattingPage() {
     </div>
   );
 
-  const renderCellAnnotationActionFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell' || usesDisplayValues) {
-      return null;
-    }
-
-    return (
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Append Text")}</label>
-          <input
-            type="text"
-            value={draft.appendText}
-            onChange={(e) => {
-              clearError('styleFields');
-              setDraft(prev => ({ ...prev, appendText: e.target.value }));
-            }}
-            placeholder=" [{shiftType}]"
-            className="px-3 py-2 border border-gray-300 rounded-md w-full"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Note Text")}</label>
-          <input
-            type="text"
-            value={draft.noteText}
-            onChange={(e) => {
-              clearError('styleFields');
-              setDraft(prev => ({ ...prev, noteText: e.target.value }));
-            }}
-            placeholder="Weight of unmet single-style request: {totalAbsWeight}"
-            className="px-3 py-2 border border-gray-300 rounded-md w-full"
-          />
-        </div>
-      </div>
-    );
-  };
-
   const renderCellWhenFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell' || usesDisplayValues) {
+    if (!usesShiftRequests) {
       return null;
     }
 
     return (
       <div className="space-y-4 border-t border-gray-200 pt-6">
         <div>
-          <h3 className="text-sm font-medium text-gray-700">{t("When (optional)")}</h3>
+          <h3 className="text-sm font-medium text-gray-700">{t("Shift Request")}</h3>
           <p className="text-xs text-gray-500 mt-1">
-            {t("Limits this cell rule to matching shift request preferences. Leave empty to match all selected cells.")}</p>
+            {t("Marks cells with matching shift requests. Shift Types selects the requested shift types.")}</p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Satisfied")}</label>
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-request-status">
+            {t("Status")}
+          </label>
           <select
-            value={draft.satisfied}
-            onChange={(e) => setDraft(prev => ({ ...prev, satisfied: e.target.value as DraftRule['satisfied'] }))}
+            id="cell-rule-request-status"
+            value={draft.requestStatus}
+            onChange={(e) => {
+              clearError('styleFields');
+              setDraft(prev => ({ ...prev, requestStatus: e.target.value as DraftRule['requestStatus'] }));
+            }}
             className="px-3 py-2 border border-gray-300 rounded-md w-full"
           >
-            <option value="">{t("Any")}</option>
-            <option value="true">{t("true")}</option>
-            <option value="false">{t("false")}</option>
+            <option value="">{t("Any status")}</option>
+            <option value="met">{t("Met")}</option>
+            <option value="unmet">{t("Unmet")}</option>
           </select>
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Met and Unmet compare the cell text with the display values of the requested shift types, so they follow edits in the workbook.")}
+          </p>
+          {draft.requestStatus === 'unmet' && (
+            <>
+              <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={draft.alert}
+                  onChange={(e) => {
+                    clearError('styleFields');
+                    setDraft(prev => ({ ...prev, alert: e.target.checked }));
+                  }}
+                  className="h-4 w-4"
+                />
+                {t("Alert")}
+              </label>
+              <p className="mt-1 text-sm text-gray-600">
+                {t("Optimization progress counts each unmet request that this rule matches in the assigned shifts.")}
+              </p>
+            </>
+          )}
         </div>
 
         {renderCheckboxes(
@@ -1686,7 +1678,7 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('backgroundColor', t("Background Color"))}
                       </div>
-                      {!usesDisplayValues && (
+                      {!usesConditionalFormat && (
                         <>
                           <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                             {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
@@ -1699,10 +1691,21 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('fontColor', t("Font Color"))}
                       </div>
+                      <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={draft.bold}
+                          onChange={(e) => {
+                            clearError('styleFields');
+                            setDraft(prev => ({ ...prev, bold: e.target.checked }));
+                          }}
+                          className="h-4 w-4"
+                        />
+                        {t("Bold")}
+                      </label>
                     </div>
                     {renderErrorMessages(errors.styleFields)}
                     <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
-                    {renderCellAnnotationActionFields()}
                   </div>
                 </>
               ) : draft.kind === 'shift display' ? (

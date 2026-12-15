@@ -21,15 +21,18 @@
 
 import base64
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import date
 from io import BytesIO
 from types import SimpleNamespace
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
@@ -183,6 +186,120 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
     assert totals(edited) == [2, 1, 0, 1, 1, 0, 0, 2]
 
 
+@pytest.mark.parametrize("prettify", [True, False], ids=["styled", "plain"])
+def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
+    payload = _display_count_spec()
+    payload["preferences"] += [
+        # P1 works D+ on 02, which shows D like D. The workbook counts this request as met.
+        {"type": "shift request", "person": "P1", "date": "02", "shiftType": "D", "weight": 10},
+        {"type": "shift request", "person": "P1", "date": "03", "shiftType": "OFF", "weight": 20},
+        {"type": "shift request", "person": "P2", "date": "02", "shiftType": "E", "weight": 5},
+        {"type": "shift request", "person": "P3", "date": "02", "shiftType": "E", "weight": -20},
+        {"type": "shift request", "person": "P3", "date": "03", "shiftType": "N", "weight": -15},
+    ]
+    alert = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"], "alert": True}
+    payload["export"]["formatting"] = [
+        {
+            **alert,
+            "description": "Critical",
+            "when": {"shiftRequest": {"status": "unmet", "weightRange": [10, ".inf"]}},
+        },
+        {**alert, "description": "Any", "when": {"shiftRequest": {"status": "unmet", "weightRange": [0, ".inf"]}}},
+        {
+            **alert,
+            "description": "Avoided",
+            "when": {"shiftRequest": {"status": "unmet", "weightRange": ["-.inf", -16]}},
+        },
+    ]
+    assignments = [(0, 1, None), (0, 0, 1), (1, 2, 3)]
+    solution = {
+        (day, shift, person): int(assignment == shift)
+        for person, days in enumerate(assignments)
+        for day, assignment in enumerate(days)
+        for shift in range(4)
+    }
+    result = schedule(
+        yaml.safe_dump(payload).replace("'.inf'", ".inf").replace("'-.inf'", "-.inf").encode(),
+        prettify=prettify,
+        forced_solution=solution,
+    )
+
+    # A request that two alert rules match counts once. P3 on 03 is outside every weight range.
+    assert result.cell_export_info["alerts"] == [
+        {"person": "P1", "date": "2025-01-02", "requested": "D", "weight": 10, "rule": "Critical"},
+        {"person": "P2", "date": "2025-01-02", "requested": "E", "weight": 5, "rule": "Any"},
+        {"person": "P3", "date": "2025-01-02", "requested": "E", "weight": -20, "rule": "Avoided"},
+    ]
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+
+
+def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path):
+    soffice = shutil.which("soffice")
+    if not soffice:
+        pytest.skip("requires LibreOffice Calc")
+
+    payload = _display_count_spec()
+    payload["preferences"] += [
+        {"type": "shift request", "person": "P1", "date": "02", "shiftType": "Day", "weight": 5},
+        {"type": "shift request", "person": "P1", "date": "03", "shiftType": "OFF", "weight": -3},
+        {"type": "shift request", "person": "P3", "date": "03", "shiftType": "N", "weight": math.inf},
+    ]
+    original = tmp_path / "live.xlsx"
+    edited = tmp_path / "edited.xlsx"
+    _export_display_count_spec(payload, original)
+    workbook = load_workbook(original)
+    # A restored name and edits that flip each request status.
+    for cell, value in {"A3": "Renamed", "D3": "E", "E3": "D", "E5": "D+"}.items():
+        workbook.active[cell] = value
+    workbook.save(edited)
+    workbook.close()
+
+    recalculated = tmp_path / "recalculated"
+    recalculated.mkdir()
+    profile = tmp_path / "calc-profile"
+    conversion = subprocess.run(
+        [
+            soffice,
+            f"-env:UserInstallation={profile.as_uri()}",
+            "--headless",
+            "--convert-to",
+            "xlsx",
+            "--outdir",
+            str(recalculated),
+            str(original),
+            str(edited),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert conversion.returncode == 0, conversion.stderr
+
+    def review(path):
+        review_workbook = load_workbook(recalculated / path.name, data_only=True)
+        try:
+            return [
+                (row[0], row[1], row[7], row[8])
+                for row in review_workbook["Request Review"].iter_rows(min_row=2, values_only=True)
+            ]
+        finally:
+            review_workbook.close()
+
+    # openpyxl reads the empty text that Calc saves for the blank OFF cell as None.
+    assert review(original) == [
+        ("D3", "P1", "D", "Met"),
+        ("E3", "P1", None, "Unmet"),
+        ("E5", "P3", 'Q"*?', "Met"),
+    ]
+    assert review(edited) == [
+        ("D3", "Renamed", "E", "Unmet"),
+        ("E3", "Renamed", "D", "Met"),
+        ("E5", "P3", "D+", "Unmet"),
+    ]
+
+
 def test_display_value_counts_recalculate_in_desktop_excel(tmp_path):
     if sys.platform != "win32" or os.environ.get("NURSE_SCHEDULING_TEST_EXCEL") != "1":
         pytest.skip("requires an opt-in Windows desktop session with Microsoft 365 Excel")
@@ -237,10 +354,7 @@ try {
     assert observed["after"] == [2, 1, 0, 1, 0, 1, 0, 0, 2], observed
 
 
-@pytest.mark.parametrize(
-    ("suffix", "visible_value", "expected_count"), [(" [{shiftType}]", "D [D]", 0), ("\x07", "D", 1)]
-)
-def test_cached_counts_match_exported_roster_text(tmp_path, suffix, visible_value, expected_count):
+def test_shift_request_markings_keep_the_roster_text_that_counts_match(tmp_path):
     payload = _display_count_spec()
     payload["preferences"].append({"type": "shift request", "person": ["P1"], "date": ["01"], "shiftType": ["D"]})
     payload["export"]["formatting"] = [
@@ -249,15 +363,16 @@ def test_cached_counts_match_exported_roster_text(tmp_path, suffix, visible_valu
             "people": ["ALL"],
             "dates": ["ALL"],
             "shiftTypes": ["D"],
-            "when": {"preference": {"types": ["shift request"]}},
-            "appendText": suffix,
+            "bold": True,
+            "when": {"shiftRequest": {}},
         }
     ]
     path = tmp_path / "live.xlsx"
     result = _export_display_count_spec(payload, path)
     cached = load_workbook(path, data_only=True)
-    assert cached.active["C3"].value == visible_value
-    assert cached.active["G3"].value == expected_count
+    assert cached.active["C3"].value == "D"
+    assert cached.active["C3"].font.b
+    assert cached.active["G3"].value == 1
     cached.close()
     assert 'EXACT(C3:C3,"D")' in result.cell_export_info["display_count_formulas"][(3, 7)].text
 
@@ -743,9 +858,8 @@ def test_default_weekend_fills_stay_on_columns_without_display_value_rules():
         ({"displayValues": [], "fontColor": "#000000"}, "at least 1 item"),
         ({"displayValues": [" "], "fontColor": "#000000"}, "nonblank, single-line"),
         ({"displayValues": ["D" * 256], "fontColor": "#000000"}, "at most 255 characters"),
-        ({"displayValues": ["D"]}, "needs backgroundColor or fontColor"),
+        ({"displayValues": ["D"]}, "needs backgroundColor, fontColor or bold"),
         ({"displayValues": ["D"], "fontColor": "#000000", "rightBorderColor": "#000000"}, "supports only"),
-        ({"displayValues": ["D"], "fontColor": "#000000", "appendText": "!"}, "supports only"),
     ],
 )
 def test_display_value_rules_reject_invalid_fields(rule, message):
@@ -758,24 +872,38 @@ def test_display_value_rules_reject_invalid_fields(rule, message):
 
 
 @pytest.mark.parametrize(
-    ("shift_types", "values", "weight", "expected"),
+    ("text", "values", "wanted", "expected"),
     [
-        ([0, 1], {"D": 1, "E": 0, "OFF": 0}, 5, True),
-        ([0, 1], {"D": 1, "E": 0, "OFF": 0}, -5, False),
-        ([0, 1], {"D": 0, "E": 0, "OFF": 1}, -5, True),
-        ([exporter.constants.OFF_sid], {"D": 0, "E": 0, "OFF": 1}, 5, True),
-        ([exporter.constants.OFF_sid], {"D": 1, "E": 0, "OFF": 0}, -5, True),
+        ("D", ("D", "E"), True, "Met"),
+        ("D", ("D", "E"), False, "Unmet"),
+        ("", ("D", "E"), False, "Met"),
+        ("", ("",), True, "Met"),
+        ("D", ("",), False, "Met"),
+        ("d", ("D",), True, "Unmet"),
     ],
 )
-def test_shift_request_satisfaction_uses_any_requested_state_then_weight_sign(shift_types, values, weight, expected):
-    ctx = SimpleNamespace(
-        solver=SimpleNamespace(get_value=lambda var: values[var]),
-        shifts={(0, 0, 0): "D", (0, 1, 0): "E"},
-        offs={(0, 0): "OFF"},
-    )
-    pref = SimpleNamespace(weight=weight)
+def test_shift_request_status_uses_any_requested_display_value_then_weight_sign(text, values, wanted, expected):
+    assert exporter._request_status(text, values, wanted) == expected
 
-    assert exporter._is_shift_request_satisfied(ctx, pref, d=0, p=0, shift_types=shift_types) is expected
+
+def test_shift_request_status_formula_marks_a_cell_when_any_request_is_unmet():
+    style = exporter.ConditionalCellStyle(
+        ((3, 2, 3, 2),), requests=((("D", "E"), True), (('N"',), False)), status="unmet"
+    )
+    unmet = 'OR(NOT(OR(EXACT(B3,"D"),EXACT(B3,"E"))),EXACT(B3,"N"""))'
+    assert exporter._conditional_formula(style, "B3") == unmet
+    assert exporter._conditional_formula(replace(style, status="met"), "B3") == f"NOT({unmet})"
+
+    # A rule with a font color and bold keeps both in the conditional format.
+    output = BytesIO()
+    exporter.export_to_excel(
+        pd.DataFrame([["x"]]),
+        output,
+        {"conditional_styles": [replace(style, ranges=((1, 1, 1, 1),), font_color="#c00000", bold=True)]},
+    )
+    (entry,) = load_workbook(output).active.conditional_formatting
+    font = entry.rules[0].dxf.font
+    assert (font.color.rgb, font.b) == ("FFC00000", True)
 
 
 def test_export_to_csv_writes_utf8_bom():
@@ -790,17 +918,29 @@ def test_export_to_csv_writes_utf8_bom():
 
 
 @pytest.mark.parametrize("text", ["=1+1", "+SUM(1,1)", "-SUM(1,1)", "@SUM(1,1)", "{=SUM(1,1)}", "#REF!", "\t=1+1"])
-def test_export_to_excel_preserves_user_text_in_schedule_and_notes(text):
+def test_export_to_excel_preserves_user_text_in_schedule_and_review(text):
     output = BytesIO()
-    exporter.export_to_excel(pd.DataFrame([[text]]), output, {"comments": {(1, 1): [text]}})
+    request = {
+        "cell": (1, 1),
+        "person_col": 1,
+        "date": "2025-01-01",
+        "description": text,
+        "wanted": True,
+        "requested": "D",
+        "display_values": ("D",),
+        "weight": 5,
+    }
+    exporter.export_to_excel(pd.DataFrame([[text]]), output, {"request_review": [request]})
 
     workbook = load_workbook(output)
-    for sheet, coordinate in ((workbook.active, "A1"), (workbook["Notes"], "B2"), (workbook["Notes"], "C2")):
-        cell = sheet[coordinate]
+    review = workbook["Request Review"]
+    for cell in (workbook.active["A1"], review["D2"]):
         assert cell.value == text
         assert cell.data_type == "s"
-    assert workbook.active["A1"].hyperlink.target == "#'Notes'!A2"
-    assert workbook["Notes"]["A2"].hyperlink.target == "#'Sheet1'!A1"
+    assert review["H2"].value == "='Sheet1'!A1&\"\""
+    assert load_workbook(output, data_only=True)["Request Review"]["H2"].value == text
+    assert workbook.active["A1"].hyperlink is None
+    assert review["A2"].hyperlink.target == "#'Sheet1'!A1"
 
 
 def test_export_to_excel_preserves_numbers_booleans_and_dates():
@@ -826,7 +966,6 @@ def test_export_to_excel_applies_style_and_font_contrast():
     df = pd.DataFrame([["dark", "light"]])
     output = BytesIO()
     cell_export_info = {
-        "comments": {},
         "styles": {
             (1, 1): {"backgroundColor": "#111111"},
             (1, 2): {
@@ -857,7 +996,7 @@ def test_export_to_excel_applies_style_and_font_contrast():
     assert ws["B1"].border.right.style == "medium"
 
 
-def test_prettify_exports_notes_sheet_for_unmet_single_style_requests():
+def test_prettify_lists_requests_on_the_request_review_sheet_with_live_status():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -880,6 +1019,7 @@ preferences:
     date: ALL
     weight: -1
   - type: shift request
+    description: Family visit
     person: n1
     date: ["2025-01-01"]
     shiftType: D
@@ -890,70 +1030,71 @@ export:
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, OFF]
+      bold: true
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
-          satisfied: false
-          weightRange: [-.inf, .inf]
-      appendText: " [X]"
-      note:
-        text: "Weight of unmet single-style request: {totalAbsWeight}"
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, OFF]
+      fontColor: "#c00000"
+      when:
+        shiftRequest:
+          status: unmet
 """
 
     df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
-    assert hasattr(df, "to_excel")
-    assert "comments" in cell_export_info
-    assert "styles" in cell_export_info
-    assert cell_export_info["comments"]
-
-    first_target_cell = next(iter(cell_export_info["comments"].keys()))
+    [entry] = cell_export_info["request_review"]
+    first_target_cell = entry["cell"]
     output = BytesIO()
     exporter.export_to_excel(df, output, cell_export_info)
 
-    wb = load_workbook(output)
+    wb = load_workbook(BytesIO(output.getvalue()))
     ws = wb.active
     row, col = first_target_cell
     schedule_cell = ws.cell(row=row, column=col)
-    notes_ws = wb["Notes"]
-    assert schedule_cell.comment.text == "Weight of unmet single-style request: 10"
-    assert schedule_cell.hyperlink is not None
-    assert schedule_cell.hyperlink.target == "#'Notes'!A2"
-    assert schedule_cell.fill.fill_type is None
-    assert notes_ws.freeze_panes == "A2"
-    assert notes_ws.auto_filter.ref == "A1:C1"
-    assert [cell.value for cell in notes_ws[1]] == ["Cell", "Schedule Value", "Note"]
-    assert notes_ws["A2"].value == schedule_cell.coordinate
-    assert notes_ws["A2"].hyperlink is not None
-    assert notes_ws["A2"].hyperlink.target == f"#'{ws.title}'!{schedule_cell.coordinate}"
-    assert notes_ws["C2"].value == "Weight of unmet single-style request: 10"
-
-
-def test_export_to_excel_writes_each_note_as_a_separate_notes_sheet_row():
-    df = pd.DataFrame([["annotated"]])
-    output = BytesIO()
-
-    exporter.export_to_excel(df, output, {"comments": {(1, 1): ["first", "second"]}, "styles": {}})
-
-    wb = load_workbook(output)
-    ws = wb.active
-    notes_ws = wb["Notes"]
-    assert ws["A1"].comment.text == "first\nsecond"
-    assert ws["A1"].hyperlink is not None
-    assert ws["A1"].hyperlink.target == "#'Notes'!A2"
-    assert ws["A1"].fill.fill_type is None
-    assert list(notes_ws.values) == [
-        ("Cell", "Schedule Value", "Note"),
-        ("A1", "annotated", "first"),
-        ("A1", "annotated", "second"),
+    coordinate = schedule_cell.coordinate
+    review = wb["Request Review"]
+    assert schedule_cell.value == "D"
+    assert schedule_cell.font.b
+    assert schedule_cell.hyperlink is None
+    with ZipFile(BytesIO(output.getvalue())) as package:
+        assert not any("comment" in name or name.endswith(".vml") for name in package.namelist())
+    assert [cell.value for cell in review[1]] == exporter.REQUEST_REVIEW_HEADERS
+    assert review.freeze_panes == "B2"
+    assert review.auto_filter.ref == "A1:K2"
+    assert review["A2"].value == coordinate
+    assert review["A2"].hyperlink.target == f"#'{ws.title}'!{coordinate}"
+    assert [review.cell(2, column).value for column in (3, 4, 5, 6, 7, 10, 11)] == [
+        "2025-01-01",
+        "Family visit",
+        "Avoid",
+        "D",
+        "D",
+        "Soft",
+        -10,
     ]
-    assert notes_ws["A2"].hyperlink is not None
-    assert notes_ws["A2"].hyperlink.target == "#'Sheet1'!A1"
-    assert notes_ws["A3"].hyperlink is not None
-    assert notes_ws["A3"].hyperlink.target == "#'Sheet1'!A1"
+    # Formulas read the roster, so restored names and edits appear on this sheet.
+    assert review["B2"].value == f"='{ws.title}'!A{row}&\"\""
+    assert review["H2"].value == f"='{ws.title}'!{coordinate}&\"\""
+    assert review["I2"].value == f'=IF(EXACT(\'{ws.title}\'!{coordinate},"D"),"Unmet","Met")'
+    cached = load_workbook(BytesIO(output.getvalue()), data_only=True)["Request Review"]
+    assert [cached["B2"].value, cached["H2"].value, cached["I2"].value] == ["n1", "D", "Unmet"]
+    rules = [(str(entry.sqref), rule) for entry in ws.conditional_formatting for rule in entry.rules]
+    assert [(sqref, rule.formula, rule.dxf.font.color.rgb) for sqref, rule in rules] == [
+        (coordinate, [f'EXACT({coordinate},"D")'], "FFC00000")
+    ]
+    # The key below the footer shows each shift request rule in its style.
+    key = [ws.cell(r, 1) for r in range(ws.max_row - 1, ws.max_row + 1)]
+    assert [(cell.value, cell.font.b, cell.font.color and cell.font.color.rgb) for cell in key] == [
+        ("Shift request", True, None),
+        ("Unmet shift request", False, "FFC00000"),
+    ]
+    assert ws.print_area == f"'{ws.title}'!$A$1:$D${ws.max_row - 3}"
 
 
-def test_export_annotations_expand_compacted_shift_request_dates_before_matching_shape():
+def test_request_rules_expand_compacted_shift_request_dates_before_matching_shape():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -982,82 +1123,29 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [I]"
+      fontColor: "#111111"
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
     - type: cell
-      appendText: " [G]"
+      fontColor: "#222222"
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-group]
 """
 
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
-    df = styled_df.data
+    _styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
 
-    assert str(df.iloc[2, 1]) == " [I]"
-    assert str(df.iloc[2, 2]) == " [G]"
+    assert cell_export_info["styles"] == {(3, 2): {"fontColor": "#111111"}, (3, 3): {"fontColor": "#222222"}}
 
 
-def test_export_annotation_total_abs_weight_sums_matched_requests_for_cell():
-    yaml_content = b"""
-apiVersion: alpha
-dates:
-  range:
-    startDate: 2025-01-01
-    endDate: 2025-01-01
-people:
-  items:
-    - id: n1
-shiftTypes:
-  items:
-    - id: D
-    - id: E
-preferences:
-  - type: at most one shift per day
-  - type: shift type requirement
-    shiftType: [D, E]
-    requiredNumPeople: 0
-  - type: shift request
-    person: n1
-    date: ["2025-01-01"]
-    shiftType: D
-    weight: -5
-  - type: shift request
-    person: n1
-    date: ["2025-01-01"]
-    shiftType: E
-    weight: -7
-export:
-  formatting:
-    - type: cell
-      note:
-        text: "Total matched absolute weight: {totalAbsWeight}"
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL]
-      when:
-        preference:
-          types: ["shift request"]
-          requestShape: [person-item-to-date-item]
-          satisfied: true
-"""
-
-    _df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
-
-    assert cell_export_info["comments"] == {(3, 2): ["Total matched absolute weight: 12"]}
-
-
-def test_export_annotation_treats_multi_shift_type_request_shape_as_unknown():
+def test_request_rules_treat_multi_shift_type_request_shape_as_unknown():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -1084,33 +1172,28 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [specific]"
+      fontColor: "#111111"
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
           weightRange: [-.inf, .inf]
     - type: cell
-      appendText: " [all:{shiftType}]"
-      note:
-        text: "Total matched absolute weight: {totalAbsWeight}"
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [ALL]
           weightRange: [-.inf, .inf]
 """
 
-    styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
+    _styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
 
-    assert str(styled_df.data.iloc[2, 1]) == " [all:D, E]"
-    assert cell_export_info["comments"] == {(3, 2): ["Total matched absolute weight: 5"]}
+    assert cell_export_info["styles"] == {(3, 2): {"bold": True}}
 
 
 def test_export_annotation_marks_assigned_negative_shift_type_group_as_unsatisfied():
@@ -1146,19 +1229,25 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [unsatisfied]"
+      fontColor: "#c00000"
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        preference:
-          types: ["shift request"]
-          satisfied: false
+        shiftRequest:
+          status: unmet
 """
 
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
+    styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
 
-    assert str(styled_df.data.iloc[2, 1]) == "D [unsatisfied]"
+    assert styled_df.data.iloc[2, 1] == "D"
+    # Avoiding the group is unmet when the cell shows any of its display values.
+    [style] = cell_export_info["conditional_styles"]
+    assert (style.ranges, style.requests, style.status) == (((3, 2, 3, 2),), ((("D", "E"), False),), "unmet")
+    output = BytesIO()
+    exporter.export_to_excel(styled_df, output, cell_export_info)
+    review = load_workbook(BytesIO(output.getvalue()), data_only=True)["Request Review"]
+    assert review["I2"].value == "Unmet"
 
 
 def test_export_annotation_rejects_reversed_weight_range():
@@ -1187,13 +1276,12 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [X]"
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           weightRange: [10, -10]
 """
 
@@ -1205,7 +1293,7 @@ export:
         schedule(wrong_cardinality_yaml, prettify=True)
 
 
-def test_export_annotation_rejects_unsupported_preference_type():
+def test_export_annotation_rejects_unknown_conditions():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -1226,31 +1314,26 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [X]"
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: [shift count]
+        shiftCount: {}
 """
 
-    with pytest.raises(ValueError, match="Input should be 'shift request'"):
+    with pytest.raises(ValueError, match="Extra inputs are not permitted"):
         schedule(yaml_content, prettify=True)
 
 
 @pytest.mark.parametrize(
     ("extra_field", "message"),
     [
-        (
-            "      when:\n        preference:\n          types: [shift request]",
-            "'when' is only supported for rules with type 'cell'",
-        ),
-        ('      appendText: " [X]"', "annotations are only supported for rules with type 'cell'"),
-        ("      note:\n        text: X", "annotations are only supported for rules with type 'cell'"),
+        ("      when:\n        shiftRequest: {}", "'when' is only supported for rules with type 'cell'"),
+        ("      alert: true", "alerts are only supported for rules with type 'cell'"),
     ],
 )
-def test_export_formatting_rejects_non_cell_when_and_annotations(extra_field, message):
+def test_export_formatting_rejects_when_and_alert_on_non_cell_rules(extra_field, message):
     yaml_content = f"""
 apiVersion: alpha
 dates:
@@ -1280,7 +1363,7 @@ export:
         schedule(yaml_content.encode(), prettify=False)
 
 
-def test_export_annotation_unknown_request_shape_matches_all_but_not_specific_shape():
+def test_request_rules_match_unknown_request_shape_with_all_but_not_specific_shape():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -1307,30 +1390,26 @@ preferences:
 export:
   formatting:
     - type: cell
-      appendText: " [specific]"
+      fontColor: "#111111"
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
     - type: cell
-      appendText: " [all]"
+      bold: true
       people: [ALL]
       dates: [ALL]
       shiftTypes: [D]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [ALL]
 """
 
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
-    df = styled_df.data
+    _styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
 
-    assert str(df.iloc[2, 1]) == " [all]"
-    assert str(df.iloc[3, 1]) == " [all]"
+    assert cell_export_info["styles"] == {(3, 2): {"bold": True}, (4, 2): {"bold": True}}
 
 
 def test_invalid_row_target_in_export_formatting_raises():
@@ -1425,7 +1504,7 @@ preferences:
     assert df.iloc[0, 3] == "2025/1/2"
 
 
-def test_default_layout_puts_off_requests_in_notes_without_filling_blank_cells():
+def test_default_layout_marks_off_requests_without_filling_blank_cells():
     second_shift = "E"
     payload = yaml.safe_load(f"""
 apiVersion: alpha
@@ -1449,11 +1528,17 @@ preferences:
     workbook = load_workbook(output)
     sheet = workbook.worksheets[0]
     assert [sheet.cell(3, col).value for col in (2, 3, 4)] == ["D", None, None]
-    assert sheet["B3"].font.color.rgb == "FFC00000"
-    assert sheet["C3"].hyperlink is None
-    assert sheet["C3"].comment.text == "Requested shift: OFF"
-    assert sheet["B3"].comment.text == "Requested shift: OFF\nWeight of unmet single-style request: 5"
-    assert workbook["Notes"].max_row == 4
+    assert [sheet.cell(3, col).font.b for col in (2, 3, 4)] == [True, True, False]
+    (unmet,) = [
+        (str(entry.sqref), rule.formula, rule.dxf.font.color.rgb)
+        for entry in sheet.conditional_formatting
+        for rule in entry.rules
+        if rule.dxf.font is not None and rule.dxf.font.color is not None
+    ]
+    assert unmet == ("B3:C3", ['NOT(EXACT(B3,""))'], "FFC00000")
+    assert all(sheet.cell(3, col).comment is None for col in (2, 3, 4))
+    review = load_workbook(output, data_only=True)["Request Review"]
+    assert [row[8] for row in review.iter_rows(min_row=2, values_only=True)] == ["Unmet", "Met"]
 
 
 def test_export_defaults_expand_in_place_after_schedule_spec_entities_change():
@@ -1501,17 +1586,15 @@ export:
         "N Count",
         "WORK Count",
     ]
-    assert [sheet.cell(row, 1).value for row in range(sheet.max_row - 2, sheet.max_row + 1)] == [
-        "N Count",
-        "WORK Count",
-        "People off",
-    ]
-    assert sheet.cell(sheet.max_row, 2).value == "=COUNTBLANK(B3:B4)"
+    labels = [sheet.cell(row, 1).value for row in range(1, sheet.max_row + 1)]
+    footer = labels.index("People off") + 1
+    assert labels[footer - 3 : footer] == ["N Count", "WORK Count", "People off"]
+    assert sheet.cell(footer, 2).value == "=COUNTBLANK(B3:B4)"
     assert sheet["B3"].fill.fgColor.rgb == "FFEDE9FE"
     assert sheet["C3"].fill.fgColor.rgb == "FFDCFCE7"
 
 
-def test_prettify_off_annotations_and_workday_freeday_headers():
+def test_prettify_off_request_markings_and_workday_freeday_headers():
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -1553,11 +1636,10 @@ export:
       dates: [ALL]
       shiftTypes: [ALL, OFF]
       when:
-        preference:
-          types: ["shift request"]
+        shiftRequest:
           requestShape: [person-item-to-date-item]
           weightRange: [-.inf, .inf]
-      appendText: " [{shiftType}]"
+      bold: true
   extraColumns:
     - type: count
       header: OFF (WORKDAY)
@@ -1573,14 +1655,12 @@ export:
       countShiftTypes: [OFF]
       countPeople: [ALL]
 """
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
+    styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
     df = styled_df.data
 
-    # Weight-0 shift request should be ignored by prettify markers,
-    # while OFF request should still annotate the cell.
-    target_cell = str(df.iloc[2, 2])
-    assert "[OFF]" in target_cell
-    assert "[D]" not in target_cell
+    # Markings and the review ignore the weight-0 shift request and describe the OFF request.
+    assert cell_export_info["styles"] == {(3, 3): {"bold": True}}
+    assert [entry["requested"] for entry in cell_export_info["request_review"]] == ["OFF"]
 
     # History fallback branch for person without history.
     assert df.iloc[3, 1] == ""
@@ -1589,8 +1669,9 @@ export:
     headers = list(df.iloc[1, :])
     assert "OFF (WORKDAY)" in headers
     assert "OFF (FREEDAY)" in headers
+    # Markings leave the roster text unchanged, so the unmet request of n1 still counts as OFF.
     assert df.iloc[7, 0] == "OFF Count"
-    assert df.iloc[7, 2] == 1
+    assert df.iloc[7, 2] == 2
 
 
 def test_export_extra_column_counts_shift_type_coefficient_scores():
@@ -1770,7 +1851,7 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
     ctx = SimpleNamespace(compiled_schedule_spec=SimpleNamespace(export=SimpleNamespace(formatting=[compiled_rule])))
 
     # n_rows=0 forces set_style to hit out-of-bounds guard and skip writes.
-    style_map, conditional_styles = exporter._build_custom_export_style_info(
+    style_map, conditional_styles, legend = exporter._build_custom_export_style_info(
         ctx,
         n_rows=0,
         n_cols=1,
@@ -1778,9 +1859,11 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
         first_date_col=1,
         person_id_cols=(0,),
         history_cols=(),
+        shift_display={},
     )
     assert style_map == {}
     assert conditional_styles == []
+    assert legend == []
 
 
 def test_dataframe_generation_supports_multiple_assigned_shift_types():
@@ -1897,8 +1980,8 @@ preferences:
                 "people": ["ALL"],
                 "dates": ["01"],
                 "shiftTypes": ["OFF"],
-                "appendText": " REVIEW",
-                "when": {"preference": {"types": ["shift request"], "satisfied": False}},
+                "backgroundColor": "#fee2e2",
+                "when": {"shiftRequest": {"status": "unmet"}},
             },
         ],
     }
@@ -1915,7 +1998,17 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
 
     assert sheet["AG1"].value == 31
     assert sheet["AI2"].value == "OFF (Total)"
-    assert sheet.print_area.endswith(f"!$A$1:$AG${sheet.max_row}")
+    footer = [sheet.cell(row, 1).value for row in range(1, sheet.max_row + 1)].index(
+        "A long summary label below the roster"
+    ) + 1
+    assert sheet.print_area.endswith(f"!$A$1:$AG${footer}")
+    # The key of shift request markings stays below the footer, outside the print area.
+    assert [sheet.cell(row, 1).value for row in range(footer + 1, sheet.max_row + 1)] == [
+        None,
+        "Shift request",
+        "Unmet shift request",
+        "Unmet shift request",
+    ]
     assert sheet.print_title_rows == "$1:$2"
     assert sheet.page_setup.paperSize == int(sheet.PAPERSIZE_A4)
     assert sheet.page_setup.orientation == "landscape"
@@ -1926,25 +2019,25 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
     assert (margins.left, margins.right, margins.top, margins.bottom) == pytest.approx((5 / 25.4,) * 4)
     for col in range(1, 34):
         assert sheet.cell(1, col).border.top.color.rgb == "FF000000"
-        assert sheet.cell(sheet.max_row, col).border.bottom.color.rgb == "FF000000"
-    for row in range(1, sheet.max_row + 1):
+        assert sheet.cell(footer, col).border.bottom.color.rgb == "FF000000"
+    for row in range(1, footer + 1):
         assert sheet.cell(row, 1).border.left.color.rgb == "FF000000"
         assert sheet.cell(row, 33).border.right.color.rgb == "FF000000"
     assert getattr(sheet["AI1"].border.top, "style", None) is None
     assert sheet["B3"].value == "D,D,D,D,D"
     assert sheet.column_dimensions["A"].width == 10
     assert sheet["A7"].value == "A long summary label below the roster"
-    for row in sheet.iter_rows(max_col=33):
+    for row in sheet.iter_rows(max_row=footer, max_col=33):
         for cell in row:
             assert not cell.alignment.wrap_text
             assert not cell.alignment.indent
             if cell.value is not None:
                 assert cell.alignment.shrink_to_fit
     assert all(row.height is None for row in sheet.row_dimensions.values())
-    assert sheet["C3"].value == "D REVIEW"
+    assert sheet["C3"].value == "D"
     assert sheet["C4"].value == 123456789012
-    assert sheet["C3"].hyperlink.target == "#'Notes'!A2"
-    assert workbook["Notes"]["A2"].hyperlink.target == "#'Sheet1'!C3"
+    assert sheet["C3"].hyperlink is None
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!C3"
 
 
 def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):
@@ -2004,12 +2097,13 @@ def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):
         and float(weekday.attrib["yMax"]) <= float(word.attrib["yMin"]) < float(score.attrib["yMin"])
     ]
     line_fragments.sort(key=lambda word: (float(word.attrib["yMin"]), float(word.attrib["xMin"])))
-    assert "".join(word.text or "" for word in line_fragments) == "DREVIEW"
+    assert "".join(word.text or "" for word in line_fragments) == "D"
     assert len({word.attrib["yMin"] for word in line_fragments}) == 1
     name = next(word for word in words if word.text == "林小華楊")
     assert float(name.attrib["yMax"]) - float(name.attrib["yMin"]) >= 8
     assert "123456789012" in page
     assert "OFF (Total)" not in page
+    assert "Shift request" not in page
 
 
 def _single_day_spec(person_id: str, request_dates: str) -> bytes:
@@ -2040,12 +2134,12 @@ def _single_day_spec(person_id: str, request_dates: str) -> bytes:
     ).encode()
 
 
-def test_exporter_counts_a_repeated_request_date_once_in_cell_notes():
-    # The objective counts the request once, so the note must report the same weight.
+def test_exporter_lists_a_repeated_request_date_once():
+    # The objective counts the request once, so the review must list it once.
     res = schedule(_single_day_spec("P1", "['01', '01']"), solver="ortools/cp-sat", prettify=True)
-    assert res.cell_export_info["comments"][(3, 2)] == [
-        "Requested shift: OFF",
-        "Weight of unmet single-style request: 5",
+    assert [(entry["requested"], entry["weight"]) for entry in res.cell_export_info["request_review"]] == [
+        ("OFF", math.inf),
+        ("D", 5),
     ]
 
 
@@ -2054,15 +2148,17 @@ def test_exporter_removes_control_characters_that_worksheets_reject(prettify):
     from nurse_scheduling.exporter import export_to_excel
 
     res = schedule(_single_day_spec("P1", "['01']"), solver="ortools/cp-sat", prettify=prettify)
-    # An annotation can put user-written text in the schedule and notes.
+    # Display values and request descriptions put user-written text in the schedule and review.
     dataframe = res.dataframe.data if prettify else res.dataframe
     dataframe.iloc[2, 1] = "Bell\x07 label"
-    res.cell_export_info["comments"][(3, 2)] = ["Bell\x07 note"]
+    if prettify:
+        res.cell_export_info["request_review"][0]["description"] = "Bell\x07 description"
     out = BytesIO()
     export_to_excel(res.dataframe, out, res.cell_export_info)
     wb = load_workbook(BytesIO(out.getvalue()))
     try:
         assert wb.active["B3"].value == "Bell label"
-        assert wb["Notes"]["C2"].value == "Bell note"
+        if prettify:
+            assert wb["Request Review"]["D2"].value == "Bell description"
     finally:
         wb.close()

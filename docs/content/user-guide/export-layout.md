@@ -72,17 +72,52 @@ To color assignments, add a **Style** rule with type **cell** and set
 **Match** to **Display values**. Enter one value per line, such as `D` or `O`,
 and choose a background or font color. The workbook stores the rule as an Excel
 conditional format, so a cell changes color when someone edits its text.
-These rules compare the whole cell text, so a cell with request text appended,
-such as `D [D]`, keeps its default color. They support only background and font
-colors and apply only to prettified workbooks. When a display value rule exists,
+These rules compare the whole cell text. They support background colors, font
+colors and bold, and apply only to prettified workbooks. When a display value rule exists,
 the default weekend and holiday fills mark only the date headers. Put the rules
 before **Defaults** so the default red font for unmet requests stays visible.
 
 Use `#RRGGBB` color values. Count coefficients are optional and default to `1`.
 Rules apply in displayed order within each section, so later styles can change
-earlier ones. In request annotations, `{shiftType}` uses the original target.
-Use `{shortShiftType}` to show `O` for `OFF` when no shift type or group uses
-`O` (case-insensitive).
+earlier ones.
+
+### Shift request markings
+
+The default layout makes each individual shift request bold and turns an unmet
+request red. To change the markings, add a **Style** rule with type **cell**
+and set **Match** to **Shift requests**. **Shift Types** selects the requested
+shift types. **Status** limits the rule to met or unmet requests.
+
+The workbook checks the status when someone edits a cell. It compares the cell
+text with the display values of the requested shift types. For example, if
+`D+`, `D` and `D~` all show `D`, a request for any of them is met by a cell
+that shows `D`. Give shifts separate display values if a request must tell
+them apart. A rule with a status supports background colors, font colors and
+bold.
+
+Below the roster, the workbook shows each shift request rule in its style with
+its description. The workbook has no Excel notes.
+
+The **Request Review** worksheet lists each individual request. A row shows the
+cell, person, date, description, requested shift, display values, hard or soft
+and weight. The person, the roster value and the status are formulas that read
+the roster, so they change when someone edits it. Select the cell address to
+open the roster cell.
+
+Export Layouts saved before this change used `appendText` or `when.preference`.
+The app shows a warning and uses the default layout instead. It removes the
+`note` of other rules and keeps the rest of each rule.
+
+### Alerts during optimization
+
+An alert counts a miss that you want to watch while the optimizer searches.
+Turn on **Alert** in a shift request rule whose **Status** is **Unmet**. For
+example, set the weight range to the weight of your most important requests.
+Each unmet request that the rule matches counts as one alert, and the progress
+chart shows the number of alerts for each solution. A request that several
+alert rules match counts once. Alerts compare the exact assigned shifts, so a
+request for `D+` is unmet when the person works `D`, even if both show `D`. The
+default layout has no alert rules.
 
 ### Counts that update when you edit the workbook
 
@@ -98,8 +133,7 @@ empty cells. Enter numeric-looking labels as text.
 Each selected value has a weight of 1 unless you set another positive whole
 number. Export Layout warns when no shift can display any of the values in a
 count. You can still type a matching label into the workbook to change the
-total. Default request details appear in Excel notes. Custom rules that append
-text change the value a count must match.
+total. Default request details appear on the **Request Review** worksheet.
 
 ```yaml
 export:

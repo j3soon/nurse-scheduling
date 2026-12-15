@@ -75,7 +75,7 @@ class OptimizationRunner:
             if isinstance(payload, SchedulePhaseProgress):
                 event_callback("job.phase_changed", serialize_schedule_phase_progress(payload), None)
                 return
-            data = serialize_solver_progress(payload, include_export_summary=True)
+            data = serialize_solver_progress(payload)
             event_callback("job.progressed", data, payload.currentBestScore)
 
         solver_observed_stop = False

@@ -21,6 +21,7 @@
 'use client';
 
 import { migrateExportCounts } from '@/compat/exportCounts';
+import { dropExportNotes, hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
 import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
@@ -80,7 +81,9 @@ export function useScheduleSpecInternal() {
   // Load from localStorage before the browser paints so the default Schedule Spec is
   // not briefly exposed when persisted data exists.
   useIsomorphicLayoutEffect(() => {
-    setHistoryState(loadStateFromStorage());
+    const warnings: string[] = [];
+    setHistoryState(loadStateFromStorage(warnings));
+    setYamlImportWarnings(warnings);
   }, []);
 
   useEffect(() => {
@@ -781,8 +784,10 @@ export function useScheduleSpecInternal() {
       },
       shiftTypes: data.shiftTypes || { items: [], groups: [] },
       preferences: data.preferences || [],
-      ...(data.export ? { export: data.export } : {})
+      ...(data.export && !hasLegacyExportLayout(data.export) ? { export: dropExportNotes(data.export) } : {})
     });
+
+    if (hasLegacyExportLayout(data.export)) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
 
     const dateIssue = findDateReferenceIssue(newState);
     if (dateIssue) throw new Error(dateReferenceIssueMessage(dateIssue, t));
@@ -1023,9 +1028,10 @@ export function useScheduleSpecInternal() {
   const dateReferenceIssue = useMemo(() => findDateReferenceIssue(savedState), [savedState]);
 
   const reloadFromStorage = () => {
-    setHistoryState(loadStateFromStorage());
+    const warnings: string[] = [];
+    setHistoryState(loadStateFromStorage(warnings));
     setHasExternalStorageChange(false);
-    setYamlImportWarnings([]);
+    setYamlImportWarnings(warnings);
   };
 
   const dismissExternalStorageChange = () => {
@@ -1150,7 +1156,7 @@ function YamlImportWarningsBanner({
       createElement(
         'div',
         null,
-        createElement('p', { className: 'font-medium' }, 'Imported YAML contains advanced backend syntax.'),
+        createElement('p', { className: 'font-medium' }, 'Check these Schedule Spec warnings.'),
         createElement(
           'ul',
           { className: 'mt-1 list-disc space-y-1 pl-5' },

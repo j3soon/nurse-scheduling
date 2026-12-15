@@ -193,10 +193,11 @@ Formatting rules selected by their `type`.
 Fields:
 - all custom variants optionally accept `description`: string
 - all custom variants optionally accept `backgroundColor`, `bottomBorderColor`, `rightBorderColor`, and `fontColor`
+- all custom variants optionally accept `bold`: boolean
 
 Rules:
 - Colors use six-digit #RRGGBB strings.
-- Cell annotations and `when` conditions are supported only by type `cell`.
+- `when` conditions and `alert` are supported only by type `cell`.
 
 Related paths:
 - export.formatting.row
@@ -367,17 +368,19 @@ Fields:
 - required `people` and `dates`: flat string-reference lists
 - optional `shiftTypes`: flat string-reference list that matches the original assignments
 - optional `displayValues`: flat list of nonblank, single-line texts of at most 255 characters that match the displayed cell text
-- optional common formatting fields and `appendText`: string
-- optional `note`: mapping with required `text`
+- optional common formatting fields
 - optional `when`: formatting condition mapping
+- optional `alert`: boolean
 
 Rules:
 - Use exactly one of `shiftTypes` and `displayValues`.
-- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor` and `fontColor`, without `when`, `appendText` or `note`. It applies only to prettified workbooks.
+- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor` and `bold`, without `when`. It applies only to prettified workbooks.
 - With a `displayValues` rule, default weekend and holiday fills mark only the date headers.
 - Put `displayValues` rules before Defaults so the default request font stays visible.
-- `when.preference.types` currently supports only [shift request].
-- `when` has the exact shape `preference: {types: [shift request], requestShape: [...], satisfied: true, weightRange: [MIN, MAX]}`. `requestShape`, `satisfied`, and `weightRange` are independently optional.
+- `when` has the exact shape `shiftRequest: {requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
+- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold` and `alert`.
+- `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
+- The workbook lists each `when` rule below the roster with its style and `description`.
 
 Minimal frontend-compatible YAML:
 
@@ -392,11 +395,10 @@ export:
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL]
-      backgroundColor: '#00ff00'
+      bold: true
       when:
-        preference:
-          types: [shift request]
-          satisfied: true
+        shiftRequest:
+          status: unmet
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
 
@@ -409,28 +411,27 @@ Related paths:
 
 Path: export.formatting.condition
 
-Conditionally apply a cell formatting rule based on a matching preference.
+Conditionally apply a cell formatting rule based on a matching shift request.
 
 Fields:
-- required `preference`: preference condition mapping
+- required `shiftRequest`: shift request condition mapping
 
 Rules:
 - Conditions are supported only by formatting rules with `type: cell`.
 
 Related paths:
 - export.formatting.cell
-- export.formatting.condition.preference
+- export.formatting.condition.shiftRequest
 
 ---
 
-Path: export.formatting.condition.preference
+Path: export.formatting.condition.shiftRequest
 
-Select the shift-request preferences that control conditional cell formatting.
+Select the shift requests that control conditional cell formatting.
 
 Fields:
-- required `types`: [shift request]
 - optional `requestShape`: flat list containing person-item-to-date-item, people-group-to-date-item, person-item-to-date-group, people-group-to-date-group, or ALL
-- optional `satisfied`: boolean
+- optional `status`: met or unmet
 - optional `weightRange`: two-value numeric list
 
 Rules:
@@ -439,21 +440,6 @@ Rules:
 Related paths:
 - export.formatting.cell
 - export.formatting.condition
-
----
-
-Path: export.formatting.note
-
-Attach a note to a cell formatting rule.
-
-Fields:
-- required `text`: string
-
-Rules:
-- Notes are supported only by formatting rules with `type: cell`.
-
-Related paths:
-- export.formatting.cell
 
 ---
 

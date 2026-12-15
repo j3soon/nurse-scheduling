@@ -139,9 +139,7 @@ def test_cli_writes_csv_output_with_solver_and_timeout(tmp_path, monkeypatch, ca
             "progress_callback": progress_callback,
             "model_build_stats_callback": model_build_stats_callback,
         }
-        return cli.scheduler.ScheduleResult(
-            "fake_df", {"solution": True}, 123, "OPTIMAL", {"styles": {}, "comments": {}}
-        )
+        return cli.scheduler.ScheduleResult("fake_df", {"solution": True}, 123, "OPTIMAL", {"styles": {}})
 
     def fake_export_to_csv(df, buffer):
         seen["export_df"] = df
@@ -196,7 +194,7 @@ def test_cli_writes_progress_jsonl_output(tmp_path, monkeypatch, capsys):
                 currentBestScore=12,
                 elapsedSeconds=0.25,
                 solutionIndex=1,
-                cell_export_info={"comments": {(1, 2): ["a", "b"]}, "styles": {}},
+                alertCount=2,
             )
         )
         return cli.scheduler.ScheduleResult(
@@ -204,7 +202,7 @@ def test_cli_writes_progress_jsonl_output(tmp_path, monkeypatch, capsys):
             {"solution": True},
             12,
             "OPTIMAL",
-            {"comments": {(1, 2): ["a", "b", "c"]}, "styles": {}},
+            {"styles": {}, "alerts": [{}, {}, {}]},
         )
 
     monkeypatch.setattr(cli.scheduler, "schedule", fake_schedule)
@@ -226,16 +224,18 @@ def test_cli_writes_progress_jsonl_output(tmp_path, monkeypatch, capsys):
     assert progress_events[0] == {
         "currentBestScore": 12,
         "elapsedSeconds": 0.25,
-        "commentCount": 2,
+        "alertCount": 2,
         "solutionIndex": 1,
         "source": "ortools/cp-sat:solution-callback",
     }
     assert progress_events[1]["source"] == "cli:final-result"
     assert progress_events[1]["currentBestScore"] == 12
-    assert progress_events[1]["commentCount"] == 3
+    assert progress_events[1]["alertCount"] == 3
     assert progress_events[1]["solutionIndex"] is None
     assert progress_events[1]["elapsedSeconds"] >= 0
-    assert "comments=3" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "alerts=2" in out
+    assert "Alerts: 3" in out
 
 
 def test_cli_rejects_progress_jsonl_without_prettify(tmp_path, monkeypatch, capsys):
@@ -288,7 +288,7 @@ def test_cli_writes_xlsx_output(tmp_path, monkeypatch, capsys):
 
     def fake_schedule(file_content, prettify, timeout, solver, progress_callback, model_build_stats_callback):
         return cli.scheduler.ScheduleResult(
-            "df", {}, 0, "OPTIMAL", {"styles": {(1, 1): {"backgroundColor": "#ffffff"}}, "comments": {}}
+            "df", {}, 0, "OPTIMAL", {"styles": {(1, 1): {"backgroundColor": "#ffffff"}}}
         )
 
     def fake_export_to_excel(df, buffer, cell_export_info):
@@ -303,28 +303,30 @@ def test_cli_writes_xlsx_output(tmp_path, monkeypatch, capsys):
     cli.main()
 
     assert seen["df"] == "df"
-    assert seen["cell_export_info"] == {"styles": {(1, 1): {"backgroundColor": "#ffffff"}}, "comments": {}}
+    assert seen["cell_export_info"] == {"styles": {(1, 1): {"backgroundColor": "#ffffff"}}}
     assert output_file.read_bytes() == b"xlsx-bytes"
     out = capsys.readouterr().out
     assert f"Results saved to {output_file}" in out
     assert "Status: OPTIMAL" in out
 
 
-def test_cli_prints_final_comments_from_export_comments(tmp_path, monkeypatch, capsys):
+def test_cli_prints_final_alerts_only_with_alert_rules(tmp_path, monkeypatch, capsys):
     input_file = tmp_path / "input.yaml"
     input_file.write_text("apiVersion: alpha\n", encoding="utf-8")
 
     def fake_schedule(file_content, prettify, timeout, solver, progress_callback, model_build_stats_callback):
-        return cli.scheduler.ScheduleResult(
-            "df", {}, 0, "OPTIMAL", {"styles": {}, "comments": {(1, 2): ["first", "second"], (3, 4): ["third"]}}
-        )
+        return cli.scheduler.ScheduleResult("df", {}, 0, "OPTIMAL", info)
 
     monkeypatch.setattr(cli.scheduler, "schedule", fake_schedule)
     monkeypatch.setattr(sys, "argv", ["nurse-scheduling", str(input_file)])
 
+    info = {"styles": {}, "alerts": []}
     cli.main()
+    assert "Alerts: 0" in capsys.readouterr().out
 
-    assert "Comments: 3" in capsys.readouterr().out
+    info = {"styles": {}}
+    cli.main()
+    assert "Alerts" not in capsys.readouterr().out
 
 
 def test_cli_show_model_build_stats_prints_scheduler_events(tmp_path, monkeypatch, capsys):

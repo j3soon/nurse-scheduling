@@ -39,24 +39,19 @@ def generate_export_defaults(
     """
     date_fill_type = "date header" if date_header_fills else "column"
     selector = {"people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"]}
-    preference = {
-        "types": ["shift request"],
-        "requestShape": ["person-item-to-date-item"],
-        "weightRange": [-float("inf"), float("inf")],
-    }
+    request = {"requestShape": ["person-item-to-date-item"]}
     formatting = [
         {
             "type": "cell",
-            "note": {"text": "Requested shift: {shiftType}"},
+            "bold": True,
             **selector,
-            "when": {"preference": preference},
+            "when": {"shiftRequest": request},
         },
         {
             "type": "cell",
             "fontColor": "#c00000",
-            "note": {"text": "Weight of unmet single-style request: {totalAbsWeight}"},
             **selector,
-            "when": {"preference": {**preference, "satisfied": False}},
+            "when": {"shiftRequest": {**request, "status": "unmet"}},
         },
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},

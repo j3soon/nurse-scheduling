@@ -52,7 +52,8 @@ distinguish a correctness check from a performance comparison.
 ## Run and verify
 
 - For native CP-SAT, use the application entry point and the
-  [real-case progress wrapper](../../core/tests/real/run_schedule.py).
+  [real-case progress wrapper](../../core/tests/real/run_schedule.py), which
+  records alerts for unmet critical requests.
   For explicit seed pairs, set `solver.parameters.random_seed` on the
   underlying `CpSolver` before solving. The application's deterministic mode
   also changes the worker count. Record the solver wall time.

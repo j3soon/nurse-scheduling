@@ -25,7 +25,6 @@ from nurse_scheduling.solver_interface import (
     SchedulePhaseProgress,
     SolverProgress,
     assert_int_score,
-    count_export_comments,
     serialize_solver_progress,
     validate_square_constant,
 )
@@ -39,28 +38,14 @@ def test_solver_progress_to_dict_uses_wire_payload_shape():
         "currentBestScore": 12,
         "elapsedSeconds": 1.5,
         "solutionIndex": 2,
+        "alertCount": None,
     }
 
 
-def test_solver_progress_export_summary_counts_comment_notes():
-    payload = SolverProgress(
-        source="solver",
-        currentBestScore=12,
-        elapsedSeconds=1.5,
-        cell_export_info={
-            "comments": {
-                (0, 0): ["first", "second"],
-                (1, 0): ["third"],
-            }
-        },
-    )
+def test_solver_progress_reports_the_alert_count():
+    payload = SolverProgress(source="solver", currentBestScore=12, elapsedSeconds=1.5, alertCount=3)
 
-    assert serialize_solver_progress(payload, include_export_summary=True)["commentCount"] == 3
-
-
-@pytest.mark.parametrize("cell_export_info", [None, [], {"comments": []}])
-def test_count_export_comments_returns_none_for_non_comment_metadata(cell_export_info):
-    assert count_export_comments(cell_export_info) is None
+    assert serialize_solver_progress(payload)["alertCount"] == 3
 
 
 def test_schedule_phase_progress_to_dict_uses_wire_payload_shape():

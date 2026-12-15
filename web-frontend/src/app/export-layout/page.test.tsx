@@ -261,13 +261,12 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'display values');
     expect(screen.queryByText('Bottom Border Color')).not.toBeInTheDocument();
-    expect(screen.queryByText('Append Text')).not.toBeInTheDocument();
-    expect(screen.queryByText('When (optional)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Shift Request')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(screen.getByText('Enter at least one display value.')).toBeVisible();
-    expect(screen.getByText('Select a background or font color')).toBeVisible();
+    expect(screen.getByText('Select a background color, a font color or bold')).toBeVisible();
     await user.click(within(screen.getByRole('group', { name: 'Available display values' })).getByRole('button', { name: 'D' }));
     const input = screen.getByRole('textbox', { name: 'Display Values *' });
     expect(input).toHaveValue('D');
@@ -280,6 +279,63 @@ describe('ExportLayoutPage extra column coefficients', () => {
       }],
       extraColumns: [], extraRows: [], shiftDisplay: undefined,
     });
+  });
+
+  it('adds a bold shift request rule and a status rule without borders', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Bold' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [{
+        type: 'cell', bold: true,
+        people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], when: { shiftRequest: {} },
+      }],
+    }));
+
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
+    expect(screen.queryByText('Bottom Border Color')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Select a background color, a font color, bold or Alert')).toBeVisible();
+    await user.type(screen.getByTitle('Enter font color in hex'), '#C00000');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [{
+        type: 'cell', fontColor: '#c00000', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
+        when: { shiftRequest: { status: 'unmet' } },
+      }],
+    }));
+  });
+
+  it('adds an alert rule without styles when the status is unmet', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    expect(screen.queryByRole('checkbox', { name: 'Alert' })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Alert' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [{
+        type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
+        when: { shiftRequest: { status: 'unmet' } }, alert: true,
+      }],
+    }));
   });
 
   it('adds a people display column before the freeze entry from the export rule form', async () => {
@@ -642,13 +698,13 @@ describe('ExportLayoutPage extra column coefficients', () => {
       Boolean(elements[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
     expect(inOrder(
       screen.getByPlaceholderText('Optional note for this export rule'),
       screen.getByText('People *'),
-      screen.getByText('When (optional)'),
+      screen.getByText('Shift Request'),
       screen.getByText('Background Color'),
       screen.getByText('Later rules override earlier rules.'),
-      screen.getByText('Append Text'),
     )).toBe(true);
 
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'shift display');
@@ -726,7 +782,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
       formatting: [{
         type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
         backgroundColor: '#ffffff',
-        when: { preference: { types: ['shift request'], requestShape: ['person-item-to-date-item'] } },
+        when: { shiftRequest: { requestShape: ['person-item-to-date-item'] } },
       }],
     });
     await user.click(screen.getByRole('button', { name: 'Edit' }));
@@ -737,7 +793,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: '更新', exact: true }));
     expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({
       formatting: [
-        expect.objectContaining({ when: { preference: { types: ['shift request'], requestShape: ['person-item-to-date-item'] } } }),
+        expect.objectContaining({ when: { shiftRequest: { requestShape: ['person-item-to-date-item'] } } }),
       ],
     }));
     localStorage.removeItem(LOCALE_STORAGE_KEY);
@@ -924,20 +980,17 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
     const fontColorInput = screen.getByTitle('Enter font color in hex');
-    const styleFieldError = screen.getByText('At least one style or annotation field is required');
-    const appendTextLabel = screen.getByText('Append Text');
+    const styleFieldError = screen.getByText('At least one style field is required');
 
     expect(screen.getByText('Select at least one people')).toBeInTheDocument();
     expect(screen.getByText('Select at least one dates')).toBeInTheDocument();
     expect(screen.getByText('Select at least one shift types')).toBeInTheDocument();
     expect(
       fontColorInput.compareDocumentPosition(styleFieldError) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(
-      styleFieldError.compareDocumentPosition(appendTextLabel) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(updateExportConfig).not.toHaveBeenCalled();
   });

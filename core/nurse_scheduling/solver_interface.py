@@ -50,6 +50,8 @@ class SolverProgress:
     df: Any | None = None
     cell_export_info: Any | None = None
     assignment_available: bool = True
+    # Unmet requests that alert rules match, or None without alert rules.
+    alertCount: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return the API payload for this progress update."""
@@ -73,31 +75,15 @@ class SchedulePhaseProgress:
 ScheduleProgress = SolverProgress | SchedulePhaseProgress
 
 
-def count_export_comments(cell_export_info: Any) -> int | None:
-    """Count reported export-rule notes from in-memory cell export metadata."""
-    if not isinstance(cell_export_info, dict):
-        return None
-    comments = cell_export_info.get("comments")
-    if not isinstance(comments, dict):
-        return None
-    return sum(len(notes) for notes in comments.values())
-
-
-def serialize_solver_progress(
-    payload: SolverProgress,
-    *,
-    include_export_summary: bool = False,
-) -> dict[str, Any]:
+def serialize_solver_progress(payload: SolverProgress) -> dict[str, Any]:
     """Return the wire payload for a solver progress update."""
-    progress_payload = {
+    return {
         "source": payload.source,
         "currentBestScore": payload.currentBestScore,
         "elapsedSeconds": payload.elapsedSeconds,
         "solutionIndex": payload.solutionIndex,
+        "alertCount": payload.alertCount,
     }
-    if include_export_summary:
-        progress_payload["commentCount"] = count_export_comments(payload.cell_export_info)
-    return progress_payload
 
 
 def serialize_schedule_phase_progress(payload: SchedulePhaseProgress) -> dict[str, Any]:

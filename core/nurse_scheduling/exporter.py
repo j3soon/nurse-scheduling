@@ -18,12 +18,14 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import json
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from io import BytesIO, StringIO
 from math import ceil
+from typing import Any
 from unicodedata import east_asian_width
 from xml.dom.minidom import parseString
 from zipfile import ZipFile
@@ -31,7 +33,6 @@ from zipfile import ZipFile
 import pandas as pd
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.comments import Comment
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.styles.borders import Side
@@ -42,7 +43,7 @@ from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.worksheet import Worksheet
 from openpyxl.xml.constants import SHEET_MAIN_NS
 
-from . import constants, models
+from . import compat, constants, models
 from .context import Context
 from .errors import InputValidationError
 from .version import get_app_version
@@ -63,6 +64,22 @@ def _date_labels(dates: Sequence[date]) -> list[int | str]:
     return [day.day for day in dates]
 
 
+REQUEST_REVIEW_SHEET = "Request Review"
+REQUEST_REVIEW_HEADERS = [
+    "Cell",
+    "Person",
+    "Date",
+    "Description",
+    "Request",
+    "Requested",
+    "Display Values",
+    "Roster Value",
+    "Status",
+    "Hardness",
+    "Weight",
+]
+
+
 @dataclass(frozen=True)
 class ScheduleSheetLayout:
     people_count: int
@@ -77,13 +94,58 @@ class ScheduleSheetLayout:
 
 @dataclass(frozen=True)
 class ConditionalCellStyle:
-    """An Excel conditional format that colors cells whose text equals a display value."""
+    """An Excel conditional format that compares the cell text, so it follows edits.
+
+    Without requests, it styles cells whose text equals a display value. With
+    requests, it styles cells whose shift requests have the given status.
+    """
 
     # 1-based (min_row, min_col, max_row, max_col) rectangles.
     ranges: tuple[tuple[int, int, int, int], ...]
-    display_values: tuple[str, ...]
+    display_values: tuple[str, ...] = ()
+    # The requests on each cell: the requested display values and whether the request wants them.
+    requests: tuple[tuple[tuple[str, ...], bool], ...] = ()
+    status: str | None = None
     background_color: str | None = None
     font_color: str | None = None
+    bold: bool = False
+
+
+def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
+    # EXACT compares text case-sensitively. A value typed as a number still matches its text.
+    tests = [f'EXACT({anchor},"{value.replace(chr(34), chr(34) * 2)}")' for value in values]
+    return tests[0] if len(tests) == 1 else f"OR({','.join(tests)})"
+
+
+def _conditional_formula(style: ConditionalCellStyle, anchor: str) -> str:
+    if not style.requests:
+        return _text_matches_formula(anchor, style.display_values)
+    unmet = []
+    for values, wanted in style.requests:
+        matches = _text_matches_formula(anchor, values)
+        unmet.append(f"NOT({matches})" if wanted else matches)
+    any_unmet = unmet[0] if len(unmet) == 1 else f"OR({','.join(unmet)})"
+    return any_unmet if style.status == "unmet" else f"NOT({any_unmet})"
+
+
+def _requested_display_values(
+    ctx: Context, shift_display: Mapping[int, str], shift_types: Sequence[int]
+) -> tuple[str, ...]:
+    """Return the cell texts that show any of the requested shift types."""
+    ids = {s: str(shift_type.id) for s, shift_type in enumerate(ctx.scenario.shiftTypes.items)}
+    ids[constants.OFF_sid] = constants.OFF
+    return tuple(sorted({shift_display.get(s, ids[s]) for s in shift_types}))
+
+
+def _request_status(text: str, values: Sequence[str], wanted: bool) -> str:
+    return "Met" if (text in values) == wanted else "Unmet"
+
+
+def _request_legend_label(rule) -> str:
+    if rule.description:
+        return rule.description
+    status = rule.when.shiftRequest.status
+    return {"met": "Met shift request", "unmet": "Unmet shift request"}.get(status, "Shift request")
 
 
 def _cell_rectangles(cells: set[tuple[int, int]]) -> tuple[tuple[int, int, int, int], ...]:
@@ -134,12 +196,14 @@ def _build_custom_export_style_info(
     first_date_col: int,
     person_id_cols: tuple[int, ...],
     history_cols: tuple[int, ...],
+    shift_display: Mapping[int, str],
     display_values: bool = False,
 ):
     """Build cell-level style overrides from the scenario export rules.
 
-    Return the fixed styles and the conditional styles for display value rules,
-    with the highest-priority conditional style first.
+    Return the fixed styles, the conditional styles for display value and shift
+    request status rules with the highest-priority conditional style first, and
+    the key entries for shift request rules.
     """
     style_map = {}
     # The last rule index that set each fixed (cell, property) style.
@@ -153,6 +217,7 @@ def _build_custom_export_style_info(
         bottom_border_color: str | None,
         right_border_color: str | None,
         font_color: str | None,
+        bold: bool | None = None,
     ):
         if row_idx < 0 or row_idx >= n_rows or col_idx < 0 or col_idx >= n_cols:
             return
@@ -164,9 +229,12 @@ def _build_custom_export_style_info(
             ("bottomBorderColor", bottom_border_color),
             ("rightBorderColor", right_border_color),
             ("fontColor", font_color),
+            ("bold", bold),
         ):
             if value:
                 property_order[(key, name)] = rule_index
+        if bold:
+            style_map[key]["bold"] = True
         if background_color:
             style_map[key]["backgroundColor"] = background_color
         if bottom_border_color:
@@ -176,7 +244,12 @@ def _build_custom_export_style_info(
         if font_color:
             style_map[key]["fontColor"] = font_color
 
-    display_value_rules = []
+    def displayed(shift_types: Sequence[int]) -> tuple[str, ...]:
+        return _requested_display_values(ctx, shift_display, shift_types)
+
+    # (rule index, rule, base conditional styles with the cells that each one covers)
+    conditional_rules: list[tuple[int, Any, dict[ConditionalCellStyle, set[tuple[int, int]]]]] = []
+    legend = []
     for rule_index, compiled_rule in enumerate(ctx.compiled_schedule_spec.export.formatting):
         rule = compiled_rule.rule
         target_people = set(compiled_rule.people)
@@ -185,7 +258,14 @@ def _build_custom_export_style_info(
 
         if rule.type == "cell" and rule.displayValues:
             if display_values:
-                display_value_rules.append((rule_index, rule, target_people, target_dates))
+                cells = {
+                    (n_leading_rows + p + 1, first_date_col + d + 1)
+                    for p in target_people
+                    for d in target_dates
+                    if n_leading_rows + p < n_rows and first_date_col + d < n_cols
+                }
+                condition = ConditionalCellStyle((), display_values=tuple(rule.displayValues))
+                conditional_rules.append((rule_index, rule, {condition: cells}))
         elif rule.type == "row":
             for p in target_people:
                 row_idx = n_leading_rows + p
@@ -255,7 +335,19 @@ def _build_custom_export_style_info(
 
         elif rule.type == "cell":
             if rule.when:
-                for d, p, _pref, _requested_shift_type in _iter_matching_cell_preferences(
+                legend.append(
+                    {
+                        "label": _request_legend_label(rule),
+                        "backgroundColor": rule.backgroundColor,
+                        "fontColor": rule.fontColor,
+                        "bold": rule.bold,
+                        "bottomBorderColor": rule.bottomBorderColor,
+                        "rightBorderColor": rule.rightBorderColor,
+                    }
+                )
+                status = rule.when.shiftRequest.status
+                requests_by_cell: dict[tuple[int, int], list[tuple[tuple[str, ...], bool]]] = {}
+                for d, p, pref, requested_shift_types, _requested_shift_type in _iter_matching_cell_preferences(
                     ctx,
                     target_people=target_people,
                     target_dates=target_dates,
@@ -264,6 +356,12 @@ def _build_custom_export_style_info(
                 ):
                     row_idx = n_leading_rows + p
                     col_idx = first_date_col + d
+                    if status is not None:
+                        if row_idx < n_rows and col_idx < n_cols:
+                            requests_by_cell.setdefault((row_idx + 1, col_idx + 1), []).append(
+                                (displayed(requested_shift_types), pref.weight > 0)
+                            )
+                        continue
                     set_style(
                         row_idx,
                         col_idx,
@@ -271,7 +369,15 @@ def _build_custom_export_style_info(
                         rule.bottomBorderColor,
                         rule.rightBorderColor,
                         rule.fontColor,
+                        rule.bold,
                     )
+                # Cells with the same requests share one conditional format.
+                groups: dict[ConditionalCellStyle, set[tuple[int, int]]] = {}
+                for cell, requests in requests_by_cell.items():
+                    condition = ConditionalCellStyle((), requests=tuple(sorted(set(requests))), status=status)
+                    groups.setdefault(condition, set()).add(cell)
+                if groups:
+                    conditional_rules.append((rule_index, rule, groups))
             else:
                 solver = ctx.solver
                 assert solver is not None
@@ -296,6 +402,7 @@ def _build_custom_export_style_info(
                             rule.bottomBorderColor,
                             rule.rightBorderColor,
                             rule.fontColor,
+                            rule.bold,
                         )
 
         elif rule.type == "history":
@@ -311,26 +418,12 @@ def _build_custom_export_style_info(
                         rule.fontColor,
                     )
 
+    def unless_later(cells, rule_index, properties):
+        # A later fixed rule keeps the properties it sets, as later rules override earlier ones.
+        return {cell for cell in cells if all(property_order.get((cell, name), -1) < rule_index for name in properties)}
+
     conditional_styles = []
-    for rule_index, rule, target_people, target_dates in reversed(display_value_rules):
-        cells = {
-            (n_leading_rows + p + 1, first_date_col + d + 1)
-            for p in target_people
-            for d in target_dates
-            if n_leading_rows + p < n_rows and first_date_col + d < n_cols
-        }
-
-        def unless_later(properties, cells=cells, rule_index=rule_index):
-            # A later fixed rule keeps the properties it sets, as later rules override earlier ones.
-            return {
-                cell for cell in cells if all(property_order.get((cell, name), -1) < rule_index for name in properties)
-            }
-
-        values = tuple(rule.displayValues or ())
-        if rule.backgroundColor:
-            ranges = _cell_rectangles(unless_later(("backgroundColor",)))
-            if ranges:
-                conditional_styles.append(ConditionalCellStyle(ranges, values, background_color=rule.backgroundColor))
+    for rule_index, rule, groups in sorted(conditional_rules, key=lambda entry: entry[0], reverse=True):
         # The default font is black, so set a font only when it differs. This keeps request fonts visible.
         font_color = rule.fontColor
         if (
@@ -339,72 +432,33 @@ def _build_custom_export_style_info(
             and _get_font_color_for_background(rule.backgroundColor) == "FFFFFFFF"
         ):
             font_color = "#ffffff"
-        if font_color:
-            ranges = _cell_rectangles(unless_later(("fontColor", "backgroundColor")))
-            if ranges:
-                conditional_styles.append(ConditionalCellStyle(ranges, values, font_color=font_color))
-    return style_map, conditional_styles
+        for condition, cells in groups.items():
+            if rule.backgroundColor:
+                ranges = _cell_rectangles(unless_later(cells, rule_index, ("backgroundColor",)))
+                if ranges:
+                    conditional_styles.append(replace(condition, ranges=ranges, background_color=rule.backgroundColor))
+            if font_color:
+                ranges = _cell_rectangles(unless_later(cells, rule_index, ("fontColor", "backgroundColor")))
+                if ranges:
+                    conditional_styles.append(replace(condition, ranges=ranges, font_color=font_color))
+            if rule.bold:
+                ranges = _cell_rectangles(unless_later(cells, rule_index, ("bold",)))
+                if ranges:
+                    conditional_styles.append(replace(condition, ranges=ranges, bold=True))
+    return style_map, conditional_styles, legend
 
 
-def _render_export_template(
-    template: str, *, pref, requested_shift_type: str, off_label: str, total_abs_weight: float
-) -> str:
-    short_shift_type = off_label if requested_shift_type == constants.OFF else requested_shift_type
-    return (
-        template.replace("{shiftType}", requested_shift_type)
-        .replace("{shortShiftType}", short_shift_type)
-        .replace("{weight}", str(pref.weight))
-        .replace("{absWeight}", str(abs(pref.weight)))
-        .replace("{totalAbsWeight}", str(total_abs_weight))
-    )
-
-
-def _build_cell_annotation_rules(ctx: Context):
-    annotation_rules = []
-    for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
-        rule = compiled_rule.rule
-        if rule.type != "cell" or not rule.when or (not rule.appendText and not rule.note):
-            continue
-        annotation_rules.append(
-            {
-                "rule": rule,
-                "people": set(compiled_rule.people),
-                "dates": set(compiled_rule.dates),
-                "shift_types": set(compiled_rule.shift_types),
-            }
-        )
-
-    return annotation_rules
-
-
-def _export_preference_condition_matches(ctx: Context, condition, pref, *, request_shape: str, satisfied: bool):
-    pref_condition = condition.preference
-    if pref.type not in pref_condition.types:
-        return False
-    if pref_condition.satisfied is not None and pref_condition.satisfied != satisfied:
-        return False
-    if pref_condition.weightRange is not None:
-        min_weight, max_weight = pref_condition.weightRange
+def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:
+    request_condition = condition.shiftRequest
+    if request_condition.weightRange is not None:
+        min_weight, max_weight = request_condition.weightRange
         if pref.weight < min_weight or pref.weight > max_weight:
             return False
     return (
-        pref_condition.requestShape is None
-        or constants.ALL in pref_condition.requestShape
-        or request_shape in pref_condition.requestShape
+        request_condition.requestShape is None
+        or constants.ALL in request_condition.requestShape
+        or request_shape in request_condition.requestShape
     )
-
-
-def _is_shift_request_satisfied(
-    ctx: Context, pref: models.ShiftRequestPreference, *, d: int, p: int, shift_types: tuple[int, ...]
-) -> bool:
-    """Return whether a cell-level shift request is satisfied by the solved schedule."""
-    solver = ctx.solver
-    assert solver is not None
-    requested_state_is_assigned = any(
-        solver.get_value(ctx.offs[(d, p)] if s == constants.OFF_sid else ctx.shifts[(d, s, p)]) == 1
-        for s in shift_types
-    )
-    return requested_state_is_assigned if pref.weight > 0 else not requested_state_is_assigned
 
 
 def _iter_matching_cell_preferences(
@@ -433,22 +487,51 @@ def _iter_matching_cell_preferences(
                 for p in compiled_pref.people:
                     if p not in target_people or (d, p) in seen_cells:
                         continue
-                    satisfied = _is_shift_request_satisfied(
-                        ctx,
-                        pref,
-                        d=d,
-                        p=p,
-                        shift_types=compiled_pref.shift_types,
-                    )
-                    if _export_preference_condition_matches(
-                        ctx,
-                        condition,
-                        pref,
-                        request_shape=date_target.request_shape,
-                        satisfied=satisfied,
-                    ):
+                    if _shift_request_condition_matches(condition, pref, request_shape=date_target.request_shape):
                         seen_cells.add((d, p))
-                        yield d, p, pref, compiled_pref.requested_shift_type
+                        yield d, p, pref, compiled_pref.shift_types, compiled_pref.requested_shift_type
+
+
+def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+    """List the unmet requests that alert rules match in the current solver assignments.
+
+    Return None when the Export Layout has no alert rules.
+
+    The workbook checks request status against display values, so it follows edits. Alerts
+    track the solve, so they use the exact assignments.
+    """
+    solver = ctx.solver
+    assert solver is not None
+    rules = [
+        compiled_rule
+        for compiled_rule in ctx.compiled_schedule_spec.export.formatting
+        if compiled_rule.rule.type == "cell" and compiled_rule.rule.alert
+    ]
+    if not rules:
+        return None
+    alerts = {}
+    for compiled_rule in rules:
+        rule = compiled_rule.rule
+        for d, p, pref, requested_shift_types, requested_shift_type in _iter_matching_cell_preferences(
+            ctx,
+            target_people=set(compiled_rule.people),
+            target_dates=set(compiled_rule.dates),
+            target_shift_types=set(compiled_rule.shift_types),
+            condition=rule.when,
+        ):
+            if (d, p, id(pref)) in alerts:
+                continue
+            assigned = {s for s in range(ctx.n_shift_types) if solver.get_value(ctx.shifts[(d, s, p)]) == 1}
+            requested = any(not assigned if s == constants.OFF_sid else s in assigned for s in requested_shift_types)
+            if requested != (pref.weight > 0):
+                alerts[(d, p, id(pref))] = {
+                    "person": str(ctx.scenario.people.items[p].id),
+                    "date": ctx.compiled_schedule_spec.dates[d].isoformat(),
+                    "requested": requested_shift_type,
+                    "weight": pref.weight,
+                    "rule": rule.description or "",
+                }
+    return [alerts[key] for key in sorted(alerts, key=lambda key: (key[1], key[0]))]
 
 
 def _display_count_formula(cells: set[tuple[int, int]], counts: tuple[tuple[str, int], ...]) -> str | None:
@@ -513,9 +596,6 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     n_leading_rows = 2
     n_trailing_rows, n_trailing_cols = 2, 0
 
-    # Dictionary to track cells with generated Excel notes
-    cell_comment_info = {}
-
     if prettify and export.leading_columns is not None:
         columns = export.leading_columns
     else:
@@ -568,49 +648,20 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 value = column.values[p]
             df.iloc[n_leading_rows + p, col_idx] = value
 
-    annotation_rules = _build_cell_annotation_rules(ctx) if prettify else []
-    cell_annotations = {}
-    if annotation_rules:
-        shift_ids = (*shift_types, *scenario.shiftTypes.groups)
-        off_label = constants.OFF if any(str(item.id).upper() == "O" for item in shift_ids) else "O"
-        for annotation_rule_data in annotation_rules:
-            rule = annotation_rule_data["rule"]
-            matches_by_cell = {}
-            for d, p, pref, requested_shift_type in _iter_matching_cell_preferences(
-                ctx,
-                target_people=annotation_rule_data["people"],
-                target_dates=annotation_rule_data["dates"],
-                target_shift_types=annotation_rule_data["shift_types"],
-                condition=rule.when,
-            ):
-                matches_by_cell.setdefault((d, p), []).append((pref, requested_shift_type))
-
-            for (d, p), matches in matches_by_cell.items():
-                if (d, p) not in cell_annotations:
-                    cell_annotations[(d, p)] = {"append_text": [], "notes": []}
-                total_abs_weight = sum(abs(pref.weight) for pref, _requested_shift_type in matches)
-                for pref, requested_shift_type in matches:
-                    rendered_context = {
-                        "pref": pref,
-                        "requested_shift_type": requested_shift_type,
-                        "off_label": off_label,
-                        "total_abs_weight": total_abs_weight,
-                    }
-                    if rule.appendText:
-                        cell_annotations[(d, p)]["append_text"].append(
-                            _render_export_template(rule.appendText, **rendered_context)
-                        )
-                if rule.note:
-                    pref, requested_shift_type = matches[0]
-                    cell_annotations[(d, p)]["notes"].append(
-                        _render_export_template(
-                            rule.note.text,
-                            pref=pref,
-                            requested_shift_type=requested_shift_type,
-                            off_label=off_label,
-                            total_abs_weight=total_abs_weight,
-                        )
-                    )
+    # Request Review rows: each individual request.
+    review_requests: dict[tuple[int, int, int], tuple] = {}
+    if prettify:
+        individual = models.ExportFormattingCondition(
+            shiftRequest=models.ExportShiftRequestCondition(requestShape=["person-item-to-date-item"])
+        )
+        for d, p, pref, requested_shift_types, requested_shift_type in _iter_matching_cell_preferences(
+            ctx,
+            target_people=set(range(len(people))),
+            target_dates=set(range(len(dates))),
+            target_shift_types={*range(ctx.n_shift_types), constants.OFF_sid},
+            condition=individual,
+        ):
+            review_requests.setdefault((d, p, id(pref)), (pref, requested_shift_types, requested_shift_type))
 
     # Set cell values based on solver results
     solver = ctx.solver
@@ -632,14 +683,25 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 cell_value = display.get(constants.OFF_sid, constants.OFF)
             if original_assignments is not None:
                 original_assignments[p].append(original_ids or [constants.OFF])
-            if prettify and (d, p) in cell_annotations:
-                append_text = cell_annotations[(d, p)]["append_text"]
-                cell_value += "".join(append_text)
-                if cell_annotations[(d, p)]["notes"]:
-                    excel_row = n_leading_rows + p + 1  # +1 for 1-based Excel indexing
-                    excel_col = first_date_col + d + 1  # +1 for 1-based Excel indexing
-                    cell_comment_info[(excel_row, excel_col)] = cell_annotations[(d, p)]["notes"]
             df.iloc[n_leading_rows + p, col_idx] = cell_value
+
+    request_review = []
+    for (d, p, _pref_id), (pref, requested_shift_types, requested_shift_type) in sorted(
+        review_requests.items(), key=lambda item: (item[0][1], item[0][0])
+    ):
+        cell = (n_leading_rows + p + 1, first_date_col + d + 1)
+        request_review.append(
+            {
+                "cell": cell,
+                "person_col": person_id_cols[0] + 1,
+                "date": dates[d].isoformat(),
+                "description": pref.description or "",
+                "wanted": pref.weight > 0,
+                "requested": requested_shift_type,
+                "display_values": _requested_display_values(ctx, display, requested_shift_types),
+                "weight": pref.weight,
+            }
+        )
 
     # Fill objective value
     df.iloc[n_leading_rows + len(people), 0] = "Score"
@@ -734,7 +796,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
         # Apply the styling and return the styled DataFrame
         styled_df = df.style.apply(lambda x: apply_styling(df), axis=None)
-        style_info, conditional_styles = _build_custom_export_style_info(
+        style_info, conditional_styles, legend = _build_custom_export_style_info(
             ctx,
             len(df.index),
             len(df.columns),
@@ -742,6 +804,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             first_date_col,
             person_id_cols,
             history_cols,
+            display,
             display_values=True,
         )
         for rule_idx, compiled_rule in enumerate(extra_column_rules):
@@ -756,11 +819,17 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 row_idx = extra_row_start + rule_idx
                 for col_idx in range(len(df.columns)):
                     style_info.setdefault((row_idx + 1, col_idx + 1), {})["bottomBorderColor"] = rule.bottomBorderColor
-        info = {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+        info = {"styles": style_info, "layout": layout}
         if formulas:
             info["display_count_formulas"] = formulas
         if conditional_styles:
             info["conditional_styles"] = conditional_styles
+        if legend:
+            info["legend"] = legend
+        if request_review:
+            info["request_review"] = request_review
+        if (alerts := find_alerts(ctx)) is not None:
+            info["alerts"] = alerts
         if original_assignments is not None:
             info["original_assignments"] = (
                 [str(person.id) for person in people],
@@ -772,10 +841,15 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         return styled_df, info
 
     # Plain output shows the original shift IDs, so display value colors do not apply.
-    style_info, _conditional_styles = _build_custom_export_style_info(
-        ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols
+    style_info, conditional_styles, _legend = _build_custom_export_style_info(
+        ctx, len(df.index), len(df.columns), n_leading_rows, first_date_col, person_id_cols, history_cols, display
     )
-    return df, {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+    info = {"styles": style_info, "layout": layout}
+    if conditional_styles:
+        info["conditional_styles"] = conditional_styles
+    if (alerts := find_alerts(ctx)) is not None:
+        info["alerts"] = alerts
+    return df, info
 
 
 def _wide_character_placeholder(text: str) -> str:
@@ -794,8 +868,7 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     ws.print_title_rows = "1:2"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
-    # ExcelJS in v0.2.0 writes the unused outlinePr after pageSetUpPr.
-    ws.sheet_properties.outlinePr = None
+    compat.keep_page_setup_readable_by_exceljs(ws)
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
@@ -870,41 +943,54 @@ def _sanitize_excel_text(value):
     return value
 
 
-def _save_with_count_caches(workbook: Workbook, sheet: Worksheet, output_buffer, cached_counts: dict[str, int]) -> None:
-    # openpyxl writes the formula and an empty value element. Supply the cache
-    # only in the roster worksheet, preserving its namespaces and formula metadata.
+def _save_workbook(workbook: Workbook, output_buffer, caches: dict[Worksheet, dict[str, int | str]]) -> None:
+    """Save the workbook with the export-time result of each formula."""
     source_buffer = BytesIO()
     workbook.save(source_buffer)
-    roster_part = sheet.path.lstrip("/")
-    with ZipFile(source_buffer) as source, parseString(source.read(roster_part)) as roster:
-        pending = cached_counts.copy()
-        for cell in roster.getElementsByTagNameNS(SHEET_MAIN_NS, "c"):
-            address = cell.getAttribute("r")
-            if address not in pending:
-                continue
-            values = cell.getElementsByTagNameNS(SHEET_MAIN_NS, "v")
-            if not values or not cell.getElementsByTagNameNS(SHEET_MAIN_NS, "f"):
-                raise ValueError(f"Missing formula or value element for count at {address}")
-            value = values[0]
-            while value.firstChild is not None:
-                value.removeChild(value.firstChild)
-            value.appendChild(roster.createTextNode(str(pending.pop(address))))
-        if pending:
-            raise ValueError(f"Missing count cells in the roster worksheet: {', '.join(pending)}")
-        with ZipFile(output_buffer, "w") as output:
-            for part in source.infolist():
-                content = roster.toxml(encoding="utf-8") if part.filename == roster_part else source.read(part)
-                output.writestr(part, content)
+    if not caches:
+        output_buffer.write(source_buffer.getvalue())
+        return
+    output = BytesIO()
+    with ZipFile(source_buffer) as source, ZipFile(output, "w") as target:
+        documents = {}
+        # openpyxl writes the formula and an empty value element. Supply the export-time
+        # results, preserving each worksheet's namespaces and formula metadata.
+        for sheet, cached in caches.items():
+            part = sheet.path.lstrip("/")
+            document = documents[part] = parseString(source.read(part))
+            pending = cached.copy()
+            for cell in document.getElementsByTagNameNS(SHEET_MAIN_NS, "c"):
+                address = cell.getAttribute("r")
+                if address not in pending:
+                    continue
+                values = cell.getElementsByTagNameNS(SHEET_MAIN_NS, "v")
+                if not values or not cell.getElementsByTagNameNS(SHEET_MAIN_NS, "f"):
+                    raise ValueError(f"Missing formula or value element at {address}")
+                result = pending.pop(address)
+                if isinstance(result, str):
+                    cell.setAttribute("t", "str")
+                value = values[0]
+                while value.firstChild is not None:
+                    value.removeChild(value.firstChild)
+                value.appendChild(document.createTextNode(str(result)))
+            if pending:
+                raise ValueError(f"Missing formula cells in worksheet {sheet.title}: {', '.join(pending)}")
+        for info in source.infolist():
+            document = documents.get(info.filename)
+            target.writestr(info, document.toxml(encoding="utf-8") if document else source.read(info))
+        for document in documents.values():
+            document.unlink()
+    output_buffer.write(output.getvalue())
 
 
 def export_to_excel(df, output_buffer, cell_export_info=None):
     """
     Export DataFrame to Excel with frozen panes at B3 (first two rows and first column).
-    Apply configured cell notes and styles. Keep all user text literal in every sheet.
+    Apply configured cell styles. Keep all user text literal in every sheet.
 
     Args:
         output_buffer: BytesIO buffer to write to
-        cell_export_info: Dictionary containing comments, styles and layout from dataframe export
+        cell_export_info: Dictionary containing styles and layout from dataframe export
     """
 
     # Write to a temporary BytesIO buffer first. `df` may be a DataFrame or a Styler.
@@ -924,25 +1010,27 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     # Freeze the two header rows and the person ID column.
     ws.freeze_panes = "B3"
 
-    comment_info = {}
     style_info = {}
     last_date_col = None
     original_assignments = None
     if cell_export_info is not None:
         supported_keys = {
-            "comments",
             "styles",
             "layout",
             "original_assignments",
             "conditional_styles",
             "display_count_formulas",
+            "legend",
+            "request_review",
+            # Alerts describe the solve. The workbook marks requests with styles instead.
+            "alerts",
         }
         if not isinstance(cell_export_info, dict) or not supported_keys.issuperset(cell_export_info):
             raise ValueError(
-                "cell_export_info must be a dictionary with optional 'comments', 'styles', 'layout', "
-                "'original_assignments', 'conditional_styles' and 'display_count_formulas' keys"
+                "cell_export_info must be a dictionary with optional 'styles', 'layout', "
+                "'original_assignments', 'conditional_styles', 'display_count_formulas', 'legend', "
+                "'request_review' and 'alerts' keys"
             )
-        comment_info = cell_export_info.get("comments") or {}
         style_info = cell_export_info.get("styles") or {}
         original_assignments = cell_export_info.get("original_assignments")
         layout = cell_export_info.get("layout")
@@ -951,33 +1039,58 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             ws.freeze_panes = ws.cell(3, layout.frozen_cols + 1).coordinate
             last_date_col = _set_schedule_print_layout(ws, layout)
 
-    # Keep the notes on their roster cells and together on the Notes worksheet.
-    if comment_info:
-        notes_ws = wb.create_sheet("Notes")
-        notes_ws.append(["Cell", "Schedule Value", "Note"])
-        notes_ws.freeze_panes = "A2"
-        notes_ws.auto_filter.ref = "A1:C1"
-        notes_ws.column_dimensions["A"].width = 14
-        notes_ws.column_dimensions["B"].width = 24
-        notes_ws.column_dimensions["C"].width = 80
+    # The Request Review worksheet lists each request with formulas that read the roster,
+    # so names restored there and later edits appear in it too.
+    request_review = (cell_export_info or {}).get("request_review") or []
+    review_formulas: dict[str, tuple[str, str]] = {}
+    review_ws = None
+    if request_review:
+        review_ws = wb.create_sheet(REQUEST_REVIEW_SHEET)
+        review_ws.append(REQUEST_REVIEW_HEADERS)
+        review_ws.freeze_panes = "B2"
+        for letter, width in zip("ABCDEFGHIJK", (10, 14, 12, 24, 8, 14, 14, 14, 10, 8, 14), strict=True):
+            review_ws.column_dimensions[letter].width = width
 
         schedule_sheet_name = ws.title.replace("'", "''")
-        notes_sheet_name = notes_ws.title.replace("'", "''")
-
-        for (row, col), notes in comment_info.items():
-            cell = ws.cell(row=row, column=col)
-            if not all(isinstance(note, str) for note in notes):
-                raise ValueError("cell_export_info comments must be lists of strings")
-            first_note_row = notes_ws.max_row + 1
-            for note in notes:
-                notes_ws.append([cell.coordinate, cell.value, _sanitize_excel_text(note)])
-                note_cell = notes_ws.cell(row=notes_ws.max_row, column=1)
-                note_cell.hyperlink = f"#'{schedule_sheet_name}'!{cell.coordinate}"
-                note_cell.style = "Hyperlink"
-            if notes:
-                cell.comment = Comment("\n".join(_sanitize_excel_text(note) for note in notes), "Nurse Scheduling")
-                if cell.value not in (None, ""):
-                    cell.hyperlink = f"#'{notes_sheet_name}'!A{first_note_row}"
+        for entry in request_review:
+            row_idx, col_idx = entry["cell"]
+            roster_cell = ws.cell(row=row_idx, column=col_idx)
+            person_cell = ws.cell(row=row_idx, column=entry["person_col"])
+            roster_ref = f"'{schedule_sheet_name}'!{roster_cell.coordinate}"
+            text = "" if roster_cell.value is None else str(roster_cell.value)
+            values = entry["display_values"]
+            matches = _text_matches_formula(roster_ref, values)
+            unmet = f"NOT({matches})" if entry["wanted"] else matches
+            weight = entry["weight"]
+            review_ws.append(
+                [
+                    roster_cell.coordinate,
+                    None,
+                    _sanitize_excel_text(entry["date"]),
+                    _sanitize_excel_text(entry["description"]),
+                    "Want" if entry["wanted"] else "Avoid",
+                    _sanitize_excel_text(entry["requested"]),
+                    _sanitize_excel_text(", ".join(value if value else "(blank)" for value in values)),
+                    None,
+                    None,
+                    "Hard" if math.isinf(weight) else "Soft",
+                    ("Infinity" if weight > 0 else "-Infinity") if math.isinf(weight) else weight,
+                ]
+            )
+            review_row = review_ws.max_row
+            link = review_ws.cell(row=review_row, column=1)
+            link.hyperlink = f"#{roster_ref}"
+            link.style = "Hyperlink"
+            review_formulas[f"B{review_row}"] = (
+                f"'{schedule_sheet_name}'!{person_cell.coordinate}&\"\"",
+                str(person_cell.value or ""),
+            )
+            review_formulas[f"H{review_row}"] = (f'{roster_ref}&""', text)
+            review_formulas[f"I{review_row}"] = (
+                f'IF({unmet},"Unmet","Met")',
+                _request_status(text, values, entry["wanted"]),
+            )
+        review_ws.auto_filter.ref = f"A1:K{review_ws.max_row}"
 
     # Apply custom export formatting styles.
     if style_info:
@@ -996,6 +1109,11 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             if font_color:
                 updated_font = copy(cell.font)
                 updated_font.color = f"FF{font_color[1:].upper()}"
+                cell.font = updated_font
+
+            if styles.get("bold"):
+                updated_font = copy(cell.font)
+                updated_font.bold = True
                 cell.font = updated_font
 
             bottom_border_color = styles.get("bottomBorderColor")
@@ -1032,19 +1150,47 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         if style.background_color:
             argb = f"FF{style.background_color[1:].upper()}"
             fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
-        if style.font_color:
-            font = Font(color=f"FF{style.font_color[1:].upper()}")
+        if style.font_color or style.bold:
+            font = Font(
+                color=f"FF{style.font_color[1:].upper()}" if style.font_color else None, bold=style.bold or None
+            )
         for min_row, min_col, max_row, max_col in style.ranges:
             anchor = f"{get_column_letter(min_col)}{min_row}"
-            # EXACT compares text case-sensitively. A value typed as a number still matches its text.
-            tests = [f'EXACT({anchor},"{value.replace(chr(34), chr(34) * 2)}")' for value in style.display_values]
-            formula = tests[0] if len(tests) == 1 else f"OR({','.join(tests)})"
             ws.conditional_formatting.add(
-                f"{anchor}:{get_column_letter(max_col)}{max_row}", FormulaRule(formula=[formula], fill=fill, font=font)
+                f"{anchor}:{get_column_letter(max_col)}{max_row}",
+                FormulaRule(formula=[_conditional_formula(style, anchor)], fill=fill, font=font),
             )
 
     if last_date_col is not None:
         _set_schedule_print_frame(ws, last_date_col)
+
+    # Explain the shift request markings below the footer, outside the print area.
+    legend = (cell_export_info or {}).get("legend") or ()
+    if legend:
+        row = ws.max_row + 2
+        for entry in legend:
+            cell = ws.cell(row=row, column=1, value=entry["label"])
+            if entry["backgroundColor"]:
+                argb = f"FF{entry['backgroundColor'][1:].upper()}"
+                cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
+            color = (
+                f"FF{entry['fontColor'][1:].upper()}"
+                if entry["fontColor"]
+                else _get_font_color_for_background(entry["backgroundColor"])
+                if entry["backgroundColor"]
+                else None
+            )
+            cell.font = Font(bold=bool(entry["bold"]), color=color)
+            if entry["bottomBorderColor"] or entry["rightBorderColor"]:
+                cell.border = Border(
+                    bottom=Side(style="thin", color=f"FF{entry['bottomBorderColor'][1:].upper()}")
+                    if entry["bottomBorderColor"]
+                    else Side(),
+                    right=Side(style="thin", color=f"FF{entry['rightBorderColor'][1:].upper()}")
+                    if entry["rightBorderColor"]
+                    else Side(),
+                )
+            row += 1
 
     if original_assignments is not None:
         people_ids, dates, assignments, score, status = original_assignments
@@ -1094,7 +1240,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         version_ws.append([get_app_version()])
         version_ws.column_dimensions["A"].width = _content_column_width(version_ws["A"])
 
-    # Schedule and note text must remain literal, including strings that Excel
+    # Schedule and review text must remain literal, including strings that Excel
     # or the writer recognizes as formulas or error values. Preserve other types.
     for sheet in wb.worksheets:
         for row in sheet:
@@ -1102,20 +1248,26 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 if isinstance(cell.value, str):
                     cell.data_type = "s"
 
-    # Insert only formulas built from validated count rules after protecting all user text.
+    # Insert only formulas built from validated rules after protecting all user text.
     formulas = (cell_export_info or {}).get("display_count_formulas", {})
+    caches: dict[Worksheet, dict[str, int | str]] = {}
     if formulas:
-        cached_counts: dict[str, int] = {}
+        cached_counts = caches.setdefault(ws, {})
         for (row, col), formula in formulas.items():
             cell = ws.cell(row, col)
             if type(cell.value) is not int:
                 raise ValueError(f"Expected an integer count at {cell.coordinate}")
             cached_counts[cell.coordinate] = cell.value
             cell.value = formula
+    if review_formulas:
+        assert review_ws is not None
+        cached_texts = caches.setdefault(review_ws, {})
+        for address, (formula, cached) in review_formulas.items():
+            review_ws[address] = f"={formula}"
+            cached_texts[address] = cached
+    if caches:
         wb.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)
-        _save_with_count_caches(wb, ws, output_buffer, cached_counts)
-    else:
-        wb.save(output_buffer)
+    _save_workbook(wb, output_buffer, caches)
     output_buffer.seek(0)
 
 

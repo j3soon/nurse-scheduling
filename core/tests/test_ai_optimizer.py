@@ -394,7 +394,7 @@ def test_http_backend_resumes_optimizer_progress_with_its_server_side_token() ->
                 200,
                 text=(
                     'id: 2\nevent: job.progressed\ndata: {"currentBestScore": 18, "elapsedSeconds": 2, '
-                    '"source": "solver", "solutionIndex": 2, "commentCount": 1}\n\n'
+                    '"source": "solver", "solutionIndex": 2, "alertCount": 1}\n\n'
                     'id: 3\nevent: job.state_changed\ndata: {"state": "completed", "terminal": true}\n\n'
                 ),
             )
@@ -406,13 +406,13 @@ def test_http_backend_resumes_optimizer_progress_with_its_server_side_token() ->
         await backend.close()
 
         assert points == [
-            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "commentCount": None},
+            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "alertCount": None},
             {
                 "currentBestScore": 18,
                 "elapsedSeconds": 2,
                 "source": "solver",
                 "solutionIndex": 2,
-                "commentCount": 1,
+                "alertCount": 1,
             },
         ]
         assert requests[0].headers["authorization"] == "Bearer optimizer-token"
@@ -451,8 +451,8 @@ def test_http_backend_replays_an_optimizer_event_cut_off_before_its_delimiter() 
         await backend.close()
 
         assert points == [
-            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "commentCount": None},
-            {"currentBestScore": 9, "elapsedSeconds": 2, "solutionIndex": None, "commentCount": None},
+            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "alertCount": None},
+            {"currentBestScore": 9, "elapsedSeconds": 2, "solutionIndex": None, "alertCount": None},
         ]
         assert requests[1].headers["last-event-id"] == "1"
 

@@ -19,31 +19,38 @@
 
 # This test is mostly AI generated.
 
+import yaml
+
 from nurse_scheduling.solver_interface import SolverProgress
 from tests.real import schedule_real_helper
 
 
-def test_ortools_real_smoke_test_stops_after_progress_has_no_critical_notes(monkeypatch):
+def test_critical_request_alert_rules_keep_the_default_formatting():
+    spec = yaml.safe_load(schedule_real_helper.add_critical_request_alert_rules(b"apiVersion: alpha\n"))
+    assert spec["export"]["formatting"][0] == {"type": "defaults"}
+    assert [rule["alert"] for rule in spec["export"]["formatting"][1:]] == [True, True]
+
+
+def test_ortools_real_smoke_test_stops_after_progress_has_no_alerts(monkeypatch):
     seen = {}
     monotonic_time = 100.0
-    final_export_info = {"comments": {}}
+    final_export_info = {"alerts": []}
 
     def fake_monotonic():
         return monotonic_time
 
-    def fake_schedule(_file_content, **kwargs):
+    def fake_schedule(file_content, **kwargs):
         nonlocal monotonic_time
-        seen.update(kwargs)
-        critical_export_info = {"comments": {"cell": [f"{schedule_real_helper.CRITICAL_REQUEST_NOTE_PREFIX} D"]}}
+        seen.update(kwargs, file_content=file_content)
         kwargs["progress_callback"](SolverProgress("test", 0, 0.5))
         assert not kwargs["should_stop"]()
 
-        kwargs["progress_callback"](SolverProgress("test", 1, 1.0, cell_export_info=critical_export_info))
+        kwargs["progress_callback"](SolverProgress("test", 1, 1.0, alertCount=1))
         assert not kwargs["should_stop"]()
 
-        kwargs["progress_callback"](SolverProgress("test", 2, 2.0, cell_export_info=final_export_info))
+        kwargs["progress_callback"](SolverProgress("test", 2, 2.0, alertCount=0))
         assert not kwargs["should_stop"]()
-        monotonic_time += schedule_real_helper.ZERO_CRITICAL_NOTES_STABILITY_SECONDS
+        monotonic_time += schedule_real_helper.ZERO_ALERTS_STABILITY_SECONDS
         assert kwargs["should_stop"]()
         return object(), {(0, 0, 0): 1}, 2, "FEASIBLE", final_export_info
 
@@ -55,3 +62,4 @@ def test_ortools_real_smoke_test_stops_after_progress_has_no_critical_notes(monk
 
     assert seen["timeout"] == schedule_real_helper.SEARCH_TIMEOUT_SECONDS
     assert seen["prettify"] is True
+    assert b"alert: true" in seen["file_content"]
