@@ -571,14 +571,19 @@ export default function ExportFormattingPage() {
     </div>
   );
 
-  const usesCompactHistory = columns.some(column => column.type === 'history' && column.displayFormat === 'compact')
-    || (isFormVisible && !isEditingDates && draft.kind === 'leading column'
-      && draft.leadingColumn.type === 'history' && draft.leadingColumn.displayFormat === 'compact');
-  const numericShiftIds = usesCompactHistory
-    ? shiftTypeData.items.filter(shift => /^\p{Decimal_Number}/u.test(shift.id)).map(shift => shift.id)
-    : [];
+  const isCompactHistory = (column: { type: string; displayFormat?: string }) => column.type === 'history'
+    && (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === 'compact';
+  // The draft replaces the column that it edits.
+  const editsLeadingColumn = isFormVisible && !isEditingDates && draft.kind === 'leading column';
+  const editedIndex = editsLeadingColumn && editingTarget?.kind === 'leading column' ? editingTarget.index : -1;
+  const usesCompactHistory = columns.some((column, index) => index !== editedIndex && isCompactHistory(column))
+    || (editsLeadingColumn && isCompactHistory(draft.leadingColumn));
   const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData);
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
+  // History shows display values, so a count before a value that starts with a digit is ambiguous.
+  const numericDisplayValues = usesCompactHistory
+    ? [...new Set(countMapping.labels.values())].filter(value => /^\p{Decimal_Number}/u.test(value))
+    : [];
   const possibleCountValues = new Set(countMapping.labels.values());
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
   const countWarnings = [...columns.filter(column => column.type === 'count'), ...extraRows].flatMap(rule => {
@@ -1567,14 +1572,14 @@ export default function ExportFormattingPage() {
         />
       </div>
 
-      {numericShiftIds.length > 0 && (
+      {numericDisplayValues.length > 0 && (
         <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <h2 className="flex items-center gap-2 font-semibold">
             <FiAlertCircle className="h-4 w-4" aria-hidden="true" />{t("Compact history may be ambiguous")}
           </h2>
           <p className="mt-1">
-            {t("These shift IDs start with a digit: {value0}. For example, two 2D shifts appear as 22D.", {
-              value0: numericShiftIds.join(', '),
+            {t("These display values start with a digit: {value0}. For example, two days that show 2D appear as 22D.", {
+              value0: numericDisplayValues.join(', '),
             })}{' '}
             {t("Choose Comma-separated or One column per day if you need clearer labels.")}
           </p>

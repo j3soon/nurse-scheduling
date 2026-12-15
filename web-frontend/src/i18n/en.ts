@@ -91,7 +91,7 @@ export const en = {
   "Groups consecutive identical shifts and puts the count before each group.": "Groups consecutive identical shifts and puts the count before each group.",
   "H-1 is the most recent shift.": "H-1 is the most recent shift.",
   "Compact history may be ambiguous": "Compact history may be ambiguous",
-  "These shift IDs start with a digit: {value0}. For example, two 2D shifts appear as 22D.": "These shift IDs start with a digit: {value0}. For example, two 2D shifts appear as 22D.",
+  "These display values start with a digit: {value0}. For example, two days that show 2D appear as 22D.": "These display values start with a digit: {value0}. For example, two days that show 2D appear as 22D.",
   "Choose Comma-separated or One column per day if you need clearer labels.": "Choose Comma-separated or One column per day if you need clearer labels.",
   "English (3 letters)": "English (3 letters)",
   "繁體中文": "繁體中文",

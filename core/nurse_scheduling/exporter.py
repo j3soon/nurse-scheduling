@@ -675,6 +675,11 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         df.iloc[1, col_idx] = weekdays[day.weekday()] if weekdays is not None else day.strftime("%a")
 
     # Fill person information columns. Row 0 holds each header.
+    # History reads like the roster, so it uses the same display values as the date cells.
+    # A blank day off shows OFF, because a blank History cell can also mean no history.
+    display = export.shift_display if prettify else export.default_shift_display
+    history_labels = {str(item.id): display.get(s, str(item.id)) for s, item in enumerate(shift_types)}
+    history_labels[constants.OFF] = display.get(constants.OFF_sid) or constants.OFF
     for span, column in info_columns:
         rule = column.rule
         assert isinstance(
@@ -688,15 +693,16 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 history = person.history or []
                 start = span.stop - len(history)
                 for offset, shift in enumerate(history):
-                    df.iloc[n_leading_rows + p, start + offset] = shift
+                    df.iloc[n_leading_rows + p, start + offset] = history_labels[str(shift)]
             continue
         for p, person in enumerate(people):
             if rule.type == "person id":
                 value = person.id
             elif rule.type == "history":
-                history = person.history or []
+                history = [history_labels[str(shift)] for shift in person.history or []]
                 value = (
-                    "".join(f"{sum(1 for _ in run)}{shift}" for shift, run in groupby(history))
+                    # A blank display value becomes a space, so the count still has a visible target.
+                    "".join(f"{sum(1 for _ in run)}{label or ' '}" for label, run in groupby(history))
                     if rule.displayFormat == "compact"
                     else ",".join(history)
                 )
@@ -723,7 +729,6 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     solver = ctx.solver
     assert solver is not None
 
-    display = export.shift_display if prettify else export.default_shift_display
     # Keep the exact shift IDs of every prettified workbook, because display rules and edits can hide them.
     original_assignments = [[] for _ in people] if prettify else None
     for d in range(len(dates)):

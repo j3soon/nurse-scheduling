@@ -633,9 +633,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'dates' }, { type: 'person id' }]);
   });
 
-  it('warns about digit-prefixed shift IDs only when using compact history', async () => {
+  it('warns about digit-prefixed display values only when using compact history', async () => {
     const user = userEvent.setup();
-    renderExportLayoutPage({ columns: [{ type: 'history' }, { type: 'dates' }] }, ['2D', '3N', 'D2']);
+    // History shows display values, so the warning lists the values that 3N and OFF show instead of their IDs.
+    const shiftDisplay = [{ type: 'defaults' as const }, { shiftTypes: ['3N'], displayValue: 'N' }, { shiftTypes: ['OFF'], displayValue: '1' }];
+    renderExportLayoutPage({ shiftDisplay, columns: [{ type: 'history' }, { type: 'dates' }] }, ['2D', '3N', 'D2']);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     const history = within(screen.getByText('History', { exact: true }).closest<HTMLElement>('[draggable]')!);
     await user.click(history.getByRole('button', { name: 'Edit', exact: true }));
@@ -645,13 +647,22 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(format).toHaveAccessibleDescription(/2D1N1D/);
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('Compact history may be ambiguous');
-    expect(warning).toHaveTextContent('These shift IDs start with a digit: 2D, 3N.');
-    expect(warning).not.toHaveTextContent('D2');
+    expect(warning).toHaveTextContent('These display values start with a digit: 2D, 1.');
     expect(screen.getByRole('button', { name: 'Update', exact: true })).toBeEnabled();
     await user.selectOptions(format, 'comma-separated');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'history', displayFormat: 'comma-separated' }, { type: 'dates' }]);
+  });
+
+  it('stops the compact history warning while the only compact History column is edited to another format', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ columns: [{ type: 'history', displayFormat: 'compact' }, { type: 'dates' }] }, ['2D']);
+    expect(screen.getByRole('alert')).toHaveTextContent('These display values start with a digit: 2D.');
+    const history = within(screen.getByText('History', { exact: true }).closest<HTMLElement>('[draggable]')!);
+    await user.click(history.getByRole('button', { name: 'Edit', exact: true }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Display format' }), 'per-day');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('deletes Default Counts without removing the other columns', async () => {

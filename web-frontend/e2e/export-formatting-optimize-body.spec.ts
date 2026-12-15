@@ -119,7 +119,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   expect(submittedBody).toContain('D');
 });
 
-test('compact History warns about digit-prefixed shifts without blocking save', async ({ page }) => {
+test('compact History warns about digit-prefixed display values without blocking save', async ({ page }) => {
   await disableModalDialogs(page);
   await seedScheduleSpecState(page, {
     apiVersion: 'test',
@@ -137,7 +137,7 @@ test('compact History warns about digit-prefixed shifts without blocking save', 
   const warning = page.getByRole('alert').filter({ hasText: 'Compact history may be ambiguous' });
   await expect(warning).toHaveCount(0);
   await format.selectOption('compact');
-  await expect(warning).toContainText('These shift IDs start with a digit: 2D.');
+  await expect(warning).toContainText('These display values start with a digit: 2D.');
   await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(history).toContainText('Compact (count before shift)');
   await expect(warning).toBeVisible();

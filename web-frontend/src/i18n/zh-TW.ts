@@ -94,7 +94,7 @@ export const zhTW: Catalog = {
   "Groups consecutive identical shifts and puts the count before each group.": "合併連續相同的班別，並把次數放在班別前面。",
   "H-1 is the most recent shift.": "H-1 是最近一天的班別。",
   "Compact history may be ambiguous": "歷史班別簡寫可能不易辨識",
-  "These shift IDs start with a digit: {value0}. For example, two 2D shifts appear as 22D.": "以下班別代號以數字開頭：{value0}。例如，連續兩個 2D 班別會顯示成 22D。",
+  "These display values start with a digit: {value0}. For example, two days that show 2D appear as 22D.": "以下顯示值以數字開頭：{value0}。例如，連續兩天顯示 2D 會變成 22D。",
   "Choose Comma-separated or One column per day if you need clearer labels.": "如需更清楚的標示，請選擇「以逗號分隔」或「每天一欄」。",
   "English (3 letters)": "英文（3 個字母）",
   "繁體中文": "繁體中文",

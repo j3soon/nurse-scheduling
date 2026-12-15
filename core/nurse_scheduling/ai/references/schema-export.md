@@ -65,7 +65,7 @@ Rules:
 - Use `{type: defaults}` to show days off as blank at that position in the rule list. An empty list uses the original shift IDs, including `OFF`.
 - Map only `OFF` to an empty value. A blank working shift looks like a day off.
 - The prettified workbook always has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
-- History, count rules and request targets continue to use original shift IDs.
+- History and count rules use the display values. History shows `OFF` for a day off with a blank display value. Request targets continue to use original shift IDs.
 
 Example:
 
@@ -95,13 +95,13 @@ Fields:
 
 Path: export.columns.history
 
-Use `{type: history}` to show previous shifts with their original IDs. History is omitted when nobody has prior shifts.
+Use `{type: history}` to show previous shifts with their shift display values. History is omitted when nobody has prior shifts.
 
 Fields:
 - required `type`: history
 - optional `header`: text in the first header row. Defaults to `History`.
 - optional `description`: string
-- optional `displayFormat`: `per-day` (default) shows one column per day. The most recent day is `H-1`, and missing earlier days are blank. `comma-separated` shows `D,D,N,D`. `compact` shows `2D1N1D` by counting consecutive identical shifts with no separator. These formats do not change any shift assignments or history data.
+- optional `displayFormat`: `per-day` (default) shows one column per day. The most recent day is `H-1`, and missing earlier days are blank. `comma-separated` shows `D,D,N,D`. `compact` shows `2D1N1D` by counting consecutive identical shifts with no separator. It shows a blank working shift as a space. These formats do not change any shift assignments or history data.
 
 ---
 

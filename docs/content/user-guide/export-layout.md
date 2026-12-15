@@ -57,11 +57,13 @@ prettified workbook. For example, with history `D,D,N,D`:
   The most recent shift goes in `H-1`. Earlier cells stay blank for people with shorter histories.
 - **Comma-separated** (`displayFormat: comma-separated`) shows `D,D,N,D`.
 - **Compact (count before shift)** (`displayFormat: compact`) shows `2D1N1D`.
-  The editor warns if any shift ID starts with a digit. Two `2D` shifts look like `22D`.
+  The editor warns if any display value starts with a digit. Two days that show `2D` look like `22D`.
 
 Set `displayFormat` on the `type: history` entry in `export.columns`. All three
-formats use original shift IDs. They do not change the saved history or the
-solver. Use **Style** to change the History colors and borders.
+formats show the same display values as the date cells. A day off with a blank
+display value shows `OFF`, because a blank History cell can also mean no
+history. Compact History shows any other blank display value as a space. The
+formats do not change the saved history or the solver. Use **Style** to change the History colors and borders.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
@@ -84,7 +86,7 @@ across multiple months, or the year too when the schedule crosses a year
 boundary. A hidden row retains the full dates. Each assignment cell shows the
 original shift ID at export time, or `OFF` for a day off. The score and solver
 status appear below the grid. The **Version** worksheet contains the app build
-version in cell A1. History and count rules use the original IDs.
+version in cell A1. History and count rules use the display values.
 
 To color assignments, add a **Style** rule with type **cell** and set
 **Match** to **Display values**. Enter one value per line, such as `D` or `O`,

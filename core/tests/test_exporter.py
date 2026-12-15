@@ -463,7 +463,7 @@ export:
     with path.open("rb") as stream:
         workbook = load_workbook(stream)
         assert workbook.sheetnames == ["Sheet1", "Original Assignments", "Version"]
-        assert [cell.value for cell in workbook.active[3]][:-1] == ["001", "D+", "=D", "D", "O", '["D+"]', None]
+        assert [cell.value for cell in workbook.active[3]][:-1] == ["001", "=D", "=D", "D", "O", '["D+"]', None]
         assert 'EXACT(C3:F3,"=D")' in workbook.active["H3"].value.text
         assert workbook.active["C3"].data_type == "s"
         snapshot = workbook["Original Assignments"]
@@ -808,10 +808,11 @@ preferences: [{type: at most one shift per day}]
 @pytest.mark.parametrize(
     ("display_format", "history_headers", "long_history", "short_history"),
     [
-        ("comma-separated", [None], ["D,D,N,D"], ["2D,2D"]),
-        ("compact", [None], ["2D1N1D"], ["22D"]),
-        ("per-day", ["H-4", "H-3", "H-2", "H-1"], ["D", "D", "N", "D"], [None, None, "2D", "2D"]),
-        (None, ["H-4", "H-3", "H-2", "H-1"], ["D", "D", "N", "D"], [None, None, "2D", "2D"]),
+        # History shows display values, so D shows as Day.
+        ("comma-separated", [None], ["Day,Day,N,Day"], ["2D,2D"]),
+        ("compact", [None], ["2Day1N1Day"], ["22D"]),
+        ("per-day", ["H-4", "H-3", "H-2", "H-1"], ["Day", "Day", "N", "Day"], [None, None, "2D", "2D"]),
+        (None, ["H-4", "H-3", "H-2", "H-1"], ["Day", "Day", "N", "Day"], [None, None, "2D", "2D"]),
     ],
 )
 def test_history_formats_preserve_dates_and_styles(display_format, history_headers, long_history, short_history):
@@ -852,15 +853,47 @@ preferences:
     assert [cell.value for cell in roster[5][:width]] == [None] * width
     assert [cell.value for cell in roster[3][width : width + 3]] == ["P1", "Day", "Day"]
     assert all(
-        roster.cell(row, col).fill.start_color.rgb == "FFFEFCE8"
-        for row in range(1, 6)
-        for col in range(1, width + 1)
+        roster.cell(row, col).fill.start_color.rgb == "FFFEFCE8" for row in range(1, 6) for col in range(1, width + 1)
     )
     first_date, last_date = get_column_letter(width + 2), get_column_letter(width + 3)
     assert roster.freeze_panes == f"{first_date}3"
     assert f"{first_date}3:{last_date}3" in roster.cell(3, width + 5).value.text
     assert load_workbook(output, data_only=True).active.cell(3, width + 5).value == 2
     assert workbook["Request Review"]["A2"].hyperlink.target == f"#'Sheet1'!{first_date}4"
+
+
+@pytest.mark.parametrize(
+    ("off_rules", "compact", "per_day"),
+    [
+        # A blank day off shows OFF, because a blank History cell can also mean no history.
+        ([], "2OFF1 1D", ["OFF", "OFF", None, "D"]),
+        ([{"shiftTypes": ["OFF"], "displayValue": "O"}], "2O1 1D", ["O", "O", None, "D"]),
+    ],
+)
+def test_history_shows_display_values_and_spells_out_blank_days_off(off_rules, compact, per_day):
+    spec = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2026-01-01, endDate: 2026-01-01}
+people:
+  items: [{id: P1, history: ["OFF", "OFF", X, D]}]
+shiftTypes:
+  items: [{id: D}, {id: X}]
+preferences: [{type: at most one shift per day}]
+"""
+    columns = [
+        {"type": "person id"},
+        {"type": "history", "displayFormat": "compact"},
+        {"type": "history", "header": "Days"},
+        {"type": "dates"},
+    ]
+    shift_display = [{"type": "defaults"}, {"shiftTypes": ["X"], "displayValue": ""}, *off_rules]
+    export = {"shiftDisplay": shift_display, "columns": columns}
+    pretty = schedule(spec + yaml.safe_dump({"export": export}).encode(), prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    # A blank working shift still shows as a space, so its count has a visible target.
+    assert [cell.value for cell in load_workbook(output).active[3][:6]] == ["P1", compact, *per_day]
 
 
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
@@ -2164,7 +2197,11 @@ preferences:
 """)
     payload["export"] = {
         # Keep a long single-cell history in this print-fit regression.
-        "leadingColumns": [{"type": "person id"}, {"type": "freeze"}, {"type": "history", "displayFormat": "comma-separated"}],
+        "leadingColumns": [
+            {"type": "person id"},
+            {"type": "freeze"},
+            {"type": "history", "displayFormat": "comma-separated"},
+        ],
         "extraColumns": [{"type": "defaults"}],
         "extraRows": [
             {
