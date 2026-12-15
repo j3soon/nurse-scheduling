@@ -27,8 +27,8 @@ section header to start with the **Rule Kind** of that section.
 Each entry and each people display rule can have a **Description**. It
 appears in the editor and the Schedule Spec YAML, but not in the workbook.
 
-By default, the workbook shows person IDs and, when any person has history, a
-**History** column. The person IDs stay visible while you scroll the dates.
+By default, the workbook shows person IDs and, when any person has history,
+one **History** column per day. The person IDs stay visible while you scroll the dates.
 **Columns** starts with **Person ID**, **Freeze**, **History**, **Dates**,
 and **Default Counts**. Select **Add Column** to add person information,
 such as a **People Display** column for a role or team. Select **Add Count
@@ -49,6 +49,19 @@ On the **Dates** card, select **Edit** to change **Weekday labels** for
 **繁體中文** (`一` through `日`). This changes the weekday row, not the date
 numbers. In Schedule Spec YAML, set `weekdayLabels: zh-TW` on the `dates`
 entry. Omit the field or use `en` for English.
+
+On the **History** card, select **Edit** and set **Display format** for the
+prettified workbook. For example, with history `D,D,N,D`:
+
+- **One column per day** (`displayFormat: per-day`, the default) shows `H-4` through `H-1`.
+  The most recent shift goes in `H-1`. Earlier cells stay blank for people with shorter histories.
+- **Comma-separated** (`displayFormat: comma-separated`) shows `D,D,N,D`.
+- **Compact (count before shift)** (`displayFormat: compact`) shows `2D1N1D`.
+  The editor warns if any shift ID starts with a digit. Two `2D` shifts look like `22D`.
+
+Set `displayFormat` on the `type: history` entry in `export.columns`. All three
+formats use original shift IDs. They do not change the saved history or the
+solver. Use **Style** to change the History colors and borders.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule

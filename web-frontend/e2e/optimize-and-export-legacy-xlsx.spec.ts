@@ -89,7 +89,9 @@ test('the v0.2.0 exporter restores names in a printable schedule with request re
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   const sheet = workbook.worksheets[0];
   expect(sheet.getCell('A3').value).toBe(name);
-  expect(sheet.getCell('AG1').value).toBe(31);
+  expect(sheet.getCell('B2').value).toBe('H-5');
+  expect(sheet.getCell('F2').value).toBe('H-1');
+  expect(sheet.getCell('AK1').value).toBe(31);
   expect(sheet.pageSetup).toMatchObject({
     paperSize: 9,
     orientation: 'landscape',
@@ -98,16 +100,16 @@ test('the v0.2.0 exporter restores names in a printable schedule with request re
     fitToHeight: 0,
     printTitlesRow: '1:2',
   });
-  expect(sheet.pageSetup.printArea).toMatch(/^A1:AG\d+$/);
-  expect(sheet.getCell('C3').note).toBeUndefined();
-  expect(sheet.getCell('C3').font?.bold).toBe(true);
+  expect(sheet.pageSetup.printArea).toMatch(/^A1:AK\d+$/);
+  expect(sheet.getCell('G3').note).toBeUndefined();
+  expect(sheet.getCell('G3').font?.bold).toBe(true);
   const review = workbook.getWorksheet('Request Review');
-  expect(sheet.getCell('C3').hyperlink).toBeUndefined();
-  expect(review?.getCell('A2').hyperlink).toBe("#'Sheet1'!C3");
+  expect(sheet.getCell('G3').hyperlink).toBeUndefined();
+  expect(review?.getCell('A2').hyperlink).toBe("#'Sheet1'!G3");
   // Formulas read the restored roster, so Excel shows the name and the current status.
   expect(review?.getCell('B2').value).toMatchObject({ formula: `'Sheet1'!A3&""` });
-  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Sheet1'!C3,"")),"Unmet","Met")` });
+  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Sheet1'!G3,"")),"Unmet","Met")` });
 
   // The v0.2.0 restorer rewrites the workbook with ExcelJS. Keep the rules that follow edits.
-  expect(sheetXml).toContain('NOT(EXACT(C3,&quot;&quot;))');
+  expect(sheetXml).toContain('NOT(EXACT(G3,&quot;&quot;))');
 });

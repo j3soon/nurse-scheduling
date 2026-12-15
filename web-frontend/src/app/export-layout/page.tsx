@@ -27,7 +27,7 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getShiftDisplayValues, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue,
+  DEFAULT_HISTORY_FORMAT, DEFAULT_SHIFT_DISPLAY, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getShiftDisplayValues, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue,
   usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
@@ -365,8 +365,15 @@ export default function ExportFormattingPage() {
 
   const renderReset = (title: string, section: keyof typeof sectionDefaults) => (section === 'columns'
     ? columns.length === DEFAULT_COLUMNS.length
-      && columns.every((column, index) => column.type === DEFAULT_COLUMNS[index].type
-        && (column.type === 'dates' ? column.weekdayLabels !== 'zh-TW' : Object.keys(column).length === 1))
+      && columns.every((column, index) => {
+        if (column.type !== DEFAULT_COLUMNS[index].type) return false;
+        if (column.type === 'dates') return column.weekdayLabels !== 'zh-TW';
+        if (column.type === 'history') {
+          return (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === DEFAULT_HISTORY_FORMAT
+            && column.header === undefined && column.description === undefined;
+        }
+        return Object.keys(column).length === 1;
+      })
     : usesExportSectionDefaults(effectiveExportData, section)) ? null : (
     <button
       type="button"
@@ -564,6 +571,12 @@ export default function ExportFormattingPage() {
     </div>
   );
 
+  const usesCompactHistory = columns.some(column => column.type === 'history' && column.displayFormat === 'compact')
+    || (isFormVisible && !isEditingDates && draft.kind === 'leading column'
+      && draft.leadingColumn.type === 'history' && draft.leadingColumn.displayFormat === 'compact');
+  const numericShiftIds = usesCompactHistory
+    ? shiftTypeData.items.filter(shift => /^\p{Decimal_Number}/u.test(shift.id)).map(shift => shift.id)
+    : [];
   const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData);
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
   const possibleCountValues = new Set(countMapping.labels.values());
@@ -1204,8 +1217,8 @@ export default function ExportFormattingPage() {
     if (!isFormVisible) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Let the weekday picker handle its own keys, and let Enter add a line in the text area.
-      if (isEditingDates && e.target instanceof HTMLSelectElement) return;
+      // Let the display pickers handle their own keys and let Enter add a line in the text area.
+      if (e.target instanceof HTMLSelectElement && (isEditingDates || e.target.id === 'history-display-format')) return;
       if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !(e.target instanceof HTMLTextAreaElement)) {
         e.preventDefault();
         handleSave();
@@ -1554,6 +1567,20 @@ export default function ExportFormattingPage() {
         />
       </div>
 
+      {numericShiftIds.length > 0 && (
+        <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <FiAlertCircle className="h-4 w-4" aria-hidden="true" />{t("Compact history may be ambiguous")}
+          </h2>
+          <p className="mt-1">
+            {t("These shift IDs start with a digit: {value0}. For example, two 2D shifts appear as 22D.", {
+              value0: numericShiftIds.join(', '),
+            })}{' '}
+            {t("Choose Comma-separated or One column per day if you need clearer labels.")}
+          </p>
+        </div>
+      )}
+
       {countWarnings.length > 0 && (
         <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <h2 className="flex items-center gap-2 font-semibold">
@@ -1664,10 +1691,12 @@ export default function ExportFormattingPage() {
                     errors={errors.leadingColumn}
                     onChange={(leadingColumn, changed) => {
                       setDraft(prev => ({ ...prev, leadingColumn }));
-                      setErrors(prev => ({
-                        ...prev,
-                        leadingColumn: changed === 'type' ? undefined : { ...prev.leadingColumn, header: undefined },
-                      }));
+                      if (changed !== 'displayFormat') {
+                        setErrors(prev => ({
+                          ...prev,
+                          leadingColumn: changed === 'type' ? undefined : { ...prev.leadingColumn, header: undefined },
+                        }));
+                      }
                     }}
                   />
                 ) : draft.kind === 'style' ? (
@@ -1743,8 +1772,6 @@ export default function ExportFormattingPage() {
                       setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, rules: undefined } }));
                     }}
                   />
-                ) : draft.leadingColumn.type === 'history' ? (
-                  <p className="text-sm text-gray-600">{t("The History column appears only when a person has history.")}</p>
                 ) : draft.leadingColumn.type === 'freeze' ? (
                   <p className="text-sm text-gray-600">{t("Columns above this entry stay visible while you scroll the dates. A layout has at most one freeze entry.")}</p>
                 ) : null

@@ -356,6 +356,7 @@ class ExportHistoryColumn(BaseModel):
     description: str | None = None
     type: Literal["history"]
     header: Annotated[str, AfterValidator(_validate_workbook_id)] = "History"
+    displayFormat: Literal["comma-separated", "compact", "per-day"] = "per-day"
 
 
 class ExportFreezeColumn(BaseModel):

@@ -232,7 +232,6 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
                 preference[field_name] = _map_references(preference[field_name], anonymized_id_by_original_id)
 
     export = payload.get("export") or {}
-    show_history = any(item.get("history") for item in items)
     for rule in export.get("formatting", []):
         if "people" in rule:
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
@@ -244,8 +243,9 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
             rule["countPeople"] = _map_references(rule["countPeople"], anonymized_id_by_original_id)
 
     compiled = ScheduleSpec.model_validate(payload).compiled_schedule_spec
-    positioned, _, _, _ = position_export_columns(compiled.export.columns, len(compiled.dates), show_history)
-    person_id_columns = tuple(index + 1 for index, column in positioned if column.rule.type == "person id")
+    history_days = max((len(history or ()) for history in compiled.histories), default=0)
+    positioned, _, _, _ = position_export_columns(compiled.export.columns, len(compiled.dates), history_days)
+    person_id_columns = tuple(span.start + 1 for span, column in positioned if column.rule.type == "person id")
 
     output = BytesIO()
     yaml = YAML(typ="safe")

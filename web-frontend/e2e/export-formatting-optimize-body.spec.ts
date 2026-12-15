@@ -118,3 +118,29 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   expect(submittedBody).toContain('shiftTypes');
   expect(submittedBody).toContain('D');
 });
+
+test('compact History warns about digit-prefixed shifts without blocking save', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'history format seed',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, groups: [] },
+    people: { items: [{ id: 'P1', description: '', history: ['D'] }], groups: [], history: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }, { id: '2D', description: 'Second day shift' }], groups: [] },
+    preferences: [{ type: 'at most one shift per day' }],
+  });
+  await page.goto('/export-layout');
+  const history = page.locator('[draggable="true"]').filter({ has: page.getByText('History', { exact: true }) });
+  await history.getByRole('button', { name: 'Edit', exact: true }).click();
+  const format = page.getByRole('combobox', { name: 'Display format' });
+  await expect(format).toHaveValue('per-day');
+  const warning = page.getByRole('alert').filter({ hasText: 'Compact history may be ambiguous' });
+  await expect(warning).toHaveCount(0);
+  await format.selectOption('compact');
+  await expect(warning).toContainText('These shift IDs start with a digit: 2D.');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(history).toContainText('Compact (count before shift)');
+  await expect(warning).toBeVisible();
+  await page.goto('/save-and-load');
+  await expect(page.locator('pre')).toContainText('displayFormat: compact');
+});

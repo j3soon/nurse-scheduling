@@ -28,7 +28,7 @@ Workbook shift display, formatting and count summaries.
 Fields:
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to show days off as blank cells.
 - optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: default counts}` for the generated counts without the other defaults. Do not combine this field with `leadingColumns` or `extraColumns`.
-- legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, a History column.
+- legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
 - optional `extraRows`: list, default []
@@ -41,6 +41,7 @@ Rules:
 Related paths:
 - export.shiftDisplay
 - export.columns.dates
+- export.columns.history
 - export.columns.default counts
 - export.leadingColumns
 - export.defaults
@@ -89,6 +90,18 @@ Use `{type: dates}` to place all schedule dates together as one block in `column
 Fields:
 - required `type`: dates
 - optional `weekdayLabels`: `en` (default) shows `Mon` through `Sun`. `zh-TW` shows `一` through `日`. This changes only the weekday header row in the prettified workbook.
+
+---
+
+Path: export.columns.history
+
+Use `{type: history}` to show previous shifts with their original IDs. History is omitted when nobody has prior shifts.
+
+Fields:
+- required `type`: history
+- optional `header`: text in the first header row. Defaults to `History`.
+- optional `description`: string
+- optional `displayFormat`: `per-day` (default) shows one column per day. The most recent day is `H-1`, and missing earlier days are blank. `comma-separated` shows `D,D,N,D`. `compact` shows `2D1N1D` by counting consecutive identical shifts with no separator. These formats do not change any shift assignments or history data.
 
 ---
 

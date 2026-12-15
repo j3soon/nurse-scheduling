@@ -38,6 +38,7 @@ import pandas as pd
 import pytest
 import yaml
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 # Add the project root to the Python path so imports will work when running directly
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -802,6 +803,64 @@ preferences: [{type: at most one shift per day}]
     assert chinese[1][1:8] == ("一", "二", "三", "四", "五", "六", "日")
     assert chinese[:1] + chinese[2:] == english[:1] + english[2:]
     assert export_rows(traditional_chinese, prettify=False) == export_rows({}, prettify=False)
+
+
+@pytest.mark.parametrize(
+    ("display_format", "history_headers", "long_history", "short_history"),
+    [
+        ("comma-separated", [None], ["D,D,N,D"], ["2D,2D"]),
+        ("compact", [None], ["2D1N1D"], ["22D"]),
+        ("per-day", ["H-4", "H-3", "H-2", "H-1"], ["D", "D", "N", "D"], [None, None, "2D", "2D"]),
+        (None, ["H-4", "H-3", "H-2", "H-1"], ["D", "D", "N", "D"], [None, None, "2D", "2D"]),
+    ],
+)
+def test_history_formats_preserve_dates_and_styles(display_format, history_headers, long_history, short_history):
+    spec = b"""
+apiVersion: alpha
+people:
+  items: [{id: P1, history: [D, D, N, D]}, {id: P2, history: [2D, 2D]}, {id: P3}]
+dates:
+  range: {startDate: 2026-01-01, endDate: 2026-01-02}
+shiftTypes:
+  items: [{id: D}, {id: N}, {id: 2D}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: P2, date: '01', shiftType: D}
+"""
+    history = {"type": "history", "header": "Previous"}
+    if display_format is not None:
+        history["displayFormat"] = display_format
+    columns = [
+        history,
+        {"type": "person id"},
+        {"type": "freeze"},
+        {"type": "dates"},
+        {"type": "count", "header": "Days", "countDisplayValues": ["Day"], "countDates": ["ALL"]},
+    ]
+    export = {"columns": columns, "shiftDisplay": [{"shiftTypes": ["D"], "displayValue": "Day"}], "extraRows": []}
+    assignments = {(d, s, p): int(s == 0) for d in range(2) for s in range(3) for p in range(3)}
+    result = schedule(spec + yaml.safe_dump({"export": export}).encode(), forced_solution=assignments, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    roster = workbook.active
+    width = len(history_headers)
+    assert roster[1][0].value == "Previous"
+    assert [cell.value for cell in roster[2][:width]] == history_headers
+    assert [cell.value for cell in roster[3][:width]] == long_history
+    assert [cell.value for cell in roster[4][:width]] == short_history
+    assert [cell.value for cell in roster[5][:width]] == [None] * width
+    assert [cell.value for cell in roster[3][width : width + 3]] == ["P1", "Day", "Day"]
+    assert all(
+        roster.cell(row, col).fill.start_color.rgb == "FFFEFCE8"
+        for row in range(1, 6)
+        for col in range(1, width + 1)
+    )
+    first_date, last_date = get_column_letter(width + 2), get_column_letter(width + 3)
+    assert roster.freeze_panes == f"{first_date}3"
+    assert f"{first_date}3:{last_date}3" in roster.cell(3, width + 5).value.text
+    assert load_workbook(output, data_only=True).active.cell(3, width + 5).value == 2
+    assert workbook["Request Review"]["A2"].hyperlink.target == f"#'Sheet1'!{first_date}4"
 
 
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
@@ -2104,6 +2163,8 @@ preferences:
   - {type: shift request, person: 林小華楊, date: "02", shiftType: D, weight: 123456789012}
 """)
     payload["export"] = {
+        # Keep a long single-cell history in this print-fit regression.
+        "leadingColumns": [{"type": "person id"}, {"type": "freeze"}, {"type": "history", "displayFormat": "comma-separated"}],
         "extraColumns": [{"type": "defaults"}],
         "extraRows": [
             {

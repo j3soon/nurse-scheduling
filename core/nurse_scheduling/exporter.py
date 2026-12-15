@@ -24,6 +24,7 @@ from copy import copy
 from dataclasses import dataclass, replace
 from datetime import date
 from io import BytesIO, StringIO
+from itertools import groupby
 from math import ceil
 from typing import Any
 from unicodedata import east_asian_width
@@ -594,27 +595,30 @@ def _fill_display_counts(
         )
 
 
-def position_export_columns(columns, date_count: int, show_history: bool):
-    """Resolve the date block, freeze marker and individual columns to workbook positions."""
+def position_export_columns(columns, date_count: int, history_days: int):
+    """Resolve the date block, freeze marker and visible column spans to workbook positions."""
     placed = []
     next_col = first_date_col = frozen_cols = 0
     after_dates = False
     for column in columns:
-        kind = column.rule.type
-        if kind == "history" and not show_history:
+        rule = column.rule
+        if rule.type == "history" and not history_days:
             continue
-        if kind == "freeze":
+        if rule.type == "freeze":
             frozen_cols = next_col
-        elif kind == "dates":
+        elif rule.type == "dates":
             first_date_col = next_col
             next_col += date_count
             after_dates = True
         else:
-            if after_dates and kind == "count":
+            if after_dates and rule.type == "count":
                 # Leave the existing gutter between the roster and counts when they touch.
                 next_col += 1
-            placed.append((next_col, column))
-            next_col += 1
+            per_day = isinstance(rule, models.ExportHistoryColumn) and rule.displayFormat == "per-day"
+            width = history_days if per_day else 1
+            end = next_col + width
+            placed.append((range(next_col, end), column))
+            next_col = end
             after_dates = False
     return placed, first_date_col, frozen_cols, next_col
 
@@ -631,13 +635,15 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     n_trailing_rows = 2
 
     columns = export.columns if prettify else _PLAIN_COLUMNS
-    show_history = prettify and any(person.history for person in people)
-    placed, first_date_col, frozen_cols, column_count = position_export_columns(columns, len(dates), show_history)
-    count_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportExtraColumn)]
-    info_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportLeadingColumn)]
-    person_id_cols = tuple(col for col, column in info_columns if column.rule.type == "person id")
-    history_cols = tuple(col for col, column in info_columns if column.rule.type == "history")
-    last_info_col = max((col + 1 for col, _ in info_columns), default=0)
+    history_days = max((len(person.history or ()) for person in people), default=0) if prettify else 0
+    placed, first_date_col, frozen_cols, column_count = position_export_columns(columns, len(dates), history_days)
+    count_columns = [
+        (span.start, column) for span, column in placed if isinstance(column, models.CompiledExportExtraColumn)
+    ]
+    info_columns = [(span, column) for span, column in placed if isinstance(column, models.CompiledExportLeadingColumn)]
+    person_id_cols = tuple(span.start for span, column in info_columns if column.rule.type == "person id")
+    history_cols = tuple(col for span, column in info_columns if column.rule.type == "history" for col in span)
+    last_info_col = max((span.stop for span, _ in info_columns), default=0)
     layout = ScheduleSheetLayout(
         len(people), len(dates), first_date_col + 1, frozen_cols, person_id_cols, last_info_col
     )
@@ -669,20 +675,34 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         df.iloc[1, col_idx] = weekdays[day.weekday()] if weekdays is not None else day.strftime("%a")
 
     # Fill person information columns. Row 0 holds each header.
-    for col_idx, column in info_columns:
+    for span, column in info_columns:
         rule = column.rule
         assert isinstance(
             rule, models.ExportPersonIdColumn | models.ExportPeopleDisplayColumn | models.ExportHistoryColumn
         )
-        df.iloc[0, col_idx] = rule.header
+        df.iloc[0, span.start] = rule.header
+        if rule.type == "history" and rule.displayFormat == "per-day":
+            for offset, col in enumerate(span):
+                df.iloc[1, col] = f"H-{len(span) - offset}"
+            for p, person in enumerate(people):
+                history = person.history or []
+                start = span.stop - len(history)
+                for offset, shift in enumerate(history):
+                    df.iloc[n_leading_rows + p, start + offset] = shift
+            continue
         for p, person in enumerate(people):
             if rule.type == "person id":
                 value = person.id
             elif rule.type == "history":
-                value = ",".join(person.history or [])
+                history = person.history or []
+                value = (
+                    "".join(f"{sum(1 for _ in run)}{shift}" for shift, run in groupby(history))
+                    if rule.displayFormat == "compact"
+                    else ",".join(history)
+                )
             else:
                 value = column.values[p]
-            df.iloc[n_leading_rows + p, col_idx] = value
+            df.iloc[n_leading_rows + p, span.start] = value
 
     # Request Review rows: each individual request.
     review_requests: dict[tuple[int, int, int], tuple] = {}
@@ -798,7 +818,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             date_col_end = first_date_col + len(dates) - 1
             vertical_border_cols = {
                 *range(first_date_col),
-                *(col for col, _ in info_columns),
+                *(col for span, _ in info_columns for col in span),
                 date_col_end,
                 column_count - 1,
             }

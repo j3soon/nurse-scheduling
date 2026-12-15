@@ -19,7 +19,7 @@
 
 import type { Translator } from '@/i18n/messages';
 import {
-  ExportColumn, ExportConfig, ExportDefaults, ExportExtraColumn, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, Group, Item,
+  ExportColumn, ExportConfig, ExportDefaults, ExportExtraColumn, ExportHistoryFormat, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, Group, Item,
 } from '@/types/scheduling';
 import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
 import { ALL, OFF } from '@/utils/keywords';
@@ -127,13 +127,19 @@ export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows
 const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'] | 'defaults', string[]> = {
   'person id': ['description', 'type', 'header'],
   'people display': ['description', 'type', 'header', 'peopleDisplay'],
-  history: ['description', 'type', 'header'],
+  history: ['description', 'type', 'header', 'displayFormat'],
   freeze: ['description', 'type'],
   defaults: ['type'],
 };
 const PEOPLE_DISPLAY_RULE_FIELDS = ['description', 'people', 'displayValue'];
 
 const isOptionalString = (value: unknown) => value === undefined || typeof value === 'string';
+
+export const DEFAULT_HISTORY_FORMAT: ExportHistoryFormat = 'per-day';
+
+export function isExportHistoryFormat(value: unknown): value is ExportHistoryFormat {
+  return value === 'comma-separated' || value === 'compact' || value === 'per-day';
+}
 
 /** Check imported leading columns with the same rules as the backend. */
 export function validateLeadingColumnsForImport(
@@ -165,6 +171,12 @@ export function validateLeadingColumnsForImport(
     }
     if (type === 'defaults') return defaultExportEntry;
     const descriptionField = description !== undefined ? { description } : {};
+    if (type === 'history' && 'displayFormat' in column) {
+      if (!isExportHistoryFormat(column.displayFormat)) {
+        throw new Error(t("History displayFormat must be comma-separated, compact, or per-day."));
+      }
+      return { ...descriptionField, type, displayFormat: column.displayFormat, ...(header !== undefined ? { header } : {}) };
+    }
     if (type !== 'people display') {
       return { ...descriptionField, type, ...(header !== undefined ? { header } : {}) };
     }
@@ -248,21 +260,23 @@ export function expandColumnDefaults(columns: ExportColumn[]): ExportColumn[] {
 /** Return the 0-based workbook columns that hold person IDs, as the backend lays them out. */
 export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: boolean, defaultCounts: ExportExtraColumn[] = []): number[] {
   const columns = prettify ? expandColumnDefaults(readExportColumns(state.export)) : DEFAULT_LEADING_COLUMNS;
-  const showHistory = prettify && state.people.items.some(person => person.history?.length);
+  const historyDays = prettify
+    ? state.people.items.reduce((days, person) => Math.max(days, person.history?.length ?? 0), 0)
+    : 0;
   const { startDate, endDate } = state.dates.range;
   const dateCount = startDate && endDate ? Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1 : 0;
   const ids: number[] = [];
   let index = 0;
   let afterDates = false;
   for (const column of columns.flatMap(column => column.type === 'default counts' ? defaultCounts : [column])) {
-    if (column.type === 'freeze' || (column.type === 'history' && !showHistory)) continue;
+    if (column.type === 'freeze' || (column.type === 'history' && !historyDays)) continue;
     if (column.type === 'dates') {
       index += dateCount;
       afterDates = true;
     } else {
       if (afterDates && column.type === 'count') index++;
       if (column.type === 'person id') ids.push(index);
-      index++;
+      index += column.type === 'history' && (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === 'per-day' ? historyDays : 1;
       afterDates = false;
     }
   }

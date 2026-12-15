@@ -124,6 +124,17 @@ def test_optimizer_preserves_omitted_and_explicit_export_layouts() -> None:
     assert prepared.person_id_columns == (1, 2)
 
 
+def test_optimizer_locates_person_ids_after_history_days() -> None:
+    payload = base_schedule_payload()
+    payload["people"]["items"][0]["history"] = ["D", "D", "N"]
+    payload["people"]["items"][1]["history"] = ["N"]
+    columns = [{"type": "dates"}, {"type": "history", "displayFormat": "per-day"}, {"type": "person id"}]
+    payload["export"] = {"columns": columns}
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == (6,)
+    assert parse_schedule(prepared.submission_yaml)["export"]["columns"] == columns
+
+
 @pytest.mark.parametrize("has_top_metadata", [False, True])
 def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_metadata) -> None:
     workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P2", "P3"))))

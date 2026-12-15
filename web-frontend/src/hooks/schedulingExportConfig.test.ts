@@ -52,6 +52,20 @@ describe('workbookPersonIdColumns', () => {
     expect(workbookPersonIdColumns(state, true, [count, count])).toEqual([6]);
   });
 
+  it('uses the longest history to locate person IDs after a per-day History block', () => {
+    const state = stateWith(false);
+    state.people.items = [
+      { id: 'P1', description: '', history: ['D', 'D', 'N'] },
+      { id: 'P2', description: '', history: ['N'] },
+    ];
+    state.dates.range = { startDate: new Date('2026-01-01'), endDate: new Date('2026-01-02') };
+    state.export = { columns: [{ type: 'dates' }, { type: 'history' }, { type: 'person id' }] };
+    expect(workbookPersonIdColumns(state, true)).toEqual([5]);
+    expect(workbookPersonIdColumns(state, false)).toEqual([0]);
+    state.export = { columns: [{ type: 'dates' }, { type: 'history', displayFormat: 'comma-separated' }, { type: 'person id' }] };
+    expect(workbookPersonIdColumns(state, true)).toEqual([3]);
+  });
+
   it('uses column A without prettify or listed leading columns', () => {
     expect(workbookPersonIdColumns(stateWith(true), false)).toEqual([0]);
     expect(workbookPersonIdColumns(createDefaultState(), true)).toEqual([0]);

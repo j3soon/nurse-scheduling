@@ -145,10 +145,12 @@ export interface ExportPeopleDisplayRule {
   displayValue: string;
 }
 
+export type ExportHistoryFormat = 'comma-separated' | 'compact' | 'per-day';
+
 export type ExportLeadingColumn =
   | { description?: string; type: 'person id'; header?: string }
   | { description?: string; type: 'people display'; header: string; peopleDisplay: ExportPeopleDisplayRule[] }
-  | { description?: string; type: 'history'; header?: string }
+  | { description?: string; type: 'history'; header?: string; displayFormat?: ExportHistoryFormat }
   // Freeze the columns listed before this entry while the dates scroll.
   | { description?: string; type: 'freeze' };
 
@@ -159,7 +161,7 @@ export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefau
 export interface ExportConfig {
   columns?: ExportColumn[];
   shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
-  // Omit to show person IDs and, when any person has history, a History column.
+  // Omit to show person IDs and, when any person has history, the History columns.
   leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];

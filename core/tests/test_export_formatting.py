@@ -539,6 +539,12 @@ preferences:
     shiftType: N
     requiredNumPeople: 0
 export:
+  columns:
+    - {type: person id}
+    - {type: freeze}
+    - {type: history, displayFormat: comma-separated}
+    - {type: dates}
+    - {type: default counts}
   formatting:
     - type: history
       people: [ALL]

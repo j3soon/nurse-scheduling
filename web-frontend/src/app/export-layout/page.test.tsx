@@ -44,7 +44,7 @@ const duplicateExportExtraRow = vi.fn();
 const duplicateExportShiftDisplayRule = vi.fn();
 const duplicateExportLeadingColumn = vi.fn();
 
-function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] }) {
+function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] }, additionalShiftIds: string[] = []) {
   mockUseScheduleSpec.mockReturnValue({
     effectiveExportData: getEffectiveExportConfig(exportData),
     updateExportFormatting,
@@ -72,6 +72,7 @@ function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], ext
       items: [
         { id: 'D', description: 'Day' },
         { id: 'N', description: 'Night' },
+        ...additionalShiftIds.map(id => ({ id, description: '' })),
       ],
       groups: [{ id: 'WORK', members: ['D', 'N'], description: 'Working shifts' }],
     },
@@ -105,7 +106,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
   it.each<{ mode: string; config: ExportConfig }>([
     { mode: 'omitted', config: {} },
-    { mode: 'explicit', config: { columns: [{ type: 'defaults' }] } },
+    { mode: 'defaults marker', config: { columns: [{ type: 'defaults' }] } },
+    { mode: 'explicit settings', config: { columns: [
+      { type: 'person id' }, { type: 'freeze' }, { type: 'history', displayFormat: 'per-day' },
+      { type: 'dates', weekdayLabels: 'en' }, { type: 'default counts' },
+    ] } },
   ])('shows separate default columns and limits card actions ($mode)', ({ config }) => {
     renderExportLayoutPage(config);
 
@@ -626,6 +631,27 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.selectOptions(labels, 'en');
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'dates' }, { type: 'person id' }]);
+  });
+
+  it('warns about digit-prefixed shift IDs only when using compact history', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ columns: [{ type: 'history' }, { type: 'dates' }] }, ['2D', '3N', 'D2']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const history = within(screen.getByText('History', { exact: true }).closest<HTMLElement>('[draggable]')!);
+    await user.click(history.getByRole('button', { name: 'Edit', exact: true }));
+    const format = screen.getByRole('combobox', { name: 'Display format' });
+    expect(format).toHaveDisplayValue('One column per day');
+    await user.selectOptions(format, 'compact');
+    expect(format).toHaveAccessibleDescription(/2D1N1D/);
+    const warning = screen.getByRole('alert');
+    expect(warning).toHaveTextContent('Compact history may be ambiguous');
+    expect(warning).toHaveTextContent('These shift IDs start with a digit: 2D, 3N.');
+    expect(warning).not.toHaveTextContent('D2');
+    expect(screen.getByRole('button', { name: 'Update', exact: true })).toBeEnabled();
+    await user.selectOptions(format, 'comma-separated');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'history', displayFormat: 'comma-separated' }, { type: 'dates' }]);
   });
 
   it('deletes Default Counts without removing the other columns', async () => {

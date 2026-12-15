@@ -66,9 +66,9 @@ The first sheet prints the schedule grid one page wide on landscape A4 with a
 black outline and 5 mm margins. Date headers repeat on later pages. The first
 column is sized for roster names. Longer entries use smaller text to stay on
 one line, and rows keep their default height. Select the summary columns to
-print them separately. With **Prettify XLSX** enabled, history is shown in order
-as a single comma-separated column. Long histories stay on one line and can
-make the print smaller.
+print them separately. With **Prettify XLSX** enabled, History defaults to one
+column per day. Use [Export Layout](export-layout.md#customize-the-layout)
+to change the History display format. Long histories can make the print smaller.
 
 ## Fix common problems
 

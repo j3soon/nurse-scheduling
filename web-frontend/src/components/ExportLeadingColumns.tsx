@@ -24,8 +24,8 @@ import { useState } from 'react';
 import { FiChevronDown, FiChevronUp, FiPlus } from 'react-icons/fi';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { Translator } from '@/i18n/messages';
-import { isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
-import { ExportColumn, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
+import { DEFAULT_HISTORY_FORMAT, isExportHistoryFormat, isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
+import { ExportColumn, ExportHistoryFormat, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
 import { CheckboxList } from './CheckboxList';
 import { DraggableCardList } from './DraggableCardList';
 
@@ -35,6 +35,7 @@ export interface LeadingColumnDraft {
   type: ColumnType;
   header: string;
   peopleDisplay: ExportPeopleDisplayRule[];
+  displayFormat: ExportHistoryFormat;
 }
 
 export interface LeadingColumnErrors {
@@ -58,6 +59,21 @@ const useTypeLabels = (): Record<ColumnType, string> => {
   };
 };
 
+const useHistoryFormatLabels = (): Record<ExportHistoryFormat, string> => {
+  const { t } = useI18n();
+  return {
+    'per-day': t("One column per day"),
+    'comma-separated': t("Comma-separated"),
+    compact: t("Compact (count before shift)"),
+  };
+};
+
+const HISTORY_FORMAT_EXAMPLES: Record<ExportHistoryFormat, string> = {
+  'comma-separated': 'D,D,N,D',
+  compact: '2D1N1D',
+  'per-day': 'H-4: D · H-3: D · H-2: N · H-1: D',
+};
+
 // A layout has at most one freeze entry.
 export const hasOtherFreezeEntry = (columns: ExportColumn[], editingIndex: number | null) =>
   columns.some((column, index) => column.type === 'freeze' && index !== editingIndex);
@@ -67,8 +83,9 @@ export const createLeadingColumnDraft = (column?: ExportLeadingColumn): LeadingC
     type: column.type,
     header: column.type === 'freeze' ? '' : column.header ?? '',
     peopleDisplay: column.type === 'people display' ? column.peopleDisplay : [],
+    displayFormat: column.type === 'history' ? column.displayFormat ?? DEFAULT_HISTORY_FORMAT : DEFAULT_HISTORY_FORMAT,
   }
-  : { type: 'people display', header: '', peopleDisplay: [{ people: [], displayValue: '' }] };
+  : { type: 'people display', header: '', peopleDisplay: [{ people: [], displayValue: '' }], displayFormat: DEFAULT_HISTORY_FORMAT };
 
 export const validateLeadingColumnDraft = (draft: LeadingColumnDraft, t: Translator): LeadingColumnErrors => {
   const errors: LeadingColumnErrors = {};
@@ -96,6 +113,14 @@ const withDescription = (description: string | undefined) => {
 
 export const buildLeadingColumn = (draft: LeadingColumnDraft, description: string): ExportLeadingColumn => {
   const header = draft.header;
+  if (draft.type === 'history') {
+    return {
+      ...withDescription(description),
+      type: 'history',
+      ...(header ? { header } : {}),
+      ...(draft.displayFormat !== DEFAULT_HISTORY_FORMAT ? { displayFormat: draft.displayFormat } : {}),
+    };
+  }
   return draft.type === 'people display'
     ? {
       ...withDescription(description),
@@ -115,6 +140,7 @@ export const buildLeadingColumn = (draft: LeadingColumnDraft, description: strin
 export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
   const { t } = useI18n();
   const typeLabels = useTypeLabels();
+  const historyFormatLabels = useHistoryFormatLabels();
   return (
     <div className="text-sm text-gray-700">
       {column.description && <h4 className="font-medium text-gray-900 mb-3">{column.description}</h4>}
@@ -124,6 +150,12 @@ export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }
       </div>
       {column.type === 'freeze' && (
         <p className="mt-1 text-xs text-gray-600">{t("Columns above stay visible while you scroll the dates.")}</p>
+      )}
+      {column.type === 'history' && (
+        <>
+          <div><span className="font-medium">{t("Display format")}:</span> {historyFormatLabels[column.displayFormat ?? DEFAULT_HISTORY_FORMAT]}</div>
+          <p className="mt-1 text-xs text-gray-600">{t("History appears only when at least one person has history.")}</p>
+        </>
       )}
       {column.type === 'people display' && column.peopleDisplay.map((rule, index) => (
         <div key={index} className="mt-1 break-words">
@@ -140,13 +172,14 @@ interface LeadingColumnFieldsProps {
   // Another entry already freezes the columns.
   hasOtherFreeze: boolean;
   errors?: LeadingColumnErrors;
-  onChange: (draft: LeadingColumnDraft, changed: 'type' | 'header') => void;
+  onChange: (draft: LeadingColumnDraft, changed: 'type' | 'header' | 'displayFormat') => void;
 }
 
-// Column Type and Column Header fields for the export rule form row.
+// Fields for the export rule form row.
 export function LeadingColumnFields({ draft, hasOtherFreeze, errors, onChange }: LeadingColumnFieldsProps) {
   const { t } = useI18n();
   const typeLabels = useTypeLabels();
+  const historyFormatLabels = useHistoryFormatLabels();
   return (
     <>
       <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
@@ -187,6 +220,30 @@ export function LeadingColumnFields({ draft, hasOtherFreeze, errors, onChange }:
         />
         {errors?.header && <p className="mt-1 text-sm text-red-600">{errors.header}</p>}
       </div>}
+      {draft.type === 'history' && (
+        <div className="w-full min-w-0 sm:w-auto sm:min-w-[220px]">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="history-display-format">
+            {t("Display format")}
+          </label>
+          <select
+            id="history-display-format"
+            value={draft.displayFormat}
+            onChange={e => {
+              const format = e.target.value;
+              if (isExportHistoryFormat(format)) onChange({ ...draft, displayFormat: format }, 'displayFormat');
+            }}
+            aria-describedby="history-format-example"
+            className="px-3 py-2 border border-gray-300 rounded-md w-full"
+          >
+            {Object.entries(historyFormatLabels).map(([format, label]) => <option value={format} key={format}>{label}</option>)}
+          </select>
+          <div id="history-format-example" className="mt-1 text-xs text-gray-600">
+            <p>{t("Preview for D,D,N,D:")} {HISTORY_FORMAT_EXAMPLES[draft.displayFormat]}</p>
+            {draft.displayFormat === 'compact' && <p>{t("Groups consecutive identical shifts and puts the count before each group.")}</p>}
+            {draft.displayFormat === 'per-day' && <p>{t("H-1 is the most recent shift.")}</p>}
+          </div>
+        </div>
+      )}
     </>
   );
 }
