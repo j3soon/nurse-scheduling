@@ -19,17 +19,18 @@
 // This code is mostly AI generated.
 
 import { en } from './en';
+import { ru } from './ru';
 import { zhTW } from './zh-TW';
 
-export type Locale = 'en' | 'zh-TW';
+export type Locale = 'en' | 'ru' | 'zh-TW';
 export type MessageKey = keyof typeof en;
 export type Catalog = Record<MessageKey, string>;
 export type MessageValues = Record<string, string | number | undefined>;
 export type MessageDescriptor = { key: string; values?: MessageValues };
 export type Translator = (message: string, values?: MessageValues) => string;
-export const catalogs: Record<Locale, Catalog> = { en, 'zh-TW': zhTW };
+export const catalogs: Record<Locale, Catalog> = { en, ru, 'zh-TW': zhTW };
 export const LOCALE_STORAGE_KEY = 'nurse-scheduling-language';
-export const localeNames: Record<Locale, string> = { en: 'English', 'zh-TW': '繁體中文' };
+export const localeNames: Record<Locale, string> = { en: 'English', ru: 'Русский', 'zh-TW': '繁體中文' };
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && Object.hasOwn(catalogs, value);
@@ -43,6 +44,17 @@ export function detectLocale(languages: readonly string[]): Locale {
     if (isLocale(base)) return base;
   }
   return 'en';
+}
+
+/** Russian uses three count forms. Other languages use the first form for 1 and the last form otherwise. */
+export function countNoun(locale: Locale, count: number, forms: readonly [string, string, string]): string {
+  if (locale !== 'ru') return count === 1 ? forms[0] : forms[2];
+  const abs = Math.abs(count);
+  const lastTwo = abs % 100;
+  const last = abs % 10;
+  if (last === 1 && lastTwo !== 11) return forms[0];
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return forms[1];
+  return forms[2];
 }
 
 export function translator(locale: Locale): Translator {

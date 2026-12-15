@@ -567,6 +567,7 @@ export default function ItemGroupEditorPage({
     inlineEditingField,
     error,
     showIndexPrefix: false,
+    memberKind: dataType === DataType.DATES ? 'dates' : dataType === DataType.SHIFT_TYPES ? 'shifts' : 'people',
     items,
     onInlineSave: handleInlineSave,
     onInlineCancel: handleInlineCancel,
