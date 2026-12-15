@@ -25,9 +25,11 @@ from datetime import date
 from io import BytesIO, StringIO
 from math import ceil
 from unicodedata import east_asian_width
+from xml.dom.minidom import parseString
+from zipfile import ZipFile
 
 import pandas as pd
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.comments import Comment
 from openpyxl.formatting.rule import FormulaRule
@@ -37,6 +39,8 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.filters import FilterColumn
 from openpyxl.worksheet.formula import ArrayFormula
+from openpyxl.worksheet.worksheet import Worksheet
+from openpyxl.xml.constants import SHEET_MAIN_NS
 
 from . import constants, models
 from .context import Context
@@ -493,7 +497,9 @@ def _fill_display_counts(
             formulas[(row, col)] = ArrayFormula(ref=f"{get_column_letter(col)}{row}", text=formula)
         else:
             formulas[(row, col)] = formula
-        df.iat[row - 1, col - 1] = sum(weights.get(df.iat[r - 1, c - 1], 0) for r, c in targets)
+        df.iat[row - 1, col - 1] = sum(
+            weights.get(_sanitize_excel_text(df.iat[r - 1, c - 1])[:32767], 0) for r, c in targets
+        )
 
 
 def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
@@ -865,6 +871,33 @@ def _sanitize_excel_text(value):
     return value
 
 
+def _save_with_count_caches(workbook: Workbook, sheet: Worksheet, output_buffer, cached_counts: dict[str, int]) -> None:
+    # openpyxl writes the formula and an empty value element. Supply the cache
+    # only in the roster worksheet, preserving its namespaces and formula metadata.
+    source_buffer = BytesIO()
+    workbook.save(source_buffer)
+    roster_part = sheet.path.lstrip("/")
+    with ZipFile(source_buffer) as source, parseString(source.read(roster_part)) as roster:
+        pending = cached_counts.copy()
+        for cell in roster.getElementsByTagNameNS(SHEET_MAIN_NS, "c"):
+            address = cell.getAttribute("r")
+            if address not in pending:
+                continue
+            values = cell.getElementsByTagNameNS(SHEET_MAIN_NS, "v")
+            if not values or not cell.getElementsByTagNameNS(SHEET_MAIN_NS, "f"):
+                raise ValueError(f"Missing formula or value element for count at {address}")
+            value = values[0]
+            while value.firstChild is not None:
+                value.removeChild(value.firstChild)
+            value.appendChild(roster.createTextNode(str(pending.pop(address))))
+        if pending:
+            raise ValueError(f"Missing count cells in the roster worksheet: {', '.join(pending)}")
+        with ZipFile(output_buffer, "w") as output:
+            for part in source.infolist():
+                content = roster.toxml(encoding="utf-8") if part.filename == roster_part else source.read(part)
+                output.writestr(part, content)
+
+
 def export_to_excel(df, output_buffer, cell_export_info=None):
     """
     Export DataFrame to Excel with frozen panes at B3 (first two rows and first column).
@@ -1073,12 +1106,17 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     # Insert only formulas built from validated count rules after protecting all user text.
     formulas = (cell_export_info or {}).get("display_count_formulas", {})
     if formulas:
+        cached_counts: dict[str, int] = {}
         for (row, col), formula in formulas.items():
-            ws.cell(row, col).value = formula
+            cell = ws.cell(row, col)
+            if type(cell.value) is not int:
+                raise ValueError(f"Expected an integer count at {cell.coordinate}")
+            cached_counts[cell.coordinate] = cell.value
+            cell.value = formula
         wb.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)
-
-    # Save to the output buffer
-    wb.save(output_buffer)
+        _save_with_count_caches(wb, ws, output_buffer, cached_counts)
+    else:
+        wb.save(output_buffer)
     output_buffer.seek(0)
 
 

@@ -116,6 +116,19 @@ def test_display_value_counts_write_formulas_for_only_the_selected_roster_cells(
     assert workbook.calculation.fullCalcOnLoad
     workbook.close()
 
+    # Readers in data-only mode use the values supplied by the exporter.
+    cached = load_workbook(path, data_only=True)
+    assert [cached.active[address].value for address in ("G3", "H3", "I5", "J3", "K3", "C9", "E9")] == [
+        1,
+        0,
+        2,
+        2,
+        3,
+        2,
+        0,
+    ]
+    cached.close()
+
     plain = _export_display_count_spec(_display_count_spec(), tmp_path / "plain.xlsx", prettify=False)
     assert "display_count_formulas" not in plain.cell_export_info
     assert list(plain.dataframe.iloc[2]) == ["P1", "D", "D+", ""]
@@ -224,7 +237,10 @@ try {
     assert observed["after"] == [2, 1, 0, 1, 0, 1, 0, 0, 2], observed
 
 
-def test_display_counts_match_custom_request_suffixes_literally(tmp_path):
+@pytest.mark.parametrize(
+    ("suffix", "visible_value", "expected_count"), [(" [{shiftType}]", "D [D]", 0), ("\x07", "D", 1)]
+)
+def test_cached_counts_match_exported_roster_text(tmp_path, suffix, visible_value, expected_count):
     payload = _display_count_spec()
     payload["preferences"].append({"type": "shift request", "person": ["P1"], "date": ["01"], "shiftType": ["D"]})
     payload["export"]["formatting"] = [
@@ -234,12 +250,15 @@ def test_display_counts_match_custom_request_suffixes_literally(tmp_path):
             "dates": ["ALL"],
             "shiftTypes": ["D"],
             "when": {"preference": {"types": ["shift request"]}},
-            "appendText": " [{shiftType}]",
+            "appendText": suffix,
         }
     ]
-    result = _export_display_count_spec(payload, tmp_path / "live.xlsx")
-    assert result.dataframe.data.iloc[2, 2] == "D [D]"
-    assert result.dataframe.data.iloc[2, 6] == 0
+    path = tmp_path / "live.xlsx"
+    result = _export_display_count_spec(payload, path)
+    cached = load_workbook(path, data_only=True)
+    assert cached.active["C3"].value == visible_value
+    assert cached.active["G3"].value == expected_count
+    cached.close()
     assert 'EXACT(C3:C3,"D")' in result.cell_export_info["display_count_formulas"][(3, 7)].text
 
 

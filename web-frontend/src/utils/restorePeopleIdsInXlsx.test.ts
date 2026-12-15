@@ -122,7 +122,7 @@ describe('restorePeopleIdsInXlsx', () => {
         <sheetData><row r="3">
           <c r="A3" t="inlineStr"><is><t>P1</t></is></c>
           <c r="B3" t="inlineStr"><is><t>D</t></is></c>
-          <c r="D3"><f t="array" ref="D3">SUMPRODUCT(--ISTEXT(B3:C3),--IFERROR(EXACT(B3:C3,"D"),FALSE))</f></c>
+          <c r="D3"><f t="array" ref="D3">SUMPRODUCT(--ISTEXT(B3:C3),--IFERROR(EXACT(B3:C3,"D"),FALSE))</f><v>1</v></c>
         </row></sheetData>
         <pageMargins left="0.197" right="0.197" top="0.197" bottom="0.197" header="0.5" footer="0.5" />
         <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" />
@@ -158,6 +158,7 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(sheet.querySelector('col[min="2"]')?.getAttribute('width')).toBe('4.5');
     const countFormula = sheet.querySelector('c[r="D3"] f');
     expect(countFormula?.getAttribute('t')).toBe('array');
+    expect(sheet.querySelector('c[r="D3"] v')?.textContent).toBe('1');
     expect(countFormula?.getAttribute('ref')).toBe('D3');
     expect(countFormula?.textContent).toBe('SUMPRODUCT(--ISTEXT(B3:C3),--IFERROR(EXACT(B3:C3,"D"),FALSE))');
     const cell = sheet.querySelector('c[r="A3"]');

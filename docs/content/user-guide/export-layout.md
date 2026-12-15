@@ -88,8 +88,8 @@ Use `{shortShiftType}` to show `O` for `OFF` when no shift type or group uses
 
 Add an **Extra Column** or **Extra Row** and enter one display value per line.
 Choose the dates or people to include and turn on **Prettify XLSX**. Every
-total recalculates from the roster when you edit the workbook. It matches
-whole cell values as exact text, including case. A displayed `D` counts
+total includes its value at export time and recalculates when you edit the
+workbook. Counts match whole cell values as exact text, including case. A displayed `D` counts
 once even if several shift types share that value. Use **Blank cell** to
 count empty cells and enter numeric-looking labels as text.
 
