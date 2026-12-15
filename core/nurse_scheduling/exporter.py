@@ -617,9 +617,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     assert solver is not None
 
     display = export.shift_display if prettify else export.default_shift_display
-    # Only listed rules can hide shift IDs. Tagged release frontends never list them, and they restore
-    # person IDs only in the first worksheet, so their workbooks must not get the extra worksheet.
-    original_assignments = [[] for _ in people] if prettify and scenario.export.shiftDisplay else None
+    # Keep the exact shift IDs of every prettified workbook, because display rules and edits can hide them.
+    original_assignments = [[] for _ in people] if prettify else None
     for d in range(len(dates)):
         for p in range(len(people)):
             col_idx = first_date_col + d

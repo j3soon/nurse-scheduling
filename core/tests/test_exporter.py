@@ -436,17 +436,17 @@ preferences: [{type: at most one shift per day}]
 
 
 @pytest.mark.parametrize(
-    ("export", "pretty_cells", "keeps_original_assignments"),
+    ("export", "pretty_cells"),
     [
         # Without listed rules, the default OFF rule shows a blank cell.
-        ({}, ["D", None], False),
+        ({}, ["D", None]),
         # Listed rules replace the default, so an unmapped day off shows its ID.
-        ({"export": {"shiftDisplay": []}}, ["D", "OFF"], False),
+        ({"export": {"shiftDisplay": []}}, ["D", "OFF"]),
         # An empty display value shows a blank cell for any shift type.
-        ({"export": {"shiftDisplay": [{"shiftTypes": ["D"], "displayValue": ""}]}}, [None, "OFF"], True),
+        ({"export": {"shiftDisplay": [{"shiftTypes": ["D"], "displayValue": ""}]}}, [None, "OFF"]),
     ],
 )
-def test_default_shift_display_shows_days_off_as_blank_cells(export, pretty_cells, keeps_original_assignments):
+def test_default_shift_display_shows_days_off_as_blank_cells(export, pretty_cells):
     content = OFF_DISPLAY_SPEC.encode() + yaml.safe_dump(export).encode() if export else OFF_DISPLAY_SPEC.encode()
     solution = {(0, 0, 0): 1, (1, 0, 0): 0}
     plain = schedule(content, forced_solution=solution)
@@ -457,12 +457,8 @@ def test_default_shift_display_shows_days_off_as_blank_cells(export, pretty_cell
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
     workbook = load_workbook(output)
     assert [cell.value for cell in workbook.active[3][1:3]] == pretty_cells
-    # Only listed rules can hide shift IDs. Tagged release frontends restore person IDs only in the first
-    # worksheet, and they never send shiftDisplay, so their workbooks never get this worksheet.
-    if keeps_original_assignments:
-        assert [cell.value for cell in workbook["Original Assignments"][2][:3]] == ["P1", "D", "OFF"]
-    else:
-        assert "Original Assignments" not in workbook.sheetnames
+    # Every prettified workbook keeps the exact shift IDs, whatever the display rules show.
+    assert [cell.value for cell in workbook["Original Assignments"][2][:3]] == ["P1", "D", "OFF"]
 
 
 LEADING_COLUMNS_SPEC = """

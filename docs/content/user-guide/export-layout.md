@@ -59,8 +59,8 @@ add keeps `OFF` → blank before it. The page warns when a rule shows a working
 shift as a blank cell, because that cell looks like a day off.
 
 For the ward, one rule can select `Evening` and show `E` for `E`,
-`E+`, and `E~`. When you list shift display rules, the workbook includes an
-**Original Assignments** worksheet. It shows one person per row and one date
+`E+`, and `E~`. The workbook always includes an **Original Assignments**
+worksheet. It shows one person per row and one date
 per column. Date headers show just the day within one month, month and day
 across multiple months, or the year too when the schedule crosses a year
 boundary. A hidden row retains the full dates. Each assignment cell shows the

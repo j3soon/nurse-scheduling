@@ -51,6 +51,16 @@ def audit(tmp_path):
     return path, context
 
 
+@pytest.fixture
+def roster_audit(audit):
+    # Workbooks exported before every prettified workbook had the snapshot are read from the roster.
+    path, context = audit
+    workbook = load_workbook(path)
+    del workbook["Original Assignments"]
+    workbook.save(path)
+    return path, context
+
+
 def test_reader_counts_actual_assignments_and_hard_avoids(audit):
     path, context = audit
     result = inspect_result(path, context, context["source_sha256"])
@@ -68,9 +78,9 @@ def test_reader_counts_actual_assignments_and_hard_avoids(audit):
     assert result["status"] == "FEASIBLE"
 
 
-def test_reader_accepts_a_sheet_without_a_dimension_record(audit, monkeypatch):
+def test_reader_accepts_a_sheet_without_a_dimension_record(roster_audit, monkeypatch):
     # Read-only openpyxl reports max_row and max_column as None without <dimension>.
-    path, context = audit
+    path, context = roster_audit
     with ZipFile(path) as source:
         parts = {item.filename: source.read(item) for item in source.infolist()}
     sheet = "xl/worksheets/sheet1.xml"
@@ -85,9 +95,9 @@ def test_reader_accepts_a_sheet_without_a_dimension_record(audit, monkeypatch):
         inspect_result(path, context, context["source_sha256"])
 
 
-def test_reader_counts_empty_gap_rows_toward_the_cell_limit(audit, monkeypatch):
+def test_reader_counts_empty_gap_rows_toward_the_cell_limit(roster_audit, monkeypatch):
     # Without <dimension>, read-only openpyxl yields an empty row for each skipped row number.
-    path, context = audit
+    path, context = roster_audit
     with ZipFile(path) as source:
         parts = {item.filename: source.read(item) for item in source.infolist()}
     sheet = "xl/worksheets/sheet1.xml"
@@ -141,8 +151,8 @@ def test_summary_reports_when_weight_tiers_exceed_limit(audit):
     }
 
 
-def test_summary_falls_back_for_invalid_and_unsupported_workbooks(audit):
-    path, _ = audit
+def test_summary_falls_back_for_invalid_and_unsupported_workbooks(roster_audit):
+    path, _ = roster_audit
     assert "could not be read" in build_request_audit(FIXTURE.read_text(), b"not a workbook")["unavailable"]
     workbook = load_workbook(path)
     workbook.active.cell(1, 5).value = "unsupported date header"
@@ -161,8 +171,8 @@ def test_stale_summary_control_disagrees_with_current_verified_incumbent():
     assert current["summary"][0]["unmet"] == 0
 
 
-def test_reader_accepts_reordered_people_and_offset_headers(audit):
-    path, context = audit
+def test_reader_accepts_reordered_people_and_offset_headers(roster_audit):
+    path, context = roster_audit
     workbook = load_workbook(path)
     ws = workbook.active
     first, third = [c.value for c in ws[3]], [c.value for c in ws[5]]
@@ -215,8 +225,8 @@ def test_reader_audits_nested_groups_cross_month_dates_and_negative_weights(tmp_
     assert context["requests"][3]["shift_types"] == ["D", "N"]
 
 
-def test_reader_rejects_mismatched_source_and_unknown_decorations(audit):
-    path, context = audit
+def test_reader_rejects_mismatched_source_and_unknown_decorations(roster_audit):
+    path, context = roster_audit
     with pytest.raises(ValueError, match="source"):
         inspect_result(path, context, "0" * 64)
     workbook = load_workbook(path)
@@ -454,8 +464,8 @@ def test_roster_statistics_reject_unknown_people_and_unbounded_options(audit, op
         summarize_roster(path, context, context["source_sha256"], **options)
 
 
-def test_statistics_preserve_qualified_shifts_and_ignore_annotations(audit):
-    path, context = audit
+def test_statistics_preserve_qualified_shifts_and_ignore_annotations(roster_audit):
+    path, context = roster_audit
     workbook = load_workbook(path)
     context["shift_types"].append("D+")
     for row in workbook.active:

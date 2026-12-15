@@ -60,7 +60,7 @@ Rules:
 - Later rules override earlier rules. Put a group rule first and its exceptions after it. Unmapped shifts display their original IDs, including `OFF`.
 - The default rules are `[{shiftTypes: [OFF], displayValue: ""}]`. A listed `shiftDisplay` replaces them, so keep that rule to keep days off blank.
 - Map only `OFF` to an empty value. A blank working shift looks like a day off.
-- When `shiftDisplay` lists rules, the prettified workbook has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
+- The prettified workbook always has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
 - History, count rules and request targets continue to use original shift IDs.
 
 Example:

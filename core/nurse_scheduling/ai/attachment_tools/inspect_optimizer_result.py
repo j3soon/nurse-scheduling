@@ -118,7 +118,8 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
                 assigned = {}
                 last_person_row = header
                 for row_index, cells in enumerate(rows[header + 1 :], header + 1):
-                    person = cells[0].value
+                    # Read-only rows skipped without a <dimension> record have no cells.
+                    person = cells[0].value if cells else None
                     if person not in people:
                         continue
                     if person in assigned:
@@ -136,7 +137,7 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
                     continue
                 metadata = {}
                 for cells in rows[last_person_row + 1 :]:
-                    if cells[0].value in {"Score", "Status"}:
+                    if cells and cells[0].value in {"Score", "Status"}:
                         values = [c.value for c in cells[1:] if c.value is not None]
                         if len(values) == 1:
                             metadata[cells[0].value] = values[0]
