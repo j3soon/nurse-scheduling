@@ -1167,7 +1167,9 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             cell = ws.cell(row=row, column=col)
 
             background_color = styles.get("backgroundColor")
-            if background_color:
+            if background_color == "none":
+                cell.fill = PatternFill(fill_type=None)
+            elif background_color:
                 argb = f"FF{background_color[1:].upper()}"
                 cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
                 updated_font = copy(cell.font)
@@ -1239,14 +1241,16 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         row = ws.max_row + 2
         for entry in legend:
             cell = ws.cell(row=row, column=1, value=entry["label"])
-            if entry["backgroundColor"]:
-                argb = f"FF{entry['backgroundColor'][1:].upper()}"
+            # The legend shows a removed fill as an unfilled cell.
+            background_color = entry["backgroundColor"] if entry["backgroundColor"] != "none" else None
+            if background_color:
+                argb = f"FF{background_color[1:].upper()}"
                 cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
             color = (
                 f"FF{entry['fontColor'][1:].upper()}"
                 if entry["fontColor"]
-                else _get_font_color_for_background(entry["backgroundColor"])
-                if entry["backgroundColor"]
+                else _get_font_color_for_background(background_color)
+                if background_color
                 else None
             )
             cell.font = Font(bold=bool(entry["bold"]), color=color)

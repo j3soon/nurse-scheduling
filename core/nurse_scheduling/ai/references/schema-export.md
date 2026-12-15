@@ -232,7 +232,7 @@ Fields:
 - all custom variants optionally accept `bold`: boolean
 
 Rules:
-- Colors use six-digit #RRGGBB strings.
+- Colors use six-digit #RRGGBB strings. `backgroundColor: none` removes a fill that an earlier rule set. Rules with `displayValues` or a shift request `status` cannot use `none`.
 - `when` conditions and `alert` are supported only by type `cell`.
 
 Related paths:

@@ -1031,6 +1031,54 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
     workbook.close()
 
 
+NO_FILL_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+export:
+  formatting:
+    - {type: column, dates: [ALL], backgroundColor: "#000000"}
+    - {type: column, dates: ["02"], backgroundColor: none}
+"""
+
+
+def test_background_none_removes_an_earlier_fill_and_its_white_font():
+    pretty = schedule(NO_FILL_SPEC.encode(), forced_solution={(0, 0, 0): 1, (1, 0, 0): 1}, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    sheet = load_workbook(output).active
+    assert [sheet.cell(row, 2).fill.start_color.rgb for row in (1, 2, 3)] == ["FF000000"] * 3
+    assert sheet["B3"].font.color.rgb == "FFFFFFFF"
+    assert [sheet.cell(row, 3).fill.fill_type for row in (1, 2, 3)] == [None] * 3
+    assert sheet["C3"].font.color is None or sheet["C3"].font.color.rgb != "FFFFFFFF"
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": ["D"], "backgroundColor": "none"},
+        {
+            "type": "cell",
+            "people": ["ALL"],
+            "dates": ["ALL"],
+            "shiftTypes": ["ALL"],
+            "backgroundColor": "none",
+            "when": {"shiftRequest": {"status": "unmet"}},
+        },
+    ],
+)
+def test_background_none_is_rejected_in_conditional_formats(rule):
+    content = yaml.safe_load(NO_FILL_SPEC)
+    content["export"]["formatting"] = [rule]
+    with pytest.raises(ValueError, match="backgroundColor 'none' works only in fixed styles"):
+        schedule(yaml.safe_dump(content).encode(), prettify=True)
+
+
 def test_date_style_defaults_fill_freeday_headers_and_border_the_weekend():
     spec = b"""
 apiVersion: alpha

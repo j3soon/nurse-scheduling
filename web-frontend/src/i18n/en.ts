@@ -430,6 +430,8 @@ export const en = {
   "Day Count": "Day Count",
   "days": "days",
   "Default": "Default",
+  "No fill": "No fill",
+  "No fill works only in styles without display values or a request status.": "No fill works only in styles without display values or a request status.",
   "Default reasoning": "Default reasoning",
   "Delete": "Delete",
   "Description": "Description",

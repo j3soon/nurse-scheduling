@@ -150,6 +150,8 @@ interface SelectOption {
 }
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+// A fixed style can remove a fill that an earlier rule set.
+const NO_FILL = 'none';
 const REQUEST_SHAPE_OPTIONS: SelectOption[] = [
   { id: 'ALL', description: 'All request shapes' },
   { id: 'person-item-to-date-item', description: 'Person item to date item' },
@@ -224,9 +226,9 @@ const createEmptyDraft = (): DraftRule => ({
 
 const getPickerDisplay = (value: string, t: Translator = translator('en')) => {
   const isValidHexColor = HEX_COLOR_PATTERN.test(value);
-  const hasColorInput = value.length > 0;
+  const hasColorInput = value.length > 0 && value !== NO_FILL;
   const pickerValue = isValidHexColor ? value : '#ffffff';
-  const pickerText = hasColorInput
+  const pickerText = value === NO_FILL ? t("No fill") : hasColorInput
     ? (isValidHexColor ? value : '(Invalid)')
     : t("Default");
   const pickerTextColor = (() => {
@@ -434,7 +436,10 @@ export default function ExportFormattingPage() {
         )}
         {rule.backgroundColor && (
           <div>
-            <span className="font-medium">{t("Background:")}</span> {renderColorValue(rule.backgroundColor)}
+            <span className="font-medium">{t("Background:")}</span>{' '}
+            {rule.backgroundColor === NO_FILL
+              ? <span className="italic text-gray-500">{t("No fill")}</span>
+              : renderColorValue(rule.backgroundColor)}
           </div>
         )}
         {rule.bottomBorderColor && (
@@ -964,7 +969,10 @@ export default function ExportFormattingPage() {
     addStyleTargetErrors(nextErrors);
     const weightRange = usesShiftRequests ? parseOptionalWeightRange(nextErrors) : undefined;
 
-    const backgroundColorError = validateColor(backgroundColor, t("Background Color"));
+    // Excel conditional formats can add a fill but cannot remove a fixed one.
+    const backgroundColorError = backgroundColor === NO_FILL
+      ? (usesConditionalFormat ? t("No fill works only in styles without display values or a request status.") : null)
+      : validateColor(backgroundColor, t("Background Color"));
     if (backgroundColorError) {
       nextErrors.backgroundColor = backgroundColorError;
     }
@@ -1239,10 +1247,11 @@ export default function ExportFormattingPage() {
     };
   });
 
-  const renderColorField = (field: ColorField, label: string) => {
+  const renderColorField = (field: ColorField, label: string, allowNoFill = false) => {
     const value = draft[field];
     const error = errors[field];
     const { pickerValue, pickerText, pickerTextColor } = getPickerDisplay(value, t);
+    const noFill = value === NO_FILL;
     return (
       <div className="space-y-1">
         <label className="block text-sm font-medium text-gray-700">{label}</label>
@@ -1251,6 +1260,7 @@ export default function ExportFormattingPage() {
             <input
               type="color"
               value={pickerValue}
+              disabled={noFill}
               onChange={(e) => {
                 clearError(field);
                 clearError('styleFields');
@@ -1277,12 +1287,27 @@ export default function ExportFormattingPage() {
               setDraft(prev => ({ ...prev, [field]: e.target.value }));
             }}
             placeholder="#RRGGBB"
+            disabled={noFill}
             className={`w-28 px-2 py-1.5 text-sm border rounded-md font-mono ${
               error ? 'border-red-300 focus:border-red-500 focus:ring-red-200' : 'border-gray-300'
             }`}
             title={t("Enter {value0} in hex", { value0: label.toLowerCase() })}
           />
         </div>
+        {(allowNoFill || noFill) && (
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={noFill}
+              onChange={(e) => {
+                clearError(field);
+                clearError('styleFields');
+                setDraft(prev => ({ ...prev, [field]: e.target.checked ? NO_FILL : '' }));
+              }}
+            />
+            {t("No fill")}
+          </label>
+        )}
         {renderErrorMessages(error)}
       </div>
     );
@@ -1787,7 +1812,7 @@ export default function ExportFormattingPage() {
                   <div className="space-y-4 border-t border-gray-200 pt-6">
                     <div className="flex flex-wrap items-start gap-4">
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                        {renderColorField('backgroundColor', t("Background Color"))}
+                        {renderColorField('backgroundColor', t("Background Color"), !usesConditionalFormat)}
                       </div>
                       {!usesConditionalFormat && (
                         <>

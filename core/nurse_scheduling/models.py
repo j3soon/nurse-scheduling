@@ -133,7 +133,8 @@ class DateContainer(BaseModel):
 class BaseExportFormattingRule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     description: str | None = None
-    backgroundColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
+    # "none" removes a fill that an earlier rule set.
+    backgroundColor: Annotated[str, Field(pattern=r"^(#[0-9a-fA-F]{6}|none)$")] | None = None
     bottomBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     fontColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
@@ -214,6 +215,13 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
     def validate_cell_target(self) -> Self:
         if (self.shiftTypes is None) == (self.displayValues is None):
             raise ValueError("Export cell formatting needs either 'shiftTypes' or 'displayValues'")
+        # Excel conditional formats can add a fill but cannot remove a fixed one.
+        if self.backgroundColor == "none" and (
+            self.displayValues is not None or (self.when and self.when.shiftRequest.status is not None)
+        ):
+            raise ValueError(
+                "backgroundColor 'none' works only in fixed styles, not with 'displayValues' or a shift request status"
+            )
         if self.displayValues is not None:
             if self.when or self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(

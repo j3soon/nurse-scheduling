@@ -445,6 +445,23 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
   });
 
+  it('saves No fill only for fixed styles', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ formatting: [{ type: 'row', people: ['P1'], backgroundColor: '#ffffff' }], extraColumns: [], extraRows: [] });
+    const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    await user.click(style.getByRole('button', { name: 'Edit', exact: true }));
+    await user.click(screen.getByRole('checkbox', { name: 'No fill' }));
+    expect(screen.getByTitle('Enter background color in hex')).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([{ type: 'row', people: ['P1'], backgroundColor: 'none' }]);
+
+    // Excel conditional formats cannot remove a fill, so display value rules do not offer No fill.
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    expect(screen.getByRole('checkbox', { name: 'No fill' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'display values');
+    expect(screen.queryByRole('checkbox', { name: 'No fill' })).not.toBeInTheDocument();
+  });
+
   it('edits a leading column in the shared form and opens one people list at a time', async () => {
     const user = userEvent.setup();
     const styleRule = { type: 'row' as const, people: ['P1'], backgroundColor: '#ffffff' };

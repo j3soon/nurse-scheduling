@@ -101,7 +101,11 @@ pale yellow. It fills both date header rows in pale green for dates in
 `FREEDAY`. Friday and Sunday columns get a gray right border, regardless of
 whether those dates are in `FREEDAY`.
 
-Use `#RRGGBB` color values. Count coefficients are optional and default to `1`.
+Use `#RRGGBB` color values. Select **No fill** for the background to remove a
+fill that an earlier rule set. In Schedule Spec YAML, this is
+`backgroundColor: none`. Rules that match display values or a request status
+cannot use it, because an Excel conditional format can add a fill but cannot
+remove one. Count coefficients are optional and default to `1`.
 Rules apply in displayed order within each section, so later styles can change
 earlier ones.
 

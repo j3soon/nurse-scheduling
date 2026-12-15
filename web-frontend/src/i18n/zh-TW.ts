@@ -396,6 +396,8 @@ export const zhTW: Catalog = {
   "Dates:": "日期：",
   "Day Count": "天數",
   "Default": "預設",
+  "No fill": "無填色",
+  "No fill works only in styles without display values or a request status.": "無填色只適用於未設定顯示值或請求狀態的樣式。",
   "Default reasoning": "預設推理",
   "Delete": "刪除",
   "Description": "說明",
