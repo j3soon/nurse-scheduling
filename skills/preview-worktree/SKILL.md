@@ -33,9 +33,10 @@ prints the same result on its first line.
 scripts/preview_worktree.py up
 ```
 
-The default dev mode runs `scripts/start_dev.sh` with the frontend, the
-optimizer, and the AI backend on three free ports. The first start in a
-checkout installs the frontend packages with `bun install --frozen-lockfile`.
+The default dev mode runs `scripts/start_dev.sh` and starts the frontend,
+optimizer, and AI backend in parallel on three free ports. The preview is
+ready only after all three services respond. The first start in a checkout
+installs the frontend packages with `bun install --frozen-lockfile`.
 A start after a change to `web-frontend/package.json` or `bun.lock` installs
 them again.
 Wait for `Preview ready`, then use the printed URLs to link directly to the
