@@ -25,7 +25,16 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 from typing_extensions import Self
 
 from . import utils
@@ -370,14 +379,53 @@ DEFAULT_LEADING_COLUMNS = (
 )
 
 
+class ExportDatesColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["dates"]
+
+
+class ExportDefaultCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["default counts"]
+
+
+ExportColumn = ExportLeadingColumn | ExportDatesColumn | ExportExtraColumn | ExportDefaultCounts | ExportDefaults
+
+
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # None uses DEFAULT_SHIFT_DISPLAY.
     shiftDisplay: list[ExportShiftDisplayRule | ExportDefaults] | None = None
+    columns: list[ExportColumn] | None = None
     leadingColumns: list[ExportLeadingColumn | ExportDefaults] | None = None
     formatting: list[ExportFormattingRule | ExportDefaults] = [ExportDefaults(type="defaults")]
     extraColumns: list[ExportExtraColumn | ExportDefaults] = [ExportDefaults(type="defaults")]
     extraRows: list[ExportExtraRow | ExportDefaults] = [ExportDefaults(type="defaults")]
+
+    @model_validator(mode="after")
+    def validate_columns(self) -> Self:
+        if self.columns is None:
+            return self
+        if self.model_fields_set & {"leadingColumns", "extraColumns"}:
+            raise ValueError("Use columns without leadingColumns or extraColumns")
+        types = [column.type for column in self.columns]
+        if types.count("dates") + types.count("defaults") != 1:
+            raise ValueError("columns must contain exactly one Dates block, either directly or in Defaults")
+        if types.count("default counts") + types.count("defaults") > 1:
+            raise ValueError("columns can contain only one set of default counts")
+        if types.count("freeze") > 1:
+            raise ValueError("columns can contain only one 'freeze' entry")
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_columns(self, handler):
+        data = handler(self)
+        if self.columns is None:
+            data.pop("columns", None)
+        else:
+            data.pop("leadingColumns", None)
+            data.pop("extraColumns", None)
+        return data
 
     @field_validator("leadingColumns")
     @classmethod
@@ -641,9 +689,11 @@ class CompiledExportExtraRow:
 
 @dataclass(frozen=True)
 class CompiledExportLeadingColumn:
-    """One leading column with its value for each person."""
+    """One column entry that is not a count, with its value for each person if applicable."""
 
-    rule: ExportPersonIdColumn | ExportPeopleDisplayColumn | ExportHistoryColumn | ExportFreezeColumn
+    rule: (
+        ExportPersonIdColumn | ExportPeopleDisplayColumn | ExportHistoryColumn | ExportFreezeColumn | ExportDatesColumn
+    )
     values: tuple[str, ...] = ()
 
 
@@ -654,10 +704,8 @@ class CompiledExport:
     shift_display: Mapping[int, str]
     # Plain output ignores custom shift display rules and uses the default rules.
     default_shift_display: Mapping[int, str]
-    # None keeps the person ID column and automatic history column.
-    leading_columns: tuple[CompiledExportLeadingColumn, ...] | None
+    columns: tuple[CompiledExportLeadingColumn | CompiledExportExtraColumn, ...]
     formatting: tuple[CompiledExportFormattingRule, ...]
-    extra_columns: tuple[CompiledExportExtraColumn, ...]
     extra_rows: tuple[CompiledExportExtraRow, ...]
 
 
@@ -1133,26 +1181,14 @@ def _compile_export(data, people_map, shift_map, date_map):
     original_ids = {s: str(item.id) for s, item in enumerate(data.shiftTypes.items)}
     original_ids[OFF_sid] = OFF
     labels = {s: shift_display.get(s, shift_id) for s, shift_id in original_ids.items()}
-    leading_columns = None
-    if export.leadingColumns is not None:
-        leading_columns = []
-        for column in resolve_leading_columns(export.leadingColumns):
-            values = ()
-            if isinstance(column, ExportPeopleDisplayColumn):
-                person_values = [""] * len(data.people.items)
-                for rule in column.peopleDisplay:
-                    for target in rule.people:
-                        if str(target) not in people_map:
-                            raise ValueError(f"Invalid person identifier '{target}' in export people display rule")
-                    for p in utils.parse_pids(rule.people, people_map):
-                        person_values[p] = rule.displayValue
-                values = tuple(person_values)
-            leading_columns.append(CompiledExportLeadingColumn(column, values))
-        leading_columns = tuple(leading_columns)
     defaults = ExportConfig(formatting=[], extraColumns=[], extraRows=[])
     if any(
-        isinstance(entry, ExportDefaults)
-        for section in (export.formatting, export.extraColumns, export.extraRows)
+        isinstance(entry, ExportDefaults | ExportDefaultCounts)
+        for section in (
+            export.formatting,
+            export.columns if export.columns is not None else export.extraColumns,
+            export.extraRows,
+        )
         for entry in section
     ):
         defaults = ExportConfig.model_validate(
@@ -1214,14 +1250,45 @@ def _compile_export(data, people_map, shift_map, date_map):
         )
         return resolve_legacy_export_count(dict(weights), labels, original_ids)
 
-    extra_columns = tuple(
-        CompiledExportExtraColumn(
-            rule=rule,
-            dates=tuple(utils.parse_dates(rule.countDates, date_map, data.dates.range)),
-            display_counts=display_counts(rule),
-        )
-        for rule in _expand_export_entries(export.extraColumns, defaults.extraColumns)
-    )
+    def compile_column(column):
+        if isinstance(column, ExportExtraColumn):
+            return CompiledExportExtraColumn(
+                rule=column,
+                dates=tuple(utils.parse_dates(column.countDates, date_map, data.dates.range)),
+                display_counts=display_counts(column),
+            )
+        values = ()
+        if isinstance(column, ExportPeopleDisplayColumn):
+            person_values = [""] * len(data.people.items)
+            for rule in column.peopleDisplay:
+                for target in rule.people:
+                    if str(target) not in people_map:
+                        raise ValueError(f"Invalid person identifier '{target}' in export people display rule")
+                for p in utils.parse_pids(rule.people, people_map):
+                    person_values[p] = rule.displayValue
+            values = tuple(person_values)
+        return CompiledExportLeadingColumn(column, values)
+
+    if export.columns is None:
+        columns = [
+            *resolve_leading_columns(export.leadingColumns),
+            ExportDatesColumn(type="dates"),
+            *_expand_export_entries(export.extraColumns, defaults.extraColumns),
+        ]
+    else:
+        columns = []
+        has_explicit_freeze = any(isinstance(column, ExportFreezeColumn) for column in export.columns)
+        for entry in export.columns:
+            if isinstance(entry, ExportDefaults):
+                columns.extend(
+                    column for column in DEFAULT_LEADING_COLUMNS if column.type != "freeze" or not has_explicit_freeze
+                )
+                columns.append(ExportDatesColumn(type="dates"))
+                columns.extend(defaults.extraColumns)
+            elif isinstance(entry, ExportDefaultCounts):
+                columns.extend(defaults.extraColumns)
+            else:
+                columns.append(entry)
     extra_rows = tuple(
         CompiledExportExtraRow(
             rule=rule,
@@ -1233,9 +1300,8 @@ def _compile_export(data, people_map, shift_map, date_map):
     return CompiledExport(
         shift_display,
         default_shift_display,
-        leading_columns,
+        tuple(compile_column(column) for column in columns),
         tuple(formatting),
-        tuple(extra_columns),
         extra_rows,
     )
 

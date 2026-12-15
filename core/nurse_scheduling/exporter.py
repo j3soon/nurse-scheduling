@@ -49,8 +49,9 @@ from .errors import InputValidationError
 from .version import get_app_version
 
 # Person IDs stay visible while the dates scroll. History follows when a person has history.
-_DEFAULT_LEADING_COLUMNS = tuple(
-    models.CompiledExportLeadingColumn(column) for column in models.DEFAULT_LEADING_COLUMNS
+_PLAIN_COLUMNS = tuple(
+    models.CompiledExportLeadingColumn(column)
+    for column in (*models.DEFAULT_LEADING_COLUMNS, models.ExportDatesColumn(type="dates"))
 )
 
 
@@ -88,6 +89,8 @@ class ScheduleSheetLayout:
     frozen_cols: int = 1
     # 0-based columns that hold the person IDs.
     person_id_cols: tuple[int, ...] = (0,)
+    # Extend the print area past dates if roster information follows them.
+    last_info_col: int = 0
 
     @property
     def footer_value_col(self) -> int:
@@ -591,6 +594,31 @@ def _fill_display_counts(
         )
 
 
+def position_export_columns(columns, date_count: int, show_history: bool):
+    """Resolve the date block, freeze marker and individual columns to workbook positions."""
+    placed = []
+    next_col = first_date_col = frozen_cols = 0
+    after_dates = False
+    for column in columns:
+        kind = column.rule.type
+        if kind == "history" and not show_history:
+            continue
+        if kind == "freeze":
+            frozen_cols = next_col
+        elif kind == "dates":
+            first_date_col = next_col
+            next_col += date_count
+            after_dates = True
+        else:
+            if after_dates and kind == "count":
+                # Leave the existing gutter between the roster and counts when they touch.
+                next_col += 1
+            placed.append((next_col, column))
+            next_col += 1
+            after_dates = False
+    return placed, first_date_col, frozen_cols, next_col
+
+
 def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     scenario = ctx.scenario
     dates = ctx.compiled_schedule_spec.dates
@@ -602,32 +630,29 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     n_leading_rows = 2
     n_trailing_rows = 2
 
-    if prettify and export.leading_columns is not None:
-        columns = export.leading_columns
-    else:
-        columns = _DEFAULT_LEADING_COLUMNS
-    # Plain output and schedules without history omit the History columns.
     show_history = prettify and any(person.history for person in people)
-    columns = [column for column in columns if column.rule.type != "history" or show_history]
-    # The freeze entry adds no column. The columns before it stay visible while the dates scroll.
-    frozen_cols = next((col for col, column in enumerate(columns) if column.rule.type == "freeze"), 0)
-    leading_columns = [column for column in columns if column.rule.type != "freeze"]
-    first_date_col = len(leading_columns)
-    person_id_cols = tuple(col for col, column in enumerate(leading_columns) if column.rule.type == "person id")
-    history_cols = tuple(col for col, column in enumerate(leading_columns) if column.rule.type == "history")
-    layout = ScheduleSheetLayout(len(people), len(dates), first_date_col + 1, frozen_cols, person_id_cols)
+    placed, first_date_col, frozen_cols, column_count = position_export_columns(
+        export.columns if prettify else _PLAIN_COLUMNS,
+        len(dates),
+        show_history,
+    )
+    count_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportExtraColumn)]
+    info_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportLeadingColumn)]
+    person_id_cols = tuple(col for col, column in info_columns if column.rule.type == "person id")
+    history_cols = tuple(col for col, column in info_columns if column.rule.type == "history")
+    last_info_col = max((col + 1 for col, _ in info_columns), default=0)
+    layout = ScheduleSheetLayout(
+        len(people), len(dates), first_date_col + 1, frozen_cols, person_id_cols, last_info_col
+    )
 
-    extra_column_rules = export.extra_columns if prettify else ()
     extra_row_rules = export.extra_rows if prettify else ()
     formulas: dict[tuple[int, int], str | ArrayFormula] = {}
-    # Add extra columns and rows for prettify mode
-    extra_cols = (1 + len(extra_column_rules)) if extra_column_rules else 0  # Empty separator + configured columns
     extra_rows = (1 + len(extra_row_rules)) if extra_row_rules else 0  # Empty separator + configured rows
 
     df = pd.DataFrame(
         "",
         index=range(n_leading_rows + len(people) + n_trailing_rows + extra_rows),
-        columns=range(max(layout.footer_value_col, first_date_col + len(dates) + extra_cols)),
+        columns=range(max(layout.footer_value_col, column_count)),
         # We could cast every write to str, but object dtype is much simpler for mixed cells.
         dtype=object,
     )
@@ -640,10 +665,12 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         df.iloc[0, col_idx] = label
         df.iloc[1, col_idx] = day.strftime("%a")
 
-    # Fill leading columns. Row 0 holds each header.
-    for col_idx, column in enumerate(leading_columns):
+    # Fill person information columns. Row 0 holds each header.
+    for col_idx, column in info_columns:
         rule = column.rule
-        assert not isinstance(rule, models.ExportFreezeColumn)
+        assert isinstance(
+            rule, models.ExportPersonIdColumn | models.ExportPeopleDisplayColumn | models.ExportHistoryColumn
+        )
         df.iloc[0, col_idx] = rule.header
         for p, person in enumerate(people):
             if rule.type == "person id":
@@ -727,9 +754,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 assert df.iloc[n_leading_rows + p, col_idx] != ""
 
     if prettify:
-        extra_col_start = first_date_col + len(dates) + 1
-        for rule_idx, compiled_rule in enumerate(extra_column_rules):
-            col_idx = extra_col_start + rule_idx
+        for col_idx, compiled_rule in count_columns:
             df.iloc[1, col_idx] = compiled_rule.rule.header
             sources = {
                 (row, col_idx + 1): {(row, first_date_col + d + 1) for d in compiled_rule.dates}
@@ -766,10 +791,14 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             summary_row_end = people_row_end + n_trailing_rows  # End of summary region
             extra_rows_end = summary_row_end + len(extra_row_rules) + 1
 
-            # Vertical borders separate each leading column, the dates and the extra columns.
+            # Separate the dates and person information from adjacent columns.
             date_col_end = first_date_col + len(dates) - 1
-            extra_columns_end = date_col_end + len(extra_column_rules) + 1
-            vertical_border_cols = {*range(first_date_col), date_col_end, extra_columns_end}
+            vertical_border_cols = {
+                *range(first_date_col),
+                *(col for col, _ in info_columns),
+                date_col_end,
+                column_count - 1,
+            }
 
             # Apply borders to all cells, then add specific border styles
             for row_idx in range(len(df)):
@@ -813,10 +842,9 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             display,
             display_values=True,
         )
-        for rule_idx, compiled_rule in enumerate(extra_column_rules):
+        for col_idx, compiled_rule in count_columns:
             rule = compiled_rule.rule
             if rule.rightBorderColor:
-                col_idx = extra_col_start + rule_idx
                 for row_idx in range(len(df.index)):
                     style_info.setdefault((row_idx + 1, col_idx + 1), {})["rightBorderColor"] = rule.rightBorderColor
         for rule_idx, compiled_rule in enumerate(extra_row_rules):
@@ -870,7 +898,7 @@ def _content_column_width(cells) -> int:
 def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     first_date_col = layout.first_date_col
     last_date_col = first_date_col + layout.date_count - 1
-    last_print_col = max(last_date_col, layout.footer_value_col)
+    last_print_col = max(last_date_col, layout.footer_value_col, layout.last_info_col)
     ws.print_area = f"A1:{get_column_letter(last_print_col)}{ws.max_row}"
     ws.print_title_rows = "1:2"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4

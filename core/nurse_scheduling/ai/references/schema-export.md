@@ -27,18 +27,21 @@ Workbook shift display, formatting and count summaries.
 
 Fields:
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to show days off as blank cells.
-- optional `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, a History column.
+- optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: default counts}` for the generated counts without the other defaults. Do not combine this field with `leadingColumns` or `extraColumns`.
+- legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, a History column.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
 - optional `extraRows`: list, default []
 
 Rules:
-- Omit `export` to use the current defaults in all three sections.
-- Omit any of the five export lists to use its defaults. Set it to `[]` to use an empty list.
+- Omit `export` to use the current defaults in all sections.
+- Omit a list to use its defaults. Use `[]` to disable a section other than `columns`, which always needs a Dates block.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
 - export.shiftDisplay
+- export.columns.dates
+- export.columns.default counts
 - export.leadingColumns
 - export.defaults
 - export.formatting
@@ -79,9 +82,27 @@ export:
 
 ---
 
+Path: export.columns.dates
+
+Use `{type: dates}` to place all schedule dates together as one block in `columns`.
+
+Fields:
+- required `type`: dates
+
+---
+
+Path: export.columns.default counts
+
+Use `{type: default counts}` in `columns` to place the generated count columns without adding the other defaults.
+
+Fields:
+- required `type`: default counts
+
+---
+
 Path: export.leadingColumns
 
-Choose the columns before the dates in a prettified workbook.
+Choose the columns before the dates in a prettified workbook that uses the legacy layout.
 
 Fields:
 - required `type`: `person id`, `people display`, `history`, `freeze` or `defaults`

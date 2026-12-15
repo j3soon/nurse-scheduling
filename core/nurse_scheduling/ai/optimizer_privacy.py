@@ -33,7 +33,7 @@ from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET
-from ..exporter import _content_column_width
+from ..exporter import _content_column_width, position_export_columns
 from ..loader import _load_yaml
 from ..models import (
     SHIFT_AFFINITY,
@@ -41,8 +41,7 @@ from ..models import (
     SHIFT_REQUEST,
     SHIFT_TYPE_REQUIREMENT,
     SHIFT_TYPE_SUCCESSIONS,
-    ExportConfig,
-    resolve_leading_columns,
+    ScheduleSpec,
 )
 from .validation import validate_frontend_schedule_spec_yaml
 
@@ -233,23 +232,20 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
                 preference[field_name] = _map_references(preference[field_name], anonymized_id_by_original_id)
 
     export = payload.get("export") or {}
-    columns = resolve_leading_columns(
-        ExportConfig.model_validate({"leadingColumns": export.get("leadingColumns")}).leadingColumns
-    )
     show_history = any(item.get("history") for item in items)
-    displayed_columns = (
-        column for column in columns if column.type != "freeze" and (column.type != "history" or show_history)
-    )
-    person_id_columns = tuple(index for index, column in enumerate(displayed_columns, 1) if column.type == "person id")
     for rule in export.get("formatting", []):
         if "people" in rule:
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
-    for column in export.get("leadingColumns") or []:
+    for column in export.get("columns") or export.get("leadingColumns") or []:
         for rule in column.get("peopleDisplay", []):
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
     for rule in export.get("extraRows", []):
         if "countPeople" in rule:
             rule["countPeople"] = _map_references(rule["countPeople"], anonymized_id_by_original_id)
+
+    compiled = ScheduleSpec.model_validate(payload).compiled_schedule_spec
+    positioned, _, _, _ = position_export_columns(compiled.export.columns, len(compiled.dates), show_history)
+    person_id_columns = tuple(index + 1 for index, column in positioned if column.rule.type == "person id")
 
     output = BytesIO()
     yaml = YAML(typ="safe")

@@ -736,6 +736,44 @@ def test_leading_columns_freeze_the_columns_before_the_freeze_entry(columns, fre
     assert load_workbook(output).active.freeze_panes == freeze_panes
 
 
+def test_ordered_columns_count_the_same_contiguous_dates_on_either_side():
+    spec = b"""
+apiVersion: alpha
+people:
+  items: [{id: P1}]
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+shiftTypes:
+  items: [{id: D}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: P1, date: '01', shiftType: D}
+export:
+  columns:
+    - {type: count, header: Before, countDisplayValues: [D], countDates: [ALL]}
+    - {type: freeze}
+    - {type: dates}
+    - {type: count, header: After, countDisplayValues: [D], countDates: [ALL]}
+    - {type: person id, header: Person}
+  extraRows: []
+"""
+    pretty = schedule(spec, forced_solution={(0, 0, 0): 1, (1, 0, 0): 0}, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    workbook = load_workbook(output)
+    roster = workbook.active
+    assert [cell.value for cell in roster[1]] == [None, 1, 2, None, None, "Person"]
+    assert [cell.value for cell in roster[2]] == ["Before", "Wed", "Thu", None, "After", None]
+    assert roster["A3"].value.text == roster["E3"].value.text
+    assert "B3:C3" in roster["A3"].value.text
+    assert roster.freeze_panes == "B3"
+    assert roster.print_area.endswith("$F$5")
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!B3"
+    assert "F3" in workbook["Request Review"]["B2"].value
+    cached = load_workbook(output, data_only=True).active
+    assert (cached["A3"].value, cached["E3"].value, cached["F3"].value) == (1, 1, "P1")
+
+
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
     content = _single_day_spec("P1", "['01']") + b"export: {leadingColumns: [], extraColumns: [], extraRows: []}\n"
     pretty = schedule(content, prettify=True)

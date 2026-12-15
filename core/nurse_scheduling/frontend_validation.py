@@ -170,19 +170,21 @@ class _FrontendScheduleSpec(ScheduleSpec):
             if isinstance(rule, ExportDefaults):
                 continue
             strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
-        for column_index, column in enumerate(self.export.leadingColumns or []):
+        column_path = "columns" if self.export.columns is not None else "leadingColumns"
+        for column_index, column in enumerate(getattr(self.export, column_path) or []):
             for rule_index, rule in enumerate(getattr(column, "peopleDisplay", [])):
-                strings(rule.people, f"export.leadingColumns[{column_index}].peopleDisplay[{rule_index}].people")
+                strings(rule.people, f"export.{column_path}[{column_index}].peopleDisplay[{rule_index}].people")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
                 if getattr(rule, field_name, None) is not None:
                     strings(getattr(rule, field_name), f"export.formatting[{rule_index}].{field_name}")
-        for rule_index, rule in enumerate(self.export.extraColumns):
-            if isinstance(rule, ExportDefaults):
+        count_column_path = "columns" if self.export.columns is not None else "extraColumns"
+        for rule_index, rule in enumerate(getattr(self.export, count_column_path)):
+            if rule.type != "count":
                 continue
             if rule.countShiftTypes is not None:
-                strings(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
-            strings(rule.countDates, f"export.extraColumns[{rule_index}].countDates")
+                strings(rule.countShiftTypes, f"export.{count_column_path}[{rule_index}].countShiftTypes")
+            strings(rule.countDates, f"export.{count_column_path}[{rule_index}].countDates")
         for rule_index, rule in enumerate(self.export.extraRows):
             if isinstance(rule, ExportDefaults):
                 continue
@@ -232,6 +234,7 @@ def _find_date_reference_error(data: dict[str, Any]) -> InitErrorDetails | None:
         (("preferences",), data.get("preferences"), ("date", "countDates")),
         (("export", "formatting"), export.get("formatting") if isinstance(export, dict) else None, ("dates",)),
         (("export", "extraColumns"), export.get("extraColumns") if isinstance(export, dict) else None, ("countDates",)),
+        (("export", "columns"), export.get("columns") if isinstance(export, dict) else None, ("countDates",)),
     )
     for path, entries, fields in sections:
         if not isinstance(entries, list):

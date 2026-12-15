@@ -101,7 +101,7 @@ def test_model_compiles_reusable_schedule_indices_for_runtime_phases():
     assert requirement.dates == (0, 1, 2)
     assert requirement.qualified_people == (0, 1)
     assert compiled.export.formatting[0].people == (0, 1)
-    assert compiled.export.extra_columns[0].dates == (0, 1)
+    assert compiled.export.columns[-1].dates == (0, 1)
 
     ctx = Context.from_validated(data)
 
