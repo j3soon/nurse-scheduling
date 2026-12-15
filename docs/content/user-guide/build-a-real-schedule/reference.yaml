@@ -40,12 +40,12 @@ shiftTypes:
       description: 上課
   # Five shift-type groups, created after the items above.
   groups:
-    - id: Day
+    - id: Daytime Shifts
       members: [D, D+, A, D~, K]
       description: includes special day shifts
-    - id: Day (w/o A, D~, K)
-      members: [D, D+]
-      description: excludes special day shifts
+    - id: Day
+      members: [D, D+, D~]
+      description: ''
     - id: Evening
       members: [E, E+, E~]
       description: ''
@@ -539,14 +539,14 @@ shiftRequests:
   - person:
       - Evening People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - Before 4
     weight: -100000000
   - person:
       - Evening People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - After 4
     weight: -100000000
@@ -574,14 +574,14 @@ shiftRequests:
   - person:
       - Night People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - After 4
     weight: -1000000000
   - person:
       - Night People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - Before 4
     weight: -100000000
@@ -623,7 +623,7 @@ shiftRequests:
   - person:
       - Prev Evening People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - Before 4
     weight: -1000
@@ -637,7 +637,7 @@ shiftRequests:
   - person:
       - Prev Night People
     shiftType:
-      - Day
+      - Daytime Shifts
     date:
       - Before 4
     weight: -1000
@@ -820,7 +820,7 @@ successions:
     person:
       - ALL
     pattern:
-      - Day
+      - Daytime Shifts
       - Night
     date:
       - ALL
@@ -839,7 +839,7 @@ successions:
       - ALL
     pattern:
       - Evening
-      - Day
+      - Daytime Shifts
     date:
       - ALL
     weight: "-inf"
@@ -870,8 +870,8 @@ successions:
     person:
       - ALL
     pattern:
-      - Day
-      - Day
+      - Daytime Shifts
+      - Daytime Shifts
     date:
       - ALL
     weight: 1
@@ -907,7 +907,7 @@ successions:
       - ALL
     pattern:
       - Night
-      - Day
+      - Daytime Shifts
     date:
       - ALL
     weight: -1000000000
@@ -924,7 +924,7 @@ successions:
     person:
       - ALL
     pattern:
-      - Day
+      - Daytime Shifts
       - Evening
     date:
       - ALL

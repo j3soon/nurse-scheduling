@@ -417,7 +417,7 @@ test.describe('Build a Real Schedule', () => {
     await page.goto('/shift-counts');
     await capture(card(page, 'Current Shift Counts'), path.join(BUILD_REAL, 'build-real-counts.png'));
     await page.goto('/save-and-load');
-    await captureTop(page, card(page, 'Current State YAML'), path.join(BUILD_REAL, 'build-real-final-yaml.png'), 410);
+    await captureTop(page, card(page, 'Current Schedule Spec YAML'), path.join(BUILD_REAL, 'build-real-final-yaml.png'), 410);
   });
 
   test('requirement form', async ({ page }) => {
@@ -440,7 +440,7 @@ test.describe('Build a Real Schedule', () => {
     await page.getByPlaceholder('e.g., Forbid Evening -> Day succession').fill('Forbid');
     await page.getByRole('checkbox', { name: 'ALL', exact: true }).first().check();
     await page.getByRole('button', { name: 'Evening', exact: true }).click();
-    await page.getByRole('button', { name: 'Day', exact: true }).click();
+    await page.getByRole('button', { name: 'Daytime Shifts', exact: true }).click();
     await page.getByRole('checkbox', { name: 'ALL', exact: true }).last().check();
     await page.getByRole('button', { name: '-∞', exact: true }).click();
     await capture(card(page, 'Add New Succession'), path.join(BUILD_REAL, 'build-real-succession-form.png'));

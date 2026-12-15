@@ -59,7 +59,10 @@ example's inputs and outputs relate to those tasks.
   strength in a separate CSV, preserving person rows and date columns and leaving other
   cells blank, so each GUI upload can apply its own weight. The supplied
   strong and moderate request CSVs emulate this extraction. The app does
-  not interpret Excel colors or ward shorthand.
+  not interpret Excel colors or ward shorthand. A ward code such as `N`
+  usually accepts any Night slot that the person can work, so the CSV names
+  the group `Night` instead. A senior who requests `Night` may then work `N`
+  or `N+`. In the same way, `D` becomes `Day` and `E` becomes `Evening`.
 - **Schedule Spec and schedule:** The GUI exports the Schedule Spec
   as YAML. The optimizer uses it to produce daily assignments. In the real
   workflow, these assignments must then be converted back to the ward's
@@ -375,31 +378,31 @@ Evening and Night. If the distinction changes staffing, requests, or rest
 rules, confirm it with the user rather than guessing from the symbol.
 
 Then create the 5 shift-type groups listed under `shiftTypes.groups` in
-`reference.yaml`, in that order: `Day`, `Day (w/o A, D~, K)`, `Evening`,
+`reference.yaml`, in that order: `Daytime Shifts`, `Day`, `Evening`,
 `Night`, and `Student Shifts`. Select **Add Group**, enter the ID and
 description, select the member shift types, and select **Add**.
 
 Define each shift-type group according to the policy it represents:
 
-`Day` contains `A`, `D`, `D+`, `D~`, and `K`, while
-`Day (w/o A, D~, K)` contains only `D` and `D+`.
+`Daytime Shifts` contains `A`, `D`, `D+`, `D~`, and `K`, while `Day`
+contains only `D`, `D+`, and `D~`.
 
-- `Day`, `Evening`, and `Night` collect assignments with similar working
-  hours. Administrative shift `A`, class `K`, and learning shift `D~` are
-  included in `Day` when defining rest policies with shift-type successions.
-  For example, the forbidden `Evening → Day` succession also forbids
-  `Evening → K`, since class attendance occupies the following daytime.
-- `Day (w/o A, D~, K)` identifies only ordinary and senior Day staffing.
-  It excludes administrative work, classes, and student learning. This
-  distinction allows a rule to select only `D` and `D+`. The current example
-  intentionally uses the broader `Day` group in its requests and has no
-  rule selecting this narrower group.
+- `Daytime Shifts`, `Evening`, and `Night` collect assignments with similar
+  working hours for rest policies with shift-type successions and for the
+  monthly primary-shift requests. Administrative shift `A`, class `K`, and
+  learning shift `D~` are included in `Daytime Shifts`. For example, the
+  forbidden `Evening → Daytime Shifts` succession also forbids `Evening → K`,
+  since class attendance occupies the following daytime.
+- `Day`, `Evening`, and `Night` each collect the ordinary, senior, and
+  learning slots of one shift. Personal requests for one date name these
+  groups, so any slot that the person can work meets the request. `Day`
+  excludes administrative work and classes.
 - `Student Shifts` collects `D~`, `E~`, and `N~` so one request can
   forbid all three learning shifts for non-student nurses.
 
-For example, `D~` belongs to both `Day` and `Student Shifts`. The `Day`
-group includes it in succession rules, while `Student Shifts` restricts it
-to students through shift requests.
+For example, `D~` belongs to `Daytime Shifts`, `Day`, and `Student Shifts`.
+`Daytime Shifts` includes it in succession rules, while `Student Shifts`
+restricts it to students through shift requests.
 
 ![Eleven shift types and five shift-type groups with their members](../assets/images/user-guide/build-a-real-schedule/build-real-shift-types.png)
 
@@ -667,12 +670,12 @@ order. Repeated pattern members require repeated clicks. Check `ALL` under
 pattern means any working shift. Previous-shift history from step 7 lets a
 pattern crossing November 1 be checked.
 
-![Succession form forbidding Evening followed by Day for everyone on all dates](../assets/images/user-guide/build-a-real-schedule/build-real-succession-form.png)
+![Succession form forbidding Evening followed by Daytime Shifts for everyone on all dates](../assets/images/user-guide/build-a-real-schedule/build-real-succession-form.png)
 
 In the following patterns, `ALL` means any working shift, not the
 `WORKDAY` date group. An arrow separates consecutive dates.
 
-- **`Day → Night`, `Evening → Night`, `Evening → Day` (`-inf`):**
+- **`Daytime Shifts → Night`, `Evening → Night`, `Evening → Daytime Shifts` (`-inf`):**
   Forbid transitions with insufficient rest. The ward treats these as
   physically unsafe.
 - **`ALL → ALL → ALL → ALL → ALL → ALL` (`-inf`):**
@@ -680,10 +683,10 @@ In the following patterns, `ALL` means any working shift, not the
 - **`OFF → ALL → OFF` (`-100`):** Discourage an isolated
   working day between days off. The ward generally prefers work to occur in
   consecutive days.
-- **`Day → Day`, `Evening → Evening`, `Night → Night`,
+- **`Daytime Shifts → Daytime Shifts`, `Evening → Evening`, `Night → Night`,
   `OFF → OFF` (`1` each):** Reward consecutive assignments in the same
   shift-type group or consecutive days off.
-- **`Night → Day`, `Night → Evening`, `Day → Evening`
+- **`Night → Daytime Shifts`, `Night → Evening`, `Daytime Shifts → Evening`
   (`-1b` each):** Strongly discourage these changes in sleeping hours.
   They should occur only when staffing or other requirements make them
   necessary. When changing a nurse's sleeping hours, schedule `OFF` between
