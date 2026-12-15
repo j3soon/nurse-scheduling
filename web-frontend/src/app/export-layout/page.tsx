@@ -39,6 +39,7 @@ import {
   ExportExtraColumn,
   ExportColumn,
   ExportConfig,
+  ExportDatesColumn,
   ExportDefaults,
   ExportExtraRow,
   ExportFormatting,
@@ -46,7 +47,8 @@ import {
   ExportLeadingColumn,
   ExportRequestShape,
   ExportShiftRequestStatus,
-  ExportShiftDisplayRule
+  ExportShiftDisplayRule,
+  ExportWeekdayLabels
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
 import ToggleButton from '@/components/ToggleButton';
@@ -70,7 +72,7 @@ import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
 type RuleKind = 'leading column' | 'style' | 'extra column' | 'extra row' | 'shift display';
-const isColumnKind = (kind: RuleKind) => kind === 'leading column' || kind === 'extra column';
+const isColumnKind = (kind: RuleKind | 'dates') => kind === 'leading column' || kind === 'extra column';
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
@@ -108,13 +110,13 @@ interface DraftRule {
   weightRangeMin: number | string;
   weightRangeMax: number | string;
   leadingColumn: LeadingColumnDraft;
+  weekdayLabels: ExportWeekdayLabels;
 }
 
-interface EditingTarget {
-  kind: RuleKind;
-  index: number;
-  rule: ExportLeadingColumn | ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule;
-}
+type EditingTarget = { index: number } & (
+  | { kind: 'dates'; rule: ExportDatesColumn }
+  | { kind: RuleKind; rule: ExportLeadingColumn | ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule }
+);
 
 // A type alias, unlike an interface, lets Object.values infer the value types.
 type ExportLayoutErrors = {
@@ -217,6 +219,7 @@ const createEmptyDraft = (): DraftRule => ({
   weightRangeMin: '',
   weightRangeMax: '',
   leadingColumn: createLeadingColumnDraft(),
+  weekdayLabels: 'en',
 });
 
 const getPickerDisplay = (value: string, t: Translator = translator('en')) => {
@@ -264,8 +267,13 @@ export default function ExportFormattingPage() {
     'leading column': columns,
     style: formattingRules, 'extra column': columns, 'extra row': extraRows, 'shift display': shiftDisplayRules,
   };
-  const editingTargetChanged = editingTarget !== null
-    && entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule;
+  const isEditingDates = editingTarget?.kind === 'dates';
+  const editedColumn = isEditingDates ? columns[editingTarget.index] : undefined;
+  const editingTargetChanged = editingTarget !== null && (editingTarget.kind === 'dates'
+    // The Dates entry from Defaults can be regenerated on each render.
+    ? editedColumn?.type !== 'dates' || editedColumn.weekdayLabels !== editingTarget.rule.weekdayLabels
+    : entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule);
+  const weekdayLabelsName = (labels: ExportWeekdayLabels = 'en') => labels === 'zh-TW' ? t("繁體中文") : t("English (3 letters)");
 
   const dismissEditingDraft = () => {
     if (isFormVisible) {
@@ -357,7 +365,8 @@ export default function ExportFormattingPage() {
 
   const renderReset = (title: string, section: keyof typeof sectionDefaults) => (section === 'columns'
     ? columns.length === DEFAULT_COLUMNS.length
-      && columns.every((column, index) => column.type === DEFAULT_COLUMNS[index].type && Object.keys(column).length === 1)
+      && columns.every((column, index) => column.type === DEFAULT_COLUMNS[index].type
+        && (column.type === 'dates' ? column.weekdayLabels !== 'zh-TW' : Object.keys(column).length === 1))
     : usesExportSectionDefaults(effectiveExportData, section)) ? null : (
     <button
       type="button"
@@ -768,6 +777,17 @@ export default function ExportFormattingPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const handleStartEditDates = (index: number) => {
+    const rule = columns[index];
+    if (rule.type !== 'dates') return;
+    setDraft({ ...createEmptyDraft(), weekdayLabels: rule.weekdayLabels ?? 'en' });
+    setEditingTarget({ kind: 'dates', index, rule });
+    setErrors({});
+    setIsFormVisible(true);
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
   const updateShiftDisplayRules = (rules: NonNullable<ExportConfig['shiftDisplay']>) => {
     dismissEditingDraft();
     updateExportConfig({ ...effectiveExportData, shiftDisplay: rules });
@@ -838,7 +858,7 @@ export default function ExportFormattingPage() {
 
   // When the Rule Kind changes, remove the edited entry from its old section before the save adds it to the new one.
   const exportDataWithoutEditedEntry = (): ExportConfig => {
-    if (editingTarget === null || editingTarget.kind === draft.kind) return effectiveExportData;
+    if (editingTarget === null || editingTarget.kind === 'dates' || editingTarget.kind === draft.kind) return effectiveExportData;
     const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
     if (isColumnKind(editingTarget.kind)) {
       return isColumnKind(draft.kind) ? effectiveExportData : withExportColumns(effectiveExportData, removeEdited(columns));
@@ -1152,6 +1172,16 @@ export default function ExportFormattingPage() {
 
   const handleSave = () => {
     if (editingTargetChanged) return;
+    if (editingTarget?.kind === 'dates') {
+      if (draft.weekdayLabels !== (editingTarget.rule.weekdayLabels ?? 'en')) {
+        const dates: ExportDatesColumn = draft.weekdayLabels === 'en'
+          ? { type: 'dates' } : { type: 'dates', weekdayLabels: draft.weekdayLabels };
+        updateColumns(columns.map((column, index) => index === editingTarget.index ? dates : column));
+      } else {
+        handleCancel();
+      }
+      return;
+    }
     const returnsToSection = editingTarget !== null || isAddingFromSection;
     const saveByKind: Record<RuleKind, () => boolean> = {
       'leading column': saveLeadingColumnEntry,
@@ -1174,7 +1204,8 @@ export default function ExportFormattingPage() {
     if (!isFormVisible) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Enter adds a line in the display values text area.
+      // Let the weekday picker handle its own keys, and let Enter add a line in the text area.
+      if (isEditingDates && e.target instanceof HTMLSelectElement) return;
       if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !(e.target instanceof HTMLTextAreaElement)) {
         e.preventDefault();
         handleSave();
@@ -1553,7 +1584,7 @@ export default function ExportFormattingPage() {
         <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
           <div className="px-6 py-4">
             <h2 className="text-lg font-semibold mb-4 text-gray-800">
-              {editingTarget !== null ? t("Edit Export Rule") : t("Add Export Rule")}
+              {isEditingDates ? t("Edit Dates") : editingTarget !== null ? t("Edit Export Rule") : t("Add Export Rule")}
             </h2>
             {editingTargetChanged && (
               <p role="alert" className="mb-4 text-sm text-red-700">
@@ -1561,7 +1592,27 @@ export default function ExportFormattingPage() {
               </p>
             )}
             <div className="space-y-6">
-              <div>
+              {isEditingDates ? (
+                <div className="w-full sm:max-w-xs">
+                  <label htmlFor="weekday-labels" className="block mb-2 text-sm font-medium text-gray-700">{t("Weekday labels")}</label>
+                  <select
+                    id="weekday-labels"
+                    value={draft.weekdayLabels}
+                    onChange={e => {
+                      const weekdayLabels = e.target.value === 'zh-TW' ? 'zh-TW' : 'en';
+                      setDraft(prev => ({ ...prev, weekdayLabels }));
+                    }}
+                    className={inputClassName()}
+                    aria-describedby="weekday-labels-preview"
+                  >
+                    <option value="en">{weekdayLabelsName('en')}</option>
+                    <option value="zh-TW" lang="zh-Hant">{weekdayLabelsName('zh-TW')}</option>
+                  </select>
+                  <p id="weekday-labels-preview" className="mt-2 text-sm text-gray-600" lang={draft.weekdayLabels === 'zh-TW' ? 'zh-Hant' : 'en'}>
+                    {draft.weekdayLabels === 'zh-TW' ? '一、二、三、四、五、六、日' : 'Mon, Tue, Wed, Thu, Fri, Sat, Sun'}
+                  </p>
+                </div>
+              ) : <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">{t("Description")}</label>
                 <input
                   type="text"
@@ -1570,9 +1621,9 @@ export default function ExportFormattingPage() {
                   placeholder={t("Optional note for this export rule")}
                   className="px-3 py-2 border border-gray-300 rounded-md w-full"
                 />
-              </div>
+              </div>}
 
-              <div className="flex flex-wrap items-start gap-4">
+              {!isEditingDates && <div className="flex flex-wrap items-start gap-4">
                 <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
                   <label className="block text-sm font-medium text-gray-700 mb-2">{t("Rule Kind")}</label>
                   <select
@@ -1672,9 +1723,9 @@ export default function ExportFormattingPage() {
                     </div>
                   </>
                 )}
-              </div>
+              </div>}
 
-              {draft.kind === 'leading column' ? (
+              {isEditingDates ? null : draft.kind === 'leading column' ? (
                 draft.leadingColumn.type === 'people display' ? (
                   <PeopleDisplayRulesEditor
                     key={editingTarget === null ? 'new' : editingTarget.index}
@@ -1889,10 +1940,15 @@ export default function ExportFormattingPage() {
             </div>
           )}
           emptyMessage={t("All dates stay together in one block.")}
-          isEditable={column => column.type === 'count' || (isPersonColumn(column) && column.type !== 'freeze')}
+          isEditable={column => column.type === 'dates' || column.type === 'count' || (isPersonColumn(column) && column.type !== 'freeze')}
           isDuplicable={canDuplicateColumn}
           isDeletable={canDeleteColumn}
-          onEdit={index => columns[index].type === 'count' ? handleStartEditExtraColumn(index) : handleStartEditLeadingColumn(index)}
+          onEdit={index => {
+            const column = columns[index];
+            if (column.type === 'dates') handleStartEditDates(index);
+            else if (column.type === 'count') handleStartEditExtraColumn(index);
+            else handleStartEditLeadingColumn(index);
+          }}
           onDelete={deleteColumn}
           onDuplicate={duplicateColumn}
           onReorder={updateColumns}
@@ -1907,7 +1963,8 @@ export default function ExportFormattingPage() {
             if (column.type === 'dates') return (
               <div className="text-sm text-gray-700">
                 <div className="font-medium">{t("Dates")}</div>
-                <div>{t("All dates stay together in one block.")}</div>
+                <div><span className="font-medium">{t("Weekday labels")}:</span> {weekdayLabelsName(column.weekdayLabels)}</div>
+                <p className="mt-1 text-xs text-gray-600">{t("All dates stay together in one block.")}</p>
               </div>
             );
             return null;

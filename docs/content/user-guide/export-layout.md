@@ -44,6 +44,12 @@ in one block. You can move other columns before or after it, but not between
 dates. Columns before **Freeze** stay visible while you scroll. Move Freeze
 to the top of the list if you do not want to freeze any columns.
 
+On the **Dates** card, select **Edit** to change **Weekday labels** for
+**Prettify XLSX**. Choose **English (3 letters)** (`Mon` through `Sun`) or
+**繁體中文** (`一` through `日`). This changes the weekday row, not the date
+numbers. In Schedule Spec YAML, set `weekdayLabels: zh-TW` on the `dates`
+entry. Omit the field or use `en` for English.
+
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
 first and its exceptions after it.

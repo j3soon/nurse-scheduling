@@ -112,7 +112,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const section = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
     expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(3);
     const cards: [string, string[]][] = [
-      ['Person ID', ['Edit']], ['Freeze', []], ['History', ['Edit', 'Delete']], ['Dates', []], ['Default Counts', ['Delete']],
+      ['Person ID', ['Edit']], ['Freeze', []], ['History', ['Edit', 'Delete']], ['Dates', ['Edit']], ['Default Counts', ['Delete']],
     ];
     for (const [label, available] of cards) {
       const card = within(section.getByText(label, { exact: true }).closest<HTMLElement>('[draggable]')!);
@@ -455,10 +455,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
         { type: 'history' },
       ],
     });
-    const editButtons = screen.getAllByRole('button', { name: 'Edit', exact: true });
-    await user.click(editButtons[3]);
+    const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    await user.click(style.getByRole('button', { name: 'Edit', exact: true }));
     expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
-    await user.click(editButtons[1]);
+    const peopleDisplay = within(screen.getByText('People Display', { exact: true }).closest<HTMLElement>('[draggable]')!);
+    await user.click(peopleDisplay.getByRole('button', { name: 'Edit', exact: true }));
     // The leading column replaces the style rule in the one export rule form.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     expect(screen.getAllByRole('combobox')[0]).toHaveValue('leading column');
@@ -541,8 +542,9 @@ describe('ExportLayoutPage extra column coefficients', () => {
       shiftDisplay: [shiftDisplayRule, { shiftTypes: ['D'], displayValue: 'X' }],
     });
 
-    // A shift display rule becomes a leading column before History.
-    await user.click(editButtons()[3]);
+    // A shift display rule becomes a leading column before Dates.
+    const shiftDisplay = within(screen.getByRole('heading', { name: 'Shift Display Rules' }).parentElement!.parentElement!);
+    await user.click(shiftDisplay.getByRole('button', { name: 'Edit', exact: true }));
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'leading column');
     await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Team');
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
@@ -595,6 +597,35 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(dates.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument();
     await user.click(section.getByRole('button', { name: 'Move Columns item 1 down' }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([count, { type: 'dates' }]);
+  });
+
+  it('edits weekday labels from the default Dates card without changing the other columns', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({});
+    const dates = within(screen.getByText('All dates stay together in one block.').closest<HTMLElement>('[draggable]')!);
+    await user.click(dates.getByRole('button', { name: 'Edit', exact: true }));
+    expect(screen.getByRole('heading', { name: 'Edit Dates' })).toBeVisible();
+    const labels = screen.getByRole('combobox', { name: 'Weekday labels' });
+    expect(labels).toHaveDisplayValue('English (3 letters)');
+    await user.selectOptions(labels, 'zh-TW');
+    expect(labels).toHaveAccessibleDescription('一、二、三、四、五、六、日');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([
+      { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
+      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'default counts' },
+    ]);
+  });
+
+  it('restores the English default at the existing position of a custom Dates block', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ columns: [{ type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'person id' }] });
+    const dates = within(screen.getByText('All dates stay together in one block.').closest<HTMLElement>('[draggable]')!);
+    await user.click(dates.getByRole('button', { name: 'Edit', exact: true }));
+    const labels = screen.getByRole('combobox', { name: 'Weekday labels' });
+    expect(labels).toHaveDisplayValue('繁體中文');
+    await user.selectOptions(labels, 'en');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'dates' }, { type: 'person id' }]);
   });
 
   it('deletes Default Counts without removing the other columns', async () => {
@@ -685,7 +716,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
       shiftDisplay: [shiftDisplayRule, { description: 'Day', shiftTypes: ['D'], displayValue: 'D' }],
     }));
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit', exact: true })[1]);
+    const role = within(screen.getByRole('heading', { name: 'Role of each person' }).closest<HTMLElement>('[draggable]')!);
+    await user.click(role.getByRole('button', { name: 'Edit', exact: true }));
     const columnDescription = screen.getByPlaceholderText('Optional note for this export rule');
     expect(columnDescription).toHaveValue('Role of each person');
     await user.clear(columnDescription);
@@ -879,7 +911,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
       }],
     });
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const style = within(screen.getByRole('heading', { name: 'Weekend style' }).closest<HTMLElement>('[draggable]')!);
+    await user.click(style.getByRole('button', { name: 'Edit' }));
     for (const duplicateButton of screen.getAllByRole('button', { name: 'Duplicate' })) {
       await user.click(duplicateButton);
     }

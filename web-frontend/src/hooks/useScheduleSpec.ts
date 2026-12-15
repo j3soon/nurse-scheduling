@@ -972,7 +972,16 @@ export function useScheduleSpecInternal() {
       }
       exportConfig.columns = columns.flatMap<ExportColumn>(column => {
         if (column?.type === 'count') return [column];
-        if (column?.type === 'dates' || column?.type === 'default counts' || column?.type === 'defaults') {
+        if (column?.type === 'dates') {
+          if (Object.keys(column).some(key => key !== 'type' && key !== 'weekdayLabels')) {
+            throw new Error(t("Invalid Columns entry."));
+          }
+          if ('weekdayLabels' in column && column.weekdayLabels !== 'en' && column.weekdayLabels !== 'zh-TW') {
+            throw new Error(t("Dates weekdayLabels must be en or zh-TW."));
+          }
+          return [column];
+        }
+        if (column?.type === 'default counts' || column?.type === 'defaults') {
           if (Object.keys(column).length !== 1) throw new Error(t("Invalid Columns entry."));
           return [column];
         }

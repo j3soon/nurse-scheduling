@@ -382,6 +382,7 @@ DEFAULT_LEADING_COLUMNS = (
 class ExportDatesColumn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["dates"]
+    weekdayLabels: Literal["en", "zh-TW"] = "en"
 
 
 class ExportDefaultCounts(BaseModel):

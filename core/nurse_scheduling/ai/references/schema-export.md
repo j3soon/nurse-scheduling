@@ -88,6 +88,7 @@ Use `{type: dates}` to place all schedule dates together as one block in `column
 
 Fields:
 - required `type`: dates
+- optional `weekdayLabels`: `en` (default) shows `Mon` through `Sun`. `zh-TW` shows `一` through `日`. This changes only the weekday header row in the prettified workbook.
 
 ---
 

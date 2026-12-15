@@ -774,6 +774,36 @@ export:
     assert (cached["A3"].value, cached["E3"].value, cached["F3"].value) == (1, 1, "P1")
 
 
+def test_weekday_labels_change_only_the_weekday_row_in_prettified_xlsx():
+    spec = b"""
+apiVersion: alpha
+people:
+  items: [{id: P1}]
+dates:
+  range: {startDate: 2026-01-05, endDate: 2026-01-11}
+shiftTypes:
+  items: [{id: D}]
+preferences: [{type: at most one shift per day}]
+"""
+    forced_solution = {(day, 0, 0): 1 for day in range(7)}
+
+    def export_rows(weekday_labels, *, prettify):
+        columns = [{"type": "person id"}, {"type": "dates", **weekday_labels}]
+        content = spec + yaml.safe_dump({"export": {"columns": columns}}).encode()
+        result = schedule(content, forced_solution=forced_solution, prettify=prettify)
+        output = BytesIO()
+        exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+        return list(load_workbook(output, data_only=True).active.values)
+
+    traditional_chinese = {"weekdayLabels": "zh-TW"}
+    english = export_rows({}, prettify=True)
+    chinese = export_rows(traditional_chinese, prettify=True)
+    assert english[1][1:8] == ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    assert chinese[1][1:8] == ("一", "二", "三", "四", "五", "六", "日")
+    assert chinese[:1] + chinese[2:] == english[:1] + english[2:]
+    assert export_rows(traditional_chinese, prettify=False) == export_rows({}, prettify=False)
+
+
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
     content = _single_day_spec("P1", "['01']") + b"export: {leadingColumns: [], extraColumns: [], extraRows: []}\n"
     pretty = schedule(content, prettify=True)

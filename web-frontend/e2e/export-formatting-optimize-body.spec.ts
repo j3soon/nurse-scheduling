@@ -51,6 +51,11 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(columns.getByText('Dates', { exact: true })).toBeVisible();
   await columns.getByRole('button', { name: 'Add Default Counts', exact: true }).click();
   await expect(defaultCounts).toBeVisible();
+  const dates = columns.locator('[draggable="true"]').filter({ has: page.getByText('Dates', { exact: true }) });
+  await dates.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Weekday labels' }).selectOption('zh-TW');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(dates).toContainText('繁體中文');
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
   await page.getByRole('checkbox', { name: 'P1', exact: true }).check();
@@ -90,7 +95,10 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
       expect.objectContaining({ type: 'cell', backgroundColor: '#00ff00', description: 'Draft after reorder' }),
       { type: 'defaults' },
     ],
-    columns: [{ type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'default counts' }],
+    columns: [
+      { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
+      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'default counts' },
+    ],
     extraRows: [{ type: 'defaults' }],
   });
 
@@ -103,6 +111,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toBeVisible();
   expect(submittedBody.match(/type: defaults/g)).toHaveLength(2);
   expect(submittedBody).toContain('type: default counts');
+  expect(submittedBody).toContain('weekdayLabels: zh-TW');
   expect(submittedBody).toMatch(/backgroundColor:[^\n]*00ff00[\s\S]*type: defaults/);
   expect(submittedBody).toContain('backgroundColor');
   expect(submittedBody).toContain('00ff00');

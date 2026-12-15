@@ -152,7 +152,9 @@ export type ExportLeadingColumn =
   // Freeze the columns listed before this entry while the dates scroll.
   | { description?: string; type: 'freeze' };
 
-export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | { type: 'dates' | 'default counts'; description?: never };
+export type ExportWeekdayLabels = 'en' | 'zh-TW';
+export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
+export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts'; description?: never };
 
 export interface ExportConfig {
   columns?: ExportColumn[];

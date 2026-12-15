@@ -1982,7 +1982,7 @@ describe('useScheduleSpec', () => {
   it('loads an ordered Columns list and preserves it when a referenced person is renamed', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const columns = [
-      { type: 'dates' },
+      { type: 'dates', weekdayLabels: 'zh-TW' },
       { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
       { type: 'default counts' },
     ];
@@ -1990,11 +1990,13 @@ describe('useScheduleSpec', () => {
     expect(result.current.exportData?.columns).toEqual(columns);
     expect(result.current.exportData?.extraColumns).toBeUndefined();
     expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates' }, { type: 'dates' }] } })).toThrow('one Dates block');
+    expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates', weekdayLabels: 'fr' }] } })).toThrow('weekdayLabels');
     expect(result.current.exportData?.columns).toEqual(columns);
     act(() => result.current.updateItem(DataType.PEOPLE, result.current.peopleData, 'P1', 'P2'));
     expect(result.current.exportData?.columns?.[1]).toMatchObject({ peopleDisplay: [{ people: ['P2'], displayValue: 'Lead' }] });
     const serialized = generateYamlFromState(result.current.savedState);
     expect(serialized).toContain('columns:');
+    expect(serialized).toContain('weekdayLabels: zh-TW');
     expect(serialized).not.toContain('extraColumns:');
   });
 

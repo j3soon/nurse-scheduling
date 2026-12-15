@@ -630,12 +630,9 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     n_leading_rows = 2
     n_trailing_rows = 2
 
+    columns = export.columns if prettify else _PLAIN_COLUMNS
     show_history = prettify and any(person.history for person in people)
-    placed, first_date_col, frozen_cols, column_count = position_export_columns(
-        export.columns if prettify else _PLAIN_COLUMNS,
-        len(dates),
-        show_history,
-    )
+    placed, first_date_col, frozen_cols, column_count = position_export_columns(columns, len(dates), show_history)
     count_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportExtraColumn)]
     info_columns = [(col, column) for col, column in placed if isinstance(column, models.CompiledExportLeadingColumn)]
     person_id_cols = tuple(col for col, column in info_columns if column.rule.type == "person id")
@@ -657,13 +654,19 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         dtype=object,
     )
 
-    # Fill day numbers and weekdays
-    # - row 0 contains day number
-    # - row 1 contains weekday
+    # The weekday labels in a prettified workbook do not depend on the server locale.
+    weekdays = None
+    if prettify:
+        date_rule = next(column.rule for column in columns if isinstance(column.rule, models.ExportDatesColumn))
+        weekdays = (
+            ("一", "二", "三", "四", "五", "六", "日")
+            if date_rule.weekdayLabels == "zh-TW"
+            else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        )
     for d, (day, label) in enumerate(zip(dates, _date_labels(dates), strict=True)):
         col_idx = first_date_col + d
         df.iloc[0, col_idx] = label
-        df.iloc[1, col_idx] = day.strftime("%a")
+        df.iloc[1, col_idx] = weekdays[day.weekday()] if weekdays is not None else day.strftime("%a")
 
     # Fill person information columns. Row 0 holds each header.
     for col_idx, column in info_columns:
