@@ -180,8 +180,9 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(section('Style Rules').getByRole('button', { name: 'Expand' }));
     const expanded = updateExportFormatting.mock.lastCall![0];
     expect(expanded[0]).toBe(colorRule);
-    expect(expanded).toHaveLength(6);
+    expect(expanded).toHaveLength(7);
     expect(expanded).toContainEqual({ type: 'history header', backgroundColor: '#fefce8' });
+    expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
     expect(expanded).toContainEqual({ type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' });
 
     await user.click(section('Columns').getByRole('button', { name: 'Expand' }));

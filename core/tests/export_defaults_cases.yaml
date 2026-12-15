@@ -46,6 +46,9 @@
       people: [ALL]
       backgroundColor: '#fefce8'
     - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
       dates: [FRIDAY, SUNDAY]
       rightBorderColor: '#9ca3af'
     extraColumns:
@@ -90,7 +93,10 @@
     - type: history
       people: [ALL]
       backgroundColor: '#fefce8'
-    - type: date header
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
       dates: [FREEDAY]
       backgroundColor: '#dcfce7'
     - type: column
@@ -153,9 +159,15 @@
     - type: history
       people: [ALL]
       backgroundColor: '#fefce8'
-    - type: date header
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
       dates: [FREEDAY]
       backgroundColor: '#dcfce7'
+    - type: column
+      dates: [WORKDAY]
+      backgroundColor: none
     - type: column
       dates: [FRIDAY, SUNDAY]
       rightBorderColor: '#9ca3af'

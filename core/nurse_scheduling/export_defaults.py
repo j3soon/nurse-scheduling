@@ -50,8 +50,13 @@ def generate_export_defaults(
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},
     ]
+    # Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
+    # so a holiday looks like a day off and a make-up workday looks like a weekday.
+    formatting.append({"type": "column", "dates": ["SATURDAY", "SUNDAY"], "backgroundColor": "#dbeafe"})
     if "FREEDAY" in date_groups:
-        formatting.append({"type": "date header", "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
+        formatting.append({"type": "column", "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
+    if "WORKDAY" in date_groups:
+        formatting.append({"type": "column", "dates": ["WORKDAY"], "backgroundColor": "none"})
     formatting.append({"type": "column", "dates": ["FRIDAY", "SUNDAY"], "rightBorderColor": "#9ca3af"})
     values = display_values_by_id or {"OFF": [""]}
     off_values = values["OFF"]

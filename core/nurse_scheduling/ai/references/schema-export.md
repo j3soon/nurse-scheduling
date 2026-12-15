@@ -411,7 +411,7 @@ Fields:
 Rules:
 - Use exactly one of `shiftTypes` and `displayValues`.
 - A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor` and `bold`, without `when`. It applies only to prettified workbooks.
-- Defaults shade both date header rows in `FREEDAY` and add right borders to Friday and Sunday columns.
+- Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
 - Put `displayValues` rules before Defaults so the default request font stays visible.
 - `when` has the exact shape `shiftRequest: {requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
 - A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold` and `alert`.

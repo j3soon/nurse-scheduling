@@ -97,9 +97,11 @@ colors and bold, and apply only to prettified workbooks. Put the rules before
 **Defaults** so the default red font for unmet requests stays visible.
 
 The default style fills both History header rows and the history cells in
-pale yellow. It fills both date header rows in pale green for dates in
-`FREEDAY`. Friday and Sunday columns get a gray right border, regardless of
-whether those dates are in `FREEDAY`.
+pale yellow. It fills Saturday and Sunday columns in pale blue. When the
+Schedule Spec has these date groups, `FREEDAY` columns are pale green and
+`WORKDAY` columns have no fill, so a holiday looks like a day off and a make-up
+workday looks like a weekday. Friday and Sunday columns get a gray right
+border, regardless of the date groups.
 
 Use `#RRGGBB` color values. Select **No fill** for the background to remove a
 fill that an earlier rule set. In Schedule Spec YAML, this is

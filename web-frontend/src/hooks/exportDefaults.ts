@@ -49,8 +49,14 @@ export function generateExportDefaults(
     { type: 'history header', backgroundColor: '#fefce8' },
     { type: 'history', people: ['ALL'], backgroundColor: '#fefce8' },
   ];
+  // Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
+  // so a holiday looks like a day off and a make-up workday looks like a weekday.
+  formatting.push({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
   if (dateGroups.has('FREEDAY')) {
-    formatting.push({ type: 'date header', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+    formatting.push({ type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+  }
+  if (dateGroups.has('WORKDAY')) {
+    formatting.push({ type: 'column', dates: ['WORKDAY'], backgroundColor: 'none' });
   }
   formatting.push({ type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' });
   const offValues = labelsById.get('OFF') ?? [''];

@@ -1024,10 +1024,11 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
     assert sheet["B4"].fill.start_color.rgb == "FFEEEEEE"
     assert sheet["B1"].fill.start_color.rgb == "FFDCFCE7"
     assert sheet["B2"].fill.start_color.rgb == "FFDCFCE7"
-    assert sheet["B3"].fill.fill_type is None
+    # FREEDAY and weekend fills cover the roster cells too.
+    assert sheet["B3"].fill.start_color.rgb == "FFDCFCE7"
     assert sheet["B3"].border.right.color.rgb == "FF9CA3AF"
-    assert sheet["C3"].fill.fill_type is None
-    assert sheet["C1"].fill.fill_type is None
+    assert sheet["C3"].fill.start_color.rgb == "FFDBEAFE"
+    assert sheet["C1"].fill.start_color.rgb == "FFDBEAFE"
     workbook.close()
 
 
@@ -1079,30 +1080,40 @@ def test_background_none_is_rejected_in_conditional_formats(rule):
         schedule(yaml.safe_dump(content).encode(), prettify=True)
 
 
-def test_date_style_defaults_fill_freeday_headers_and_border_the_weekend():
-    spec = b"""
+@pytest.mark.parametrize(
+    ("groups", "fills"),
+    [
+        # Friday 3 to Monday 6. Saturday and Sunday are shaded.
+        ("[]", [None, "FFDBEAFE", "FFDBEAFE", None]),
+        # FREEDAY and WORKDAY override the weekend shading, so the make-up workday on Sunday has no fill.
+        (
+            '[{id: FREEDAY, members: ["2025-01-04"]}, {id: WORKDAY, members: ["2025-01-05"]}]',
+            [None, "FFDCFCE7", None, None],
+        ),
+    ],
+)
+def test_date_style_defaults_shade_weekends_and_let_freeday_and_workday_override(groups, fills):
+    spec = f"""
 apiVersion: alpha
 dates:
-  range: {startDate: 2025-01-03, endDate: 2025-01-06}
-  groups: [{id: FREEDAY, members: ["2025-01-04"]}]
+  range: {{startDate: 2025-01-03, endDate: 2025-01-06}}
+  groups: {groups}
 people:
-  items: [{id: P1}]
+  items: [{{id: P1}}]
 shiftTypes:
-  items: [{id: D}]
-preferences: [{type: at most one shift per day}]
+  items: [{{id: D}}]
+preferences: [{{type: at most one shift per day}}]
 """
-    pretty = schedule(spec, forced_solution={(day, 0, 0): 0 for day in range(4)}, prettify=True)
+    pretty = schedule(spec.encode(), forced_solution={(day, 0, 0): 0 for day in range(4)}, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
     workbook = load_workbook(output)
     sheet = workbook.active
 
-    # Saturday is the only FREEDAY. The borders enclose the weekend independently of that group.
+    # The fills cover both header rows and the roster. The borders enclose the weekend independently of date groups.
     for row in (1, 2, 3):
         dates = sheet[row][1:5]
-        assert [cell.column_letter for cell in dates if cell.fill.start_color.rgb == "FFDCFCE7"] == (
-            ["C"] if row < 3 else []
-        )
+        assert [cell.fill.start_color.rgb if cell.fill.fill_type else None for cell in dates] == fills
         assert [
             cell.column_letter
             for cell in dates
@@ -1862,7 +1873,7 @@ export:
     assert sheet.cell(footer, 2).value == "=COUNTBLANK(B3:B4)"
     assert sheet["B3"].fill.fgColor.rgb == "FFEDE9FE"
     assert sheet["C1"].fill.fgColor.rgb == "FFDCFCE7"
-    assert sheet["C3"].fill.fill_type is None
+    assert sheet["C3"].fill.fgColor.rgb == "FFDCFCE7"
 
 
 def test_prettify_off_request_markings_and_workday_freeday_headers():
