@@ -280,9 +280,8 @@ preflight coverage. Keep object URLs for chat and workbook downloads alive until
 download is replaced or the page unmounts.
 
 Use the shared `savedState` for AI input, Save and Load YAML, and optimizer
-submissions. Keep export Defaults markers in list order. An omitted `export`
-uses all three sets of defaults. Within an explicit `export` mapping, omitted
-and empty lists have no entries. Generate workbook defaults in the backend.
+submissions. Generate workbook defaults in the backend. Follow the root
+requirements for ordered Defaults markers and optional Person ID columns.
 
 For reconnect tests, verify that the active HTTP stream actually closes. Browser
 offline emulation alone can leave an existing stream open. Assert that reconnect

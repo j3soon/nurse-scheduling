@@ -39,11 +39,12 @@ Each rule selects people or groups and sets the text to display. Select
 its order. Later rules override earlier rules, so put an `ALL` rule first as
 the fallback. People without a matching rule show a blank cell.
 
-Drag leading columns into any order. Each column type can repeat, but the
-layout needs at least one person ID column. Delete every **History** column to
-hide history. The columns above the **Freeze** entry stay visible while you
-scroll the dates. A layout has at most one **Freeze** entry. Without it, no
-column stays visible.
+Drag leading columns into any order. You can repeat or remove Person ID,
+People Display, and History columns. Delete every **History** entry to hide
+history. Delete **Defaults** to remove all the columns it provides. The
+columns before **Freeze** stay visible while you scroll the dates. A layout
+can have one explicit **Freeze** entry, which replaces the freeze in
+**Defaults**. With no freeze entry, no column stays visible.
 
 Add a **Shift Display** rule, select shift types or groups, and enter the
 text to display. Later rules override earlier rules, so put a group rule
@@ -54,9 +55,9 @@ cell. Request annotations can append text to any of these cells.
 
 By default, **Shift Display Rules** holds one **Defaults** entry with the rule
 `OFF` → blank, so days off show a blank cell. Select **Expand** on it to edit
-the rule. Your own rules replace the default rule, so the first rule that you
-add keeps `OFF` → blank before it. The page warns when a rule shows a working
-shift as a blank cell, because that cell looks like a day off.
+the rule. **Add** keeps the Defaults entry, and **Delete** removes its rule.
+The page warns when a rule shows a working shift as a blank cell, because
+that cell looks like a day off.
 
 For the ward, one rule can select `Evening` and show `E` for `E`,
 `E+`, and `E~`. The workbook always includes an **Original Assignments**
@@ -100,9 +101,10 @@ its description. The workbook has no Excel notes.
 
 The **Request Review** worksheet lists each individual request. A row shows the
 cell, person, date, description, requested shift, display values, hard or soft
-and weight. The person, the roster value and the status are formulas that read
-the roster, so they change when someone edits it. Select the cell address to
-open the roster cell.
+and weight. The roster value and status update when someone edits the roster.
+The person name comes from the first Person ID column or from **Original
+Assignments** when the roster has no Person ID column. Select the cell
+address to open the roster cell.
 
 Export Layouts saved before this change used `appendText` or `when.preference`.
 The app shows a warning and uses the default layout instead. It removes the
@@ -151,8 +153,8 @@ export:
 
 ### Defaults and reset
 
-Style rules and count sections start with one **Defaults** entry each. The workbook generates their
-contents from the current Schedule Spec. Select **Add Export Rule** to add a
+All five sections start with one **Defaults** entry each. The workbook
+generates their contents from the current Schedule Spec. Select **Add Export Rule** to add a
 custom entry, then move it before or after **Defaults**. Put a custom style
 after **Defaults** to override a property set by a default style.
 
@@ -171,11 +173,10 @@ Renaming or deleting people, dates, or shifts updates references in custom
 entries. For example, an **Extra Column** can count one shift across `ALL`
 dates for each person.
 
-YAML omits `export` for the default layout. A custom layout can place
-`type: defaults` at any position in the formatting and count lists.
-Within an explicit `export` mapping, a missing or empty formatting or count list
-has no entries. A missing `shiftDisplay` or `leadingColumns` list uses its
-defaults.
+Omit `export` to use the default layout. Omit any of its five lists to use
+that section's defaults. In a custom list, place one `type: defaults` entry at
+any position to include the defaults there. Set a list to `[]` to leave that
+section empty.
 
 ```yaml
 export:

@@ -113,6 +113,16 @@ def test_optimizer_preserves_omitted_and_explicit_export_layouts() -> None:
     custom = parse_schedule(prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000).submission_yaml)
     assert custom["export"] == {"formatting": []}
 
+    payload["export"] = {"leadingColumns": []}
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == ()
+
+    payload["export"] = {"leadingColumns": [{"type": "history"}, {"type": "defaults"}, {"type": "person id"}]}
+    for person in payload["people"]["items"]:
+        person.pop("history", None)
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == (1, 2)
+
 
 @pytest.mark.parametrize("has_top_metadata", [False, True])
 def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_metadata) -> None:
@@ -145,6 +155,24 @@ def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_
         assert snapshot[f"A{first_person_row + 1}"].value == "Bob"
         assert snapshot[f"B{first_person_row}"].value == "P3"
         assert snapshot[f"B{first_person_row + 1}"].value == "OFF"
+    finally:
+        workbook.close()
+
+
+def test_optimizer_workbook_without_roster_ids_restores_only_the_snapshot() -> None:
+    workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
+    snapshot = workbook.create_sheet("Original Assignments")
+    snapshot.append(["Person ID", "2026-05-01"])
+    snapshot.append(["P1", "OFF"])
+    before = BytesIO()
+    workbook.save(before)
+    workbook.close()
+
+    restored = restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1, ())
+    workbook = load_workbook(BytesIO(restored))
+    try:
+        assert workbook.active["A3"].value == "P1"
+        assert workbook["Original Assignments"]["A2"].value == "Alice"
     finally:
         workbook.close()
 

@@ -153,9 +153,9 @@ export type ExportLeadingColumn =
   | { description?: string; type: 'freeze' };
 
 export interface ExportConfig {
-  shiftDisplay?: ExportShiftDisplayRule[];
+  shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
   // Omit to show person IDs and, when any person has history, a History column.
-  leadingColumns?: ExportLeadingColumn[];
+  leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
   extraRows?: (ExportExtraRow | ExportDefaults)[];

@@ -44,7 +44,7 @@ export function isCountDisplayValue(value: unknown): value is string {
 export const DEFAULT_SHIFT_DISPLAY: ExportShiftDisplayRule[] = [{ shiftTypes: [OFF], displayValue: '' }];
 
 export function getShiftDisplayValues(
-  rules: ExportShiftDisplayRule[] | undefined,
+  rules: ExportConfig['shiftDisplay'],
   shiftTypeData: { items: Item[]; groups: Group[] },
 ) {
   const expanded = getExpandedShiftTypeIdsById(shiftTypeData);
@@ -52,7 +52,7 @@ export function getShiftDisplayValues(
   expanded.set(ALL, workingIds);
   expanded.set(OFF, [OFF]);
   const labels = new Map([...workingIds, OFF].map(id => [id, id]));
-  for (const rule of rules ?? DEFAULT_SHIFT_DISPLAY) {
+  for (const rule of (rules ?? DEFAULT_SHIFT_DISPLAY).flatMap(rule => 'type' in rule ? DEFAULT_SHIFT_DISPLAY : [rule])) {
     for (const selector of rule.shiftTypes) {
       for (const id of expanded.get(selector) ?? []) labels.set(id, rule.displayValue);
     }
@@ -62,7 +62,7 @@ export function getShiftDisplayValues(
 
 /** List the shift types other than OFF that the shift display rules show as a blank cell. */
 export function getBlankShiftTypeIds(
-  rules: ExportShiftDisplayRule[] | undefined,
+  rules: ExportConfig['shiftDisplay'],
   shiftTypeData: { items: Item[]; groups: Group[] },
 ): string[] {
   const { labels, workingIds } = getShiftDisplayValues(rules, shiftTypeData);
@@ -121,11 +121,12 @@ export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows
   });
 }
 
-const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'], string[]> = {
+const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'] | 'defaults', string[]> = {
   'person id': ['description', 'type', 'header'],
   'people display': ['description', 'type', 'header', 'peopleDisplay'],
   history: ['description', 'type', 'header'],
   freeze: ['description', 'type'],
+  defaults: ['type'],
 };
 const PEOPLE_DISPLAY_RULE_FIELDS = ['description', 'people', 'displayValue'];
 
@@ -136,7 +137,7 @@ export function validateLeadingColumnsForImport(
   columns: unknown,
   state: ScheduleSpecState,
   t: Translator,
-): ExportLeadingColumn[] {
+): (ExportLeadingColumn | ExportDefaults)[] {
   if (!Array.isArray(columns)) {
     throw new Error(t("Leading columns must be a list."));
   }
@@ -144,21 +145,22 @@ export function validateLeadingColumnsForImport(
   const entries = columns.map((column: unknown) =>
     column && typeof column === 'object' ? column as Record<string, unknown> : {});
   const types = entries.map(column => column.type);
-  if (!types.includes('person id')) {
-    throw new Error(t("Leading columns must contain a person ID column."));
+  if (types.filter(type => type === 'defaults').length > 1) {
+    throw new Error(t("Each export section allows one Defaults entry with no additional fields."));
   }
   if (types.filter(type => type === 'freeze').length > 1) {
     throw new Error(t("Leading columns can contain only one freeze entry."));
   }
-  return entries.map((column, index): ExportLeadingColumn => {
+  return entries.map((column, index): ExportLeadingColumn | ExportDefaults => {
     const path = `export.leadingColumns[${index}]`;
-    const type = column.type as ExportLeadingColumn['type'];
+    const type = column.type as ExportLeadingColumn['type'] | 'defaults';
     const fields = LEADING_COLUMN_FIELDS[type] as string[] | undefined;
     const { description, header, peopleDisplay } = column;
     if (!fields || Object.keys(column).some(key => !fields.includes(key))
       || !isOptionalString(header) || !isOptionalString(description)) {
       throw new Error(t("Invalid leading column at {value0}.", { value0: path }));
     }
+    if (type === 'defaults') return defaultExportEntry;
     const descriptionField = description !== undefined ? { description } : {};
     if (type !== 'people display') {
       return { ...descriptionField, type, ...(header !== undefined ? { header } : {}) };
@@ -214,7 +216,7 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   return {
     ...exportConfig,
-    shiftDisplay: exportConfig.shiftDisplay?.map(rule => ({
+    shiftDisplay: exportConfig.shiftDisplay?.map(rule => 'type' in rule ? rule : ({
       ...rule,
       shiftTypes: sortIdsByEntryOrder(rule.shiftTypes, shiftTypeEntries),
     })),
@@ -235,9 +237,16 @@ export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
   { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
 ];
 
+export function getDefaultLeadingColumns(columns: ExportConfig['leadingColumns']) {
+  const hasExplicitFreeze = columns?.some(column => column.type === 'freeze');
+  return DEFAULT_LEADING_COLUMNS.filter(column => !hasExplicitFreeze || column.type !== 'freeze');
+}
+
 /** Return the 0-based workbook columns that hold person IDs, as the backend lays them out. */
 export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: boolean): number[] {
-  const columns = (prettify ? state.export?.leadingColumns : undefined) ?? DEFAULT_LEADING_COLUMNS;
+  const entries = prettify ? state.export?.leadingColumns : undefined;
+  const columns = entries?.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(entries) : [column])
+    ?? DEFAULT_LEADING_COLUMNS;
   // Plain output and schedules without history omit the History columns. The freeze entry adds no column.
   const showHistory = prettify && state.people.items.some(person => person.history?.length);
   return columns
@@ -245,16 +254,25 @@ export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: bool
     .flatMap((column, index) => column.type === 'person id' ? [index] : []);
 }
 
-export const defaultExportConfig: ExportConfig = {
+export const defaultExportConfig = {
   formatting: [defaultExportEntry],
   extraColumns: [defaultExportEntry],
   extraRows: [defaultExportEntry],
-};
+} satisfies ExportConfig;
+
+export function getEffectiveExportConfig(config: ExportConfig | undefined): ExportConfig {
+  return {
+    ...config,
+    formatting: config?.formatting ?? defaultExportConfig.formatting,
+    extraColumns: config?.extraColumns ?? defaultExportConfig.extraColumns,
+    extraRows: config?.extraRows ?? defaultExportConfig.extraRows,
+  };
+}
 
 export function usesExportSectionDefaults(config: ExportConfig, section: keyof ExportConfig) {
-  if (section === 'shiftDisplay' || section === 'leadingColumns') return !config[section];
   const entries = config[section];
-  return entries?.length === 1 && entries[0].type === 'defaults';
+  if (!entries) return true;
+  return entries.length === 1 && 'type' in entries[0] && entries[0].type === 'defaults';
 }
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {

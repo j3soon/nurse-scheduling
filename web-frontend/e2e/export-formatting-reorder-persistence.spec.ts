@@ -63,7 +63,10 @@ test('export formatting drag reorder persists after navigation', async ({ page }
   await page.getByTitle('Enter background color in hex').fill('#222222');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 
-  const cards = page.locator('[draggable="true"]');
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
+  const cards = styleRules.locator('[draggable="true"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText('People: P1');
   await expect(cards.nth(1)).toContainText('Dates: 01');
@@ -75,7 +78,7 @@ test('export formatting drag reorder persists after navigation', async ({ page }
   await page.goto('/people');
   await expect(page.getByRole('heading', { name: 'People Management', exact: true })).toBeVisible();
   await page.goto('/export-layout');
-  const persistedCards = page.locator('[draggable="true"]');
+  const persistedCards = styleRules.locator('[draggable="true"]');
   await expect(persistedCards.nth(0)).toContainText('Dates: 01');
   await expect(persistedCards.nth(1)).toContainText('People: P1');
 });

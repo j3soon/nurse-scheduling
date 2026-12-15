@@ -20,7 +20,7 @@
 // This test is mostly AI generated.
 import type { Group, Item } from '@/types/scheduling';
 import { createDefaultState } from './scheduleSpecState';
-import { defaultExportConfig, getBlankShiftTypeIds, usesOnlyExportDefaults, workbookPersonIdColumns } from './schedulingExportConfig';
+import { defaultExportConfig, getBlankShiftTypeIds, getEffectiveExportConfig, usesOnlyExportDefaults, workbookPersonIdColumns } from './schedulingExportConfig';
 
 describe('workbookPersonIdColumns', () => {
   const stateWith = (hasHistory: boolean) => {
@@ -88,7 +88,10 @@ describe('usesOnlyExportDefaults', () => {
     expect(usesOnlyExportDefaults({ ...defaultExportConfig, shiftDisplay: [] })).toBe(false);
   });
 
-  it('treats a missing count list in an explicit layout as a change from the defaults', () => {
-    expect(usesOnlyExportDefaults({ ...defaultExportConfig, extraRows: undefined })).toBe(false);
+  it('uses defaults for omitted lists and keeps explicit empty lists', () => {
+    expect(usesOnlyExportDefaults({})).toBe(true);
+    expect(usesOnlyExportDefaults({ ...defaultExportConfig, extraRows: undefined })).toBe(true);
+    expect(usesOnlyExportDefaults({ extraRows: [] })).toBe(false);
+    expect(getEffectiveExportConfig({ formatting: [] })).toEqual({ ...defaultExportConfig, formatting: [] });
   });
 });

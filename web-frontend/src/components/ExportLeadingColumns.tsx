@@ -24,8 +24,8 @@ import { ReactNode, useState } from 'react';
 import { FiChevronDown, FiChevronUp, FiPlus } from 'react-icons/fi';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { Translator } from '@/i18n/messages';
-import { DEFAULT_LEADING_COLUMNS, defaultExportEntry, isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
-import { ExportDefaults, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
+import { defaultExportEntry, getDefaultLeadingColumns, isShiftDisplayValue } from '@/hooks/schedulingExportConfig';
+import { ExportConfig, ExportLeadingColumn, ExportPeopleDisplayRule } from '@/types/scheduling';
 import { CheckboxList } from './CheckboxList';
 import { DraggableCardList } from './DraggableCardList';
 import { ExportDefaultsCard } from './ExportDefaultsCard';
@@ -59,18 +59,9 @@ const useTypeLabels = (): Record<ColumnType, string> => {
   };
 };
 
-const countPersonIdColumns = (columns: ExportLeadingColumn[]) =>
-  columns.filter(column => column.type === 'person id').length;
-
 // A layout has at most one freeze entry.
-export const hasOtherFreezeEntry = (columns: ExportLeadingColumn[] | undefined, editingIndex: number | null) =>
-  (columns ?? DEFAULT_LEADING_COLUMNS).some((column, index) => column.type === 'freeze' && index !== editingIndex);
-
-// A layout needs a person ID column, so its last one keeps its type.
-export const isOnlyPersonIdColumn = (columns: ExportLeadingColumn[] | undefined, index: number | null) => {
-  const items = columns ?? DEFAULT_LEADING_COLUMNS;
-  return index !== null && items[index]?.type === 'person id' && countPersonIdColumns(items) === 1;
-};
+export const hasOtherFreezeEntry = (columns: ExportConfig['leadingColumns'], editingIndex: number | null) =>
+  columns?.some((column, index) => column.type === 'freeze' && index !== editingIndex) ?? false;
 
 export const createLeadingColumnDraft = (column?: ExportLeadingColumn): LeadingColumnDraft => column
   ? {
@@ -106,11 +97,11 @@ const withDescription = (description: string | undefined) => {
 
 // Replace the column at index, or add a new column.
 export const saveLeadingColumn = (
-  columns: ExportLeadingColumn[] | undefined,
+  columns: ExportConfig['leadingColumns'],
   draft: LeadingColumnDraft,
   index: number | null,
   description: string,
-): ExportLeadingColumn[] => {
+): NonNullable<ExportConfig['leadingColumns']> => {
   const header = draft.header;
   const column: ExportLeadingColumn = draft.type === 'people display'
     ? {
@@ -126,7 +117,7 @@ export const saveLeadingColumn = (
     : draft.type === 'freeze'
       ? { ...withDescription(description), type: 'freeze' }
       : { ...withDescription(description), type: draft.type, ...(header ? { header } : {}) };
-  const next = columns ? [...columns] : DEFAULT_LEADING_COLUMNS.map(column => ({ ...column }));
+  const next = [...(columns ?? [defaultExportEntry])];
   if (index !== null) {
     next[index] = column;
   } else {
@@ -139,11 +130,11 @@ export const saveLeadingColumn = (
 
 interface ExportLeadingColumnListProps {
   // undefined uses the default columns.
-  columns: ExportLeadingColumn[] | undefined;
+  columns: ExportConfig['leadingColumns'];
   headerAction?: ReactNode;
   onEdit: (index: number) => void;
   onDuplicate: (index: number) => void;
-  onChange: (columns: ExportLeadingColumn[]) => void;
+  onChange: (columns: NonNullable<ExportConfig['leadingColumns']>) => void;
 }
 
 function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
@@ -169,31 +160,26 @@ function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
 
 export function ExportLeadingColumnList({ columns, headerAction, onEdit, onDuplicate, onChange }: ExportLeadingColumnListProps) {
   const { t } = useI18n();
-  const saved = columns ?? [];
-  // Without listed columns, one Defaults entry stands for the default columns.
-  const items: (ExportLeadingColumn | ExportDefaults)[] = columns ?? [defaultExportEntry];
+  const items = columns ?? [defaultExportEntry];
+  const defaults = getDefaultLeadingColumns(columns);
   return (
     <DraggableCardList
       title={t("Leading Columns")}
       headerAction={headerAction}
       items={items}
-      emptyMessage={t("Person IDs stay visible while you scroll the dates. History follows when any person has history.")}
+      emptyMessage={t("The workbook starts with the date columns.")}
       isEditable={column => column.type !== 'defaults'}
-      isDeletable={column => column.type === 'defaults'
-        ? false
-        : column.type !== 'person id' || countPersonIdColumns(saved) > 1}
       isDuplicable={column => column.type !== 'freeze'}
       onEdit={onEdit}
       onDuplicate={onDuplicate}
-      onDelete={index => onChange(saved.filter((_, columnIndex) => columnIndex !== index))}
-      // The Defaults entry stands alone, so it has nothing to reorder.
-      onReorder={columns && (next => onChange(next.filter(column => column.type !== 'defaults')))}
+      onDelete={index => onChange(items.filter((_, columnIndex) => columnIndex !== index))}
+      onReorder={onChange}
       renderContent={column => column.type === 'defaults' ? (
         <ExportDefaultsCard
-          summary={t("Person IDs stay visible while you scroll the dates. History follows when any person has history.")}
-          entries={DEFAULT_LEADING_COLUMNS}
+          summary={t("Adds person IDs and, when available, history. An explicit Freeze entry controls which columns stay visible.")}
+          entries={defaults}
           renderEntry={entry => <LeadingColumnSummary column={entry} />}
-          onExpand={() => onChange(DEFAULT_LEADING_COLUMNS.map(entry => ({ ...entry })))}
+          onExpand={() => onChange(items.flatMap(item => item.type === 'defaults' ? defaults.map(entry => ({ ...entry })) : [item]))}
         />
       ) : <LeadingColumnSummary column={column} />}
     />
@@ -204,14 +190,12 @@ interface LeadingColumnFieldsProps {
   draft: LeadingColumnDraft;
   // Another entry already freezes the columns.
   hasOtherFreeze: boolean;
-  // The edited column is the last person ID column.
-  isOnlyPersonId: boolean;
   errors?: LeadingColumnErrors;
   onChange: (draft: LeadingColumnDraft, changed: 'type' | 'header') => void;
 }
 
 // Column Type and Column Header fields for the export rule form row.
-export function LeadingColumnFields({ draft, hasOtherFreeze, isOnlyPersonId, errors, onChange }: LeadingColumnFieldsProps) {
+export function LeadingColumnFields({ draft, hasOtherFreeze, errors, onChange }: LeadingColumnFieldsProps) {
   const { t } = useI18n();
   const typeLabels = useTypeLabels();
   return (
@@ -223,7 +207,6 @@ export function LeadingColumnFields({ draft, hasOtherFreeze, isOnlyPersonId, err
         <select
           id="leading-column-type"
           value={draft.type}
-          disabled={isOnlyPersonId}
           onChange={(e) => {
             const type = e.target.value as ColumnType;
             onChange({
@@ -233,7 +216,7 @@ export function LeadingColumnFields({ draft, hasOtherFreeze, isOnlyPersonId, err
               peopleDisplay: type === 'people display' ? [{ people: [], displayValue: '' }] : [],
             }, 'type');
           }}
-          className="px-3 py-2 border border-gray-300 rounded-md w-full disabled:bg-gray-100"
+          className="px-3 py-2 border border-gray-300 rounded-md w-full"
         >
           <option value="person id">{typeLabels['person id']}</option>
           <option value="people display">{typeLabels['people display']}</option>

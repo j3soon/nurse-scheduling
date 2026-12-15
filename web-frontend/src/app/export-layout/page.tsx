@@ -58,7 +58,6 @@ import {
   PeopleDisplayRulesEditor,
   createLeadingColumnDraft,
   hasOtherFreezeEntry,
-  isOnlyPersonIdColumn,
   saveLeadingColumn,
   validateLeadingColumnDraft,
 } from '@/components/ExportLeadingColumns';
@@ -254,8 +253,8 @@ export default function ExportFormattingPage() {
   const formattingRules = effectiveExportData.formatting || [];
   const extraColumns = effectiveExportData.extraColumns || [];
   const extraRows = effectiveExportData.extraRows || [];
-  const shiftDisplayRules = effectiveExportData.shiftDisplay || [];
-  const leadingColumns = effectiveExportData.leadingColumns || [];
+  const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
+  const leadingColumns = effectiveExportData.leadingColumns ?? [defaultExportEntry];
   const entriesByKind = {
     'leading column': leadingColumns,
     style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows, 'shift display': shiftDisplayRules,
@@ -325,9 +324,9 @@ export default function ExportFormattingPage() {
   };
 
   const renderAddDefaults = (
-    entries: { type: string }[],
+    entries: object[],
     onAdd: () => void
-  ) => entries.some(entry => entry.type === 'defaults') ? null : (
+  ) => entries.some(entry => 'type' in entry && entry.type === 'defaults') ? null : (
     <button
       type="button"
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -342,8 +341,8 @@ export default function ExportFormattingPage() {
   );
 
   const sectionDefaults = {
-    leadingColumns: { leadingColumns: undefined },
-    shiftDisplay: { shiftDisplay: undefined },
+    leadingColumns: { leadingColumns: [defaultExportEntry] },
+    shiftDisplay: { shiftDisplay: [defaultExportEntry] },
     formatting: { formatting: [defaultExportEntry] },
     extraColumns: { extraColumns: [defaultExportEntry] },
     extraRows: { extraRows: [defaultExportEntry] },
@@ -552,9 +551,6 @@ export default function ExportFormattingPage() {
   );
 
   const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData);
-  // Without listed rules, one Defaults entry stands for the default rules.
-  const shiftDisplayItems: (ExportShiftDisplayRule | ExportDefaults)[] = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
-
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
   const possibleCountValues = new Set(countMapping.labels.values());
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
@@ -573,13 +569,13 @@ export default function ExportFormattingPage() {
   const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, formattingRules, effectiveExportData.shiftDisplay);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
-  const expandDefaults = <T extends { type: string },>(
+  const expandDefaults = <T extends object,>(
     entries: (T | ExportDefaults)[],
     generated: T[],
     update: (entries: (T | ExportDefaults)[]) => void,
   ) => {
     dismissEditingDraft();
-    update(entries.flatMap(entry => entry.type === 'defaults' ? generated : [entry]));
+    update(entries.flatMap(entry => 'type' in entry && entry.type === 'defaults' ? generated : [entry]));
   };
 
   const renderDefaults = <T,>(generated: T[], renderEntry: (entry: T) => ReactNode, onExpand: () => void) => (
@@ -741,6 +737,7 @@ export default function ExportFormattingPage() {
 
   const handleStartEditShiftDisplay = (index: number) => {
     const rule = shiftDisplayRules[index];
+    if ('type' in rule) return;
     setDraft({ ...createEmptyDraft(), ...rule, kind: 'shift display' });
     setEditingTarget({ kind: 'shift display', index, rule });
     setIsFormVisible(true);
@@ -751,6 +748,7 @@ export default function ExportFormattingPage() {
 
   const handleStartEditLeadingColumn = (index: number) => {
     const column = leadingColumns[index];
+    if (column.type === 'defaults') return;
     setDraft({
       ...createEmptyDraft(),
       description: column.description || '',
@@ -764,9 +762,14 @@ export default function ExportFormattingPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const updateLeadingColumns = (columns: ExportLeadingColumn[]) => {
+  const updateLeadingColumns = (columns: NonNullable<ExportConfig['leadingColumns']>) => {
     dismissEditingDraft();
     updateExportConfig({ ...effectiveExportData, leadingColumns: columns });
+  };
+
+  const updateShiftDisplayRules = (rules: NonNullable<ExportConfig['shiftDisplay']>) => {
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, shiftDisplay: rules });
   };
 
   const handleCancel = () => {
@@ -875,8 +878,7 @@ export default function ExportFormattingPage() {
       displayValue: draft.displayValue,
     };
     const exportData = exportDataWithoutEditedEntry();
-    // The first listed rule replaces the default rules, so keep them before it.
-    const rules = exportData.shiftDisplay ?? DEFAULT_SHIFT_DISPLAY.map(defaultRule => ({ ...defaultRule }));
+    const rules = exportData.shiftDisplay ?? [defaultExportEntry];
     updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
     return true;
   };
@@ -1569,9 +1571,6 @@ export default function ExportFormattingPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">{t("Rule Kind")}</label>
                   <select
                     value={draft.kind}
-                    // The last person ID column cannot be deleted, so it cannot become another entry kind.
-                    disabled={editingTarget?.kind === 'leading column'
-                      && isOnlyPersonIdColumn(effectiveExportData.leadingColumns, editingTarget.index)}
                     onChange={(e) => {
                       setErrors({});
                       setDraft(prev => ({
@@ -1588,7 +1587,7 @@ export default function ExportFormattingPage() {
                         leadingColumn: createLeadingColumnDraft(),
                       }));
                     }}
-                    className="px-3 py-2 border border-gray-300 rounded-md w-full disabled:bg-gray-100"
+                    className="px-3 py-2 border border-gray-300 rounded-md w-full"
                   >
                     <option value="leading column">{t("Leading Column")}</option>
                     <option value="shift display">{t("Shift Display")}</option>
@@ -1605,8 +1604,6 @@ export default function ExportFormattingPage() {
                       effectiveExportData.leadingColumns,
                       editingTarget?.kind === 'leading column' ? editingTarget.index : null,
                     )}
-                    isOnlyPersonId={editingTarget?.kind === 'leading column'
-                      && isOnlyPersonIdColumn(effectiveExportData.leadingColumns, editingTarget.index)}
                     errors={errors.leadingColumn}
                     onChange={(leadingColumn, changed) => {
                       setDraft(prev => ({ ...prev, leadingColumn }));
@@ -1878,7 +1875,7 @@ export default function ExportFormattingPage() {
           columns={effectiveExportData.leadingColumns}
           headerAction={renderSectionActions(
             renderAddEntry('leading column', t("Leading Column")),
-            null,
+            renderAddDefaults(leadingColumns, () => updateLeadingColumns([defaultExportEntry, ...leadingColumns])),
             renderReset(t("Leading Columns"), 'leadingColumns'),
           )}
           onEdit={handleStartEditLeadingColumn}
@@ -1889,39 +1886,23 @@ export default function ExportFormattingPage() {
           title={t("Shift Display Rules")}
           headerAction={renderSectionActions(
             renderAddEntry('shift display', t("Shift Display")),
-            null,
+            renderAddDefaults(shiftDisplayRules, () => updateShiftDisplayRules([defaultExportEntry, ...shiftDisplayRules])),
             renderReset(t("Shift Display Rules"), 'shiftDisplay'),
           )}
-          items={shiftDisplayItems}
+          items={shiftDisplayRules}
           emptyMessage={t("Without a matching rule, each shift shows its shift ID, and a day off shows OFF.")}
           isEditable={rule => !('type' in rule)}
-          isDeletable={rule => !('type' in rule)}
           onEdit={handleStartEditShiftDisplay}
           onDuplicate={handleDuplicateShiftDisplayRule}
-          onDelete={(index) => {
-            dismissEditingDraft();
-            updateExportConfig({
-              ...effectiveExportData,
-              shiftDisplay: shiftDisplayRules.filter((_, ruleIndex) => ruleIndex !== index),
-            });
-          }}
-          onReorder={effectiveExportData.shiftDisplay && ((rules) => {
-            dismissEditingDraft();
-            updateExportConfig({ ...effectiveExportData, shiftDisplay: rules.filter((rule): rule is ExportShiftDisplayRule => !('type' in rule)) });
-          })}
+          onDelete={index => updateShiftDisplayRules(shiftDisplayRules.filter((_, ruleIndex) => ruleIndex !== index))}
+          onReorder={updateShiftDisplayRules}
           renderContent={(rule) => 'type' in rule
             ? (
               <ExportDefaultsCard
                 summary={t("Days off show a blank cell. Other shifts show their shift IDs.")}
                 entries={DEFAULT_SHIFT_DISPLAY}
                 renderEntry={renderShiftDisplayRuleContent}
-                onExpand={() => {
-                  dismissEditingDraft();
-                  updateExportConfig({
-                    ...effectiveExportData,
-                    shiftDisplay: DEFAULT_SHIFT_DISPLAY.map(defaultRule => ({ ...defaultRule })),
-                  });
-                }}
+                onExpand={() => expandDefaults(shiftDisplayRules, DEFAULT_SHIFT_DISPLAY, updateShiftDisplayRules)}
               />
             )
             : renderShiftDisplayRuleContent(rule)}

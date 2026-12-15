@@ -557,6 +557,14 @@ preferences: [{type: at most one shift per day}]
         ({}, ["D", None]),
         # Listed rules replace the default, so an unmapped day off shows its ID.
         ({"export": {"shiftDisplay": []}}, ["D", "OFF"]),
+        (
+            {"export": {"shiftDisplay": [{"type": "defaults"}, {"shiftTypes": ["D"], "displayValue": "Day"}]}},
+            ["Day", None],
+        ),
+        (
+            {"export": {"shiftDisplay": [{"type": "defaults"}, {"shiftTypes": ["OFF"], "displayValue": "O"}]}},
+            ["D", "O"],
+        ),
         # An empty display value shows a blank cell for any shift type.
         ({"export": {"shiftDisplay": [{"shiftTypes": ["D"], "displayValue": ""}]}}, [None, "OFF"]),
     ],
@@ -598,6 +606,8 @@ export:
         - {people: [P2], displayValue: Lead}
     - {type: freeze}
 %s
+  extraColumns: []
+  extraRows: []
   formatting:
     - {type: history, people: [P1], backgroundColor: "#ffff00"}
     - {type: date header, dates: ["2025-01-02"], fontColor: "#ff0000"}
@@ -711,6 +721,9 @@ def test_leading_columns_repeat_and_move_person_id_and_history_columns():
         ([{"type": "freeze"}, {"type": "person id"}], "A3"),
         # The omitted History column does not count toward the frozen columns.
         ([{"type": "person id"}, {"type": "history"}, {"type": "freeze"}], "B3"),
+        ([{"type": "defaults"}], "B3"),
+        ([{"type": "freeze"}, {"type": "defaults"}], "A3"),
+        ([{"type": "history"}, {"type": "freeze"}], "A3"),
     ],
 )
 def test_leading_columns_freeze_the_columns_before_the_freeze_entry(columns, freeze_panes):
@@ -721,11 +734,30 @@ def test_leading_columns_freeze_the_columns_before_the_freeze_entry(columns, fre
     assert load_workbook(output).active.freeze_panes == freeze_panes
 
 
+def test_workbook_without_leading_columns_keeps_footer_and_request_review():
+    content = _single_day_spec("P1", "['01']") + b"export: {leadingColumns: [], extraColumns: [], extraRows: []}\n"
+    pretty = schedule(content, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    workbook = load_workbook(output)
+    roster = workbook.active
+    assert roster["A1"].value == 1
+    assert roster["A4"].value == "Score"
+    assert isinstance(roster["B4"].value, (int, float))
+    assert roster["A5"].value == "Status"
+    assert roster["B5"].value == "OPTIMAL"
+    assert roster.print_area.endswith("$B$5")
+    assert workbook["Original Assignments"]["A2"].value == "P1"
+    review = workbook["Request Review"]
+    assert review["A2"].hyperlink.target == "#'Sheet1'!A3"
+    assert review["B2"].value == "='Original Assignments'!A2&" + '""'
+    assert load_workbook(output, data_only=True)["Request Review"]["B2"].value == "P1"
+
+
 @pytest.mark.parametrize(
     ("columns", "message"),
     [
-        ([], "must contain a 'person id' column"),
-        ([{"type": "history"}, {"type": "freeze"}], "must contain a 'person id' column"),
+        ([{"type": "defaults"}, {"type": "defaults"}], "only one defaults entry"),
         ([{"type": "person id"}, {"type": "freeze"}, {"type": "freeze"}], "only one 'freeze' entry"),
         (
             [
@@ -1121,6 +1153,8 @@ preferences:
     shiftType: D
     weight: -5
 export:
+  extraColumns: []
+  extraRows: []
   formatting:
     - type: cell
       fontColor: "#111111"
@@ -1170,6 +1204,8 @@ preferences:
     shiftType: [D, E]
     weight: 5
 export:
+  extraColumns: []
+  extraRows: []
   formatting:
     - type: cell
       fontColor: "#111111"
@@ -1388,6 +1424,8 @@ preferences:
     shiftType: D
     weight: -5
 export:
+  extraColumns: []
+  extraRows: []
   formatting:
     - type: cell
       fontColor: "#111111"
@@ -1909,7 +1947,15 @@ def test_dataframe_generation_supports_multiple_assigned_shift_types():
     assert info["styles"] == {}
 
 
-def test_explicit_empty_layout_disables_default_freeday_and_weekend_colors():
+@pytest.mark.parametrize(
+    ("export", "has_styles", "has_columns", "has_rows"),
+    [
+        ({}, True, True, True),
+        ({"formatting": [], "extraRows": []}, False, True, False),
+        ({"extraColumns": []}, True, False, True),
+    ],
+)
+def test_omitted_export_lists_use_defaults_and_empty_lists_disable_them(export, has_styles, has_columns, has_rows):
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -1938,12 +1984,13 @@ preferences:
     date: ["2025-01-03"]
     shiftType: [OFF]
     weight: -5
-export: {}
 """
+    yaml_content += yaml.safe_dump({"export": export}).encode()
     styled_df, _solution, _score, _status, info = schedule(yaml_content, prettify=True)
     assert "text-align: center" in styled_df.to_html()
-    assert info["styles"] == {}
-    assert not any(str(value).startswith("OFF (") for value in styled_df.data.iloc[1])
+    assert any("backgroundColor" in style for style in info["styles"].values()) == has_styles
+    assert ("OFF (Total)" in styled_df.data.iloc[1].tolist()) == has_columns
+    assert ("D Count" in styled_df.data.iloc[:, 0].tolist()) == has_rows
 
 
 @pytest.fixture

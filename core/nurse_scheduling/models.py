@@ -362,15 +362,22 @@ ExportLeadingColumn = Annotated[
     Field(discriminator="type"),
 ]
 
+# Person IDs stay visible while the dates scroll. History follows when present.
+DEFAULT_LEADING_COLUMNS = (
+    ExportPersonIdColumn(type="person id"),
+    ExportFreezeColumn(type="freeze"),
+    ExportHistoryColumn(type="history"),
+)
+
 
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # None uses DEFAULT_SHIFT_DISPLAY.
-    shiftDisplay: list[ExportShiftDisplayRule] | None = None
-    leadingColumns: list[ExportLeadingColumn] | None = None
-    formatting: list[ExportFormattingRule | ExportDefaults] = Field(default_factory=list)
-    extraColumns: list[ExportExtraColumn | ExportDefaults] = Field(default_factory=list)
-    extraRows: list[ExportExtraRow | ExportDefaults] = Field(default_factory=list)
+    shiftDisplay: list[ExportShiftDisplayRule | ExportDefaults] | None = None
+    leadingColumns: list[ExportLeadingColumn | ExportDefaults] | None = None
+    formatting: list[ExportFormattingRule | ExportDefaults] = [ExportDefaults(type="defaults")]
+    extraColumns: list[ExportExtraColumn | ExportDefaults] = [ExportDefaults(type="defaults")]
+    extraRows: list[ExportExtraRow | ExportDefaults] = [ExportDefaults(type="defaults")]
 
     @field_validator("leadingColumns")
     @classmethod
@@ -378,26 +385,16 @@ class ExportConfig(BaseModel):
         if columns is None:
             return columns
         types = [column.type for column in columns]
-        if "person id" not in types:
-            raise ValueError("leadingColumns must contain a 'person id' column")
         if types.count("freeze") > 1:
             raise ValueError("leadingColumns can contain only one 'freeze' entry")
         return columns
 
-    @field_validator("formatting", "extraColumns", "extraRows")
+    @field_validator("shiftDisplay", "leadingColumns", "formatting", "extraColumns", "extraRows")
     @classmethod
     def validate_single_defaults_entry(cls, entries):
-        if sum(isinstance(entry, ExportDefaults) for entry in entries) > 1:
+        if entries is not None and sum(isinstance(entry, ExportDefaults) for entry in entries) > 1:
             raise ValueError("Each export section can contain only one defaults entry")
         return entries
-
-    @classmethod
-    def with_defaults(cls) -> Self:
-        return cls(
-            formatting=[ExportDefaults(type="defaults")],
-            extraColumns=[ExportDefaults(type="defaults")],
-            extraRows=[ExportDefaults(type="defaults")],
-        )
 
 
 class BasePreference(BaseModel):
@@ -699,7 +696,7 @@ class ScheduleSpec(BaseModel):
         | ShiftCountPreference
         | ShiftAffinityPreference
     ]
-    export: ExportConfig = Field(default_factory=ExportConfig.with_defaults)
+    export: ExportConfig = Field(default_factory=ExportConfig)
 
     @model_validator(mode="before")
     @classmethod
@@ -1106,6 +1103,16 @@ def _expand_export_entries(entries, defaults):
             yield entry.model_copy(deep=True)
 
 
+def resolve_leading_columns(
+    columns: Sequence[ExportLeadingColumn | ExportDefaults] | None,
+) -> tuple[ExportLeadingColumn, ...]:
+    if columns is None:
+        return DEFAULT_LEADING_COLUMNS
+    has_explicit_freeze = any(isinstance(column, ExportFreezeColumn) for column in columns)
+    defaults = tuple(column for column in DEFAULT_LEADING_COLUMNS if column.type != "freeze" or not has_explicit_freeze)
+    return tuple(_expand_export_entries(columns, defaults))
+
+
 def _compile_shift_display(rules, shift_map):
     shift_display = {}
     for rule in rules:
@@ -1119,7 +1126,9 @@ def _compile_export(data, people_map, shift_map, date_map):
     export = data.export
     default_shift_display = _compile_shift_display(DEFAULT_SHIFT_DISPLAY, shift_map)
     shift_display = (
-        default_shift_display if export.shiftDisplay is None else _compile_shift_display(export.shiftDisplay, shift_map)
+        default_shift_display
+        if export.shiftDisplay is None
+        else _compile_shift_display(_expand_export_entries(export.shiftDisplay, DEFAULT_SHIFT_DISPLAY), shift_map)
     )
     original_ids = {s: str(item.id) for s, item in enumerate(data.shiftTypes.items)}
     original_ids[OFF_sid] = OFF
@@ -1127,7 +1136,7 @@ def _compile_export(data, people_map, shift_map, date_map):
     leading_columns = None
     if export.leadingColumns is not None:
         leading_columns = []
-        for column in export.leadingColumns:
+        for column in resolve_leading_columns(export.leadingColumns):
             values = ()
             if isinstance(column, ExportPeopleDisplayColumn):
                 person_values = [""] * len(data.people.items)
@@ -1140,7 +1149,7 @@ def _compile_export(data, people_map, shift_map, date_map):
                 values = tuple(person_values)
             leading_columns.append(CompiledExportLeadingColumn(column, values))
         leading_columns = tuple(leading_columns)
-    defaults = ExportConfig()
+    defaults = ExportConfig(formatting=[], extraColumns=[], extraRows=[])
     if any(
         isinstance(entry, ExportDefaults)
         for section in (export.formatting, export.extraColumns, export.extraRows)

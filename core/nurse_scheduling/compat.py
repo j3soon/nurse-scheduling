@@ -51,7 +51,9 @@ def drop_legacy_export_layout(data):
 def _drop_export_notes(data):
     """Remove the Excel note of each rule, because workbooks no longer contain notes."""
     export = data.get("export") if isinstance(data, dict) else None
-    formatting = export.get("formatting") if isinstance(export, dict) else None
+    if not isinstance(export, dict):
+        return data
+    formatting = export.get("formatting")
     if not isinstance(formatting, list) or not any(isinstance(rule, dict) and "note" in rule for rule in formatting):
         return data
     rules = [

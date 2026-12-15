@@ -34,7 +34,7 @@ Fields:
 
 Rules:
 - Omit `export` to use the current defaults in all three sections.
-- In an explicit `export` mapping, a missing or empty `formatting`, `extraColumns` or `extraRows` list has no entries. A missing `shiftDisplay` or `leadingColumns` uses its defaults.
+- Omit any of the five export lists to use its defaults. Set it to `[]` to use an empty list.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
@@ -58,7 +58,7 @@ Fields:
 
 Rules:
 - Later rules override earlier rules. Put a group rule first and its exceptions after it. Unmapped shifts display their original IDs, including `OFF`.
-- The default rules are `[{shiftTypes: [OFF], displayValue: ""}]`. A listed `shiftDisplay` replaces them, so keep that rule to keep days off blank.
+- Use `{type: defaults}` to show days off as blank at that position in the rule list. An empty list uses the original shift IDs, including `OFF`.
 - Map only `OFF` to an empty value. A blank working shift looks like a day off.
 - The prettified workbook always has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
 - History, count rules and request targets continue to use original shift IDs.
@@ -84,12 +84,13 @@ Path: export.leadingColumns
 Choose the columns before the dates in a prettified workbook.
 
 Fields:
-- required `type`: `person id`, `people display`, `history` or `freeze`
+- required `type`: `person id`, `people display`, `history`, `freeze` or `defaults`
 - optional `header`: text in the first header row. `person id` defaults to empty and `history` defaults to `History`. `freeze` has no header.
 - optional `description`: string
 
 Rules:
-- Include at least one `person id` column. Columns can appear in any order, and each type can repeat.
+- Person ID columns are optional. Person ID, People Display and History can repeat and appear in any order.
+- `{type: defaults}` inserts Person ID, Freeze, and History at its position. An empty list puts the dates first.
 - A listed `history` column appears only when a person has history. Leave out every `history` column to hide history.
 - Without a `freeze` entry, no column stays visible while scrolling the dates.
 
@@ -154,7 +155,7 @@ Fields:
 - optional `description`: string
 
 Rules:
-- Use at most one `freeze` entry. It adds no column and has no header.
+- Use at most one explicit `freeze` entry. It replaces the freeze that `{type: defaults}` would insert. It adds no column and has no header.
 
 ---
 
@@ -166,7 +167,7 @@ Fields:
 - required `type`: defaults
 
 Rules:
-- Each formatting or count list accepts at most one Defaults entry. The entry has no other fields.
+- Each of the five export lists accepts at most one Defaults entry. The entry has no other fields.
 - Rules run in list order. The workbook expands the entry in place from the current Schedule Spec.
 - Insert a custom style after Defaults to override a default style property. Move count entries before or after Defaults to change their display order.
 

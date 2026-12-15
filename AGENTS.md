@@ -330,6 +330,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   wrote does not earn one.
 
 ## Cross-Module Requirements
+- Allow one ordered `type: defaults` marker per export list. Add keeps the
+  marker in place. Expand replaces it with editable entries. Delete removes
+  it. In all five lists, omission uses defaults and an explicit empty list
+  stays empty. Person ID columns are optional in the prettified roster.
+  Original Assignments retains the IDs for workbook review and name restoration.
 - When renaming or deleting frontend people, dates, or shift types, sync all references, including preferences and export layout entries.
 - Change Python dependencies with `uv add`, `uv remove`, or
   `uv lock --upgrade-package NAME` in the module directory. Commit

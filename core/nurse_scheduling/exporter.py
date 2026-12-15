@@ -49,10 +49,8 @@ from .errors import InputValidationError
 from .version import get_app_version
 
 # Person IDs stay visible while the dates scroll. History follows when a person has history.
-_DEFAULT_LEADING_COLUMNS = (
-    models.CompiledExportLeadingColumn(models.ExportPersonIdColumn(type="person id")),
-    models.CompiledExportLeadingColumn(models.ExportFreezeColumn(type="freeze")),
-    models.CompiledExportLeadingColumn(models.ExportHistoryColumn(type="history")),
+_DEFAULT_LEADING_COLUMNS = tuple(
+    models.CompiledExportLeadingColumn(column) for column in models.DEFAULT_LEADING_COLUMNS
 )
 
 
@@ -90,6 +88,11 @@ class ScheduleSheetLayout:
     frozen_cols: int = 1
     # 0-based columns that hold the person IDs.
     person_id_cols: tuple[int, ...] = (0,)
+
+    @property
+    def footer_value_col(self) -> int:
+        # The first column holds the labels, even when the schedule starts with dates.
+        return max(2, self.first_date_col)
 
 
 @dataclass(frozen=True)
@@ -512,6 +515,7 @@ def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
     alerts = {}
     for compiled_rule in rules:
         rule = compiled_rule.rule
+        assert isinstance(rule, models.ExportCellFormattingRule)
         for d, p, pref, requested_shift_types, requested_shift_type in _iter_matching_cell_preferences(
             ctx,
             target_people=set(compiled_rule.people),
@@ -594,7 +598,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     # Initialize dataframe with size including leading rows and columns
     n_leading_rows = 2
-    n_trailing_rows, n_trailing_cols = 2, 0
+    n_trailing_rows = 2
 
     if prettify and export.leading_columns is not None:
         columns = export.leading_columns
@@ -621,7 +625,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     df = pd.DataFrame(
         "",
         index=range(n_leading_rows + len(people) + n_trailing_rows + extra_rows),
-        columns=range(first_date_col + len(dates) + n_trailing_cols + extra_cols),
+        columns=range(max(layout.footer_value_col, first_date_col + len(dates) + extra_cols)),
         # We could cast every write to str, but object dtype is much simpler for mixed cells.
         dtype=object,
     )
@@ -693,7 +697,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         request_review.append(
             {
                 "cell": cell,
-                "person_col": person_id_cols[0] + 1,
+                "person_col": person_id_cols[0] + 1 if person_id_cols else None,
                 "date": dates[d].isoformat(),
                 "description": pref.description or "",
                 "wanted": pref.weight > 0,
@@ -706,10 +710,10 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     # Fill objective value
     df.iloc[n_leading_rows + len(people), 0] = "Score"
     objective_value = solver.get_objective_value()
-    df.iloc[n_leading_rows + len(people), first_date_col] = objective_value
+    df.iloc[n_leading_rows + len(people), layout.footer_value_col - 1] = objective_value
     # Fill solver status
     df.iloc[n_leading_rows + len(people) + 1, 0] = "Status"
-    df.iloc[n_leading_rows + len(people) + 1, first_date_col] = ctx.solver_status
+    df.iloc[n_leading_rows + len(people) + 1, layout.footer_value_col - 1] = ctx.solver_status
 
     # Sanity check with offs variables
     if not prettify:
@@ -864,7 +868,8 @@ def _content_column_width(cells) -> int:
 def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     first_date_col = layout.first_date_col
     last_date_col = first_date_col + layout.date_count - 1
-    ws.print_area = f"A1:{get_column_letter(last_date_col)}{ws.max_row}"
+    last_print_col = max(last_date_col, layout.footer_value_col)
+    ws.print_area = f"A1:{get_column_letter(last_print_col)}{ws.max_row}"
     ws.print_title_rows = "1:2"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
@@ -877,7 +882,7 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     date_width = min(8.5, 31 * 4.5 / min(layout.date_count, 31))
     first_footer_row = layout.people_count + 3
     footer_rows = (first_footer_row, first_footer_row + 1)
-    if layout.date_count == 1:
+    if layout.date_count == 1 and layout.footer_value_col == first_date_col:
         footer_cells = [ws.cell(row, first_date_col) for row in footer_rows]
         date_width = max(date_width, _content_column_width(footer_cells))
     for col, cells in enumerate(ws.iter_cols(), start=1):
@@ -894,15 +899,16 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
         ws.column_dimensions[letter].width = width
 
     # Keep long numbers and status text visible without widening the date grid.
-    for row in footer_rows:
-        value = ws.cell(row, first_date_col).value
-        value_width = len(_wide_character_placeholder(str(value)))
-        if value_width > date_width:
-            end_col = min(last_date_col, first_date_col + ceil((value_width + 2) / date_width) - 1)
-            ws.merge_cells(start_row=row, start_column=first_date_col, end_row=row, end_column=end_col)
+    if layout.footer_value_col <= last_date_col:
+        for row in footer_rows:
+            value = ws.cell(row, layout.footer_value_col).value
+            value_width = len(_wide_character_placeholder(str(value)))
+            if value_width > date_width:
+                end_col = min(last_date_col, layout.footer_value_col + ceil((value_width + 2) / date_width) - 1)
+                ws.merge_cells(start_row=row, start_column=layout.footer_value_col, end_row=row, end_column=end_col)
 
     # Fit longer entries on one line at the worksheet's existing row height.
-    for row in ws.iter_rows(max_col=last_date_col):
+    for row in ws.iter_rows(max_col=last_print_col):
         for cell in row:
             if cell.value is not None:
                 alignment = copy(cell.alignment)
@@ -911,7 +917,7 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
                 alignment.indent = 0
                 cell.alignment = alignment
 
-    return last_date_col
+    return last_print_col
 
 
 def _set_schedule_print_frame(ws, last_date_col: int):
@@ -1055,7 +1061,15 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         for entry in request_review:
             row_idx, col_idx = entry["cell"]
             roster_cell = ws.cell(row=row_idx, column=col_idx)
-            person_cell = ws.cell(row=row_idx, column=entry["person_col"])
+            person_col = entry["person_col"]
+            if person_col is None:
+                assert original_assignments is not None
+                person_ref = f"'{constants.ORIGINAL_ASSIGNMENTS_SHEET}'!A{row_idx - 1}"
+                person_name = str(original_assignments[0][row_idx - 3])
+            else:
+                person_cell = ws.cell(row=row_idx, column=person_col)
+                person_ref = f"'{schedule_sheet_name}'!{person_cell.coordinate}"
+                person_name = str(person_cell.value or "")
             roster_ref = f"'{schedule_sheet_name}'!{roster_cell.coordinate}"
             text = "" if roster_cell.value is None else str(roster_cell.value)
             values = entry["display_values"]
@@ -1081,10 +1095,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             link = review_ws.cell(row=review_row, column=1)
             link.hyperlink = f"#{roster_ref}"
             link.style = "Hyperlink"
-            review_formulas[f"B{review_row}"] = (
-                f"'{schedule_sheet_name}'!{person_cell.coordinate}&\"\"",
-                str(person_cell.value or ""),
-            )
+            review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person_name)
             review_formulas[f"H{review_row}"] = (f'{roster_ref}&""', text)
             review_formulas[f"I{review_row}"] = (
                 f'IF({unmet},"Unmet","Met")',

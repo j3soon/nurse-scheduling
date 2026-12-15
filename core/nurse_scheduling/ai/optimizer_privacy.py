@@ -26,6 +26,7 @@ from zipfile import BadZipFile, ZipFile
 
 from defusedxml.ElementTree import DefusedXMLParser
 from openpyxl.reader.excel import ExcelReader
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
@@ -40,6 +41,8 @@ from ..models import (
     SHIFT_REQUEST,
     SHIFT_TYPE_REQUIREMENT,
     SHIFT_TYPE_SUCCESSIONS,
+    ExportConfig,
+    resolve_leading_columns,
 )
 from .validation import validate_frontend_schedule_spec_yaml
 
@@ -51,6 +54,7 @@ class PreparedOptimizerSpec:
     submission_yaml: str
     original_id_by_anonymized_id: dict[str, str]
     people_count: int
+    person_id_columns: tuple[int, ...]
 
 
 class OptimizerResultError(ValueError):
@@ -99,7 +103,12 @@ class _OptimizerWorkbookReader(ExcelReader):
         super().read_worksheets()
 
 
-def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, str], people_count: int) -> bytes:
+def restore_people_ids(
+    content: bytes,
+    original_id_by_anonymized_id: dict[str, str],
+    people_count: int,
+    person_id_columns: tuple[int, ...] = (1,),
+) -> bytes:
     """Restore person IDs in the roster and original assignments."""
     if not DEFUSEDXML:
         raise OptimizerResultError("Safe XLSX parsing is unavailable.")
@@ -129,11 +138,12 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
             if identity_mapping:
                 return content
             sheet = workbook.worksheets[0]
-            _restore_person_column(sheet, 3 + people_count - 1, original_id_by_anonymized_id)
-            if sheet.sheet_properties.pageSetUpPr.fitToPage:
-                name_column = sheet.column_dimensions["A"]
-                people_cells = (sheet.cell(row, 1) for row in range(3, 3 + people_count))
-                name_column.width = max(name_column.width, _content_column_width(people_cells))
+            for column in person_id_columns:
+                _restore_person_column(sheet, 3 + people_count - 1, original_id_by_anonymized_id, column=column)
+                if sheet.sheet_properties.pageSetUpPr.fitToPage:
+                    name_column = sheet.column_dimensions[get_column_letter(column)]
+                    people_cells = (sheet.cell(row, column) for row in range(3, 3 + people_count))
+                    name_column.width = max(name_column.width, _content_column_width(people_cells))
             if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
                 snapshot = workbook[ORIGINAL_ASSIGNMENTS_SHEET]
                 first_row = 2 if snapshot["A1"].value == "Person ID" else 3
@@ -155,9 +165,11 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
         raise OptimizerResultError("The optimizer workbook could not be restored.") from exc
 
 
-def _restore_person_column(sheet, last_row: int, identities: dict[str, str], *, first_row: int = 3) -> None:
+def _restore_person_column(
+    sheet, last_row: int, identities: dict[str, str], *, first_row: int = 3, column: int = 1
+) -> None:
     for row_number in range(first_row, last_row + 1):
-        cell = sheet.cell(row_number, 1)
+        cell = sheet.cell(row_number, column)
         if isinstance(cell.value, str) and cell.value in identities:
             cell.value = identities[cell.value]
             # Assignment infers formulas and error cells, so restore IDs as literal text.
@@ -221,6 +233,14 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
                 preference[field_name] = _map_references(preference[field_name], anonymized_id_by_original_id)
 
     export = payload.get("export") or {}
+    columns = resolve_leading_columns(
+        ExportConfig.model_validate({"leadingColumns": export.get("leadingColumns")}).leadingColumns
+    )
+    show_history = any(item.get("history") for item in items)
+    displayed_columns = (
+        column for column in columns if column.type != "freeze" and (column.type != "history" or show_history)
+    )
+    person_id_columns = tuple(index for index, column in enumerate(displayed_columns, 1) if column.type == "person id")
     for rule in export.get("formatting", []):
         if "people" in rule:
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
@@ -236,4 +256,6 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     yaml.default_flow_style = False
     yaml.representer.sort_base_mapping_type_on_output = False
     yaml.dump(_remove_descriptions(payload), output)
-    return PreparedOptimizerSpec(output.getvalue().decode("utf-8"), original_id_by_anonymized_id, len(items))
+    return PreparedOptimizerSpec(
+        output.getvalue().decode("utf-8"), original_id_by_anonymized_id, len(items), person_id_columns
+    )

@@ -1830,7 +1830,7 @@ describe('useScheduleSpec', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('allows updateExportFormatting to clear formatting with undefined', async () => {
+  it('restores the formatting defaults on omission and clears them with an empty list', async () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
     act(() => {
@@ -1852,8 +1852,15 @@ describe('useScheduleSpec', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.exportData.formatting).toBeUndefined();
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.effectiveExportData.formatting).toEqual([{ type: 'defaults' }]);
     });
+
+    act(() => {
+      result.current.updateExportFormatting([]);
+    });
+    expect(result.current.exportData.formatting).toEqual([]);
+    expect(result.current.effectiveExportData.formatting).toEqual([]);
   });
 
   it('keeps display value cell rules through YAML round trips and rejects mixed targets', () => {
@@ -1941,7 +1948,7 @@ describe('useScheduleSpec', () => {
     });
 
     for (const [columns, message] of [
-      [[{ type: 'history' }], 'must contain a person ID column'],
+      [[{ type: 'defaults' }, { type: 'defaults' }], 'allows one Defaults entry'],
       [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'only one freeze entry'],
       [[{ type: 'person id' }, { type: 'freeze', header: 'F' }], 'Invalid leading column'],
       [[{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
@@ -1952,6 +1959,24 @@ describe('useScheduleSpec', () => {
       expect(() => result.current.loadFromYaml({ export: { leadingColumns: columns } })).toThrow(message);
     }
     expect(result.current.exportData?.leadingColumns?.[0]).toEqual({ type: 'person id', header: '人員' });
+  });
+
+  it('round-trips both ordered Defaults lists and keeps them when shift types change', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const leadingColumns = [{ type: 'defaults' }, { type: 'freeze' }];
+    const shiftDisplay = [{ type: 'defaults' }, { shiftTypes: ['D'], displayValue: 'Day' }];
+    act(() => result.current.loadFromYaml({ shiftTypes: { items: [{ id: 'D' }] }, export: { leadingColumns, shiftDisplay } }));
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toMatchObject({ leadingColumns, shiftDisplay });
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'Day'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }, { shiftTypes: ['Day'], displayValue: 'Day' }]);
+    act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }]);
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, leadingColumns: [] }));
+    expect(result.current.exportData?.leadingColumns).toEqual([]);
+    expect(() => result.current.loadFromYaml({ export: { shiftDisplay: [{ type: 'defaults' }, { type: 'defaults' }] } }))
+      .toThrow('allows one Defaults entry');
   });
 
   it('duplicates shift display rules and leading columns except the freeze entry under the original', () => {

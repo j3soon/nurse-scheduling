@@ -53,20 +53,24 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.getByRole('checkbox', { name: 'D', exact: true }).check();
   await page.getByTitle('Enter background color in hex').fill('#00ff00');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const defaults = page.locator('[draggable="true"]').first();
-  const custom = page.locator('[draggable="true"]').filter({ hasText: 'Background: #00ff00' });
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
+  const cards = styleRules.locator('[draggable="true"]');
+  const defaults = cards.first();
+  const custom = cards.filter({ hasText: 'Background: #00ff00' });
   await expect(custom).toBeVisible();
   await custom.scrollIntoViewIfNeeded();
   const targetY = await custom.evaluate(card => card.getBoundingClientRect().height * 0.75);
   await defaults.dragTo(custom, { targetPosition: { x: 30, y: targetY } });
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Background: #00ff00');
+  await expect(cards.first()).toContainText('Background: #00ff00');
 
   await custom.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByPlaceholder('Optional note for this export rule').fill('Draft after reorder');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Defaults');
+  await expect(cards.first()).toContainText('Defaults');
   await page.keyboard.press('Enter');
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Defaults');
+  await expect(cards.first()).toContainText('Defaults');
   const update = page.getByRole('button', { name: 'Update', exact: true });
   await expect(update).toBeDisabled();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('The export layout changed while you were editing.');

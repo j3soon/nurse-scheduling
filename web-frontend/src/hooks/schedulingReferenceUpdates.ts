@@ -322,8 +322,8 @@ export const applyExportLayoutForIdDeletion = (
       ...state.export,
       shiftDisplay: dataType === DataType.SHIFT_TYPES
         ? state.export.shiftDisplay
-          ?.map(rule => ({ ...rule, shiftTypes: filterIds(rule.shiftTypes) }))
-          .filter(rule => rule.shiftTypes.length > 0)
+          ?.map(rule => 'type' in rule ? rule : { ...rule, shiftTypes: filterIds(rule.shiftTypes) })
+          .filter(rule => 'type' in rule || rule.shiftTypes.length > 0)
         : state.export.shiftDisplay,
       leadingColumns: dataType === DataType.PEOPLE
         ? mapPeopleDisplayRules(state.export.leadingColumns, rule => {
@@ -405,7 +405,7 @@ export const applyExportLayoutForIdChange = (
     export: {
       ...state.export,
       shiftDisplay: dataType === DataType.SHIFT_TYPES
-        ? state.export.shiftDisplay?.map(rule => ({ ...rule, shiftTypes: renameIds(rule.shiftTypes) }))
+        ? state.export.shiftDisplay?.map(rule => 'type' in rule ? rule : { ...rule, shiftTypes: renameIds(rule.shiftTypes) })
         : state.export.shiftDisplay,
       leadingColumns: dataType === DataType.PEOPLE
         ? mapPeopleDisplayRules(state.export.leadingColumns, rule => ({ ...rule, people: renameIds(rule.people) }))

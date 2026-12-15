@@ -47,7 +47,10 @@ test('export formatting delete can be undone and redone', async ({ page }) => {
   });
 
   await page.goto('/export-layout');
-  const cards = page.locator('[draggable="true"]');
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
+  const cards = styleRules.locator('[draggable="true"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText('People: P1');
   await expect(cards.nth(1)).toContainText('Shift Types: D');

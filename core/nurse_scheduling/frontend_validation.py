@@ -167,6 +167,8 @@ class _FrontendScheduleSpec(ScheduleSpec):
                 strings(preference.shiftTypes, f"{path}.shiftTypes")
 
         for rule_index, rule in enumerate(self.export.shiftDisplay or []):
+            if isinstance(rule, ExportDefaults):
+                continue
             strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
         for column_index, column in enumerate(self.export.leadingColumns or []):
             for rule_index, rule in enumerate(getattr(column, "peopleDisplay", [])):
