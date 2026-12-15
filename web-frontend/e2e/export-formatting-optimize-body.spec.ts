@@ -56,6 +56,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   const defaults = page.locator('[draggable="true"]').first();
   const custom = page.locator('[draggable="true"]').filter({ hasText: 'Background: #00ff00' });
   await expect(custom).toBeVisible();
+  await custom.scrollIntoViewIfNeeded();
   const targetY = await custom.evaluate(card => card.getBoundingClientRect().height * 0.75);
   await defaults.dragTo(custom, { targetPosition: { x: 30, y: targetY } });
   await expect(page.locator('[draggable="true"]').first()).toContainText('Background: #00ff00');

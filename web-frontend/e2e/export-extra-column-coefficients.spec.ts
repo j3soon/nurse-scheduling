@@ -74,4 +74,10 @@ test('extra column coefficients persist through Save and Load YAML and page navi
   await expect(dayWeight).toHaveValue('');
   await expect(nightWeight).toHaveValue('3');
   await expect(choices.getByRole('button', { name: 'Blank', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  const resetButtons = page.getByRole('button', { name: /^Reset / });
+  await expect(resetButtons).toHaveCount(1);
+  await page.getByRole('button', { name: 'Reset Extra Columns', exact: true }).click();
+  await expect(resetButtons).toHaveCount(0);
 });

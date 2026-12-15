@@ -87,4 +87,8 @@ describe('usesOnlyExportDefaults', () => {
     expect(usesOnlyExportDefaults(defaultExportConfig)).toBe(true);
     expect(usesOnlyExportDefaults({ ...defaultExportConfig, shiftDisplay: [] })).toBe(false);
   });
+
+  it('treats a missing count list in an explicit layout as a change from the defaults', () => {
+    expect(usesOnlyExportDefaults({ ...defaultExportConfig, extraRows: undefined })).toBe(false);
+  });
 });

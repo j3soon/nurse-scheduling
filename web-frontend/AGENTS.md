@@ -57,8 +57,9 @@ preparation and download errors on the chat page. Test both failure paths in
 Chrome and Firefox. Keep large archives out of browser Blobs. Retain the frame
 until the next export, conversation reset, or page unmount.
 
-For row reorder tests, drop inside the intended half of the target row. Its
-midpoint separates insertion before and after, so center drops are ambiguous.
+For row reorder tests, scroll both rows into view before dragging. Scrolling
+mid-drag can cancel the drop. Drop inside the intended half of the target row.
+Its midpoint separates insertion before and after.
 
 For clipboard transformations, test a real browser paste and native text undo.
 Preserve table cell separators and preformatted indentation. Use the clipboard's
@@ -355,7 +356,7 @@ To test specific source files from the repository root, run:
 - Reorder list items by dragging with a mouse. Show move buttons only for coarse
   pointers, as `DraggableCardList` and `DataTable` do.
 - Show an add or edit form above the data management panels of a page, such as
-  **Reset Data** or **Clear Data**.
+  **Clear Data**.
 - In an empty list, describe what the empty list does in the result, such as
   the workbook, instead of telling the user which button to select.
 

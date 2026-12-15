@@ -28,6 +28,7 @@ import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
   DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, getShiftDisplayValues, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue,
+  usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
 import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
@@ -242,11 +243,6 @@ export default function ExportFormattingPage() {
   const editingTargetChanged = editingTarget !== null
     && entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule;
 
-  const resetExportLayout = () => {
-    dismissEditingDraft();
-    updateExportConfig(undefined);
-  };
-
   const dismissEditingDraft = () => {
     if (isFormVisible) {
       handleCancel();
@@ -325,26 +321,25 @@ export default function ExportFormattingPage() {
     </button>
   );
 
-  // Replace one section with its defaults, such as one Defaults entry or the default leading columns.
-  const resetSection = (defaults: Partial<ExportConfig>) => {
-    dismissEditingDraft();
-    updateExportConfig({ ...effectiveExportData, ...defaults });
-  };
-
   const sectionDefaults = {
     leadingColumns: { leadingColumns: undefined },
     shiftDisplay: { shiftDisplay: undefined },
     formatting: { formatting: [defaultExportEntry] },
     extraColumns: { extraColumns: [defaultExportEntry] },
     extraRows: { extraRows: [defaultExportEntry] },
-  } satisfies Record<string, Partial<ExportConfig>>;
+  } satisfies Record<keyof ExportConfig, Partial<ExportConfig>>;
 
-  const renderReset = (title: string, defaults: Partial<ExportConfig>) => (
+  const resetSection = (section: keyof ExportConfig) => {
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, ...sectionDefaults[section] });
+  };
+
+  const renderReset = (title: string, section: keyof ExportConfig) => usesExportSectionDefaults(effectiveExportData, section) ? null : (
     <button
       type="button"
       aria-label={t("Reset {value0}", { value0: title })}
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-900 sm:min-h-0"
-      onClick={() => resetSection(defaults)}
+      onClick={() => resetSection(section)}
     >
       <FiRefreshCw aria-hidden="true" />
       {t("Reset")}
@@ -1850,45 +1845,13 @@ export default function ExportFormattingPage() {
         </div>
       )}
 
-      <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-800">{t("Reset Data")}</h3>
-        </div>
-        <div className="px-4 py-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <button
-              onClick={resetExportLayout}
-              className="px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Replace all export layout entries with Defaults")}
-            >
-              <FiRefreshCw className="h-4 w-4" />
-              {t("Reset to Defaults")}</button>
-            {([
-              [t("Leading Columns"), sectionDefaults.leadingColumns, 'text-amber-700 bg-amber-50 hover:bg-amber-100'],
-              [t("Shift Display Rules"), sectionDefaults.shiftDisplay, 'text-sky-700 bg-sky-50 hover:bg-sky-100'],
-              [t("Style Rules"), sectionDefaults.formatting, 'text-rose-700 bg-rose-50 hover:bg-rose-100'],
-              [t("Extra Columns"), sectionDefaults.extraColumns, 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100'],
-              [t("Extra Rows"), sectionDefaults.extraRows, 'text-purple-700 bg-purple-50 hover:bg-purple-100'],
-            ] as const).map(([title, defaults, colorClassName]) => (
-              <button
-                key={title}
-                onClick={() => resetSection(defaults)}
-                className={`px-4 py-2 text-sm font-medium ${colorClassName} rounded-md transition-colors flex items-center gap-2`}
-              >
-                <FiRefreshCw className="h-4 w-4" />
-                {t("Reset {value0}", { value0: title })}</button>
-            ))}
-          </div>
-        </div>
-      </div>
-
       <div className="space-y-6">
         <ExportLeadingColumnList
           columns={effectiveExportData.leadingColumns}
           headerAction={renderSectionActions(
             renderAddEntry('leading column', t("Leading Column")),
             null,
-            renderReset(t("Leading Columns"), sectionDefaults.leadingColumns),
+            renderReset(t("Leading Columns"), 'leadingColumns'),
           )}
           onEdit={handleStartEditLeadingColumn}
           onDuplicate={handleDuplicateLeadingColumn}
@@ -1899,7 +1862,7 @@ export default function ExportFormattingPage() {
           headerAction={renderSectionActions(
             renderAddEntry('shift display', t("Shift Display")),
             null,
-            renderReset(t("Shift Display Rules"), sectionDefaults.shiftDisplay),
+            renderReset(t("Shift Display Rules"), 'shiftDisplay'),
           )}
           items={shiftDisplayItems}
           emptyMessage={t("Without a matching rule, each shift shows its shift ID, and a day off shows OFF.")}
@@ -1941,7 +1904,7 @@ export default function ExportFormattingPage() {
           headerAction={renderSectionActions(
             renderAddEntry('style', t("Style")),
             renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules])),
-            renderReset(t("Style Rules"), sectionDefaults.formatting),
+            renderReset(t("Style Rules"), 'formatting'),
           )}
           isEditable={rule => rule.type !== 'defaults'}
           emptyMessage={t("Cells use the base workbook style when no style rule applies.")}
@@ -1960,7 +1923,7 @@ export default function ExportFormattingPage() {
           headerAction={renderSectionActions(
             renderAddEntry('extra column', t("Extra Column")),
             renderAddDefaults(extraColumns, () => updateExportExtraColumns([defaultExportEntry, ...extraColumns])),
-            renderReset(t("Extra Columns"), sectionDefaults.extraColumns),
+            renderReset(t("Extra Columns"), 'extraColumns'),
           )}
           isEditable={rule => rule.type !== 'defaults'}
           emptyMessage={t("The workbook shows no extra columns after the dates.")}
@@ -1979,7 +1942,7 @@ export default function ExportFormattingPage() {
           headerAction={renderSectionActions(
             renderAddEntry('extra row', t("Extra Row")),
             renderAddDefaults(extraRows, () => updateExportExtraRows([defaultExportEntry, ...extraRows])),
-            renderReset(t("Extra Rows"), sectionDefaults.extraRows),
+            renderReset(t("Extra Rows"), 'extraRows'),
           )}
           isEditable={rule => rule.type !== 'defaults'}
           emptyMessage={t("The workbook shows no extra rows below the Score and Status rows.")}

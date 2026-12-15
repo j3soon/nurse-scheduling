@@ -251,8 +251,13 @@ export const defaultExportConfig: ExportConfig = {
   extraRows: [defaultExportEntry],
 };
 
+export function usesExportSectionDefaults(config: ExportConfig, section: keyof ExportConfig) {
+  if (section === 'shiftDisplay' || section === 'leadingColumns') return !config[section];
+  const entries = config[section];
+  return entries?.length === 1 && entries[0].type === 'defaults';
+}
+
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && !config.shiftDisplay && !config.leadingColumns && (['formatting', 'extraColumns', 'extraRows'] as const).every(section =>
-    config[section]?.length === 1 && config[section][0].type === 'defaults'
-  );
+  return config && (['shiftDisplay', 'leadingColumns', 'formatting', 'extraColumns', 'extraRows'] as const)
+    .every(section => usesExportSectionDefaults(config, section));
 }

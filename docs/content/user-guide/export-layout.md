@@ -129,11 +129,9 @@ dates, or shift types change later. Remove **Defaults** to use only your own
 entries in that section. Select **Add Defaults** in the section header to
 restore it.
 
-Select **Reset** in a section header, or the matching button in the
-**Reset Data** panel, to replace all entries of that section with its defaults.
-Each section returns to one **Defaults** entry.
-**Reset to Defaults** resets every section. Select **Undo** to restore the
-replaced entries.
+Select **Reset** in a section header to replace that section's entries with its
+defaults. The button appears when the section differs from its defaults.
+Select **Undo** to restore the replaced entries.
 
 Renaming or deleting people, dates, or shifts updates references in custom
 entries. For example, an **Extra Column** can count one shift across `ALL`

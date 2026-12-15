@@ -22,6 +22,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExportLayoutPage from '@/app/export-layout/page';
+import { defaultExportConfig } from '@/hooks/schedulingExportConfig';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { LOCALE_STORAGE_KEY } from '@/i18n/messages';
 import { ExportConfig } from '@/types/scheduling';
@@ -103,17 +104,14 @@ describe('ExportLayoutPage extra column coefficients', () => {
   });
 
   it('shows Defaults as a single entry without edit or duplicate actions', () => {
-    renderExportLayoutPage({
-      formatting: [{ type: 'defaults' }],
-      extraColumns: [{ type: 'defaults' }],
-      extraRows: [{ type: 'defaults' }],
-    });
+    renderExportLayoutPage(defaultExportConfig);
 
     // Leading Columns and Shift Display Rules without listed entries also show a Defaults entry, which cannot be deleted.
     expect(screen.getAllByRole('heading', { name: 'Defaults', exact: true })).toHaveLength(5);
     expect(screen.queryByRole('button', { name: 'Edit', exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Delete', exact: true })).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /^Reset / })).not.toBeInTheDocument();
   });
 
   it('previews each Defaults entry and expands it into editable entries', async () => {
@@ -470,7 +468,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
-  it('resets the layout or one section from the Reset Data panel without a confirm box', async () => {
+  it('resets each section from its header without a confirm box', async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, 'confirm');
     const exportData: ExportConfig = {
@@ -479,22 +477,18 @@ describe('ExportLayoutPage extra column coefficients', () => {
       formatting: [], extraColumns: [], extraRows: [],
     };
     renderExportLayoutPage(exportData);
-    const panel = within(screen.getByRole('heading', { name: 'Reset Data' }).parentElement!.parentElement!);
-    expect(screen.queryByRole('button', { name: 'Clear All' })).not.toBeInTheDocument();
-
     // Undo restores the replaced entries, so the buttons apply at once.
-    for (const [name, defaults] of [
-      ['Reset Leading Columns', { leadingColumns: undefined }],
-      ['Reset Shift Display Rules', { shiftDisplay: undefined }],
-      ['Reset Style Rules', { formatting: [{ type: 'defaults' }] }],
-      ['Reset Extra Columns', { extraColumns: [{ type: 'defaults' }] }],
-      ['Reset Extra Rows', { extraRows: [{ type: 'defaults' }] }],
+    for (const [section, defaults] of [
+      ['Leading Columns', { leadingColumns: undefined }],
+      ['Shift Display Rules', { shiftDisplay: undefined }],
+      ['Style Rules', { formatting: [{ type: 'defaults' }] }],
+      ['Extra Columns', { extraColumns: [{ type: 'defaults' }] }],
+      ['Extra Rows', { extraRows: [{ type: 'defaults' }] }],
     ] as const) {
-      await user.click(panel.getByRole('button', { name }));
+      const header = within(screen.getByRole('heading', { name: section, exact: true }).parentElement!);
+      await user.click(header.getByRole('button', { name: `Reset ${section}`, exact: true }));
       expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, ...defaults });
     }
-    await user.click(panel.getByRole('button', { name: 'Reset to Defaults' }));
-    expect(updateExportConfig).toHaveBeenLastCalledWith(undefined);
     expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
   });
@@ -517,43 +511,42 @@ describe('ExportLayoutPage extra column coefficients', () => {
     confirmSpy.mockRestore();
   });
 
-  it('offers Reset in every section header and describes empty sections', async () => {
+  it('offers Reset only in sections that differ from the defaults, including empty sections', async () => {
     const user = userEvent.setup();
     const exportData: ExportConfig = {
-      formatting: [], extraColumns: [], extraRows: [], shiftDisplay: [],
+      formatting: [], extraColumns: [], shiftDisplay: [],
+      extraRows: [{ type: 'defaults' }],
     };
     renderExportLayoutPage(exportData);
-    const resetButtons = screen.getAllByText('Reset', { selector: 'button' });
+    const resetButtons = screen.getAllByRole('button', { name: /^Reset / });
     expect(resetButtons.map(button => button.getAttribute('aria-label'))).toEqual([
-      'Reset Leading Columns',
       'Reset Shift Display Rules',
       'Reset Style Rules',
       'Reset Extra Columns',
-      'Reset Extra Rows',
     ]);
-    expect(screen.getAllByRole('button', { name: 'Add Defaults' })).toHaveLength(3);
+    expect(screen.queryByRole('heading', { name: 'Reset Data' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Add Defaults' })).toHaveLength(2);
     for (const message of [
       'Without a matching rule, each shift shows its shift ID, and a day off shows OFF.',
       'Cells use the base workbook style when no style rule applies.',
       'The workbook shows no extra columns after the dates.',
-      'The workbook shows no extra rows below the Score and Status rows.',
     ]) {
       expect(screen.getByText(message)).toBeInTheDocument();
     }
 
-    await user.click(resetButtons[2]);
-    expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, formatting: [{ type: 'defaults' }] });
     await user.click(resetButtons[1]);
+    expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, formatting: [{ type: 'defaults' }] });
+    await user.click(resetButtons[0]);
     expect(updateExportConfig).toHaveBeenLastCalledWith({ ...exportData, shiftDisplay: undefined });
   });
 
-  it('shows the export rule form above the Reset Data panel', async () => {
+  it('shows the export rule form above the layout sections', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     const form = screen.getByRole('heading', { name: 'Add Export Rule' });
-    const panel = screen.getByRole('heading', { name: 'Reset Data' });
-    expect(form.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const leadingColumns = screen.getByRole('heading', { name: 'Leading Columns' });
+    expect(form.compareDocumentPosition(leadingColumns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('saves descriptions of shift display rules, leading columns and people display rules', async () => {
