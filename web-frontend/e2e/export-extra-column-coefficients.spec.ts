@@ -34,15 +34,28 @@ test('extra column coefficients persist through Save and Load YAML and page navi
       groups: [],
     },
     preferences: [{ type: 'at most one shift per day' }],
-    export: { formatting: [], extraColumns: [], extraRows: [] },
   });
 
   await page.goto('/export-layout');
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').first().selectOption('extra column');
   await page.getByPlaceholder('OFF (Weekend)').fill('Weighted shifts');
-  await page.getByRole('textbox', { name: 'Display Values *', exact: true }).fill('D\nN');
-  await page.getByRole('spinbutton', { name: 'N' }).fill('3');
+  const choices = page.getByRole('group', { name: 'Available display values' });
+  await choices.getByRole('button', { name: 'D', exact: true }).click();
+  await choices.getByRole('button', { name: 'N', exact: true }).click();
+  await choices.getByRole('button', { name: 'Blank', exact: true }).click();
+  const weights = page.getByRole('group', { name: 'Count weights' });
+  const dayWeight = weights.getByRole('spinbutton', { name: 'D', exact: true });
+  const nightWeight = weights.getByRole('spinbutton', { name: 'N', exact: true });
+  const blankWeight = weights.getByRole('spinbutton', { name: 'Blank cell', exact: true });
+  expect((await nightWeight.boundingBox())!.y).toBe((await dayWeight.boundingBox())!.y);
+  expect((await blankWeight.boundingBox())!.y).toBe((await dayWeight.boundingBox())!.y);
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect((await nightWeight.boundingBox())!.y).toBe((await dayWeight.boundingBox())!.y);
+  expect((await blankWeight.boundingBox())!.y).toBeGreaterThan((await dayWeight.boundingBox())!.y);
+  await page.setViewportSize(desktop);
+  await nightWeight.fill('3');
   await page.getByRole('checkbox', { name: '01', exact: true }).check();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 
@@ -58,6 +71,7 @@ test('extra column coefficients persist through Save and Load YAML and page navi
     'xpath=ancestor::div[contains(@class, "px-4 py-2")][1]'
   );
   await extraColumnCard.getByRole('button', { name: 'Edit' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'D' })).toHaveValue('');
-  await expect(page.getByRole('spinbutton', { name: 'N' })).toHaveValue('3');
+  await expect(dayWeight).toHaveValue('');
+  await expect(nightWeight).toHaveValue('3');
+  await expect(choices.getByRole('button', { name: 'Blank', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

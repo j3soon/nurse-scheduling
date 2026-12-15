@@ -542,6 +542,7 @@ export default function ExportFormattingPage() {
 
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
   const possibleCountValues = new Set(countMapping.labels.values());
+  const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
   const countWarnings = [...extraColumns, ...extraRows].flatMap(rule => {
     if (rule.type === 'defaults') return [];
     const { values, needsReview } = getCountTargets(rule, countMapping);
@@ -1001,7 +1002,7 @@ export default function ExportFormattingPage() {
 
   const displayCountTarget = (nextErrors: ExportLayoutErrors) => {
     if (!draftCountValues.length) {
-      nextErrors.countDisplayValues = t("Enter a display value or select Blank cell.");
+      nextErrors.countDisplayValues = t("Enter a display value or select Blank.");
     } else if (!draftCountValues.every(isCountDisplayValue)) {
       nextErrors.countDisplayValues = t("Enter a single-line display value, or leave it empty for a blank cell.");
     }
@@ -1263,6 +1264,39 @@ export default function ExportFormattingPage() {
     }));
   };
 
+  const renderDisplayValueButtons = (
+    values: string[],
+    text: string,
+    onChange: (text: string) => void,
+    blank?: { selected: boolean; onToggle: () => void },
+  ) => {
+    const choices = blank ? [...values, ''] : values;
+    if (!choices.length) return null;
+    const lines = text.split(/\r?\n/);
+    return (
+      <div role="group" aria-label={t("Available display values")} className="mb-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+        {choices.map(value => {
+          const isBlank = value === '';
+          const selected = isBlank ? blank?.selected : lines.includes(value);
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={selected}
+              title={isBlank ? t("Blank cell") : value}
+              onClick={isBlank ? blank?.onToggle : () => onChange(selected
+                ? lines.filter(line => line !== value).join('\n')
+                : `${text}${text && !text.endsWith('\n') ? '\n' : ''}${value}`)}
+              className="min-h-11 max-w-full truncate whitespace-pre rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-100 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-800 sm:min-h-8"
+            >
+              {isBlank ? t("Blank") : value}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderStyleTargetRows = () => (
     <div className="space-y-6">
       {styleUsesPeople(draft.type) && renderCheckboxes(
@@ -1312,6 +1346,14 @@ export default function ExportFormattingPage() {
           <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-display-values">
             {t("Display Values *")}
           </label>
+          {renderDisplayValueButtons(
+            displayValueChoices.filter(value => [...value].length <= 255),
+            draft.displayValuesText,
+            (text) => {
+              clearError('displayValues');
+              setDraft(prev => ({ ...prev, displayValuesText: text }));
+            }
+          )}
           <textarea
             id="cell-rule-display-values"
             rows={3}
@@ -1703,6 +1745,21 @@ export default function ExportFormattingPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-display-values">
                       {t("Display Values *")}
                     </label>
+                    {renderDisplayValueButtons(
+                      displayValueChoices,
+                      draft.countDisplayValuesText,
+                      (text) => {
+                        clearError('countDisplayValues');
+                        setDraft(prev => ({ ...prev, countDisplayValuesText: text }));
+                      },
+                      {
+                        selected: draft.countBlank,
+                        onToggle: () => {
+                          clearError('countDisplayValues');
+                          setDraft(prev => ({ ...prev, countBlank: !prev.countBlank }));
+                        },
+                      },
+                    )}
                     <textarea
                       id="export-count-display-values"
                       rows={3}
@@ -1714,41 +1771,34 @@ export default function ExportFormattingPage() {
                       }}
                     />
                     <p className="mt-1 text-sm text-gray-600">{t("Enter one workbook label per line.")}</p>
-                    <label className="mt-2 flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={draft.countBlank}
-                        onChange={(e) => {
-                          clearError('countDisplayValues');
-                          setDraft(prev => ({ ...prev, countBlank: e.target.checked }));
-                        }}
-                      />
-                      {t("Blank cell")}
-                    </label>
                     {renderErrorMessages(errors.countDisplayValues)}
                   </div>
                   {draftCountValues.length > 0 && (
-                    <fieldset className="space-y-2">
-                      <legend className="text-sm font-medium text-gray-700">{t("Count weights")}</legend>
-                      {draftCountValues.map(value => (
-                        <label key={value} className="flex items-center gap-2 text-sm">
-                          <span className="whitespace-pre-wrap">{displayLabel(value)}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            placeholder="1"
-                            className="w-24 rounded-md border border-gray-300 px-2 py-1"
-                            value={draft.countWeights.get(value) ?? ''}
-                            onChange={(e) => {
-                              clearError('countWeights');
-                              setDraft(prev => ({
-                                ...prev, countWeights: new Map(prev.countWeights).set(value, e.target.value),
-                              }));
-                            }}
-                          />
-                        </label>
-                      ))}
+                    <fieldset className="min-w-0">
+                      <legend className="mb-2 text-sm font-medium text-gray-700">{t("Count weights")}</legend>
+                      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                        {draftCountValues.map(value => (
+                          <label key={value} className="block w-24 max-w-full">
+                            <span className="mb-1 block truncate whitespace-pre text-xs font-medium text-gray-600" title={displayLabel(value)}>
+                              {displayLabel(value)}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              placeholder="1"
+                              className="block w-full rounded-md border border-gray-300 px-2 py-1 text-sm"
+                              value={draft.countWeights.get(value) ?? ''}
+                              onChange={(e) => {
+                                clearError('countWeights');
+                                setDraft(prev => ({
+                                  ...prev, countWeights: new Map(prev.countWeights).set(value, e.target.value),
+                                }));
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
                       {renderErrorMessages(errors.countWeights)}
                     </fieldset>
                   )}

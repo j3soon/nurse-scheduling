@@ -86,12 +86,14 @@ Use `{shortShiftType}` to show `O` for `OFF` when no shift type or group uses
 
 ### Counts that update when you edit the workbook
 
-Add an **Extra Column** or **Extra Row** and enter one display value per line.
+Add an **Extra Column** or **Extra Row**. Select the labels to count or enter
+one display value per line. Selecting a label adds its line. Selecting it
+again removes that line.
 Choose the dates or people to include and turn on **Prettify XLSX**. Every
 total includes its value at export time and recalculates when you edit the
 workbook. Counts match whole cell values as exact text, including case. A displayed `D` counts
-once even if several shift types share that value. Use **Blank cell** to
-count empty cells and enter numeric-looking labels as text.
+once even if several shift types share that value. Select **Blank** to count
+empty cells. Enter numeric-looking labels as text.
 
 Each selected value has a weight of 1 unless you set another positive whole
 number. Export Layout warns when no shift can display any of the values in a

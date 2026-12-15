@@ -159,17 +159,63 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
   it('saves exact display values, a blank target and a non-default weight', async () => {
     const user = userEvent.setup();
-    renderExportLayoutPage();
+    renderExportLayoutPage({ shiftDisplay: [{ shiftTypes: ['WORK', 'OFF'], displayValue: '' }] });
     await startExtraColumn(user);
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('Enter a display value or select Blank cell.')).toBeVisible();
+    expect(screen.getByText('Enter a display value or select Blank.')).toBeVisible();
+    const choices = within(screen.getByRole('group', { name: 'Available display values' }));
+    expect(choices.getAllByRole('button')).toHaveLength(1);
     await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), '01\n D \n01');
-    await user.click(screen.getByRole('checkbox', { name: 'Blank cell' }));
+    await user.click(choices.getByRole('button', { name: 'Blank' }));
     await user.type(screen.getByRole('spinbutton', { name: '01' }), '3');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].extraColumns).toEqual([{
       type: 'count', header: 'Score', countDisplayValues: ['01', ' D ', ''],
       countDisplayValueCoefficients: [['01', 3]], countDates: ['2026-01-01'],
+    }]);
+  });
+
+  it('keeps count buttons in sync with exact label lines and deduplicates mapped shifts', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      shiftDisplay: [
+        { shiftTypes: ['WORK'], displayValue: 'Day' },
+        { shiftTypes: ['OFF'], displayValue: 'O' },
+      ],
+    });
+    await startExtraColumn(user);
+    const choices = within(screen.getByRole('group', { name: 'Available display values' }));
+    expect(choices.getAllByRole('button')).toHaveLength(3);
+    const day = choices.getByRole('button', { name: 'Day' });
+    const off = choices.getByRole('button', { name: 'O' });
+    const blank = choices.getByRole('button', { name: 'Blank' });
+    const input = screen.getByRole('textbox', { name: 'Display Values *' });
+
+    await user.click(day);
+    await user.click(off);
+    expect(input).toHaveValue('Day\nO');
+    expect(day).toHaveAttribute('aria-pressed', 'true');
+    expect(off).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.change(input, { target: { value: 'O\nDay\n Day \nDay' } });
+    await user.click(day);
+    expect(input).toHaveValue('O\n Day ');
+    expect(day).toHaveAttribute('aria-pressed', 'false');
+    expect(off).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(input, { target: { value: 'O\n Day \nDay' } });
+    expect(day).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(blank);
+    expect(blank).toHaveAttribute('aria-pressed', 'true');
+    expect(input).toHaveValue('O\n Day \nDay');
+    await user.click(blank);
+    expect(blank).toHaveAttribute('aria-pressed', 'false');
+    expect(input).toHaveValue('O\n Day \nDay');
+    await user.click(blank);
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].extraColumns).toEqual([{
+      type: 'count', header: 'Score', countDisplayValues: ['O', ' Day ', 'Day', ''],
+      countDates: ['2026-01-01'],
     }]);
   });
 
@@ -224,7 +270,10 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(screen.getByText('Enter at least one display value.')).toBeVisible();
     expect(screen.getByText('Select a background or font color')).toBeVisible();
-    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D{Enter}{Enter}O');
+    await user.click(within(screen.getByRole('group', { name: 'Available display values' })).getByRole('button', { name: 'D' }));
+    const input = screen.getByRole('textbox', { name: 'Display Values *' });
+    expect(input).toHaveValue('D');
+    await user.type(input, '{Enter}{Enter}O');
     await user.type(screen.getAllByPlaceholderText('#RRGGBB')[0], '#FEF9C3');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith({
