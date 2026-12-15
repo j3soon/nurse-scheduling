@@ -27,8 +27,9 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, isShiftDisplayRuleValue, isShiftDisplayValue,
+  DEFAULT_SHIFT_DISPLAY, defaultExportEntry, getBlankShiftTypeIds, getShiftDisplayValues, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue,
 } from '@/hooks/schedulingExportConfig';
+import { getCountTargets } from '@/compat/exportCounts';
 import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
@@ -40,11 +41,9 @@ import {
   ExportFormattingType,
   ExportLeadingColumn,
   ExportRequestShape,
-  ExportShiftDisplayRule,
-  ShiftCountTypeCoefficient
+  ExportShiftDisplayRule
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
-import { CountShiftTypeCoefficientFields } from '@/components/CountShiftTypeCoefficientFields';
 import ToggleButton from '@/components/ToggleButton';
 import PageDocumentationLink from '@/components/PageDocumentationLink';
 import { DOCUMENTATION_URLS } from '@/constants/urls';
@@ -66,15 +65,9 @@ import { saveScrollPosition, restoreScrollPosition } from '@/utils/scrolling';
 import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
-import {
-  DraftShiftCountTypeCoefficient,
-  syncCoefficientPairs,
-  validateCoefficientPairs,
-} from '@/utils/countShiftTypeCoefficients';
-
 type RuleKind = 'leading column' | 'style' | 'extra column' | 'extra row' | 'shift display';
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
-type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countShiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
+type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
 
 interface DraftRule {
   description: string;
@@ -93,8 +86,9 @@ interface DraftRule {
   rightBorderColor: string;
   fontColor: string;
   header: string;
-  countShiftTypes: string[];
-  countShiftTypeCoefficients: DraftShiftCountTypeCoefficient[];
+  countDisplayValuesText: string;
+  countBlank: boolean;
+  countWeights: Map<string, string | number>;
   countDates: string[];
   countPeople: string[];
   requestShape: string[];
@@ -124,9 +118,8 @@ type ExportLayoutErrors = {
   shiftTypes?: string;
   displayValue?: string;
   displayValues?: string;
-  countShiftTypes?: string;
-  countShiftTypeCoefficients?: string;
-  countShiftTypeCoefficientsById?: Record<string, string>;
+  countDisplayValues?: string;
+  countWeights?: string;
   countDates?: string;
   countPeople?: string;
   requestShape?: string;
@@ -136,7 +129,7 @@ type ExportLayoutErrors = {
   leadingColumn?: LeadingColumnErrors;
 };
 
-type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'countShiftTypeCoefficientsById' | 'leadingColumn'>;
+type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'leadingColumn'>;
 
 interface SelectOption {
   id: string;
@@ -178,8 +171,9 @@ const createEmptyDraft = (): DraftRule => ({
   rightBorderColor: '',
   fontColor: '',
   header: '',
-  countShiftTypes: [],
-  countShiftTypeCoefficients: [],
+  countDisplayValuesText: '',
+  countBlank: false,
+  countWeights: new Map(),
   countDates: [],
   countPeople: [],
   requestShape: [],
@@ -464,6 +458,25 @@ export default function ExportFormattingPage() {
     </>
   );
 
+  const displayLabel = (value: string) => value === '' ? t("Blank cell") : value;
+  const renderCountTargetSummary = (rule: ExportExtraColumn | ExportExtraRow) => {
+    const { values, weights } = getCountTargets(rule, countMapping);
+    return (
+      <>
+        <div>
+          <span className="font-medium">{t("Display Values:")}</span>{' '}
+          <span className="whitespace-pre-wrap">{values.map(displayLabel).join(', ')}</span>
+        </div>
+        {weights.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Coefficients:")}</span>{' '}
+            {weights.map(([value, weight]) => `${displayLabel(value)} × ${weight}`).join(', ')}
+          </div>
+        )}
+      </>
+    );
+  };
+
   const renderExtraColumnContent = (rule: ExportExtraColumn) => (
     <>
       {rule.description && (
@@ -476,15 +489,7 @@ export default function ExportFormattingPage() {
         <div>
           <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
         </div>
-        <div>
-          <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-        </div>
-        {rule.countShiftTypeCoefficients && (
-          <div>
-            <span className="font-medium">{t("Coefficients:")}</span>{' '}
-            {rule.countShiftTypeCoefficients.map(([id, coefficient]) => `[${id}, ${coefficient}]`).join(', ')}
-          </div>
-        )}
+        {renderCountTargetSummary(rule)}
         <div>
           <span className="font-medium">{t("Count Dates:")}</span> {rule.countDates.join(', ')}
         </div>
@@ -509,9 +514,7 @@ export default function ExportFormattingPage() {
         <div>
           <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
         </div>
-        <div>
-          <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-        </div>
+        {renderCountTargetSummary(rule)}
         <div>
           <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
         </div>
@@ -537,7 +540,21 @@ export default function ExportFormattingPage() {
   // Without listed rules, one Defaults entry stands for the default rules.
   const shiftDisplayItems: (ExportShiftDisplayRule | ExportDefaults)[] = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
 
-  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, formattingRules);
+  const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
+  const possibleCountValues = new Set(countMapping.labels.values());
+  const countWarnings = [...extraColumns, ...extraRows].flatMap(rule => {
+    if (rule.type === 'defaults') return [];
+    const { values, needsReview } = getCountTargets(rule, countMapping);
+    if (values.length && values.every(value => !possibleCountValues.has(value))) {
+      return [t("{header} will export as 0 because no shift displays these values: {values}.", {
+        header: rule.header, values: values.map(displayLabel).join(', '),
+      })];
+    }
+    return needsReview
+      ? [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })]
+      : [];
+  });
+  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, formattingRules, effectiveExportData.shiftDisplay);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends { type: string },>(
@@ -667,17 +684,15 @@ export default function ExportFormattingPage() {
   const handleStartEditExtraColumn = (index: number) => {
     const rule = extraColumns[index];
     if (rule.type === 'defaults') return;
+    const { values, weights } = getCountTargets(rule, countMapping);
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
       kind: 'extra column',
       header: rule.header,
-      countShiftTypes: rule.countShiftTypes,
-      countShiftTypeCoefficients: syncCoefficientPairs(
-        rule.countShiftTypes,
-        rule.countShiftTypeCoefficients ?? [],
-        shiftTypeData
-      ),
+      countDisplayValuesText: values.filter(value => value !== '').join('\n'),
+      countBlank: values.includes(''),
+      countWeights: new Map(weights),
       countDates: rule.countDates,
       rightBorderColor: rule.rightBorderColor || '',
     });
@@ -691,12 +706,15 @@ export default function ExportFormattingPage() {
   const handleStartEditExtraRow = (index: number) => {
     const rule = extraRows[index];
     if (rule.type === 'defaults') return;
+    const { values, weights } = getCountTargets(rule, countMapping);
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
       kind: 'extra row',
       header: rule.header,
-      countShiftTypes: rule.countShiftTypes,
+      countDisplayValuesText: values.filter(value => value !== '').join('\n'),
+      countBlank: values.includes(''),
+      countWeights: new Map(weights),
       countPeople: rule.countPeople,
       bottomBorderColor: rule.bottomBorderColor || '',
     });
@@ -976,6 +994,31 @@ export default function ExportFormattingPage() {
     return true;
   };
 
+  const draftCountValues = [...new Set([
+    ...parseDisplayValues(draft.countDisplayValuesText),
+    ...(draft.countBlank ? [''] : []),
+  ])];
+
+  const displayCountTarget = (nextErrors: ExportLayoutErrors) => {
+    if (!draftCountValues.length) {
+      nextErrors.countDisplayValues = t("Enter a display value or select Blank cell.");
+    } else if (!draftCountValues.every(isCountDisplayValue)) {
+      nextErrors.countDisplayValues = t("Enter a single-line display value, or leave it empty for a blank cell.");
+    }
+    const weights: [string, number][] = [];
+    for (const value of draftCountValues) {
+      const input = draft.countWeights.get(value);
+      if (input === '' || input === undefined) continue;
+      const weight = Number(input);
+      if (!Number.isSafeInteger(weight) || weight < 1) {
+        nextErrors.countWeights = t("Enter positive whole-number weights.");
+      } else if (weight !== 1) {
+        weights.push([value, weight]);
+      }
+    }
+    return { countDisplayValues: draftCountValues, ...(weights.length ? { countDisplayValueCoefficients: weights } : {}) };
+  };
+
   const saveExtraColumn = () => {
     const header = draft.header.trim();
     const description = draft.description.trim();
@@ -987,17 +1030,6 @@ export default function ExportFormattingPage() {
     const rightBorderColorError = validateColor(rightBorderColor, t("Right Border Color"));
     if (rightBorderColorError) {
       nextErrors.rightBorderColor = rightBorderColorError;
-    }
-    if (draft.countShiftTypes.length === 0) {
-      nextErrors.countShiftTypes = t("Select at least one shift type to count");
-    } else {
-      const countShiftTypeError = getSelectedOptionsError(
-        t("shift type"),
-        draft.countShiftTypes,
-        shiftTypeOptions,
-        t("Selected shift types are invalid for this extra column")
-      );
-      if (countShiftTypeError) nextErrors.countShiftTypes = countShiftTypeError;
     }
     if (draft.countDates.length === 0) {
       nextErrors.countDates = t("Select at least one date target to count over");
@@ -1011,23 +1043,7 @@ export default function ExportFormattingPage() {
       if (countDatesError) nextErrors.countDates = countDatesError;
     }
 
-    let countShiftTypeCoefficients: ShiftCountTypeCoefficient[] = [];
-    if (!nextErrors.countShiftTypes) {
-      const coefficientValidation = validateCoefficientPairs(
-        draft.countShiftTypes,
-        draft.countShiftTypeCoefficients,
-        shiftTypeData
-      );
-      countShiftTypeCoefficients = coefficientValidation.coefficients;
-      if (Object.keys(coefficientValidation.errorsById).length > 0) {
-        nextErrors.countShiftTypeCoefficients = Object.values(coefficientValidation.errorsById).join('\n');
-        nextErrors.countShiftTypeCoefficientsById = coefficientValidation.errorsById;
-      } else if (coefficientValidation.overlapError) {
-        nextErrors.countShiftTypeCoefficients = coefficientValidation.overlapError;
-        nextErrors.countShiftTypeCoefficientsById = {};
-      }
-    }
-
+    const displayTarget = displayCountTarget(nextErrors);
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
       return false;
@@ -1037,8 +1053,7 @@ export default function ExportFormattingPage() {
       ...(description ? { description } : {}),
       type: 'count',
       header,
-      countShiftTypes: draft.countShiftTypes,
-      ...(countShiftTypeCoefficients.length > 0 ? { countShiftTypeCoefficients } : {}),
+      ...displayTarget,
       countDates: draft.countDates,
       ...(rightBorderColor ? { rightBorderColor } : {})
     };
@@ -1060,17 +1075,6 @@ export default function ExportFormattingPage() {
     if (bottomBorderColorError) {
       nextErrors.bottomBorderColor = bottomBorderColorError;
     }
-    if (draft.countShiftTypes.length === 0) {
-      nextErrors.countShiftTypes = t("Select at least one shift type to count");
-    } else {
-      const countShiftTypeError = getSelectedOptionsError(
-        t("shift type"),
-        draft.countShiftTypes,
-        shiftTypeOptions,
-        t("Selected shift types are invalid for this extra row")
-      );
-      if (countShiftTypeError) nextErrors.countShiftTypes = countShiftTypeError;
-    }
     if (draft.countPeople.length === 0) {
       nextErrors.countPeople = t("Select at least one people target to count over");
     } else {
@@ -1083,6 +1087,7 @@ export default function ExportFormattingPage() {
       if (countPeopleError) nextErrors.countPeople = countPeopleError;
     }
 
+    const displayTarget = displayCountTarget(nextErrors);
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
       return false;
@@ -1092,7 +1097,7 @@ export default function ExportFormattingPage() {
       ...(description ? { description } : {}),
       type: 'count',
       header,
-      countShiftTypes: draft.countShiftTypes,
+      ...displayTarget,
       countPeople: draft.countPeople,
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
@@ -1250,65 +1255,12 @@ export default function ExportFormattingPage() {
 
   const toggleDraftArrayField = (field: DraftArrayField, id: string) => {
     clearError(field);
-    if (field === 'countShiftTypes') {
-      setErrors(prev => ({
-        ...prev,
-        countShiftTypeCoefficients: '',
-        countShiftTypeCoefficientsById: {},
-      }));
-    }
     setDraft(prev => ({
       ...prev,
       [field]: prev[field].includes(id)
         ? prev[field].filter(targetId => targetId !== id)
         : [...prev[field], id],
-      ...(field === 'countShiftTypes' ? {
-        countShiftTypeCoefficients: syncCoefficientPairs(
-          prev.countShiftTypes.includes(id)
-            ? prev.countShiftTypes.filter(targetId => targetId !== id)
-            : [...prev.countShiftTypes, id],
-          prev.countShiftTypeCoefficients,
-          shiftTypeData
-        )
-      } : {})
     }));
-  };
-
-  const setCoefficientPairs = (coefficients: DraftShiftCountTypeCoefficient[]) => {
-    setDraft(prev => ({ ...prev, countShiftTypeCoefficients: coefficients }));
-  };
-
-  const clearCoefficientError = (shiftTypeId: string) => {
-    setErrors(prev => {
-      const nextCoefficientErrors = { ...prev.countShiftTypeCoefficientsById };
-      delete nextCoefficientErrors[shiftTypeId];
-
-      return {
-        ...prev,
-        countShiftTypeCoefficients: Object.values(nextCoefficientErrors).join('\n'),
-        countShiftTypeCoefficientsById: nextCoefficientErrors,
-      };
-    });
-  };
-
-  const renderExtraColumnCoefficientFields = () => {
-    if (draft.kind !== 'extra column') {
-      return null;
-    }
-
-    return (
-      <CountShiftTypeCoefficientFields
-        selectedShiftTypeIds={draft.countShiftTypes}
-        coefficients={draft.countShiftTypeCoefficients}
-        shiftTypeEntries={[...shiftTypeData.items, ...shiftTypeData.groups]}
-        shiftTypeData={shiftTypeData}
-        errorsById={errors.countShiftTypeCoefficientsById}
-        onChange={(coefficients, changedShiftTypeId) => {
-          clearCoefficientError(changedShiftTypeId);
-          setCoefficientPairs(coefficients);
-        }}
-      />
-    );
   };
 
   const renderStyleTargetRows = () => (
@@ -1515,6 +1467,17 @@ export default function ExportFormattingPage() {
         />
       </div>
 
+      {countWarnings.length > 0 && (
+        <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <FiAlertCircle className="h-4 w-4" />{t("Count warnings")}
+          </h2>
+          <ul className="mt-2 list-disc pl-5">
+            {countWarnings.map((message, index) => <li key={index}>{message}</li>)}
+          </ul>
+        </div>
+      )}
+
       {blankShiftTypeIds.length > 0 && (
         <div className="mb-6 bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm text-amber-900">
           <div className="flex items-center gap-2 font-semibold text-amber-950">
@@ -1569,8 +1532,9 @@ export default function ExportFormattingPage() {
                         people: [],
                         dates: [],
                         shiftTypes: [],
-                        countShiftTypes: [],
-                        countShiftTypeCoefficients: [],
+                        countDisplayValuesText: '',
+                        countBlank: false,
+                        countWeights: new Map(),
                         countDates: [],
                         countPeople: [],
                         leadingColumn: createLeadingColumnDraft(),
@@ -1735,27 +1699,58 @@ export default function ExportFormattingPage() {
                 </>
               ) : (
                 <div className="space-y-6">
-                  {renderCheckboxes(
-                    t("Count Shift Types *"),
-                    shiftTypeOptions,
-                    draft.countShiftTypes,
-                    (id) => toggleDraftArrayField('countShiftTypes', id),
-                    t("No shift types available. Please set up shift types in the"),
-                    '/shift-types',
-                    t("Shift Types"),
-                    false,
-                    errors.countShiftTypes
-                  )}
-                  {renderExtraColumnCoefficientFields()}
-                  {draft.kind === 'extra column' && errors.countShiftTypeCoefficients && (
-                    <div className="mt-2 space-y-1">
-                      {errors.countShiftTypeCoefficients.split('\n').map(error => (
-                        <p key={error} className="text-sm text-red-600 flex items-center gap-1">
-                          <FiAlertCircle className="h-4 w-4" />
-                          {error}
-                        </p>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-display-values">
+                      {t("Display Values *")}
+                    </label>
+                    <textarea
+                      id="export-count-display-values"
+                      rows={3}
+                      className={inputClassName(Boolean(errors.countDisplayValues))}
+                      value={draft.countDisplayValuesText}
+                      onChange={(e) => {
+                        clearError('countDisplayValues');
+                        setDraft(prev => ({ ...prev, countDisplayValuesText: e.target.value }));
+                      }}
+                    />
+                    <p className="mt-1 text-sm text-gray-600">{t("Enter one workbook label per line.")}</p>
+                    <label className="mt-2 flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={draft.countBlank}
+                        onChange={(e) => {
+                          clearError('countDisplayValues');
+                          setDraft(prev => ({ ...prev, countBlank: e.target.checked }));
+                        }}
+                      />
+                      {t("Blank cell")}
+                    </label>
+                    {renderErrorMessages(errors.countDisplayValues)}
+                  </div>
+                  {draftCountValues.length > 0 && (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium text-gray-700">{t("Count weights")}</legend>
+                      {draftCountValues.map(value => (
+                        <label key={value} className="flex items-center gap-2 text-sm">
+                          <span className="whitespace-pre-wrap">{displayLabel(value)}</span>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            placeholder="1"
+                            className="w-24 rounded-md border border-gray-300 px-2 py-1"
+                            value={draft.countWeights.get(value) ?? ''}
+                            onChange={(e) => {
+                              clearError('countWeights');
+                              setDraft(prev => ({
+                                ...prev, countWeights: new Map(prev.countWeights).set(value, e.target.value),
+                              }));
+                            }}
+                          />
+                        </label>
                       ))}
-                    </div>
+                      {renderErrorMessages(errors.countWeights)}
+                    </fieldset>
                   )}
                   {draft.kind === 'extra column'
                     ? renderCheckboxes(

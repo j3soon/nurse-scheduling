@@ -29,6 +29,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PrivateAttr, 
 from typing_extensions import Self
 
 from . import utils
+from .compat import resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import generate_export_defaults
 
@@ -227,24 +228,54 @@ ExportFormattingRule = Annotated[
 ]
 
 
-class ExportExtraColumn(BaseModel):
+class BaseExportCount(BaseModel):
     model_config = ConfigDict(extra="forbid")
     description: str | None = None
-    rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     type: Annotated[str, Field(pattern=r"^count$")]
     header: str
-    countShiftTypes: list[int | str]
+    countShiftTypes: list[int | str] | None = None
+    countDisplayValues: Annotated[list[str], Field(min_length=1)] | None = None
+    countDisplayValueCoefficients: list[tuple[str, Annotated[int, Field(ge=1)]]] | None = None
+    # Accepted on input from Schedule Specs saved before counts became live.
+    mode: Literal["live", "snapshot"] | None = Field(default=None, exclude=True)
+
+    @field_validator("countDisplayValues")
+    @classmethod
+    def validate_count_display_values(cls, values: list[str] | None) -> list[str] | None:
+        for value in values or ():
+            _validate_workbook_id(value)
+            if (value and not value.strip()) or "\n" in value or "\r" in value or len(value) > 32767:
+                raise ValueError("Use blank or single-line count display values of at most 32767 characters.")
+        return values
+
+    @model_validator(mode="after")
+    def validate_count_target(self) -> Self:
+        if (self.countShiftTypes is None) == (self.countDisplayValues is None):
+            raise ValueError("Export counts need either 'countShiftTypes' or 'countDisplayValues'")
+        if self.countDisplayValueCoefficients is not None:
+            selected = set(self.countDisplayValues or ())
+            seen = set()
+            for label, _ in self.countDisplayValueCoefficients:
+                if label not in selected or label in seen:
+                    raise ValueError("Display value coefficients must target distinct selected display values")
+                seen.add(label)
+        return self
+
+
+class ExportExtraColumn(BaseExportCount):
+    rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     countShiftTypeCoefficients: list[tuple[str, int]] | None = None
     countDates: list[int | str]
 
+    @model_validator(mode="after")
+    def validate_count_coefficients(self) -> Self:
+        if self.countDisplayValues is not None and self.countShiftTypeCoefficients is not None:
+            raise ValueError("'countShiftTypeCoefficients' needs 'countShiftTypes'")
+        return self
 
-class ExportExtraRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    description: str | None = None
+
+class ExportExtraRow(BaseExportCount):
     bottomBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
-    type: Annotated[str, Field(pattern=r"^count$")]
-    header: str
-    countShiftTypes: list[int | str]
     countPeople: list[int | str]
 
 
@@ -587,21 +618,20 @@ class CompiledExportFormattingRule:
 
 @dataclass(frozen=True)
 class CompiledExportExtraColumn:
-    """Resolved selectors and coefficients for one extra column."""
+    """Selected dates and weights for one count column."""
 
     rule: ExportExtraColumn
     dates: tuple[int, ...]
-    shift_types: tuple[int, ...]
-    coefficients: tuple[tuple[int, int], ...]
+    display_counts: tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
 class CompiledExportExtraRow:
-    """Resolved selectors for one extra row."""
+    """Selected people and weights for one count row."""
 
     rule: ExportExtraRow
     people: tuple[int, ...]
-    shift_types: tuple[int, ...]
+    display_counts: tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
@@ -1078,6 +1108,9 @@ def _compile_export(data, people_map, shift_map, date_map):
     shift_display = (
         default_shift_display if export.shiftDisplay is None else _compile_shift_display(export.shiftDisplay, shift_map)
     )
+    original_ids = {s: str(item.id) for s, item in enumerate(data.shiftTypes.items)}
+    original_ids[OFF_sid] = OFF
+    labels = {s: shift_display.get(s, shift_id) for s, shift_id in original_ids.items()}
     leading_columns = None
     if export.leadingColumns is not None:
         leading_columns = []
@@ -1106,6 +1139,9 @@ def _compile_export(data, people_map, shift_map, date_map):
                 [group.id for group in data.shiftTypes.groups],
                 {group.id for group in data.dates.groups},
                 date_header_fills=any(getattr(rule, "displayValues", None) for rule in export.formatting),
+                display_values_by_id={
+                    key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
+                },
             )
         )
     formatting = []
@@ -1143,28 +1179,33 @@ def _compile_export(data, people_map, shift_map, date_map):
                 )
         formatting.append(CompiledExportFormattingRule(rule, people, dates, shift_types))
 
-    extra_columns = []
-    for rule in _expand_export_entries(export.extraColumns, defaults.extraColumns):
-        shift_types = tuple(utils.parse_sids(rule.countShiftTypes, shift_map))
-        extra_columns.append(
-            CompiledExportExtraColumn(
-                rule=rule,
-                dates=tuple(utils.parse_dates(rule.countDates, date_map, data.dates.range)),
-                shift_types=shift_types,
-                coefficients=_compile_coefficients(
-                    rule.countShiftTypeCoefficients,
-                    set(shift_types),
-                    shift_map,
-                    "Export extra column coefficient",
-                    "countShiftTypes",
-                ),
-            )
+    def display_counts(rule: ExportExtraColumn | ExportExtraRow) -> tuple[tuple[str, int], ...]:
+        if rule.countDisplayValues is not None:
+            weights = dict(rule.countDisplayValueCoefficients or ())
+            return tuple((value, weights.get(value, 1)) for value in dict.fromkeys(rule.countDisplayValues))
+        selected = set(utils.parse_sids(rule.countShiftTypes or [], shift_map))
+        weights = _compile_coefficients(
+            getattr(rule, "countShiftTypeCoefficients", None),
+            selected,
+            shift_map,
+            "Export extra column coefficient",
+            "countShiftTypes",
         )
+        return resolve_legacy_export_count(dict(weights), labels, original_ids)
+
+    extra_columns = tuple(
+        CompiledExportExtraColumn(
+            rule=rule,
+            dates=tuple(utils.parse_dates(rule.countDates, date_map, data.dates.range)),
+            display_counts=display_counts(rule),
+        )
+        for rule in _expand_export_entries(export.extraColumns, defaults.extraColumns)
+    )
     extra_rows = tuple(
         CompiledExportExtraRow(
             rule=rule,
             people=tuple(utils.parse_pids(rule.countPeople, people_map)),
-            shift_types=tuple(utils.parse_sids(rule.countShiftTypes, shift_map)),
+            display_counts=display_counts(rule),
         )
         for rule in _expand_export_entries(export.extraRows, defaults.extraRows)
     )

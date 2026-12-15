@@ -41,8 +41,7 @@ test('extra column coefficients persist through Save and Load YAML and page navi
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').first().selectOption('extra column');
   await page.getByPlaceholder('OFF (Weekend)').fill('Weighted shifts');
-  await page.getByRole('checkbox', { name: 'D', exact: true }).check();
-  await page.getByRole('checkbox', { name: 'N', exact: true }).check();
+  await page.getByRole('textbox', { name: 'Display Values *', exact: true }).fill('D\nN');
   await page.getByRole('spinbutton', { name: 'N' }).fill('3');
   await page.getByRole('checkbox', { name: '01', exact: true }).check();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -50,7 +49,7 @@ test('extra column coefficients persist through Save and Load YAML and page navi
   await page.goto('/save-and-load');
   const yamlPreview = page.locator('pre');
   await expect(yamlPreview).toContainText('header: Weighted shifts');
-  await expect(yamlPreview).toContainText('countShiftTypeCoefficients');
+  await expect(yamlPreview).toContainText('countDisplayValueCoefficients');
   await expect(yamlPreview).toContainText('[N, 3]');
 
   await page.goto('/export-layout');

@@ -178,12 +178,14 @@ class _FrontendScheduleSpec(ScheduleSpec):
         for rule_index, rule in enumerate(self.export.extraColumns):
             if isinstance(rule, ExportDefaults):
                 continue
-            strings(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
+            if rule.countShiftTypes is not None:
+                strings(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
             strings(rule.countDates, f"export.extraColumns[{rule_index}].countDates")
         for rule_index, rule in enumerate(self.export.extraRows):
             if isinstance(rule, ExportDefaults):
                 continue
-            strings(rule.countShiftTypes, f"export.extraRows[{rule_index}].countShiftTypes")
+            if rule.countShiftTypes is not None:
+                strings(rule.countShiftTypes, f"export.extraRows[{rule_index}].countShiftTypes")
             strings(rule.countPeople, f"export.extraRows[{rule_index}].countPeople")
         if errors:
             raise ValidationError.from_exception_data(type(self).__name__, errors)

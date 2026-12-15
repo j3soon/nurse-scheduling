@@ -21,8 +21,10 @@
 // Generate the entries of each Defaults entry like core/nurse_scheduling/export_defaults.py.
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
-  ExportConfig, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportPreferenceCondition,
+  ExportConfig, Group, Item, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportPreferenceCondition,
 } from '@/types/scheduling';
+
+import { getShiftDisplayValues } from './schedulingExportConfig';
 
 export interface GeneratedExportDefaults {
   formatting: ExportFormatting[];
@@ -35,6 +37,7 @@ export function generateExportDefaults(
   shiftGroupIds: string[],
   dateGroups: ReadonlySet<string>,
   dateHeaderFills = false,
+  labelsById = new Map<string, string[]>([['OFF', ['']]]),
 ): GeneratedExportDefaults {
   // With assignment colors, weekend and holiday fills mark only the date headers.
   const dateFillType = dateHeaderFills ? 'date header' : 'column';
@@ -45,7 +48,7 @@ export function generateExportDefaults(
     weightRange: [-Infinity, Infinity],
   });
   const formatting: ExportFormatting[] = [
-    { type: 'cell', appendText: ' [{shortShiftType}]', ...selector(), when: { preference: preference() } },
+    { type: 'cell', note: { text: 'Requested shift: {shiftType}' }, ...selector(), when: { preference: preference() } },
     {
       type: 'cell',
       fontColor: '#c00000',
@@ -61,32 +64,39 @@ export function generateExportDefaults(
   if (dateGroups.has('FREEDAY')) {
     formatting.push({ type: dateFillType, dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
   }
+  const offValues = labelsById.get('OFF') ?? [''];
   const columns: ExportExtraColumn[] = [{
-    type: 'count', header: 'OFF (Total)', countShiftTypes: ['OFF'], countDates: ['ALL'], rightBorderColor: '#000000',
+    type: 'count', header: 'OFF (Total)', countDisplayValues: offValues, countDates: ['ALL'], rightBorderColor: '#000000',
   }];
   const holidayColumns: ExportExtraColumn[] = ['WORKDAY', 'FREEDAY']
     .filter(group => dateGroups.has(group))
-    .map(group => ({ type: 'count', header: `OFF (${group})`, countShiftTypes: ['OFF'], countDates: [group] }));
+    .map(group => ({ type: 'count', header: `OFF (${group})`, countDisplayValues: offValues, countDates: [group] }));
   if (holidayColumns.length > 0) {
     holidayColumns[holidayColumns.length - 1].rightBorderColor = '#000000';
   }
   columns.push(
     ...holidayColumns,
-    { type: 'count', header: 'OFF (Weekday)', countShiftTypes: ['OFF'], countDates: ['WEEKDAY'] },
+    { type: 'count', header: 'OFF (Weekday)', countDisplayValues: offValues, countDates: ['WEEKDAY'] },
     {
-      type: 'count', header: 'OFF (Weekend)', countShiftTypes: ['OFF'], countDates: ['WEEKEND'], rightBorderColor: '#000000',
+      type: 'count', header: 'OFF (Weekend)', countDisplayValues: offValues, countDates: ['WEEKEND'], rightBorderColor: '#000000',
     },
   );
   const rows: ExportExtraRow[] = [];
-  [...shiftTypeIds, ...shiftGroupIds].forEach((shiftId, index) => {
+  const itemLabels = [...new Set(shiftTypeIds.map(id => labelsById.get(id)?.[0] ?? id))];
+  const targets: [string, string[]][] = [
+    ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
+    ...shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]]),
+  ];
+  targets.forEach(([label, values], index) => {
+    if (!values.length) return;
     const column: ExportExtraColumn = {
-      type: 'count', header: `${shiftId} Count`, countShiftTypes: [shiftId], countDates: ['ALL'],
+      type: 'count', header: `${label} Count`, countDisplayValues: values, countDates: ['ALL'],
     };
     const row: ExportExtraRow = {
-      type: 'count', header: `${shiftId} Count`, countShiftTypes: [shiftId], countPeople: ['ALL'],
+      type: 'count', header: `${label} Count`, countDisplayValues: values, countPeople: ['ALL'],
     };
     // A border separates the shift type counts from the shift type group counts.
-    if (index === shiftTypeIds.length - 1) {
+    if (index === itemLabels.length - 1) {
       column.rightBorderColor = '#000000';
       row.bottomBorderColor = '#000000';
     }
@@ -103,14 +113,20 @@ interface IdEntries {
 
 /** Generate the Defaults entries from the current Schedule Spec, as the backend does at export. */
 export function generateCurrentExportDefaults(
-  shiftTypes: IdEntries,
+  shiftTypes: { items: Item[]; groups: Group[] },
   dates: IdEntries,
   formatting: ExportConfig['formatting'],
+  shiftDisplay?: ExportConfig['shiftDisplay'],
 ): GeneratedExportDefaults {
+  const { labels, expanded, workingIds } = getShiftDisplayValues(shiftDisplay, shiftTypes);
+  const labelsById = new Map([...expanded].map(([id, members]) => [
+    id, [...new Set(members.map(member => labels.get(member) ?? member))],
+  ]));
   return generateExportDefaults(
-    shiftTypes.items.map(item => item.id),
-    shiftTypes.groups.map(group => group.id),
+    workingIds,
+    shiftTypes.groups.filter(group => !group.isAutoGenerated).map(group => group.id),
     new Set(dates.groups.map(group => group.id)),
     (formatting ?? []).some(rule => 'displayValues' in rule && rule.displayValues.length > 0),
+    labelsById,
   );
 }

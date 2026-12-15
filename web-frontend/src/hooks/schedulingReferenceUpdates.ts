@@ -356,7 +356,7 @@ export const applyExportLayoutForIdDeletion = (
           if (dataType === DataType.DATES) {
             return { ...rule, countDates: filterIds(rule.countDates) };
           }
-          if (dataType === DataType.SHIFT_TYPES) {
+          if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
             const { countShiftTypeCoefficients, ...restRule } = rule;
             const remaining = countShiftTypeCoefficients?.filter(
               ([id]) => !deletedIdsSet.has(id)
@@ -369,19 +369,19 @@ export const applyExportLayoutForIdDeletion = (
           }
           return rule;
         })
-        .filter(rule => rule.type === 'defaults' || (rule.countDates.length > 0 && rule.countShiftTypes.length > 0)),
+        .filter(rule => rule.type === 'defaults' || (rule.countDates.length > 0 && rule.countShiftTypes?.length !== 0)),
       extraRows: state.export.extraRows
         ?.map(rule => {
           if (rule.type === 'defaults') return rule;
           if (dataType === DataType.PEOPLE) {
             return { ...rule, countPeople: filterIds(rule.countPeople) };
           }
-          if (dataType === DataType.SHIFT_TYPES) {
+          if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
             return { ...rule, countShiftTypes: filterIds(rule.countShiftTypes) };
           }
           return rule;
         })
-        .filter(rule => rule.type === 'defaults' || (rule.countPeople.length > 0 && rule.countShiftTypes.length > 0))
+        .filter(rule => rule.type === 'defaults' || (rule.countPeople.length > 0 && rule.countShiftTypes?.length !== 0))
     }
   };
   return usesOnlyExportDefaults(updatedState.export) ? { ...updatedState, export: undefined } : updatedState;
@@ -427,7 +427,7 @@ export const applyExportLayoutForIdChange = (
         if (dataType === DataType.DATES) {
           return { ...rule, countDates: renameIds(rule.countDates) };
         }
-        if (dataType === DataType.SHIFT_TYPES) {
+        if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
           return {
             ...rule,
             countShiftTypes: renameIds(rule.countShiftTypes),
@@ -444,7 +444,7 @@ export const applyExportLayoutForIdChange = (
         if (dataType === DataType.PEOPLE) {
           return { ...rule, countPeople: renameIds(rule.countPeople) };
         }
-        if (dataType === DataType.SHIFT_TYPES) {
+        if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
           return { ...rule, countShiftTypes: renameIds(rule.countShiftTypes) };
         }
         return rule;

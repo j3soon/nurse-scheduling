@@ -193,12 +193,27 @@ BACKEND_FIELD_REQUIREMENTS = {
     },
     "export.formatting.note": {"required": ("text",)},
     "export.extraColumns": {
-        "required": ("type", "header", "countShiftTypes", "countDates"),
-        "optional": ("description", "rightBorderColor", "countShiftTypeCoefficients"),
+        "required": ("type", "header", "countDates"),
+        "optional": (
+            "description",
+            "rightBorderColor",
+            "countShiftTypes",
+            "countDisplayValues",
+            "countDisplayValueCoefficients",
+            "mode",
+            "countShiftTypeCoefficients",
+        ),
     },
     "export.extraRows": {
-        "required": ("type", "header", "countShiftTypes", "countPeople"),
-        "optional": ("description", "bottomBorderColor"),
+        "required": ("type", "header", "countPeople"),
+        "optional": (
+            "description",
+            "bottomBorderColor",
+            "countShiftTypes",
+            "countDisplayValues",
+            "countDisplayValueCoefficients",
+            "mode",
+        ),
     },
 }
 FRONTEND_FLAT_LIST_FIELDS = {
@@ -219,8 +234,8 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.column": ("dates",),
     "export.formatting.date header": ("dates",),
     "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
-    "export.extraColumns": ("countShiftTypes", "countDates"),
-    "export.extraRows": ("countShiftTypes", "countPeople"),
+    "export.extraColumns": ("countShiftTypes", "countDisplayValues", "countDates"),
+    "export.extraRows": ("countShiftTypes", "countDisplayValues", "countPeople"),
 }
 
 
@@ -289,7 +304,7 @@ def test_every_concrete_yaml_pydantic_model_is_mapped_to_reference_topics():
         if issubclass(model, BaseModel) and model.__module__ == models.__name__
     }
 
-    assert yaml_models == {*MODEL_TOPIC_COVERAGE, models.BasePreference}
+    assert yaml_models == {*MODEL_TOPIC_COVERAGE, models.BasePreference, models.BaseExportCount}
 
 
 @pytest.mark.parametrize("model", MODEL_TOPIC_COVERAGE, ids=lambda model: model.__name__)

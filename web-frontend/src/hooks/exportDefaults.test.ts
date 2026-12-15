@@ -43,13 +43,14 @@ describe('generateExportDefaults', () => {
 
   it('reads the entities and display value rules of the current Schedule Spec', () => {
     const defaults = generateCurrentExportDefaults(
-      { items: [{ id: 'D' }], groups: [] },
+      { items: [{ id: 'D', description: '' }, { id: 'D+', description: '' }], groups: [] },
       { items: [], groups: [{ id: 'FREEDAY' }] },
       [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' }],
+      [{ shiftTypes: ['D+'], displayValue: 'D' }],
     );
     expect(defaults.formatting.filter(rule => rule.type === 'date header')).toHaveLength(2);
     expect(defaults.extraRows).toEqual([
-      { type: 'count', header: 'D Count', countShiftTypes: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },
+      { type: 'count', header: 'D Count', countDisplayValues: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },
     ]);
   });
 });

@@ -98,24 +98,36 @@ export type ExportFormatting =
   | ExportHistoryHeaderFormatting
   | ExportCellFormatting;
 
-export interface ExportExtraColumn {
+type ExportShiftTypeCount = {
+  countShiftTypes: string[];
+  countDisplayValues?: never;
+  countDisplayValueCoefficients?: never;
+};
+
+type ExportDisplayValueCount = {
+  countShiftTypes?: never;
+  countDisplayValues: string[];
+  countDisplayValueCoefficients?: [string, number][];
+};
+
+export type ExportExtraColumn = {
   description?: string;
   rightBorderColor?: string;
   type: 'count';
   header: string;
-  countShiftTypes: string[];
-  countShiftTypeCoefficients?: ShiftCountTypeCoefficient[];
   countDates: string[];
-}
+} & (
+  | (ExportShiftTypeCount & { countShiftTypeCoefficients?: ShiftCountTypeCoefficient[] })
+  | (ExportDisplayValueCount & { countShiftTypeCoefficients?: never })
+);
 
-export interface ExportExtraRow {
+export type ExportExtraRow = {
   description?: string;
   bottomBorderColor?: string;
   type: 'count';
   header: string;
-  countShiftTypes: string[];
   countPeople: string[];
-}
+} & (ExportShiftTypeCount | ExportDisplayValueCount);
 
 export interface ExportDefaults {
   type: 'defaults';

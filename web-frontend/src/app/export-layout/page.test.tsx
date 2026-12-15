@@ -83,16 +83,9 @@ function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], ext
   );
 }
 
-async function startExtraColumn(
-  user: ReturnType<typeof userEvent.setup>,
-  shiftTypeIds: string[]
-) {
-  await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-  await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
+async function startExtraColumn(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Add Extra Column' }));
   await user.type(screen.getByPlaceholderText('OFF (Weekend)'), 'Score');
-  for (const shiftTypeId of shiftTypeIds) {
-    await user.click(screen.getByRole('checkbox', { name: shiftTypeId }));
-  }
   await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
 }
 
@@ -164,116 +157,58 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
-  it('saves only non-default coefficients on an extra column', async () => {
+  it('saves exact display values, a blank target and a non-default weight', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'N']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'N' }), { target: { value: '3' } });
+    await startExtraColumn(user);
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(updateExportConfig).toHaveBeenCalledOnce();
-    // A blank description stays out of the saved entry.
-    expect(updateExportConfig.mock.calls[0][0].extraColumns).toEqual([{
-      type: 'count',
-      header: 'Score',
-      countShiftTypes: ['D', 'N'],
-      countShiftTypeCoefficients: [['N', 3]],
-      countDates: ['2026-01-01'],
+    expect(screen.getByText('Enter a display value or select Blank cell.')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), '01\n D \n01');
+    await user.click(screen.getByRole('checkbox', { name: 'Blank cell' }));
+    await user.type(screen.getByRole('spinbutton', { name: '01' }), '3');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].extraColumns).toEqual([{
+      type: 'count', header: 'Score', countDisplayValues: ['01', ' D ', ''],
+      countDisplayValueCoefficients: [['01', 3]], countDates: ['2026-01-01'],
     }]);
   });
 
-  it('omits coefficients when every selected shift type uses the default value', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'WORK']);
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(updateExportConfig).toHaveBeenCalledOnce();
-    expect(updateExportConfig.mock.calls[0][0].extraColumns[0]).not.toHaveProperty('countShiftTypeCoefficients');
+  it('warns for a count with no possible label and accepts a count with a possible blank', () => {
+    renderExportLayoutPage({
+      shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'Day' }, { shiftTypes: ['OFF'], displayValue: '' }],
+      extraRows: [
+        { type: 'count', header: 'Old day label', countDisplayValues: ['D'], countPeople: ['P1'] },
+        { type: 'count', header: 'Days off', countDisplayValues: ['OFF', ''], countPeople: ['P1'] },
+      ],
+    });
+    const warning = screen.getByRole('alert');
+    expect(warning).toHaveTextContent('Old day label will export as 0');
+    expect(warning).not.toHaveTextContent('Days off');
   });
 
-  it('resets a coefficient after its shift type is deselected and reselected', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'N']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '3' } });
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(updateExportConfig).toHaveBeenCalledOnce();
-    expect(updateExportConfig.mock.calls[0][0].extraColumns[0]).not.toHaveProperty('countShiftTypeCoefficients');
-  });
-
-  it('blocks overlapping non-default coefficients from an item and containing group', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'WORK']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '2' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'WORK' }), { target: { value: '3' } });
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    const overlapError = screen.getByText('Shift type coefficients overlap: D, WORK include D');
-    expect(overlapError).toBeInTheDocument();
-    expect(
-      overlapError.compareDocumentPosition(screen.getByText('Count Dates *')) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(updateExportConfig).not.toHaveBeenCalled();
-  });
-
-  it('blocks overlapping explicit coefficient one from an item and containing group', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'WORK']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '1' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'WORK' }), { target: { value: '2' } });
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(screen.getByText('Shift type coefficients overlap: D, WORK include D')).toBeInTheDocument();
-    expect(updateExportConfig).not.toHaveBeenCalled();
-  });
-
-  it('clears an overlap error when the count shift type selection changes', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await startExtraColumn(user, ['D', 'WORK']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '2' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'WORK' }), { target: { value: '3' } });
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(screen.getByText('Shift type coefficients overlap: D, WORK include D')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-
-    expect(screen.queryByText(/Shift type coefficients overlap/)).not.toBeInTheDocument();
-  });
-
-  it('loads and updates an existing extra column coefficient', async () => {
+  it('edits a legacy count using display labels and carries its weight', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
-      formatting: [],
-      extraColumns: [{
-        type: 'count',
-        header: 'Existing Score',
-        countShiftTypes: ['D', 'N'],
-        countShiftTypeCoefficients: [['D', 2]],
-        countDates: ['2026-01-01'],
-      }],
-      extraRows: [],
+      shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'Day' }],
+      extraColumns: [{ type: 'count', header: 'Day score', countShiftTypes: ['D'],
+        countShiftTypeCoefficients: [['D', 2]], countDates: ['2026-01-01'] }],
     });
-
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(screen.getByRole('spinbutton', { name: 'D' })).toHaveValue(2);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '4' } });
-    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
-
-    expect(updateExportConfig.mock.calls[0][0].extraColumns[0].countShiftTypeCoefficients).toEqual([['D', 4]]);
+    const columns = within(screen.getByRole('heading', { name: 'Extra Columns' }).parentElement!.parentElement!);
+    await user.click(columns.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: 'Display Values *' })).toHaveValue('Day');
+    const weight = screen.getByRole('spinbutton', { name: 'Day' });
+    expect(weight).toHaveValue(2);
+    await user.clear(weight);
+    await user.type(weight, '0');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(screen.getByText('Enter positive whole-number weights.')).toBeVisible();
+    await user.clear(weight);
+    await user.type(weight, '5');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig.mock.lastCall![0].extraColumns).toEqual([{
+      type: 'count', header: 'Day score', countDisplayValues: ['Day'],
+      countDisplayValueCoefficients: [['Day', 5]], countDates: ['2026-01-01'],
+    }]);
   });
 
   it('adds a display value cell rule with only fill and font fields', async () => {
@@ -872,36 +807,6 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportFormatting).toHaveBeenCalledWith([]);
   });
 
-  it('clears an invalid coefficient error after correction and saves the rule', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage({
-      formatting: [],
-      extraColumns: [{
-        type: 'count',
-        header: 'Score',
-        countShiftTypes: ['D', 'N'],
-        countShiftTypeCoefficients: [['D', 0]],
-        countDates: ['2026-01-01'],
-      }],
-      extraRows: [],
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    const coefficientInput = screen.getByRole('spinbutton', { name: 'D' });
-    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
-
-    expect(screen.getByText('Coefficient for D must be an integer of at least 1')).toBeInTheDocument();
-    expect(coefficientInput).toHaveClass('border-red-300');
-    expect(updateExportConfig).not.toHaveBeenCalled();
-
-    await user.type(coefficientInput, '2');
-    expect(screen.queryByText('Coefficient for D must be an integer of at least 1')).not.toBeInTheDocument();
-    expect(coefficientInput).not.toHaveClass('border-red-300');
-
-    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
-    expect(updateExportConfig).toHaveBeenCalledOnce();
-    expect(updateExportConfig.mock.calls[0][0].extraColumns[0].countShiftTypeCoefficients).toEqual([['D', 2]]);
-  });
 
   it('shows the required header error under the header input with a red border', async () => {
     const user = userEvent.setup();
@@ -909,7 +814,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
@@ -933,7 +838,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
     await user.type(screen.getByPlaceholderText('OFF (Weekend)'), 'Score');
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
     const countDatesLabel = screen.getByText('Count Dates *');
@@ -947,7 +852,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
 
-    await startExtraColumn(user, ['D', 'N']);
+    await startExtraColumn(user);
     const rightBorderInput = screen.getByTitle('Enter right border color in hex');
     await user.type(rightBorderInput, 'red');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
@@ -963,8 +868,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
     await user.type(screen.getByTitle('Enter right border color in hex'), 'red');
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-    await user.click(screen.getByRole('checkbox', { name: 'N' }));
+    await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
     expect(screen.getByText('Column header is required')).toBeInTheDocument();
@@ -996,37 +900,5 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 
-  it('clears a coefficient error when the count shift type selection changes', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
 
-    await startExtraColumn(user, ['D', 'WORK']);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '2' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'WORK' }), { target: { value: '3' } });
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(screen.getByText('Shift type coefficients overlap: D, WORK include D')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-
-    expect(screen.queryByText(/Shift type coefficients overlap/)).not.toBeInTheDocument();
-  });
-
-  it('preserves unrelated errors when a coefficient changes', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage();
-
-    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
-    await user.click(screen.getByRole('checkbox', { name: 'D' }));
-    await user.click(screen.getByRole('checkbox', { name: 'N' }));
-    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
-    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-
-    expect(screen.getByText('Column header is required')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'D' }), { target: { value: '2' } });
-
-    expect(screen.getByText('Column header is required')).toBeInTheDocument();
-  });
 });

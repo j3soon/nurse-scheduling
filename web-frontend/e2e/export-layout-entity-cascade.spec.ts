@@ -166,13 +166,13 @@ test('export layout extra rows and columns cascade through entity deletion', asy
   await page.goto('/save-and-load');
   const yamlPreview = page.locator('pre');
   await expect(yamlPreview).toContainText('header: All shifts');
-  await expect(yamlPreview).toContainText('countShiftTypes: [D]');
-  await expect(yamlPreview).toContainText('countShiftTypeCoefficients');
+  await expect(yamlPreview).toContainText('countDisplayValues: [D, N]');
+  await expect(yamlPreview).toContainText('countDisplayValueCoefficients');
   await expect(yamlPreview).toContainText('[D, 2]');
-  await expect(yamlPreview).not.toContainText('[N, 3]');
+  await expect(yamlPreview).toContainText('[N, 3]');
   await expect(yamlPreview).toContainText('header: All people');
   await expect(yamlPreview).toContainText('countPeople: [P2]');
-  await expect(yamlPreview).not.toContainText('Night only');
+  await expect(yamlPreview).toContainText('Night only');
   await expect(yamlPreview).not.toContainText('P1 only');
   await expect(yamlPreview).not.toContainText('countPeople: [P1]');
   await expect(yamlPreview).not.toContainText('countShiftTypes: [N]');

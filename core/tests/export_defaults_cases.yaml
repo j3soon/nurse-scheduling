@@ -26,7 +26,7 @@
   expected:
     formatting:
     - type: cell
-      appendText: ' [{shortShiftType}]'
+      note: {text: 'Requested shift: {shiftType}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -60,16 +60,16 @@
     extraColumns:
     - type: count
       header: OFF (Total)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [ALL]
       rightBorderColor: '#000000'
     - type: count
       header: OFF (Weekday)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKDAY]
     - type: count
       header: OFF (Weekend)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKEND]
       rightBorderColor: '#000000'
     extraRows: []
@@ -80,7 +80,7 @@
   expected:
     formatting:
     - type: cell
-      appendText: ' [{shortShiftType}]'
+      note: {text: 'Requested shift: {shiftType}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -117,32 +117,32 @@
     extraColumns:
     - type: count
       header: OFF (Total)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [ALL]
       rightBorderColor: '#000000'
     - type: count
       header: OFF (FREEDAY)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [FREEDAY]
       rightBorderColor: '#000000'
     - type: count
       header: OFF (Weekday)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKDAY]
     - type: count
       header: OFF (Weekend)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKEND]
       rightBorderColor: '#000000'
     - type: count
       header: D Count
-      countShiftTypes: [D]
+      countDisplayValues: [D]
       countDates: [ALL]
       rightBorderColor: '#000000'
     extraRows:
     - type: count
       header: D Count
-      countShiftTypes: [D]
+      countDisplayValues: [D]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
 - shiftTypeIds: [D, E, N]
@@ -152,7 +152,7 @@
   expected:
     formatting:
     - type: cell
-      appendText: ' [{shortShiftType}]'
+      note: {text: 'Requested shift: {shiftType}'}
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -189,59 +189,59 @@
     extraColumns:
     - type: count
       header: OFF (Total)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [ALL]
       rightBorderColor: '#000000'
     - type: count
       header: OFF (WORKDAY)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WORKDAY]
     - type: count
       header: OFF (FREEDAY)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [FREEDAY]
       rightBorderColor: '#000000'
     - type: count
       header: OFF (Weekday)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKDAY]
     - type: count
       header: OFF (Weekend)
-      countShiftTypes: ['OFF']
+      countDisplayValues: ['']
       countDates: [WEEKEND]
       rightBorderColor: '#000000'
     - type: count
       header: D Count
-      countShiftTypes: [D]
+      countDisplayValues: [D]
       countDates: [ALL]
     - type: count
       header: E Count
-      countShiftTypes: [E]
+      countDisplayValues: [E]
       countDates: [ALL]
     - type: count
       header: N Count
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countDates: [ALL]
       rightBorderColor: '#000000'
     - type: count
       header: WORK Count
-      countShiftTypes: [WORK]
+      countDisplayValues: [WORK]
       countDates: [ALL]
     extraRows:
     - type: count
       header: D Count
-      countShiftTypes: [D]
+      countDisplayValues: [D]
       countPeople: [ALL]
     - type: count
       header: E Count
-      countShiftTypes: [E]
+      countDisplayValues: [E]
       countPeople: [ALL]
     - type: count
       header: N Count
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
     - type: count
       header: WORK Count
-      countShiftTypes: [WORK]
+      countDisplayValues: [WORK]
       countPeople: [ALL]

@@ -104,7 +104,7 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputWorksheet.getColumn(28).width).toBeGreaterThanOrEqual(16);
   });
 
-  it('keeps the backend print definitions and worksheet property order when restoring inline names', async () => {
+  it('keeps print definitions, worksheet property order and array counts when restoring inline names', async () => {
     const workbook = new ExcelJS.Workbook();
     workbook.addWorksheet('Schedule');
     const notes = workbook.addWorksheet('Notes');
@@ -119,7 +119,11 @@ describe('restorePeopleIdsInXlsx', () => {
       <worksheet xmlns="${namespace}">
         ${sheetProperties}
         <cols><col min="1" max="1" width="10" customWidth="1" /><col min="2" max="2" width="4.5" /></cols>
-        <sheetData><row r="3"><c r="A3" t="inlineStr"><is><t>P1</t></is></c></row></sheetData>
+        <sheetData><row r="3">
+          <c r="A3" t="inlineStr"><is><t>P1</t></is></c>
+          <c r="B3" t="inlineStr"><is><t>D</t></is></c>
+          <c r="D3"><f t="array" ref="D3">SUMPRODUCT(--ISTEXT(B3:C3),--IFERROR(EXACT(B3:C3,"D"),FALSE))</f></c>
+        </row></sheetData>
         <pageMargins left="0.197" right="0.197" top="0.197" bottom="0.197" header="0.5" footer="0.5" />
         <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" />
       </worksheet>`);
@@ -152,6 +156,10 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(sheet.querySelector('pageSetup')?.getAttribute('fitToHeight')).toBe('0');
     expect(sheet.querySelector('pageMargins')?.getAttribute('left')).toBe('0.197');
     expect(sheet.querySelector('col[min="2"]')?.getAttribute('width')).toBe('4.5');
+    const countFormula = sheet.querySelector('c[r="D3"] f');
+    expect(countFormula?.getAttribute('t')).toBe('array');
+    expect(countFormula?.getAttribute('ref')).toBe('D3');
+    expect(countFormula?.textContent).toBe('SUMPRODUCT(--ISTEXT(B3:C3),--IFERROR(EXACT(B3:C3,"D"),FALSE))');
     const cell = sheet.querySelector('c[r="A3"]');
     expect(cell?.getAttribute('t')).toBe('inlineStr');
     expect(cell?.querySelector('f')).toBeNull();

@@ -19,6 +19,7 @@
 
 # This test is mostly AI generated.
 
+import base64
 import json
 import os
 import re
@@ -39,6 +40,252 @@ from openpyxl import load_workbook
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling import exporter, schedule
+
+
+def _display_count_spec():
+    return yaml.safe_load("""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-03}
+people:
+  items: [{id: P1}, {id: P2}, {id: P3}]
+  groups: [{id: Seniors, members: [P1, P3]}]
+shiftTypes:
+  items: [{id: D}, {id: D+}, {id: E}, {id: N}]
+  groups: [{id: Day, members: [D, D+]}]
+preferences: [{type: at most one shift per day}]
+export:
+  leadingColumns: [{type: person id}, {type: person id, header: Copy}]
+  shiftDisplay:
+    - {shiftTypes: [Day], displayValue: D}
+    - {shiftTypes: [E], displayValue: '1'}
+    - {shiftTypes: [N], displayValue: 'Q"*?'}
+    - {shiftTypes: ["OFF"], displayValue: ''}
+  extraColumns:
+    - {type: count, header: Days worked, countDisplayValues: [D, D], countDates: ['01', '03']}
+    - {type: count, header: Designated D+, countShiftTypes: [D+], countDates: [ALL]}
+    - {type: count, header: Literal text, countDisplayValues: ['1', 'Q"*?'], countDates: [ALL]}
+    - {type: count, header: Blank cells, countDisplayValues: [''], countDisplayValueCoefficients: [['', 2]], countDates: [ALL]}
+    - {type: count, header: Day or blank, countDisplayValues: [D, ''], countDates: [ALL]}
+  extraRows:
+    - {type: count, header: Seniors on day duty, countDisplayValues: [D], countPeople: [Seniors]}
+""")
+
+
+def _export_display_count_spec(payload, path, *, prettify=True):
+    assignments = [(0, 1, None), (0, 0, 1), (1, 2, 3)]
+    solution = {
+        (day, shift, person): int(assignment == shift)
+        for person, days in enumerate(assignments)
+        for day, assignment in enumerate(days)
+        for shift in range(4)
+    }
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=prettify, forced_solution=solution)
+    with path.open("wb") as output:
+        exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    return result
+
+
+def test_display_value_counts_write_formulas_for_only_the_selected_roster_cells(tmp_path):
+    path = tmp_path / "live.xlsx"
+    result = _export_display_count_spec(_display_count_spec(), path)
+    # Progress summaries can still read numeric totals from the DataFrame.
+    assert list(result.dataframe.data.iloc[2, 6:9]) == [1, 0, 0]
+    workbook = load_workbook(path)
+    sheet = workbook.active
+    assert sheet["G2"].value == "Days worked"
+    # Excel needs the text comparison to evaluate each input in the range.
+    assert sheet.array_formulae["G3"] == "G3"
+    assert sheet.array_formulae["H3"] == "H3"
+    assert sheet.array_formulae["C9"] == "C9"
+    assert sheet.array_formulae["K3"] == "K3"
+    assert "J3" not in sheet.array_formulae
+    assert sheet["G3"].value.text == (
+        '=SUMPRODUCT(--ISTEXT(C3:C3),--IFERROR(EXACT(C3:C3,"D"),FALSE))'
+        '+SUMPRODUCT(--ISTEXT(E3:E3),--IFERROR(EXACT(E3:E3,"D"),FALSE))'
+    )
+    assert sheet["C9"].value.text == (
+        '=SUMPRODUCT(--ISTEXT(C3:C3),--IFERROR(EXACT(C3:C3,"D"),FALSE))'
+        '+SUMPRODUCT(--ISTEXT(C5:C5),--IFERROR(EXACT(C5:C5,"D"),FALSE))'
+    )
+    assert 'EXACT(C3:E3,"D+")' in sheet["H3"].value.text
+    assert sheet["J3"].value == "=2*COUNTBLANK(C3:E3)"
+    assert (sheet["D5"].data_type, sheet["D5"].value) == ("s", "1")
+    assert 'EXACT(C5:E5,"Q""*?")' in sheet["I5"].value.text
+    assert workbook.calculation.calcMode == "auto"
+    assert workbook.calculation.fullCalcOnLoad
+    workbook.close()
+
+    plain = _export_display_count_spec(_display_count_spec(), tmp_path / "plain.xlsx", prettify=False)
+    assert "display_count_formulas" not in plain.cell_export_info
+    assert list(plain.dataframe.iloc[2]) == ["P1", "D", "D+", ""]
+
+
+def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
+    soffice = shutil.which("soffice")
+    if not soffice:
+        pytest.skip("requires LibreOffice Calc")
+
+    original = tmp_path / "live.xlsx"
+    edited = tmp_path / "edited.xlsx"
+    _export_display_count_spec(_display_count_spec(), original)
+    workbook = load_workbook(original)
+    for cell, value in {"E3": "D", "C5": "d", "D3": "unexpected", "D5": 1, "E5": "D+"}.items():
+        workbook.active[cell] = value
+    workbook.save(edited)
+    workbook.close()
+
+    recalculated = tmp_path / "recalculated"
+    recalculated.mkdir()
+    profile = tmp_path / "calc-profile"
+    conversion = subprocess.run(
+        [
+            soffice,
+            f"-env:UserInstallation={profile.as_uri()}",
+            "--headless",
+            "--convert-to",
+            "xlsx",
+            "--outdir",
+            str(recalculated),
+            str(original),
+            str(edited),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert conversion.returncode == 0, conversion.stderr
+
+    def totals(path):
+        counted_workbook = load_workbook(recalculated / path.name, data_only=True)
+        try:
+            return [counted_workbook.active[cell].value for cell in ("G3", "C9", "D9", "E9", "H5", "I5", "J3", "K3")]
+        finally:
+            counted_workbook.close()
+
+    assert totals(original) == [1, 2, 1, 0, 0, 2, 2, 3]
+    # Case, unexpected text, numeric cells, and wildcard-lookalikes contribute zero.
+    # The legacy D+ target can count an explicitly typed D+ and the blank count drops.
+    assert totals(edited) == [2, 1, 0, 1, 1, 0, 0, 2]
+
+
+def test_display_value_counts_recalculate_in_desktop_excel(tmp_path):
+    if sys.platform != "win32" or os.environ.get("NURSE_SCHEDULING_TEST_EXCEL") != "1":
+        pytest.skip("requires an opt-in Windows desktop session with Microsoft 365 Excel")
+
+    powershell = shutil.which("powershell.exe")
+    assert powershell is not None, "Windows PowerShell is required for Excel automation"
+    path = tmp_path / "live.xlsx"
+    _export_display_count_spec(_display_count_spec(), path)
+    # Read formulas after Excel opens the original OOXML. Re-entering them via
+    # Formula2 could change implicit intersection behavior and hide a regression.
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$excel = New-Object -ComObject Excel.Application
+$excel.DisplayAlerts = $false
+$book = $null
+try {
+    $book = $excel.Workbooks.Open($env:NURSE_SCHEDULING_EXCEL_WORKBOOK, 0, $true)
+    $sheet = $book.Worksheets.Item(1)
+    $cells = @('G3', 'C9', 'D9', 'E9', 'H3', 'H5', 'I5', 'J3', 'K3')
+    $excel.CalculateFullRebuild()
+    $before = @($cells | ForEach-Object { $sheet.Range($_).Value2 })
+    $formulas = @($cells | ForEach-Object {
+        $cell = $sheet.Range($_)
+        @{ cell = $_; formula = $cell.Formula; formula2 = $cell.Formula2 }
+    })
+    $sheet.Range('E3').Value2 = 'D'
+    $sheet.Range('C5').Value2 = 'd'
+    $sheet.Range('D3').Value2 = 'unexpected'
+    $sheet.Range('D5').Value2 = 1.0
+    $sheet.Range('E5').Value2 = 'D+'
+    $excel.CalculateFullRebuild()
+    $after = @($cells | ForEach-Object { $sheet.Range($_).Value2 })
+    @{ build = $excel.Build; before = $before; after = $after; formulas = $formulas } |
+        ConvertTo-Json -Depth 4 -Compress
+} finally {
+    if ($null -ne $book) { $book.Close($false) }
+    $excel.Quit()
+}
+"""
+    command = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", command],
+        env={**os.environ, "NURSE_SCHEDULING_EXCEL_WORKBOOK": str(path)},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    observed = json.loads(result.stdout)
+    assert observed["before"] == [1, 2, 1, 0, 0, 0, 2, 2, 3], observed
+    assert observed["after"] == [2, 1, 0, 1, 0, 1, 0, 0, 2], observed
+
+
+def test_display_counts_match_custom_request_suffixes_literally(tmp_path):
+    payload = _display_count_spec()
+    payload["preferences"].append({"type": "shift request", "person": ["P1"], "date": ["01"], "shiftType": ["D"]})
+    payload["export"]["formatting"] = [
+        {
+            "type": "cell",
+            "people": ["ALL"],
+            "dates": ["ALL"],
+            "shiftTypes": ["D"],
+            "when": {"preference": {"types": ["shift request"]}},
+            "appendText": " [{shiftType}]",
+        }
+    ]
+    result = _export_display_count_spec(payload, tmp_path / "live.xlsx")
+    assert result.dataframe.data.iloc[2, 2] == "D [D]"
+    assert result.dataframe.data.iloc[2, 6] == 0
+    assert 'EXACT(C3:C3,"D")' in result.cell_export_info["display_count_formulas"][(3, 7)].text
+
+
+def test_default_count_accepts_a_display_label_longer_than_one_excel_text_constant(tmp_path):
+    payload = _display_count_spec()
+    label = "D" * 260
+    payload["export"]["shiftDisplay"][0]["displayValue"] = label
+    payload["export"]["extraColumns"] = [{"type": "defaults"}]
+    result = _export_display_count_spec(payload, tmp_path / "long-label.xlsx")
+    formula = next(
+        formula.text
+        for formula in result.cell_export_info["display_count_formulas"].values()
+        if not isinstance(formula, str)
+    )
+    assert '"&"' in formula
+
+
+def test_display_count_formula_length_limit_reports_an_input_error(tmp_path):
+    from nurse_scheduling.errors import InputValidationError
+
+    payload = _display_count_spec()
+    payload["export"]["extraColumns"][0]["countDisplayValues"] = [
+        "D",
+        *(f"{index:03d}" + "x" * 248 for index in range(40)),
+    ]
+    with pytest.raises(InputValidationError, match="Excel formula length limit"):
+        _export_display_count_spec(payload, tmp_path / "large-count.xlsx")
+
+
+@pytest.mark.parametrize(
+    ("selection", "message"),
+    [
+        ({}, "either 'countShiftTypes' or 'countDisplayValues'"),
+        ({"countShiftTypes": ["D"], "countDisplayValues": ["D"]}, "either 'countShiftTypes' or 'countDisplayValues'"),
+        ({"countDisplayValues": []}, "at least 1 item"),
+        ({"countDisplayValues": ["  "]}, "single-line"),
+        ({"countDisplayValues": ["D"], "countDisplayValueCoefficients": [["N", 2]]}, "distinct selected"),
+        ({"countDisplayValues": ["D" * 32768]}, "32767 characters"),
+        ({"countDisplayValues": ["D"], "countShiftTypeCoefficients": [["D", 2]]}, "needs 'countShiftTypes'"),
+    ],
+)
+def test_export_count_target_validation(selection, message):
+    from nurse_scheduling.models import ExportExtraColumn
+
+    with pytest.raises(ValueError, match=message):
+        ExportExtraColumn.model_validate({"type": "count", "header": "Day shifts", "countDates": ["ALL"], **selection})
 
 
 def test_shift_display_keeps_original_assignments_and_plain_output(tmp_path, monkeypatch):
@@ -81,7 +328,8 @@ export:
     with path.open("rb") as stream:
         workbook = load_workbook(stream)
         assert workbook.sheetnames == ["Sheet1", "Original Assignments", "Version"]
-        assert [cell.value for cell in workbook.active[3]] == ["001", "D+", "=D", "D", "O", '["D+"]', None, 1]
+        assert [cell.value for cell in workbook.active[3]][:-1] == ["001", "D+", "=D", "D", "O", '["D+"]', None]
+        assert 'EXACT(C3:F3,"=D")' in workbook.active["H3"].value.text
         assert workbook.active["C3"].data_type == "s"
         snapshot = workbook["Original Assignments"]
         version = workbook["Version"]
@@ -653,7 +901,7 @@ export:
     row, col = first_target_cell
     schedule_cell = ws.cell(row=row, column=col)
     notes_ws = wb["Notes"]
-    assert schedule_cell.comment is None
+    assert schedule_cell.comment.text == "Weight of unmet single-style request: 10"
     assert schedule_cell.hyperlink is not None
     assert schedule_cell.hyperlink.target == "#'Notes'!A2"
     assert schedule_cell.fill.fill_type is None
@@ -675,7 +923,7 @@ def test_export_to_excel_writes_each_note_as_a_separate_notes_sheet_row():
     wb = load_workbook(output)
     ws = wb.active
     notes_ws = wb["Notes"]
-    assert ws["A1"].comment is None
+    assert ws["A1"].comment.text == "first\nsecond"
     assert ws["A1"].hyperlink is not None
     assert ws["A1"].hyperlink.target == "#'Notes'!A2"
     assert ws["A1"].fill.fill_type is None
@@ -1162,8 +1410,8 @@ preferences:
     assert df.iloc[0, 3] == "2025/1/2"
 
 
-@pytest.mark.parametrize(("second_shift", "off_label"), [("E", "O"), ("O", "OFF"), ("o", "OFF")])
-def test_default_layout_compacts_off_request_labels(second_shift, off_label):
+def test_default_layout_puts_off_requests_in_notes_without_filling_blank_cells():
+    second_shift = "E"
     payload = yaml.safe_load(f"""
 apiVersion: alpha
 dates:
@@ -1185,11 +1433,12 @@ preferences:
 
     workbook = load_workbook(output)
     sheet = workbook.worksheets[0]
-    assert [sheet.cell(3, col).value for col in (2, 3, 4)] == [f"D [{off_label}]", f" [{off_label}]", None]
+    assert [sheet.cell(3, col).value for col in (2, 3, 4)] == ["D", None, None]
     assert sheet["B3"].font.color.rgb == "FFC00000"
     assert sheet["C3"].hyperlink is None
-    assert workbook["Notes"]["C2"].value == "Weight of unmet single-style request: 5"
-    assert workbook["Notes"].max_row == 2
+    assert sheet["C3"].comment.text == "Requested shift: OFF"
+    assert sheet["B3"].comment.text == "Requested shift: OFF\nWeight of unmet single-style request: 5"
+    assert workbook["Notes"].max_row == 4
 
 
 def test_export_defaults_expand_in_place_after_schedule_spec_entities_change():
@@ -1242,7 +1491,7 @@ export:
         "WORK Count",
         "People off",
     ]
-    assert sheet.cell(sheet.max_row, 2).value == 2
+    assert sheet.cell(sheet.max_row, 2).value == "=COUNTBLANK(B3:B4)"
     assert sheet["B3"].fill.fgColor.rgb == "FFEDE9FE"
     assert sheet["C3"].fill.fgColor.rgb == "FFDCFCE7"
 
@@ -1326,7 +1575,7 @@ export:
     assert "OFF (WORKDAY)" in headers
     assert "OFF (FREEDAY)" in headers
     assert df.iloc[7, 0] == "OFF Count"
-    assert df.iloc[7, 2] == 2
+    assert df.iloc[7, 2] == 1
 
 
 def test_export_extra_column_counts_shift_type_coefficient_scores():
@@ -1372,7 +1621,7 @@ export:
     output = BytesIO()
     exporter.export_to_excel(styled_df, output, cell_export_info)
     workbook = load_workbook(output)
-    assert workbook.active.cell(row=3, column=5).value == 5
+    assert workbook.active.cell(row=3, column=5).data_type == "f"
 
 
 def test_export_extra_column_defaults_to_one_and_scores_off_coefficients():
@@ -1677,7 +1926,7 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
             if cell.value is not None:
                 assert cell.alignment.shrink_to_fit
     assert all(row.height is None for row in sheet.row_dimensions.values())
-    assert sheet["C3"].value == "D [O] REVIEW"
+    assert sheet["C3"].value == "D REVIEW"
     assert sheet["C4"].value == 123456789012
     assert sheet["C3"].hyperlink.target == "#'Notes'!A2"
     assert workbook["Notes"]["A2"].hyperlink.target == "#'Sheet1'!C3"
@@ -1740,7 +1989,7 @@ def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):
         and float(weekday.attrib["yMax"]) <= float(word.attrib["yMin"]) < float(score.attrib["yMin"])
     ]
     line_fragments.sort(key=lambda word: (float(word.attrib["yMin"]), float(word.attrib["xMin"])))
-    assert "".join(word.text or "" for word in line_fragments) == "D[O]REVIEW"
+    assert "".join(word.text or "" for word in line_fragments) == "DREVIEW"
     assert len({word.attrib["yMin"] for word in line_fragments}) == 1
     name = next(word for word in words if word.text == "林小華楊")
     assert float(name.attrib["yMax"]) - float(name.attrib["yMin"]) >= 8
@@ -1779,7 +2028,10 @@ def _single_day_spec(person_id: str, request_dates: str) -> bytes:
 def test_exporter_counts_a_repeated_request_date_once_in_cell_notes():
     # The objective counts the request once, so the note must report the same weight.
     res = schedule(_single_day_spec("P1", "['01', '01']"), solver="ortools/cp-sat", prettify=True)
-    assert res.cell_export_info["comments"][(3, 2)] == ["Weight of unmet single-style request: 5"]
+    assert res.cell_export_info["comments"][(3, 2)] == [
+        "Requested shift: OFF",
+        "Weight of unmet single-style request: 5",
+    ]
 
 
 @pytest.mark.parametrize("prettify", [True, False], ids=["styled", "plain"])

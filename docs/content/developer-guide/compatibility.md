@@ -49,6 +49,41 @@ Record the optimizer contract when tagging a frontend release. Test its original
 request and response formats against the current backend. Do not rename the
 legacy fixtures together with the implementation.
 
+## Verify live XLSX formulas
+
+Run the Calc recalculation test in the core suite when changing workbook
+formulas. Also open the unmodified export in Microsoft 365 Excel and check
+the values before editing any formulas. Excel can interpret an ordinary
+worksheet formula with implicit intersection and show `@` beside a range
+argument. That can reduce a range to a single value. The formula saved in
+the XLSX may have no `@` even when Excel adds one in the formula bar.
+[Excel formula evaluation](https://learn.microsoft.com/en-us/office/vba/excel/concepts/cells-and-ranges/range-formula-vs-formula2)
+
+When a text count compares a range, write one array formula whose output
+reference is the count cell. The full range goes into `EXACT`, and the sum
+fits in one cell. The workbook writer records `t="array"` and the count cell
+reference on the formula element. Check that person ID restoration preserves
+both attributes. [Excel array evaluation rules](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/c45b0396-bc38-4fd6-abf7-9782b7d6f926)
+
+Keep the `ISTEXT` guard in text counts so numeric-looking shift labels match
+text cells only. Test both a label stored as text and a pasted numeric value
+with the same digits. Blank counts use `COUNTBLANK`.
+
+Run the desktop check from `core/` in a Windows user session with Microsoft
+365 Excel and Windows PowerShell installed:
+
+```powershell
+$env:NURSE_SCHEDULING_TEST_EXCEL = '1'
+pytest -q tests/test_exporter.py::test_display_value_counts_recalculate_in_desktop_excel
+```
+
+The check opens a fresh export in Excel, reads its totals, edits the roster,
+and reads the totals again. It covers an absent label, exact case, numeric
+text, literal wildcard characters, a blank count, and sparse row and date
+selections. A failure includes the Excel build and the `Formula` and
+`Formula2` spellings that Excel reports. Keep the original workbook available
+for comparison with an Excel-saved copy when investigating a failure.
+
 ## Implementation rules
 
 Keep the current API and storage format separate from compatibility code.

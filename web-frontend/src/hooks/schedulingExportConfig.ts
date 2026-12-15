@@ -36,26 +36,37 @@ export function isShiftDisplayRuleValue(value: unknown): value is string {
   return value === '' || isShiftDisplayValue(value);
 }
 
+export function isCountDisplayValue(value: unknown): value is string {
+  return isShiftDisplayRuleValue(value);
+}
+
 // The shift display rules that the workbook uses when the Schedule Spec lists none.
 export const DEFAULT_SHIFT_DISPLAY: ExportShiftDisplayRule[] = [{ shiftTypes: [OFF], displayValue: '' }];
+
+export function getShiftDisplayValues(
+  rules: ExportShiftDisplayRule[] | undefined,
+  shiftTypeData: { items: Item[]; groups: Group[] },
+) {
+  const expanded = getExpandedShiftTypeIdsById(shiftTypeData);
+  const workingIds = shiftTypeData.items.map(item => item.id).filter(id => id !== OFF);
+  expanded.set(ALL, workingIds);
+  expanded.set(OFF, [OFF]);
+  const labels = new Map([...workingIds, OFF].map(id => [id, id]));
+  for (const rule of rules ?? DEFAULT_SHIFT_DISPLAY) {
+    for (const selector of rule.shiftTypes) {
+      for (const id of expanded.get(selector) ?? []) labels.set(id, rule.displayValue);
+    }
+  }
+  return { labels, expanded, workingIds };
+}
 
 /** List the shift types other than OFF that the shift display rules show as a blank cell. */
 export function getBlankShiftTypeIds(
   rules: ExportShiftDisplayRule[] | undefined,
   shiftTypeData: { items: Item[]; groups: Group[] },
 ): string[] {
-  const expanded = getExpandedShiftTypeIdsById(shiftTypeData);
-  // The shift type data includes the generated OFF item, which ALL leaves out.
-  const workingShiftTypeIds = shiftTypeData.items.map(item => item.id).filter(id => id !== OFF);
-  const displayValues = new Map<string, string>();
-  for (const rule of rules ?? DEFAULT_SHIFT_DISPLAY) {
-    for (const id of rule.shiftTypes) {
-      const shiftTypeIds = id === ALL ? workingShiftTypeIds : expanded.get(id) ?? [];
-      // Later rules override earlier rules.
-      shiftTypeIds.forEach(shiftTypeId => displayValues.set(shiftTypeId, rule.displayValue));
-    }
-  }
-  return workingShiftTypeIds.filter(id => displayValues.get(id) === '');
+  const { labels, workingIds } = getShiftDisplayValues(rules, shiftTypeData);
+  return workingIds.filter(id => labels.get(id) === '');
 }
 
 export function normalizeExportFormattingOrder(formatting: ExportConfig['formatting'], state: ScheduleSpecState) {
@@ -85,12 +96,16 @@ export function normalizeExportExtraColumnsOrder(extraColumns: ExportConfig['ext
 
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   const dateEntries = getOrderedEntries(state.dates);
-  return extraColumns.map(rule => rule.type === 'defaults' ? rule : ({
-    ...rule,
-    countShiftTypes: sortIdsByEntryOrder(rule.countShiftTypes, shiftTypeEntries),
-    countShiftTypeCoefficients: sortPairsByFirstIdEntryOrder(rule.countShiftTypeCoefficients, shiftTypeEntries),
-    countDates: sortIdsByEntryOrder(rule.countDates, dateEntries),
-  }));
+  return extraColumns.map(rule => {
+    if (rule.type === 'defaults') return rule;
+    const normalized = { ...rule, countDates: sortIdsByEntryOrder(rule.countDates, dateEntries) };
+    if (normalized.countShiftTypes === undefined) return normalized;
+    return {
+      ...normalized,
+      countShiftTypes: sortIdsByEntryOrder(normalized.countShiftTypes, shiftTypeEntries),
+      countShiftTypeCoefficients: sortPairsByFirstIdEntryOrder(normalized.countShiftTypeCoefficients, shiftTypeEntries),
+    };
+  });
 }
 
 export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows'], state: ScheduleSpecState) {
@@ -98,11 +113,12 @@ export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows
 
   const peopleEntries = getOrderedEntries(state.people);
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
-  return extraRows.map(rule => rule.type === 'defaults' ? rule : ({
-    ...rule,
-    countShiftTypes: sortIdsByEntryOrder(rule.countShiftTypes, shiftTypeEntries),
-    countPeople: sortIdsByEntryOrder(rule.countPeople, peopleEntries),
-  }));
+  return extraRows.map(rule => {
+    if (rule.type === 'defaults') return rule;
+    const normalized = { ...rule, countPeople: sortIdsByEntryOrder(rule.countPeople, peopleEntries) };
+    if (normalized.countShiftTypes === undefined) return normalized;
+    return { ...normalized, countShiftTypes: sortIdsByEntryOrder(normalized.countShiftTypes, shiftTypeEntries) };
+  });
 }
 
 const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'], string[]> = {

@@ -84,6 +84,37 @@ earlier ones. In request annotations, `{shiftType}` uses the original target.
 Use `{shortShiftType}` to show `O` for `OFF` when no shift type or group uses
 `O` (case-insensitive).
 
+### Counts that update when you edit the workbook
+
+Add an **Extra Column** or **Extra Row** and enter one display value per line.
+Choose the dates or people to include and turn on **Prettify XLSX**. Every
+total recalculates from the roster when you edit the workbook. It matches
+whole cell values as exact text, including case. A displayed `D` counts
+once even if several shift types share that value. Use **Blank cell** to
+count empty cells and enter numeric-looking labels as text.
+
+Each selected value has a weight of 1 unless you set another positive whole
+number. Export Layout warns when no shift can display any of the values in a
+count. You can still type a matching label into the workbook to change the
+total. Default request details appear in Excel notes. Custom rules that append
+text change the value a count must match.
+
+```yaml
+export:
+  extraColumns:
+    - type: count
+      header: Days off
+      countDisplayValues: ['']
+      countDates: [ALL]
+  extraRows:
+    - type: count
+      header: On duty
+      countDisplayValues: [D, E, N]
+      countPeople: [ALL]
+```
+
+### Defaults and reset
+
 Style rules and count sections start with one **Defaults** entry each. The workbook generates their
 contents from the current Schedule Spec. Select **Add Export Rule** to add a
 custom entry, then move it before or after **Defaults**. Put a custom style

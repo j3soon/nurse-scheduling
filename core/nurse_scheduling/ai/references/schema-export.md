@@ -464,14 +464,19 @@ Add per-person columns that count selected shifts over selected dates.
 Fields:
 - required `type`: count
 - required `header`: string
-- required `countShiftTypes`: flat list of shift-type or group IDs
+- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
+- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
+- optional `mode`: legacy field accepted from older Schedule Specs
 - required `countDates`: flat list of date or group IDs. Use ALL for the entire schedule range
 - optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs covered by `countShiftTypes`
 - optional `description`: string and `rightBorderColor`: #RRGGBB string
 
 Rules:
 - If `export` is absent, add this `export` mapping at the top level. Other export lists may be omitted.
-- Coefficient entries must be unique and may cover each selected shift type once.
+- Write `countDisplayValues` for all new counts. Each count recalculates from the edited roster, including empty cells if selected.
+- Compare complete cell values as exact, case-sensitive text. Each selected value can have one weight, which defaults to 1.
+- Earlier `countShiftTypes` rules use their matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout.
 
 Minimal frontend-compatible YAML:
 
@@ -479,7 +484,7 @@ export:
   extraColumns:
     - type: count
       header: Nights
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countDates: [ALL]
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
@@ -497,9 +502,15 @@ Add per-date rows that count selected shifts over selected people.
 Fields:
 - required `type`: count
 - required `header`: string
-- required `countShiftTypes`: flat list of shift-type or group IDs
+- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
+- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
+- optional `mode`: legacy field accepted from older Schedule Specs
 - required `countPeople`: flat list of person or group IDs. Use ALL to count every person
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string
+
+Rules:
+- Write `countDisplayValues` for all new counts. The same live count and weight rules as `export.extraColumns` apply. People selectors use Schedule Spec IDs and groups.
 
 Minimal frontend-compatible YAML:
 
@@ -507,7 +518,7 @@ export:
   extraRows:
     - type: count
       header: Night staffing
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countPeople: [ALL]
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.

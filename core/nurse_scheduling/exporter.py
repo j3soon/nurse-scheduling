@@ -29,14 +29,18 @@ from unicodedata import east_asian_width
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.comments import Comment
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.styles.borders import Side
 from openpyxl.utils import get_column_letter
+from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.filters import FilterColumn
+from openpyxl.worksheet.formula import ArrayFormula
 
 from . import constants, models
 from .context import Context
+from .errors import InputValidationError
 from .version import get_app_version
 
 # Person IDs stay visible while the dates scroll. History follows when a person has history.
@@ -338,35 +342,6 @@ def _build_custom_export_style_info(
     return style_map, conditional_styles
 
 
-def _count_extra_column_for_person(ctx: Context, p: int, count_dates, count_shift_types, coefficients) -> int:
-    solver = ctx.solver
-    assert solver is not None
-    count = 0
-    for d in count_dates:
-        if constants.OFF_sid in count_shift_types and solver.get_value(ctx.offs[(d, p)]) == 1:
-            count += coefficients[constants.OFF_sid]
-            continue
-        count += sum(
-            coefficients[s]
-            for s in count_shift_types
-            if 0 <= s < ctx.n_shift_types and solver.get_value(ctx.shifts[(d, s, p)]) == 1
-        )
-    return count
-
-
-def _count_extra_row_for_date(ctx: Context, d: int, count_people, count_shift_types) -> int:
-    solver = ctx.solver
-    assert solver is not None
-    count = 0
-    for p in count_people:
-        if constants.OFF_sid in count_shift_types and solver.get_value(ctx.offs[(d, p)]) == 1:
-            count += 1
-            continue
-        if any(0 <= s < ctx.n_shift_types and solver.get_value(ctx.shifts[(d, s, p)]) == 1 for s in count_shift_types):
-            count += 1
-    return count
-
-
 def _render_export_template(
     template: str, *, pref, requested_shift_type: str, off_label: str, total_abs_weight: float
 ) -> str:
@@ -472,6 +447,55 @@ def _iter_matching_cell_preferences(
                         yield d, p, pref, compiled_pref.requested_shift_type
 
 
+def _display_count_formula(cells: set[tuple[int, int]], counts: tuple[tuple[str, int], ...]) -> str | None:
+    terms = []
+    formula_length = 1  # Leading equals sign.
+    for top, left, bottom, right in _cell_rectangles(cells):
+        address = f"{get_column_letter(left)}{top}:{get_column_letter(right)}{bottom}"
+        for value, weight in counts:
+            if value == "":
+                term = f"COUNTBLANK({address})"
+            else:
+                # Excel caps each text constant at 255 characters. A long label
+                # can use concatenated literals within the overall formula limit.
+                parts = [value]
+                if len(value.encode("utf-16-le")) > 510:
+                    parts = [value[i : i + 127] for i in range(0, len(value), 127)]
+                literal = "&".join('"' + part.replace('"', '""') + '"' for part in parts)
+                term = f"SUMPRODUCT(--ISTEXT({address}),--IFERROR(EXACT({address},{literal}),FALSE))"
+            if weight != 1:
+                term = f"{weight}*{term}"
+            formula_length += len(term.encode("utf-16-le")) // 2 + bool(terms)
+            if formula_length > 8192:
+                return None
+            terms.append(term)
+    return "=" + ("+".join(terms) or "0")
+
+
+def _fill_display_counts(
+    df: pd.DataFrame,
+    header: str,
+    counts: tuple[tuple[str, int], ...],
+    sources: dict[tuple[int, int], set[tuple[int, int]]],
+    formulas: dict[tuple[int, int], str | ArrayFormula],
+) -> None:
+    weights = dict(counts)
+    match_text = any(weights)
+    for (row, col), targets in sources.items():
+        formula = _display_count_formula(targets, counts)
+        if formula is None:
+            raise InputValidationError(
+                f"Live count {header!r} exceeds the Excel formula length limit. Reduce its targets or split it."
+            )
+        if match_text and targets:
+            # Excel can implicitly intersect the ranges passed to EXACT in an
+            # ordinary formula. Evaluate the full ranges with a single result cell.
+            formulas[(row, col)] = ArrayFormula(ref=f"{get_column_letter(col)}{row}", text=formula)
+        else:
+            formulas[(row, col)] = formula
+        df.iat[row - 1, col - 1] = sum(weights.get(df.iat[r - 1, c - 1], 0) for r, c in targets)
+
+
 def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     scenario = ctx.scenario
     dates = ctx.compiled_schedule_spec.dates
@@ -503,6 +527,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     extra_column_rules = export.extra_columns if prettify else ()
     extra_row_rules = export.extra_rows if prettify else ()
+    formulas: dict[tuple[int, int], str | ArrayFormula] = {}
     # Add extra columns and rows for prettify mode
     extra_cols = (1 + len(extra_column_rules)) if extra_column_rules else 0  # Empty separator + configured columns
     extra_rows = (1 + len(extra_row_rules)) if extra_row_rules else 0  # Empty separator + configured rows
@@ -603,8 +628,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             if original_assignments is not None:
                 original_assignments[p].append(original_ids or [constants.OFF])
             if prettify and (d, p) in cell_annotations:
-                for append_text in cell_annotations[(d, p)]["append_text"]:
-                    cell_value += append_text
+                append_text = cell_annotations[(d, p)]["append_text"]
+                cell_value += "".join(append_text)
                 if cell_annotations[(d, p)]["notes"]:
                     excel_row = n_leading_rows + p + 1  # +1 for 1-based Excel indexing
                     excel_col = first_date_col + d + 1  # +1 for 1-based Excel indexing
@@ -632,28 +657,22 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         extra_col_start = first_date_col + len(dates) + 1
         for rule_idx, compiled_rule in enumerate(extra_column_rules):
             col_idx = extra_col_start + rule_idx
-            coefficients = dict(compiled_rule.coefficients)
             df.iloc[1, col_idx] = compiled_rule.rule.header
-            for p in range(len(people)):
-                df.iloc[n_leading_rows + p, col_idx] = _count_extra_column_for_person(
-                    ctx,
-                    p,
-                    compiled_rule.dates,
-                    compiled_rule.shift_types,
-                    coefficients,
-                )
+            sources = {
+                (row, col_idx + 1): {(row, first_date_col + d + 1) for d in compiled_rule.dates}
+                for row in range(n_leading_rows + 1, n_leading_rows + len(people) + 1)
+            }
+            _fill_display_counts(df, compiled_rule.rule.header, compiled_rule.display_counts, sources, formulas)
 
         extra_row_start = n_leading_rows + len(people) + n_trailing_rows + 1
         for rule_idx, compiled_rule in enumerate(extra_row_rules):
             row_idx = extra_row_start + rule_idx
             df.iloc[row_idx, 0] = compiled_rule.rule.header
-            for d in range(len(dates)):
-                df.iloc[row_idx, first_date_col + d] = _count_extra_row_for_date(
-                    ctx,
-                    d,
-                    compiled_rule.people,
-                    compiled_rule.shift_types,
-                )
+            sources = {
+                (row_idx + 1, col): {(n_leading_rows + p + 1, col) for p in compiled_rule.people}
+                for col in range(first_date_col + 1, first_date_col + len(dates) + 1)
+            }
+            _fill_display_counts(df, compiled_rule.rule.header, compiled_rule.display_counts, sources, formulas)
 
     # Apply default styling and borders if prettify is enabled
     if prettify:
@@ -733,6 +752,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 for col_idx in range(len(df.columns)):
                     style_info.setdefault((row_idx + 1, col_idx + 1), {})["bottomBorderColor"] = rule.bottomBorderColor
         info = {"comments": cell_comment_info, "styles": style_info, "layout": layout}
+        if formulas:
+            info["display_count_formulas"] = formulas
         if conditional_styles:
             info["conditional_styles"] = conditional_styles
         if original_assignments is not None:
@@ -876,11 +897,18 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     last_date_col = None
     original_assignments = None
     if cell_export_info is not None:
-        supported_keys = {"comments", "styles", "layout", "original_assignments", "conditional_styles"}
+        supported_keys = {
+            "comments",
+            "styles",
+            "layout",
+            "original_assignments",
+            "conditional_styles",
+            "display_count_formulas",
+        }
         if not isinstance(cell_export_info, dict) or not supported_keys.issuperset(cell_export_info):
             raise ValueError(
                 "cell_export_info must be a dictionary with optional 'comments', 'styles', 'layout', "
-                "'original_assignments' and 'conditional_styles' keys"
+                "'original_assignments', 'conditional_styles' and 'display_count_formulas' keys"
             )
         comment_info = cell_export_info.get("comments") or {}
         style_info = cell_export_info.get("styles") or {}
@@ -891,8 +919,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             ws.freeze_panes = ws.cell(3, layout.frozen_cols + 1).coordinate
             last_date_col = _set_schedule_print_layout(ws, layout)
 
-    # Put notes in a separate sheet so many annotations remain readable without
-    # overlapping native Excel comment popups.
+    # Keep the notes on their roster cells and together on the Notes worksheet.
     if comment_info:
         notes_ws = wb.create_sheet("Notes")
         notes_ws.append(["Cell", "Schedule Value", "Note"])
@@ -916,7 +943,9 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 note_cell.hyperlink = f"#'{schedule_sheet_name}'!{cell.coordinate}"
                 note_cell.style = "Hyperlink"
             if notes:
-                cell.hyperlink = f"#'{notes_sheet_name}'!A{first_note_row}"
+                cell.comment = Comment("\n".join(_sanitize_excel_text(note) for note in notes), "Nurse Scheduling")
+                if cell.value not in (None, ""):
+                    cell.hyperlink = f"#'{notes_sheet_name}'!A{first_note_row}"
 
     # Apply custom export formatting styles.
     if style_info:
@@ -1040,6 +1069,13 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             for cell in row:
                 if isinstance(cell.value, str):
                     cell.data_type = "s"
+
+    # Insert only formulas built from validated count rules after protecting all user text.
+    formulas = (cell_export_info or {}).get("display_count_formulas", {})
+    if formulas:
+        for (row, col), formula in formulas.items():
+            ws.cell(row, col).value = formula
+        wb.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)
 
     # Save to the output buffer
     wb.save(output_buffer)
