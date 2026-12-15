@@ -164,7 +164,9 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("date", "people1", "people2", "shiftTypes"),
         "optional": ("description", "weight"),
     },
-    "export": {"optional": ("shiftDisplay", "columns", "leadingColumns", "formatting", "extraColumns", "extraRows")},
+    "export": {
+        "optional": ("template", "shiftDisplay", "columns", "leadingColumns", "formatting", "extraColumns", "extraRows")
+    },
     "export.columns.dates": {"required": ("type",), "optional": ("weekdayLabels",)},
     "export.columns.history": {"required": ("type",), "optional": ("header", "description", "displayFormat")},
     "export.columns.default counts": {"required": ("type",)},

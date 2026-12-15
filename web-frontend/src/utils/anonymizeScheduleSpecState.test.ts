@@ -114,6 +114,28 @@ describe('anonymizeScheduleSpecState', () => {
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'Bob', 'G1'] });
   });
 
+  it('keeps the template columns that name people groups', () => {
+    const wardState = {
+      ...state,
+      people: { ...state.people, groups: [{ id: 'Senior Nurses', members: ['Alice'] }] },
+      export: { template: 'nurse-ward-compact' as const },
+    };
+    const result = anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: false, anonymizePeopleGroups: true });
+    expect(result.export?.columns).toEqual([
+      { type: 'person id' },
+      { type: 'freeze' },
+      {
+        type: 'people display', header: 'Role',
+        peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, { people: ['G1'], displayValue: 'Senior' }],
+      },
+      { type: 'history', displayFormat: 'compact' },
+      { type: 'dates' },
+      { type: 'default counts' },
+    ]);
+    expect(anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: true, anonymizePeopleGroups: false }).export)
+      .toEqual({ template: 'nurse-ward-compact' });
+  });
+
   it('returns a reverse mapping for restoring anonymized IDs', () => {
     const result = anonymizeScheduleSpecStateWithMapping(state, {
       anonymizePeopleItems: true,

@@ -22,19 +22,60 @@ from pathlib import Path
 import pytest
 import yaml
 
-from nurse_scheduling.export_defaults import generate_export_defaults
+from nurse_scheduling.export_defaults import (
+    NURSE_WARD_COMPACT,
+    generate_default_leading_columns,
+    generate_default_shift_display,
+    generate_export_defaults,
+)
 
 # The frontend test web-frontend/src/hooks/exportDefaults.test.ts reads the same cases.
 CASES = yaml.safe_load((Path(__file__).parent / "export_defaults_cases.yaml").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda case: ",".join(case["shiftTypeIds"]) or "no shift types")
+@pytest.mark.parametrize(
+    "case",
+    CASES,
+    ids=lambda case: f"{case.get('template', 'standard')}:{','.join(case['shiftTypeIds']) or 'no shift types'}",
+)
 def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
+    template = case.get("template", "standard")
+    expected = dict(case["expected"])
+    if "shiftDisplay" in expected:
+        assert generate_default_shift_display(template, case["shiftTypeIds"], case["shiftGroupIds"]) == expected.pop(
+            "shiftDisplay"
+        )
+    if "leadingColumns" in expected:
+        assert generate_default_leading_columns(template, case["peopleGroupIds"]) == expected.pop("leadingColumns")
     assert (
         generate_export_defaults(
             case["shiftTypeIds"],
             case["shiftGroupIds"],
             set(case["dateGroups"]),
+            template=template,
         )
-        == case["expected"]
+        == expected
+    )
+
+
+def test_ward_template_fills_skip_days_off_blank_and_long_values_and_stop_after_the_palette():
+    shift_type_ids = ["D", "D+", "X", "B", "L", *"PQRSTU"]
+    values = {"OFF": ["O"], "D": ["D"], "D+": ["D"], "X": ["O"], "B": [""], "L": ["L" * 256]}
+    values.update({shift_id: [shift_id] for shift_id in "PQRSTU"})
+    defaults = generate_export_defaults(
+        shift_type_ids, [], set(), display_values_by_id=values, template=NURSE_WARD_COMPACT
+    )
+    fills = [rule for rule in defaults["formatting"] if "displayValues" in rule]
+    # D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
+    assert [(rule["displayValues"], rule["backgroundColor"]) for rule in fills] == [
+        (["D"], "#fef9c3"),
+        (["P"], "#ffedd5"),
+        (["Q"], "#e0e7ff"),
+        (["R"], "#f3e8ff"),
+        (["S"], "#fce7f3"),
+        (["T"], "#e0f2fe"),
+    ]
+    assert defaults["formatting"][: len(fills)] == fills
+    assert not any(
+        "displayValues" in rule for rule in generate_export_defaults(shift_type_ids, [], set())["formatting"]
     )

@@ -26,13 +26,17 @@ export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
   { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
 ];
 
-export function getDefaultLeadingColumns(columns: readonly ExportColumn[] | undefined) {
+export function getDefaultLeadingColumns(
+  columns: readonly ExportColumn[] | undefined, defaults: readonly ExportLeadingColumn[] = DEFAULT_LEADING_COLUMNS,
+) {
   const hasExplicitFreeze = columns?.some(column => column.type === 'freeze');
-  return DEFAULT_LEADING_COLUMNS.filter(column => !hasExplicitFreeze || column.type !== 'freeze');
+  return defaults.filter(column => !hasExplicitFreeze || column.type !== 'freeze');
 }
 
 /** Read old layouts in order without expanding the dynamic count defaults. */
-export function readExportColumns(config: ExportConfig | undefined): ExportColumn[] {
+export function readExportColumns(
+  config: ExportConfig | undefined, leadingDefaults: readonly ExportLeadingColumn[] = DEFAULT_LEADING_COLUMNS,
+): ExportColumn[] {
   if (config?.columns) return config.columns;
   const leading = config?.leadingColumns ?? [{ type: 'defaults' }];
   const counts = config?.extraColumns ?? [{ type: 'defaults' }];
@@ -40,7 +44,7 @@ export function readExportColumns(config: ExportConfig | undefined): ExportColum
     return [{ type: 'defaults' }];
   }
   return [
-    ...leading.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(leading) : [column]),
+    ...leading.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(leading, leadingDefaults) : [column]),
     { type: 'dates' },
     ...counts.map((column): ExportColumn => column.type === 'defaults' ? { type: 'default counts' } : column),
   ];

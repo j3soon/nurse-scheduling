@@ -896,6 +896,61 @@ preferences: [{type: at most one shift per day}]
     assert [cell.value for cell in load_workbook(output).active[3][:6]] == ["P1", compact, *per_day]
 
 
+WARD_TEMPLATE_SPEC = """
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-03, endDate: 2025-01-05}
+  groups: [{id: FREEDAY, members: ["2025-01-04", "2025-01-05"]}, {id: WORKDAY, members: ["2025-01-03"]}]
+people:
+  items: [{id: P1, history: [D+, "OFF", "OFF"]}, {id: P2}, {id: P3}]
+  groups:
+    - {id: Senior Nurses, members: [P1]}
+    - {id: Students, members: [P3]}
+    - {id: Day People, members: [P1, P3]}
+    - {id: Night People, members: [P2]}
+shiftTypes:
+  items: [{id: D}, {id: D+}, {id: N}, {id: A}]
+  groups: [{id: Day, members: [D, D+]}, {id: Night, members: [N]}]
+preferences: [{type: at most one shift per day}]
+export: {template: nurse-ward-compact}
+"""
+
+
+def test_nurse_ward_template_reads_ward_groups_and_keeps_plain_output():
+    # Shift indices are D, D+, N, A. P1 works D+, is off, then works A. P2 works N twice. P3 works D once.
+    selected = {(0, 0): 1, (2, 0): 3, (0, 1): 2, (1, 1): 2, (0, 2): 0}
+    solution = {
+        (day, shift, person): int(selected.get((day, person)) == shift)
+        for day in range(3)
+        for shift in range(4)
+        for person in range(3)
+    }
+    plain = schedule(WARD_TEMPLATE_SPEC.encode(), forced_solution=solution)
+    assert list(plain.dataframe.iloc[2]) == ["P1", "D+", "", "A"]
+    pretty = schedule(WARD_TEMPLATE_SPEC.encode(), forced_solution=solution, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
+    sheet = load_workbook(output).active
+
+    assert [cell.value for cell in sheet[1][1:4]] == ["Role", "Shift", "History"]
+    # The Day group shows D, days off show O, and History is compact.
+    assert [[cell.value for cell in row[:7]] for row in sheet.iter_rows(min_row=3, max_row=5)] == [
+        ["P1", "Senior", "D", "1D2O", "D", "O", "A"],
+        ["P2", "Nurse", "N", None, "N", "N", "O"],
+        ["P3", "Student", "D", None, "D", "O", "O"],
+    ]
+    assert sheet.freeze_panes == "B3"
+    fills = sorted((rule.formula[0], rule.dxf.fill.fgColor.rgb) for rule in _conditional_rules_with_fill(sheet))
+    assert fills == [('EXACT(E3,"A")', "FFE0E7FF"), ('EXACT(E3,"D")', "FFFEF9C3"), ('EXACT(E3,"N")', "FFFFEDD5")]
+    # Shift fills cover the roster, so FREEDAY fills only the date headers.
+    assert [sheet.cell(row, 6).fill.fill_type for row in (1, 2, 3)] == ["solid", "solid", None]
+    assert sheet.cell(1, 5).fill.fill_type is None
+
+
+def _conditional_rules_with_fill(sheet):
+    return [rule for formatting in sheet.conditional_formatting for rule in formatting.rules if rule.dxf.fill]
+
+
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
     content = _single_day_spec("P1", "['01']") + b"export: {leadingColumns: [], extraColumns: [], extraRows: []}\n"
     pretty = schedule(content, prettify=True)

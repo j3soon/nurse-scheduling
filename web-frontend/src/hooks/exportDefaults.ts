@@ -19,12 +19,16 @@
 
 // This code is mostly AI generated.
 // Generate the entries of each Defaults entry like core/nurse_scheduling/export_defaults.py.
+// exportTemplates.ts holds the template parts that do not depend on display values.
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
-  ExportConfig, Group, Item, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportShiftRequestCondition,
+  ExportConfig, ExportTemplate, Group, Item, ExportExtraColumn, ExportExtraRow, ExportFormatting, ExportShiftRequestCondition,
 } from '@/types/scheduling';
 
+import { generateDefaultShiftDisplay } from './exportTemplates';
 import { getShiftDisplayValues } from './schedulingExportConfig';
+
+const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
 
 export interface GeneratedExportDefaults {
   formatting: ExportFormatting[];
@@ -36,11 +40,25 @@ export function generateExportDefaults(
   shiftTypeIds: string[],
   shiftGroupIds: string[],
   dateGroups: ReadonlySet<string>,
-  labelsById = new Map<string, string[]>([['OFF', ['']]]),
+  options: { labelsById?: Map<string, string[]>; template?: ExportTemplate } = {},
 ): GeneratedExportDefaults {
+  const { template } = options;
+  const labelsById = options.labelsById ?? new Map([
+    ['OFF', [generateDefaultShiftDisplay(template, shiftTypeIds, shiftGroupIds).at(-1)!.displayValue]],
+  ]);
+  const offValues = labelsById.get('OFF') ?? [''];
+  const itemLabels = [...new Set(shiftTypeIds.map(id => labelsById.get(id)?.[0] ?? id))];
   const selector = () => ({ people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL', 'OFF'] });
   const request = (): ExportShiftRequestCondition => ({ requestShape: ['person-item-to-date-item'] });
-  const formatting: ExportFormatting[] = [
+  const formatting: ExportFormatting[] = [];
+  if (template === 'nurse-ward-compact') {
+    // Days off and blank cells keep no fill. Style rules match at most 255 characters.
+    const fillLabels = itemLabels.filter(label => label && !offValues.includes(label) && label.length <= 255);
+    formatting.push(...fillLabels.slice(0, SHIFT_FILL_COLORS.length).map((label, index): ExportFormatting => ({
+      type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [label], backgroundColor: SHIFT_FILL_COLORS[index],
+    })));
+  }
+  formatting.push(
     {
       type: 'cell', bold: true, ...selector(),
       when: { shiftRequest: request() },
@@ -48,18 +66,24 @@ export function generateExportDefaults(
     { type: 'cell', fontColor: '#c00000', ...selector(), when: { shiftRequest: { ...request(), status: 'unmet' } } },
     { type: 'history header', backgroundColor: '#fefce8' },
     { type: 'history', people: ['ALL'], backgroundColor: '#fefce8' },
-  ];
-  // Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
-  // so a holiday looks like a day off and a make-up workday looks like a weekday.
-  formatting.push({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
-  if (dateGroups.has('FREEDAY')) {
-    formatting.push({ type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
-  }
-  if (dateGroups.has('WORKDAY')) {
-    formatting.push({ type: 'column', dates: ['WORKDAY'], backgroundColor: 'none' });
+  );
+  if (template === 'nurse-ward-compact') {
+    // Shift fills cover the roster, so only the FREEDAY headers are filled.
+    if (dateGroups.has('FREEDAY')) {
+      formatting.push({ type: 'date header', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+    }
+  } else {
+    // Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
+    // so a holiday looks like a day off and a make-up workday looks like a weekday.
+    formatting.push({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
+    if (dateGroups.has('FREEDAY')) {
+      formatting.push({ type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
+    }
+    if (dateGroups.has('WORKDAY')) {
+      formatting.push({ type: 'column', dates: ['WORKDAY'], backgroundColor: 'none' });
+    }
   }
   formatting.push({ type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' });
-  const offValues = labelsById.get('OFF') ?? [''];
   const columns: ExportExtraColumn[] = [{
     type: 'count', header: 'OFF (Total)', countDisplayValues: offValues, countDates: ['ALL'], rightBorderColor: '#000000',
   }];
@@ -77,7 +101,6 @@ export function generateExportDefaults(
     },
   );
   const rows: ExportExtraRow[] = [];
-  const itemLabels = [...new Set(shiftTypeIds.map(id => labelsById.get(id)?.[0] ?? id))];
   const targets: [string, string[]][] = [
     ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
     ...shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]]),
@@ -111,8 +134,9 @@ export function generateCurrentExportDefaults(
   shiftTypes: { items: Item[]; groups: Group[] },
   dates: IdEntries,
   shiftDisplay?: ExportConfig['shiftDisplay'],
+  template?: ExportTemplate,
 ): GeneratedExportDefaults {
-  const { labels, expanded, workingIds } = getShiftDisplayValues(shiftDisplay, shiftTypes);
+  const { labels, expanded, workingIds } = getShiftDisplayValues(shiftDisplay, shiftTypes, template);
   const labelsById = new Map([...expanded].map(([id, members]) => [
     id, [...new Set(members.map(member => labels.get(member) ?? member))],
   ]));
@@ -120,6 +144,6 @@ export function generateCurrentExportDefaults(
     workingIds,
     shiftTypes.groups.filter(group => !group.isAutoGenerated).map(group => group.id),
     new Set(dates.groups.map(group => group.id)),
-    labelsById,
+    { labelsById, template },
   );
 }

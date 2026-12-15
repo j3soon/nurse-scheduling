@@ -26,7 +26,8 @@ Path: export
 Workbook shift display, formatting and count summaries.
 
 Fields:
-- optional `shiftDisplay`: ordered list of shift display rules. Omit it to show days off as blank cells.
+- optional `template`: `standard` (default) or `nurse-ward-compact`. It chooses what each `{type: defaults}` entry stands for. Custom entries stay unchanged.
+- optional `shiftDisplay`: ordered list of shift display rules. Omit it to use the template defaults. The standard template shows days off as blank cells.
 - optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: default counts}` for the generated counts without the other defaults. Do not combine this field with `leadingColumns` or `extraColumns`.
 - legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
 - optional `formatting`: list, default []
@@ -35,6 +36,7 @@ Fields:
 
 Rules:
 - Omit `export` to use the current defaults in all sections.
+- `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value instead of weekend columns, and fill only the `FREEDAY` date headers.
 - Omit a list to use its defaults. Use `[]` to disable a section other than `columns`, which always needs a Dates block.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
@@ -411,8 +413,8 @@ Fields:
 Rules:
 - Use exactly one of `shiftTypes` and `displayValues`.
 - A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor` and `bold`, without `when`. It applies only to prettified workbooks.
-- Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
-- Put `displayValues` rules before Defaults so the default request font stays visible.
+- Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
+- Later rules override the properties that earlier rules set. Put `displayValues` rules that set `fontColor` or a dark `backgroundColor` before Defaults so the default request font stays visible. A rule after Defaults with only a light `backgroundColor` replaces a nurse ward template fill.
 - `when` has the exact shape `shiftRequest: {requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
 - A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold` and `alert`.
 - `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.

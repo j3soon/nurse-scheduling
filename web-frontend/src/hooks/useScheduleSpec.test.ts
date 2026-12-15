@@ -1979,6 +1979,16 @@ describe('useScheduleSpec', () => {
       .toThrow('allows one Defaults entry');
   });
 
+  it('round-trips the export template and rejects an unknown one', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual({ template: 'nurse-ward-compact' });
+    expect(() => result.current.loadFromYaml({ export: { template: 'ward' } }))
+      .toThrow('Unknown export template "ward". Use one of: standard, nurse-ward-compact.');
+  });
+
   it('loads an ordered Columns list and preserves it when a referenced person is renamed', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const columns = [

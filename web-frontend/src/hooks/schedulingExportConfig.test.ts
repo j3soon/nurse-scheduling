@@ -66,6 +66,19 @@ describe('workbookPersonIdColumns', () => {
     expect(workbookPersonIdColumns(state, true)).toEqual([3]);
   });
 
+  it('reads the person columns of the nurse ward template', () => {
+    const state = stateWith(false);
+    state.people.items = [{ id: 'P1', description: '', history: ['D', 'N', 'D'] }];
+    state.people.groups = [{ id: 'Senior Nurses', members: ['P1'] }];
+    state.dates.range = { startDate: new Date('2026-01-01'), endDate: new Date('2026-01-02') };
+    state.export = { columns: [{ type: 'defaults' }, { type: 'person id' }] };
+    // Person ID, three History days, and two dates come before the trailing person ID.
+    expect(workbookPersonIdColumns(state, true)).toEqual([0, 6]);
+    // Person ID, Role, compact History, and two dates.
+    state.export.template = 'nurse-ward-compact';
+    expect(workbookPersonIdColumns(state, true)).toEqual([0, 5]);
+  });
+
   it('uses column A without prettify or listed leading columns', () => {
     expect(workbookPersonIdColumns(stateWith(true), false)).toEqual([0]);
     expect(workbookPersonIdColumns(createDefaultState(), true)).toEqual([0]);
@@ -108,6 +121,11 @@ describe('usesOnlyExportDefaults', () => {
   it('treats an explicit empty shift display list as a change from the default rules', () => {
     expect(usesOnlyExportDefaults(defaultExportConfig)).toBe(true);
     expect(usesOnlyExportDefaults({ ...defaultExportConfig, shiftDisplay: [] })).toBe(false);
+  });
+
+  it('keeps a template other than the standard one', () => {
+    expect(usesOnlyExportDefaults({ template: 'standard' })).toBe(true);
+    expect(usesOnlyExportDefaults({ template: 'nurse-ward-compact' })).toBe(false);
   });
 
   it('uses defaults for omitted lists and keeps explicit empty lists', () => {

@@ -31,6 +31,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
+    TypeAdapter,
     field_validator,
     model_serializer,
     model_validator,
@@ -40,7 +41,12 @@ from typing_extensions import Self
 from . import utils
 from .compat import drop_legacy_export_layout, resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
-from .export_defaults import generate_export_defaults
+from .export_defaults import (
+    STANDARD,
+    generate_default_leading_columns,
+    generate_default_shift_display,
+    generate_export_defaults,
+)
 
 AT_MOST_ONE_SHIFT_PER_DAY = "at most one shift per day"
 SHIFT_TYPE_REQUIREMENT = "shift type requirement"
@@ -325,7 +331,7 @@ class ExportShiftDisplayRule(BaseModel):
         return value
 
 
-# Without listed shift display rules, days off show a blank cell.
+# Plain workbooks show days off as blank cells.
 DEFAULT_SHIFT_DISPLAY = (ExportShiftDisplayRule(shiftTypes=[OFF], displayValue=""),)
 
 
@@ -380,7 +386,9 @@ ExportLeadingColumn = Annotated[
     Field(discriminator="type"),
 ]
 
-# Person IDs stay visible while the dates scroll. History follows when present.
+_LEADING_COLUMN_ADAPTER = TypeAdapter(ExportLeadingColumn)
+
+# Plain workbooks use these columns. Person IDs stay visible while the dates scroll. History follows when present.
 DEFAULT_LEADING_COLUMNS = (
     ExportPersonIdColumn(type="person id"),
     ExportFreezeColumn(type="freeze"),
@@ -404,7 +412,9 @@ ExportColumn = ExportLeadingColumn | ExportDatesColumn | ExportExtraColumn | Exp
 
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # None uses DEFAULT_SHIFT_DISPLAY.
+    # The template chooses what each Defaults entry stands for.
+    template: Literal["standard", "nurse-ward-compact"] = STANDARD
+    # None uses the Defaults entry of the template.
     shiftDisplay: list[ExportShiftDisplayRule | ExportDefaults] | None = None
     columns: list[ExportColumn] | None = None
     leadingColumns: list[ExportLeadingColumn | ExportDefaults] | None = None
@@ -1163,11 +1173,12 @@ def _expand_export_entries(entries, defaults):
 
 def resolve_leading_columns(
     columns: Sequence[ExportLeadingColumn | ExportDefaults] | None,
+    defaults: Sequence[ExportLeadingColumn] = DEFAULT_LEADING_COLUMNS,
 ) -> tuple[ExportLeadingColumn, ...]:
     if columns is None:
-        return DEFAULT_LEADING_COLUMNS
+        return tuple(defaults)
     has_explicit_freeze = any(isinstance(column, ExportFreezeColumn) for column in columns)
-    defaults = tuple(column for column in DEFAULT_LEADING_COLUMNS if column.type != "freeze" or not has_explicit_freeze)
+    defaults = tuple(column for column in defaults if column.type != "freeze" or not has_explicit_freeze)
     return tuple(_expand_export_entries(columns, defaults))
 
 
@@ -1182,11 +1193,22 @@ def _compile_shift_display(rules, shift_map):
 def _compile_export(data, people_map, shift_map, date_map):
     """Expand defaults and resolve export references against the current Schedule Spec."""
     export = data.export
+    shift_type_ids = [item.id for item in data.shiftTypes.items]
+    shift_group_ids = [group.id for group in data.shiftTypes.groups]
     default_shift_display = _compile_shift_display(DEFAULT_SHIFT_DISPLAY, shift_map)
-    shift_display = (
-        default_shift_display
+    template_shift_display = [
+        ExportShiftDisplayRule.model_validate(rule)
+        for rule in generate_default_shift_display(export.template, shift_type_ids, shift_group_ids)
+    ]
+    shift_display = _compile_shift_display(
+        template_shift_display
         if export.shiftDisplay is None
-        else _compile_shift_display(_expand_export_entries(export.shiftDisplay, DEFAULT_SHIFT_DISPLAY), shift_map)
+        else _expand_export_entries(export.shiftDisplay, template_shift_display),
+        shift_map,
+    )
+    leading_defaults = tuple(
+        _LEADING_COLUMN_ADAPTER.validate_python(column)
+        for column in generate_default_leading_columns(export.template, [group.id for group in data.people.groups])
     )
     original_ids = {s: str(item.id) for s, item in enumerate(data.shiftTypes.items)}
     original_ids[OFF_sid] = OFF
@@ -1203,12 +1225,13 @@ def _compile_export(data, people_map, shift_map, date_map):
     ):
         defaults = ExportConfig.model_validate(
             generate_export_defaults(
-                [item.id for item in data.shiftTypes.items],
-                [group.id for group in data.shiftTypes.groups],
+                shift_type_ids,
+                shift_group_ids,
                 {group.id for group in data.dates.groups},
                 display_values_by_id={
                     key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
                 },
+                template=export.template,
             )
         )
     formatting = []
@@ -1281,7 +1304,7 @@ def _compile_export(data, people_map, shift_map, date_map):
 
     if export.columns is None:
         columns = [
-            *resolve_leading_columns(export.leadingColumns),
+            *resolve_leading_columns(export.leadingColumns, leading_defaults),
             ExportDatesColumn(type="dates"),
             *_expand_export_entries(export.extraColumns, defaults.extraColumns),
         ]
@@ -1291,7 +1314,7 @@ def _compile_export(data, people_map, shift_map, date_map):
         for entry in export.columns:
             if isinstance(entry, ExportDefaults):
                 columns.extend(
-                    column for column in DEFAULT_LEADING_COLUMNS if column.type != "freeze" or not has_explicit_freeze
+                    column for column in leading_defaults if column.type != "freeze" or not has_explicit_freeze
                 )
                 columns.append(ExportDatesColumn(type="dates"))
                 columns.extend(defaults.extraColumns)

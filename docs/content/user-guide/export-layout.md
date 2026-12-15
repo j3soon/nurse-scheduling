@@ -72,9 +72,9 @@ Select **OFF** to show a day-off value such as `O`. Unmapped shifts display
 their IDs, including `OFF`. Leave **Display Value** empty to show a blank
 cell. Request annotations can append text to any of these cells.
 
-By default, **Shift Display Rules** holds one **Defaults** entry with the rule
-`OFF` → blank, so days off show a blank cell. Select **Expand** on it to edit
-the rule. **Add** keeps the Defaults entry, and **Delete** removes its rule.
+By default, **Shift Display Rules** holds one **Defaults** entry. In the
+standard template, it holds the rule `OFF` → blank, so days off show a blank
+cell. Select **Expand** on it to edit the rule. **Add** keeps the Defaults entry, and **Delete** removes its rule.
 The page warns when a rule shows a working shift as a blank cell, because
 that cell looks like a day off.
 
@@ -93,10 +93,14 @@ To color assignments, add a **Style** rule with type **cell** and set
 and choose a background or font color. The workbook stores the rule as an Excel
 conditional format, so a cell changes color when someone edits its text.
 These rules compare the whole cell text. They support background colors, font
-colors and bold, and apply only to prettified workbooks. Put the rules before
-**Defaults** so the default red font for unmet requests stays visible.
+colors and bold, and apply only to prettified workbooks. Later rules override
+the properties that earlier rules set. Put a rule that sets a font color before
+**Defaults**, so the default red font for unmet requests stays visible. A dark
+fill also sets a white font, so put it before **Defaults** too. A light fill can
+go after **Defaults**, for example to replace a shift fill of the nurse ward
+template.
 
-The default style fills both History header rows and the history cells in
+The default style of the standard template fills both History header rows and the history cells in
 pale yellow. It fills Saturday and Sunday columns in pale blue. When the
 Schedule Spec has these date groups, `FREEDAY` columns are pale green and
 `WORKDAY` columns have no fill, so a holiday looks like a day off and a make-up
@@ -183,6 +187,31 @@ export:
       countDisplayValues: [D, E, N]
       countPeople: [ALL]
 ```
+
+### Templates
+
+The **Template** card at the top of the page chooses what each **Defaults**
+entry generates. In Schedule Spec YAML, set `export.template`. A new template
+keeps your custom entries and changes only the generated ones.
+
+- **Standard** (`standard`) is the default. Days off show a blank cell,
+  History shows one column per day, and weekend columns are shaded.
+- **Nurse ward (compact)** (`nurse-ward-compact`) reads common ward group
+  names. It skips each column or rule whose groups the Schedule Spec lacks.
+
+The nurse ward template generates these entries:
+
+- **Shift Display** shows the `Day`, `Evening`, and `Night` shift type groups
+  as `D`, `E`, and `N`. Days off show `O`, or `OFF` when a shift type or group
+  ID is `O`.
+- **Columns** adds a **Role** column for the `Senior Nurses`, `Admin People`,
+  `Head Nurses`, and `Students` people groups. Everyone else shows `Nurse`. A
+  **Shift** column shows `D`, `E`, or `N` for the `Day People`,
+  `Evening People`, and `Night People` groups. History uses the compact format.
+  Freeze follows Person ID, so only the IDs stay visible while you scroll.
+- **Style** gives each working display value its own light fill, up to six
+  values, instead of shading weekend columns. The `FREEDAY` date headers are
+  pale green.
 
 ### Defaults and reset
 

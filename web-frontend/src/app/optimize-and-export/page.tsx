@@ -1377,6 +1377,7 @@ export default function OptimizeAndExportPage() {
             anonymizationResult.state.people.items.length,
             workbookPersonIdColumns(anonymizationResult.state, prettifyArg, generateCurrentExportDefaults(
               anonymizationResult.state.shiftTypes, anonymizationResult.state.dates, anonymizationResult.state.export?.shiftDisplay,
+              anonymizationResult.state.export?.template,
             ).extraColumns)
           )
         : downloadedBlob;

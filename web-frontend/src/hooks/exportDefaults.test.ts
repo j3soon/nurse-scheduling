@@ -21,13 +21,17 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import yaml from 'js-yaml';
+import type { ExportTemplate } from '@/types/scheduling';
 import { generateCurrentExportDefaults, generateExportDefaults } from './exportDefaults';
+import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
 interface DefaultsCase {
+  template?: ExportTemplate;
   shiftTypeIds: string[];
   shiftGroupIds: string[];
+  peopleGroupIds?: string[];
   dateGroups: string[];
-  expected: unknown;
+  expected: Record<string, unknown>;
 }
 
 // The backend test core/tests/test_export_defaults.py reads the same cases.
@@ -35,9 +39,41 @@ const cases = yaml.load(readFileSync(resolve('../core/tests/export_defaults_case
 
 describe('generateExportDefaults', () => {
   it.each(cases)('matches the backend defaults for shift types $shiftTypeIds', (testCase) => {
-    expect(generateExportDefaults(
-      testCase.shiftTypeIds, testCase.shiftGroupIds, new Set(testCase.dateGroups),
-    )).toEqual(testCase.expected);
+    const { shiftDisplay, leadingColumns, ...expected } = testCase.expected;
+    const { template, shiftTypeIds, shiftGroupIds } = testCase;
+    if (shiftDisplay) expect(generateDefaultShiftDisplay(template, shiftTypeIds, shiftGroupIds)).toEqual(shiftDisplay);
+    if (leadingColumns) expect(generateDefaultLeadingColumns(template, testCase.peopleGroupIds ?? [])).toEqual(leadingColumns);
+    expect(generateExportDefaults(shiftTypeIds, shiftGroupIds, new Set(testCase.dateGroups), { template })).toEqual(expected);
+  });
+
+  it('fills each working display value of the nurse ward template until the palette ends', () => {
+    const shiftTypeIds = ['D', 'D+', 'X', 'B', 'L', ...'PQRSTU'];
+    const labelsById = new Map<string, string[]>([
+      ['OFF', ['O']], ['D', ['D']], ['D+', ['D']], ['X', ['O']], ['B', ['']], ['L', ['L'.repeat(256)]],
+      ...[...'PQRSTU'].map((id): [string, string[]] => [id, [id]]),
+    ]);
+    const { formatting } = generateExportDefaults(shiftTypeIds, [], new Set(), { labelsById, template: 'nurse-ward-compact' });
+    // D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
+    expect(formatting.filter(rule => 'displayValues' in rule).map(rule => [rule.displayValues, rule.backgroundColor]))
+      .toEqual([
+        [['D'], '#fef9c3'], [['P'], '#ffedd5'], [['Q'], '#e0e7ff'], [['R'], '#f3e8ff'], [['S'], '#fce7f3'], [['T'], '#e0f2fe'],
+      ]);
+    expect(generateExportDefaults(shiftTypeIds, [], new Set()).formatting.some(rule => 'displayValues' in rule)).toBe(false);
+  });
+
+  it('applies the template to the display values of the current Schedule Spec', () => {
+    const defaults = generateCurrentExportDefaults(
+      { items: [{ id: 'D', description: '' }, { id: 'N', description: '' }], groups: [] },
+      { items: [], groups: [] },
+      undefined,
+      'nurse-ward-compact',
+    );
+    // The template shows days off as O, so O gets no fill and its count reads O.
+    expect(defaults.formatting.slice(0, 2)).toEqual([
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#ffedd5' },
+    ]);
+    expect(defaults.extraColumns[0]).toMatchObject({ header: 'OFF (Total)', countDisplayValues: ['O'] });
   });
 
   it('reads the date groups and shift display rules of the current Schedule Spec', () => {

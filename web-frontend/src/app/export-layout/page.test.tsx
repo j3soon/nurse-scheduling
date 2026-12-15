@@ -25,7 +25,7 @@ import ExportLayoutPage from '@/app/export-layout/page';
 import { defaultExportConfig, getEffectiveExportConfig } from '@/hooks/schedulingExportConfig';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { LOCALE_STORAGE_KEY } from '@/i18n/messages';
-import { ExportConfig } from '@/types/scheduling';
+import { ExportConfig, Group } from '@/types/scheduling';
 import { UnsavedEditingStateProvider } from '@/utils/unsavedEditingState';
 
 const mockUseScheduleSpec = vi.hoisted(() => vi.fn());
@@ -44,7 +44,11 @@ const duplicateExportExtraRow = vi.fn();
 const duplicateExportShiftDisplayRule = vi.fn();
 const duplicateExportLeadingColumn = vi.fn();
 
-function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] }, additionalShiftIds: string[] = []) {
+function renderExportLayoutPage(
+  exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] },
+  additionalShiftIds: string[] = [],
+  peopleGroups: Group[] = [],
+) {
   mockUseScheduleSpec.mockReturnValue({
     effectiveExportData: getEffectiveExportConfig(exportData),
     updateExportFormatting,
@@ -58,7 +62,7 @@ function renderExportLayoutPage(exportData: ExportConfig = { formatting: [], ext
     duplicateExportLeadingColumn,
     peopleData: {
       items: [{ id: 'P1', description: 'Person 1', history: [] }],
-      groups: [],
+      groups: peopleGroups,
     },
     dateData: {
       range: {
@@ -608,6 +612,30 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }
     expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
+  });
+
+  it('switches the template and shows the Defaults entries that it generates', async () => {
+    const user = userEvent.setup();
+    const seniors = [{ id: 'Senior Nurses', members: ['P1'] }];
+    const { unmount } = renderExportLayoutPage({}, [], seniors);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Template' }), 'nurse-ward-compact');
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({ template: 'nurse-ward-compact' }));
+    unmount();
+
+    renderExportLayoutPage({ template: 'nurse-ward-compact' }, [], seniors);
+    expect(screen.getByRole('combobox', { name: 'Template' })).toHaveValue('nurse-ward-compact');
+    expect(screen.getByText(/Days off show O\./)).toBeVisible();
+    const columns = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
+    expect(columns.getByText('Senior')).toBeVisible();
+    expect(columns.queryByRole('button', { name: 'Reset Columns' })).not.toBeInTheDocument();
+    // The generated Role column stays the edited entry across renders.
+    const role = within(columns.getByText('Senior').closest<HTMLElement>('[draggable]')!);
+    await user.click(role.getByRole('button', { name: 'Edit', exact: true }));
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Template' }), 'standard');
+    expect(updateExportConfig.mock.lastCall![0]).not.toHaveProperty('template');
   });
 
   it('moves the required Dates block as one entry past a count column', async () => {

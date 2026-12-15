@@ -22,13 +22,13 @@
 
 import { translator, type Translator } from '@/i18n/messages';
 import { useI18n } from '@/i18n/I18nProvider';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_HISTORY_FORMAT, DEFAULT_SHIFT_DISPLAY, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getShiftDisplayValues, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue,
-  usesExportSectionDefaults,
+  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultShiftDisplay, getShiftDisplayValues,
+  getTemplateLeadingColumns, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
 import { readExportColumns, withExportColumns } from '@/compat/exportLayout';
@@ -48,6 +48,7 @@ import {
   ExportRequestShape,
   ExportShiftRequestStatus,
   ExportShiftDisplayRule,
+  ExportTemplate,
   ExportWeekdayLabels
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
@@ -77,7 +78,10 @@ const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
 const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts';
-const DEFAULT_COLUMNS = expandColumnDefaults([defaultExportEntry]);
+// Compare entries regardless of the order in which their fields were written.
+const sortedJson = (value: unknown) => JSON.stringify(value, (_key, entry: unknown) => (
+  entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort()) : entry
+));
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
 
@@ -261,8 +265,13 @@ export default function ExportFormattingPage() {
   const [draft, setDraft] = useState<DraftRule>(createEmptyDraft);
   useTabSwitchWarning(isFormVisible);
 
+  const template = effectiveExportData.template ?? 'standard';
+  // Keep the generated columns the same objects, so editing one of them does not look like a change.
+  const leadingDefaults = useMemo(() => getTemplateLeadingColumns(template, peopleData.groups), [template, peopleData.groups]);
+  const defaultColumns = expandColumnDefaults([defaultExportEntry], leadingDefaults);
+  const defaultShiftDisplay = getDefaultShiftDisplay(template, shiftTypeData);
   const formattingRules = effectiveExportData.formatting || [];
-  const columns = expandColumnDefaults(readExportColumns(effectiveExportData));
+  const columns = expandColumnDefaults(readExportColumns(effectiveExportData, leadingDefaults), leadingDefaults);
   const extraRows = effectiveExportData.extraRows || [];
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
@@ -359,6 +368,14 @@ export default function ExportFormattingPage() {
     extraRows: { extraRows: [defaultExportEntry] },
   } satisfies Partial<Record<keyof ExportConfig, Partial<ExportConfig>>>;
 
+  const updateTemplate = (value: ExportTemplate) => {
+    dismissEditingDraft();
+    const config: ExportConfig = { ...effectiveExportData, template: value };
+    // The standard template is the default, so the Schedule Spec leaves it out.
+    if (value === 'standard') delete config.template;
+    updateExportConfig(config);
+  };
+
   const resetSection = (section: keyof typeof sectionDefaults) => {
     if (section === 'columns') return updateColumns([defaultExportEntry]);
     dismissEditingDraft();
@@ -366,15 +383,16 @@ export default function ExportFormattingPage() {
   };
 
   const renderReset = (title: string, section: keyof typeof sectionDefaults) => (section === 'columns'
-    ? columns.length === DEFAULT_COLUMNS.length
+    ? columns.length === defaultColumns.length
       && columns.every((column, index) => {
-        if (column.type !== DEFAULT_COLUMNS[index].type) return false;
+        const defaultColumn = defaultColumns[index];
+        if (column.type !== defaultColumn.type) return false;
         if (column.type === 'dates') return column.weekdayLabels !== 'zh-TW';
-        if (column.type === 'history') {
-          return (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === DEFAULT_HISTORY_FORMAT
+        if (column.type === 'history' && defaultColumn.type === 'history') {
+          return (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === (defaultColumn.displayFormat ?? DEFAULT_HISTORY_FORMAT)
             && column.header === undefined && column.description === undefined;
         }
-        return Object.keys(column).length === 1;
+        return sortedJson(column) === sortedJson(defaultColumn);
       })
     : usesExportSectionDefaults(effectiveExportData, section)) ? null : (
     <button
@@ -583,8 +601,8 @@ export default function ExportFormattingPage() {
   const editedIndex = editsLeadingColumn && editingTarget?.kind === 'leading column' ? editingTarget.index : -1;
   const usesCompactHistory = columns.some((column, index) => index !== editedIndex && isCompactHistory(column))
     || (editsLeadingColumn && isCompactHistory(draft.leadingColumn));
-  const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData);
-  const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData);
+  const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData, template);
+  const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData, template);
   // History shows display values, so a count before a value that starts with a digit is ambiguous.
   const numericDisplayValues = usesCompactHistory
     ? [...new Set(countMapping.labels.values())].filter(value => /^\p{Decimal_Number}/u.test(value))
@@ -603,7 +621,7 @@ export default function ExportFormattingPage() {
       ? [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })]
       : [];
   });
-  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, effectiveExportData.shiftDisplay);
+  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, effectiveExportData.shiftDisplay, template);
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends object,>(
@@ -1985,6 +2003,24 @@ export default function ExportFormattingPage() {
       )}
 
       <div className="space-y-6">
+        <div className="bg-white shadow-md rounded-lg px-4 py-3">
+          <label htmlFor="export-template" className="block text-lg font-semibold text-gray-800">{t("Template")}</label>
+          <p id="export-template-hint" className="mt-1 text-sm text-gray-600">
+            {template === 'nurse-ward-compact'
+              ? t("Defaults entries follow a compact nurse ward roster. Each shift display value gets its own fill, and History uses the compact format. Role and Shift columns read ward people groups, such as Senior Nurses and Day People.")
+              : t("Defaults entries follow the standard roster. Days off show a blank cell, History shows one column per day, and weekend columns are shaded.")}
+          </p>
+          <select
+            id="export-template"
+            value={template}
+            onChange={e => updateTemplate(e.target.value === 'nurse-ward-compact' ? 'nurse-ward-compact' : 'standard')}
+            className={`${inputClassName()} mt-2 sm:max-w-xs`}
+            aria-describedby="export-template-hint"
+          >
+            <option value="standard">{t("Standard")}</option>
+            <option value="nurse-ward-compact">{t("Nurse ward (compact)")}</option>
+          </select>
+        </div>
         <DraggableCardList
           title={t("Columns")}
           items={columns}
@@ -2044,10 +2080,14 @@ export default function ExportFormattingPage() {
           renderContent={(rule) => 'type' in rule
             ? (
               <ExportDefaultsCard
-                summary={t("Days off show a blank cell. Other shifts show their shift IDs.")}
-                entries={DEFAULT_SHIFT_DISPLAY}
+                summary={template === 'nurse-ward-compact'
+                  ? t("The Day, Evening, and Night groups show D, E, and N. Days off show {value0}. Other shifts show their shift IDs.", {
+                    value0: defaultShiftDisplay.at(-1)!.displayValue,
+                  })
+                  : t("Days off show a blank cell. Other shifts show their shift IDs.")}
+                entries={defaultShiftDisplay}
                 renderEntry={renderShiftDisplayRuleContent}
-                onExpand={() => expandDefaults(shiftDisplayRules, DEFAULT_SHIFT_DISPLAY, updateShiftDisplayRules)}
+                onExpand={() => expandDefaults(shiftDisplayRules, defaultShiftDisplay, updateShiftDisplayRules)}
               />
             )
             : renderShiftDisplayRuleContent(rule)}

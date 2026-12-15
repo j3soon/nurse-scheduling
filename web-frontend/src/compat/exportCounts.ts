@@ -84,7 +84,7 @@ export function getCountTargets(rule: Count, { labels, expanded }: DisplayMappin
 export function migrateExportCounts(state: ScheduleSpecState): ExportConfig | undefined {
   const config = state.export;
   if (!config) return config;
-  const mapping = getShiftDisplayValues(config.shiftDisplay, state.shiftTypes);
+  const mapping = getShiftDisplayValues(config.shiftDisplay, state.shiftTypes, config.template);
   function migrate<T extends Count>(rule: T): T {
     const count: T & { mode?: unknown } = { ...rule };
     delete count.mode;

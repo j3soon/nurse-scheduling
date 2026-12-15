@@ -158,7 +158,11 @@ export type ExportWeekdayLabels = 'en' | 'zh-TW';
 export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
 export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts'; description?: never };
 
+export type ExportTemplate = 'standard' | 'nurse-ward-compact';
+
 export interface ExportConfig {
+  // Choose what each Defaults entry stands for. Omit for the standard template.
+  template?: ExportTemplate;
   columns?: ExportColumn[];
   shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
   // Omit to show person IDs and, when any person has history, the History columns.

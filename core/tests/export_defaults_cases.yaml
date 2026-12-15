@@ -230,3 +230,249 @@
       header: WORK Count
       countDisplayValues: [WORK]
       countPeople: [ALL]
+# The nurse ward template reads ward groups and fills each working display value.
+- template: nurse-ward-compact
+  shiftTypeIds: [D, E, N, A]
+  shiftGroupIds: [Day, Evening, Night]
+  peopleGroupIds: [Senior Nurses, Students, Day People, Night People]
+  dateGroups: [FREEDAY, WORKDAY]
+  expected:
+    shiftDisplay:
+    - shiftTypes: [Day]
+      displayValue: D
+    - shiftTypes: [Evening]
+      displayValue: E
+    - shiftTypes: [Night]
+      displayValue: N
+    - shiftTypes: ['OFF']
+      displayValue: O
+    leadingColumns:
+    - {type: person id}
+    - {type: freeze}
+    - type: people display
+      header: Role
+      peopleDisplay:
+      - people: [ALL]
+        displayValue: Nurse
+      - people: [Senior Nurses]
+        displayValue: Senior
+      - people: [Students]
+        displayValue: Student
+    - type: people display
+      header: Shift
+      peopleDisplay:
+      - people: [Day People]
+        displayValue: D
+      - people: [Night People]
+        displayValue: N
+    - {type: history, displayFormat: compact}
+    formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [E]
+      backgroundColor: '#ffedd5'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [N]
+      backgroundColor: '#e0e7ff'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [A]
+      backgroundColor: '#f3e8ff'
+    - type: cell
+      bold: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      fontColor: '#c00000'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: date header
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: [O]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (WORKDAY)
+      countDisplayValues: [O]
+      countDates: [WORKDAY]
+    - type: count
+      header: OFF (FREEDAY)
+      countDisplayValues: [O]
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countDisplayValues: [O]
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countDisplayValues: [O]
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countDates: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countDates: [ALL]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: Day Count
+      countDisplayValues: [Day]
+      countDates: [ALL]
+    - type: count
+      header: Evening Count
+      countDisplayValues: [Evening]
+      countDates: [ALL]
+    - type: count
+      header: Night Count
+      countDisplayValues: [Night]
+      countDates: [ALL]
+    extraRows:
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countPeople: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countPeople: [ALL]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+    - type: count
+      header: Day Count
+      countDisplayValues: [Day]
+      countPeople: [ALL]
+    - type: count
+      header: Evening Count
+      countDisplayValues: [Evening]
+      countPeople: [ALL]
+    - type: count
+      header: Night Count
+      countDisplayValues: [Night]
+      countPeople: [ALL]
+# Without any ward group, the nurse ward template adds no Role or Shift column
+# and no shift display letters. The group o makes days off show OFF instead of O.
+- template: nurse-ward-compact
+  shiftTypeIds: [D]
+  shiftGroupIds: [o]
+  peopleGroupIds: [Day Shift]
+  dateGroups: []
+  expected:
+    shiftDisplay:
+    - shiftTypes: ['OFF']
+      displayValue: 'OFF'
+    leadingColumns:
+    - {type: person id}
+    - {type: freeze}
+    - {type: history, displayFormat: compact}
+    formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      bold: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      fontColor: '#c00000'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: ['OFF']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countDisplayValues: ['OFF']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countDisplayValues: ['OFF']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: o Count
+      countDisplayValues: [o]
+      countDates: [ALL]
+    extraRows:
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+    - type: count
+      header: o Count
+      countDisplayValues: [o]
+      countPeople: [ALL]
