@@ -35,6 +35,8 @@ Choose commit boundaries by behavior and revertability:
 - Do not force one commit per requested bullet when a smaller coherent grouping
   is easier to review.
 - Keep tests and directly related documentation with the behavior they verify.
+  Update browser tests in the first commit that changes the behavior they
+  check, even if a later commit improves the same UI.
 - Fold minor whitespace, wording, marker, or metadata corrections into their
   related commit rather than making standalone cleanup commits.
 - Keep commit bodies focused on rationale and behavior. Include validation only
@@ -69,7 +71,10 @@ For each planned commit:
 2. Run the narrow affected checks before committing. Confirm the command
    selected the intended tests because a successful run with every relevant
    test deselected is not validation. Diagnose missing tools or dependencies
-   directly instead of rerunning a broad suite for more output.
+   directly instead of rerunning a broad suite for more output. Use a small
+   fixture for export edge cases. If a presentation change could affect the
+   assignments or score shown in the export, replay a saved representative
+   schedule and verify both without running the optimizer again.
    If checks and committing share a shell command, stop on a failed check.
 3. Review the diff and whitespace. Stage or unstage entries as needed so the
    commit contains only the current slice. Preserve unrelated work.

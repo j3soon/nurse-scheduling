@@ -49,6 +49,12 @@ include committed branch changes since the merge base with `REF`, `--list` to
 inspect selection without running checks, or `--full` for the normal local
 suite. Run optional solver and real-scenario suites explicitly when affected.
 
+When changing workbook formulas, follow
+[Verify live XLSX formulas](../docs/content/developer-guide/compatibility.md#verify-live-xlsx-formulas).
+Check cached values in the fresh download before recalculation. Then edit an
+input cell and check the new formula result. Name the spreadsheet app used for
+the recalculation check.
+
 For AI refactor slices, use the
 [AI validation ladder](../skills/implement-change-series/references/ai-validation.md)
 to choose focused, affected, browser, and selected live checks. For AI persistence
