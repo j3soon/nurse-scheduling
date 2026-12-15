@@ -357,7 +357,7 @@ if [[ $status -ne 2 ]]; then
   printf 'Expected zero related tests to fail with 2, got %d\n' "$status" >&2
   exit 1
 fi
-assert_line "$output" 'mock bun: run lint'
+assert_line "$output" 'mock bun: run lint --concurrency 2'
 assert_line "$output" 'No related Vitest tests passed. Pass test paths explicitly or use --full.'
 
 set +e
@@ -386,7 +386,7 @@ printf '%s\n' \
   > "$fixture_root/bin/bunx"
 output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_e2e_affected.sh" \
   web-frontend/e2e/page.spec.ts)"
-assert_line "$output" 'mock bun: run lint'
+assert_line "$output" 'mock bun: run lint --concurrency 2'
 assert_line "$output" 'mock bunx: playwright test --reporter=dot --quiet --max-failures=1 e2e/page.spec.ts; reuse=unset'
 output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_e2e_affected.sh" \
   web-frontend/e2e/page.spec.ts -g 'one test' --reporter=line)"
@@ -399,10 +399,10 @@ output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_af
 assert_line "$output" 'related: src/app/page.tsx'
 assert_line "$output" 'spec: e2e/page.spec.ts'
 assert_line "$output" 'playwright args: -g one test'
-assert_no_line "$output" 'mock bun: run lint'
+assert_no_line "$output" 'mock bun: run lint --concurrency 2'
 output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_affected.sh" "${combined_args[@]}")"
 [[ $(rg -Fxc 'mock bun: install --frozen-lockfile --silent' <<< "$output") == 1 ]]
-[[ $(rg -Fxc 'mock bun: run lint' <<< "$output") == 1 ]]
+[[ $(rg -Fxc 'mock bun: run lint --concurrency 2' <<< "$output") == 1 ]]
 rg -q '^mock bunx: vitest related .* src/app/page\.tsx; reuse=unset$' <<< "$output"
 assert_line "$output" 'mock bunx: playwright test --reporter=dot --quiet --max-failures=1 -g one test e2e/page.spec.ts; reuse=unset'
 

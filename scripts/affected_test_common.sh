@@ -89,5 +89,5 @@ affected_prepare_frontend() {
   flock 9
   # Bind-mounted node_modules can be incomplete after rebuilding or switching hosts.
   bun install --frozen-lockfile --silent
-  bun run lint
+  bun run lint --concurrency 2
 }

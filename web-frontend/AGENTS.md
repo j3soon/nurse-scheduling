@@ -30,9 +30,10 @@ the other commands.
   select unit tests. Arguments after it select browser tests.
 
 Use focused tests while editing and the affected commands to validate the
-finished change before committing. Use the combined command when both test
-suites are needed. The unit and browser commands share a dependency lock, so
-running them in parallel does not save time. Run the full suites when checking
+finished change before committing. The affected commands run full lint with two
+workers. Use the combined command when both test suites are needed. The unit and
+browser commands share a dependency lock, so running them in parallel does not
+save time. Run the full suites when checking
 the full app or broad shared behavior.
 After a large frontend change, such as a commit series or a change to shared
 components, layout, or global CSS, run `bun run test:e2e:affected --full` once
