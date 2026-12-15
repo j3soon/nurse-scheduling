@@ -58,6 +58,29 @@ not an approval gate or a replacement for a requested final adversarial review.
 Use the reference branch as source material. Adapt one complete slice with its
 callers and tests instead of copying whole modules whose interfaces differ.
 
+## WIP mode
+
+Use work-in-progress (WIP) mode only when the user opts in for the series.
+Record its starting commit so the next turn can distinguish checkpoints from
+existing work. Save
+small, local `wip:` commits. Inspect the diff and keep the usual attribution.
+Do not run lint or tests just to save a checkpoint. Run a check if the user asks
+or if it is needed to diagnose a failure. Report the checkpoint as unvalidated
+and leave it local.
+
+When the user asks to prepare review commits, switch to the normal validation
+workflow below:
+
+1. Record the checkpoint tip in a temporary recovery reference. Rebuild the
+   series as self-contained commits in an isolated checkout if the user is
+   still reviewing the preview. Keep the tests and documentation with the
+   behavior they cover.
+2. Run full lint for the affected modules and the relevant tests at each
+   proposed review commit. Fix failures in the commit that introduces them.
+3. Compare the final tree with the approved checkpoint. Verify and report any
+   intentional differences. Run the full local validation required for the
+   series on the final tree before pushing. Keep CI enabled.
+
 ## Implement one slice at a time
 
 For each planned commit:

@@ -99,7 +99,8 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - When resuming another agent's session, verify compatibility claims and pending
   check results against current code, configuration, and saved outputs. Treat
   the handoff summary as a lead to investigate.
-- Run affected tests and lint checks before finishing.
+- Run affected tests and lint checks before finishing, except when saving a
+  local commit in the user-selected WIP mode described under [Git](#git).
 - Check changed shell scripts with `shellcheck` and changed GitHub workflows
   with `actionlint` from the repository root. Core's `lint` uv group installs
   both tools. Lint changed Python files outside `core/` with
@@ -187,10 +188,17 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - Commit validated implementation work as part of the task unless the user asks
   to leave it uncommitted. Inspection and planning requests do not authorize
   implementation changes.
-- For a series of independent improvements, commit each completed improvement
-  after its affected checks pass and any required evaluation evidence is saved.
-  Create that self-contained commit before starting the next improvement,
-  unless the user asks to leave changes uncommitted.
+- By default, commit each completed improvement after its affected checks pass
+  and any required evaluation evidence is saved. Create that self-contained
+  commit before starting the next improvement, unless the user asks to leave
+  changes uncommitted.
+- Use work-in-progress (WIP) mode only when the user selects it for a series.
+  Save local `wip:` commits without routine lint or tests. Report them as
+  unvalidated and keep them off the remote. When the user asks to prepare
+  review commits, regroup them using [WIP mode in implement-change-series](skills/implement-change-series/SKILL.md#wip-mode).
+  Run full lint for the affected modules and the relevant tests at each review
+  commit. Run the full local validation required for the series on the final
+  tree before pushing. Keep CI enabled.
 - Inspect staged and unstaged changes before committing. Stage or unstage entries
   as needed to keep the commit within the task's scope. Preserve unrelated work.
 - Keep each commit self-contained. Include one complete change with its necessary
