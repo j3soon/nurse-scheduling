@@ -97,7 +97,7 @@ conditional format, so a cell changes color when someone edits its text.
 These rules compare the whole cell text. They support background colors, font
 colors and bold, and apply only to prettified workbooks. Later rules override
 the properties that earlier rules set. Put a rule that sets a font color before
-**Defaults**, so the default red font for unmet requests stays visible. A dark
+**Defaults**, so the standard template's red font for unmet requests stays visible. A dark
 fill also sets a white font, so put it before **Defaults** too. A light fill can
 go after **Defaults**, for example to replace a shift fill of the nurse ward
 template.
@@ -119,9 +119,10 @@ earlier ones.
 
 ### Shift request markings
 
-The default layout makes each personal request bold and turns an unmet one red.
-The nurse ward compact template also underlines a cell where a request labeled
-`primary shift` is unmet.
+The default layout makes each personal request bold. The standard template
+turns an unmet personal request red. The nurse ward compact template marks it
+as [Templates](#templates) describes. It also underlines a cell where a request
+labeled `primary shift` is unmet.
 A personal request names one person and one date. To change the markings, add a
 **Style** rule with type **cell** and set **Match** to **Shift requests**.
 **Shift Types** selects the requested shift types. **Status** limits the rule
@@ -135,7 +136,9 @@ text with the display values of the requested shift types. For example, if
 `D+`, `D` and `D~` all show `D`, a request for any of them is met by a cell
 that shows `D`. Give shifts separate display values if a request must tell
 them apart. A rule with a status supports background colors, font colors,
-bold and underline.
+bold, underline, a **Border Color** and a **Pattern Color**. The border outlines
+the cell with a thick line. The pattern covers a quarter of the cell with dots,
+over the background color or over the fill of an earlier rule.
 
 Below the roster, the workbook shows each shift request rule that marks a cell,
 in its style with its description. The workbook has no Excel notes.
@@ -218,8 +221,12 @@ The nurse ward template generates these entries:
   `Evening People`, and `Night People` groups. History uses the compact format.
   Freeze follows Person ID, so only the IDs stay visible while you scroll.
 - **Style** gives each working display value its own light fill, up to six
-  values, instead of shading weekend columns. The `FREEDAY` date headers are
-  pale green.
+  values, and days off a very light gray fill, instead of shading weekend
+  columns. The `FREEDAY` date headers are pale green. An unmet personal request
+  gets a thick red border. Its fill shows the requested shift with white dots.
+  An `E` on dotted yellow, for example, means that the nurse asked for `D`. A
+  `D` on dotted light gray means that the nurse asked for a day off. The dotted
+  fill is a little darker, so from a distance it matches the plain fill.
 
 ### Defaults and reset
 

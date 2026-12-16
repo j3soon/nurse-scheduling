@@ -41,6 +41,13 @@ WARD_PRIMARY_SHIFT_GROUPS = (("Day People", "D"), ("Evening People", "E"), ("Nig
 # Light fills for working shift display values, in shift type order. FREEDAY
 # headers use green and History uses pale yellow, so the list avoids green.
 SHIFT_FILL_COLORS = ("#fef9c3", "#ffedd5", "#e0e7ff", "#f3e8ff", "#fce7f3", "#e0f2fe")
+OFF_FILL_COLOR = "#fafafa"
+# An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
+# so that it averages with the dots to the fill of the requested shift or day off.
+SHIFT_REQUEST_FILL_COLORS = ("#fef7af", "#ffe7c7", "#d6dfff", "#efe0ff", "#fbdfef", "#d6eefe")
+OFF_REQUEST_FILL_COLOR = "#f8f8f8"
+REQUEST_PATTERN_COLOR = "#ffffff"
+UNMET_REQUEST_BORDER_COLOR = "#dc2626"
 
 
 def default_off_display_value(shift_ids: Iterable[int | str]) -> str:
@@ -98,36 +105,59 @@ def generate_export_defaults(
     request = {"requestShape": ["person-item-to-date-item"]}
     formatting: list[dict] = []
     if template == NURSE_WARD_COMPACT:
-        # Days off and blank cells keep no fill. Style rules match at most 255 characters.
+        # Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
         fill_labels = [label for label in item_labels if label and label not in off_values and len(label) <= 255]
+        fills = list(zip(fill_labels, SHIFT_FILL_COLORS, strict=False))
+        if off_values[0] and len(off_values[0]) <= 255:
+            fills.append((off_values[0], OFF_FILL_COLOR))
         formatting = [
             {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": [label], "backgroundColor": color}
-            for label, color in zip(fill_labels, SHIFT_FILL_COLORS, strict=False)
+            for label, color in fills
         ]
-    formatting += [
-        {
-            "type": "cell",
-            "bold": True,
-            **selector,
-            "when": {"shiftRequest": request},
-        },
-        {
-            "type": "cell",
-            "fontColor": "#c00000",
-            **selector,
-            "when": {"shiftRequest": {**request, "status": "unmet"}},
-        },
-    ]
+    formatting.append({"type": "cell", "bold": True, **selector, "when": {"shiftRequest": request}})
+    unmet_request = {"shiftRequest": {**request, "status": "unmet"}}
     if template == NURSE_WARD_COMPACT:
-        formatting.append(
+        # A red border marks an unmet personal request, and a dotted fill shows the requested shift.
+        formatting += [
             {
                 "type": "cell",
                 "description": "Unmet primary shift",
                 "underline": True,
                 **selector,
                 "when": {"shiftRequest": {"labels": ["primary shift"], "status": "unmet"}},
+            },
+            {
+                "type": "cell",
+                "description": "Unmet personal request",
+                "borderColor": UNMET_REQUEST_BORDER_COLOR,
+                **selector,
+                "when": unmet_request,
+            },
+        ]
+        requested_fills = [
+            (
+                label,
+                color,
+                [shift_id for shift_id in shift_type_ids if values.get(str(shift_id), [str(shift_id)])[0] == label],
+            )
+            for label, color in zip(fill_labels, SHIFT_REQUEST_FILL_COLORS, strict=False)
+        ]
+        requested_fills.append((off_values[0] or "OFF", OFF_REQUEST_FILL_COLOR, ["OFF"]))
+        formatting += [
+            {
+                "type": "cell",
+                "description": f"Unmet request for {label}",
+                "backgroundColor": color,
+                "patternColor": REQUEST_PATTERN_COLOR,
+                "people": ["ALL"],
+                "dates": ["ALL"],
+                "shiftTypes": ids,
+                "when": unmet_request,
             }
-        )
+            for label, color, ids in requested_fills
+        ]
+    else:
+        formatting.append({"type": "cell", "fontColor": "#c00000", **selector, "when": unmet_request})
     formatting += [
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},

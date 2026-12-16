@@ -29,6 +29,13 @@ import { generateDefaultShiftDisplay } from './exportTemplates';
 import { getShiftDisplayValues } from './schedulingExportConfig';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
+const OFF_FILL_COLOR = '#fafafa';
+// An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
+// so that it averages with the dots to the fill of the requested shift or day off.
+const SHIFT_REQUEST_FILL_COLORS = ['#fef7af', '#ffe7c7', '#d6dfff', '#efe0ff', '#fbdfef', '#d6eefe'];
+const OFF_REQUEST_FILL_COLOR = '#f8f8f8';
+const REQUEST_PATTERN_COLOR = '#ffffff';
+const UNMET_REQUEST_BORDER_COLOR = '#dc2626';
 
 export interface GeneratedExportDefaults {
   formatting: ExportFormatting[];
@@ -51,25 +58,43 @@ export function generateExportDefaults(
   const selector = () => ({ people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL', 'OFF'] });
   const request = (): ExportShiftRequestCondition => ({ requestShape: ['person-item-to-date-item'] });
   const formatting: ExportFormatting[] = [];
+  // Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
+  const fillLabels = template === 'nurse-ward-compact'
+    ? itemLabels.filter(label => label && !offValues.includes(label) && label.length <= 255).slice(0, SHIFT_FILL_COLORS.length)
+    : [];
   if (template === 'nurse-ward-compact') {
-    // Days off and blank cells keep no fill. Style rules match at most 255 characters.
-    const fillLabels = itemLabels.filter(label => label && !offValues.includes(label) && label.length <= 255);
-    formatting.push(...fillLabels.slice(0, SHIFT_FILL_COLORS.length).map((label, index): ExportFormatting => ({
-      type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [label], backgroundColor: SHIFT_FILL_COLORS[index],
+    const fills = fillLabels.map((label, index) => [label, SHIFT_FILL_COLORS[index]]);
+    if (offValues[0] && offValues[0].length <= 255) {
+      fills.push([offValues[0], OFF_FILL_COLOR]);
+    }
+    formatting.push(...fills.map(([label, backgroundColor]): ExportFormatting => ({
+      type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [label], backgroundColor,
     })));
   }
-  formatting.push(
-    {
-      type: 'cell', bold: true, ...selector(),
-      when: { shiftRequest: request() },
-    },
-    { type: 'cell', fontColor: '#c00000', ...selector(), when: { shiftRequest: { ...request(), status: 'unmet' } } },
-  );
+  formatting.push({ type: 'cell', bold: true, ...selector(), when: { shiftRequest: request() } });
+  const unmetRequest = () => ({ shiftRequest: { ...request(), status: 'unmet' as const } });
   if (template === 'nurse-ward-compact') {
-    formatting.push({
-      type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
-      when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
+    // A red border marks an unmet personal request, and a dotted fill shows the requested shift.
+    const requestedFill = (label: string, backgroundColor: string, shiftTypes: string[]): ExportFormatting => ({
+      type: 'cell', description: `Unmet request for ${label}`, backgroundColor, patternColor: REQUEST_PATTERN_COLOR,
+      people: ['ALL'], dates: ['ALL'], shiftTypes, when: unmetRequest(),
     });
+    formatting.push(
+      {
+        type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
+        when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
+      },
+      {
+        type: 'cell', description: 'Unmet personal request', borderColor: UNMET_REQUEST_BORDER_COLOR, ...selector(),
+        when: unmetRequest(),
+      },
+      ...fillLabels.map((label, index) => requestedFill(
+        label, SHIFT_REQUEST_FILL_COLORS[index], shiftTypeIds.filter(id => (labelsById.get(id)?.[0] ?? id) === label),
+      )),
+      requestedFill(offValues[0] || 'OFF', OFF_REQUEST_FILL_COLOR, ['OFF']),
+    );
+  } else {
+    formatting.push({ type: 'cell', fontColor: '#c00000', ...selector(), when: unmetRequest() });
   }
   formatting.push(
     { type: 'history header', backgroundColor: '#fefce8' },

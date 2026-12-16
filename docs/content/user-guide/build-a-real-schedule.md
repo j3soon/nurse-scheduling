@@ -768,8 +768,10 @@ Open **Export Layout (匯出版面)** and set **Template** to **Nurse ward
 The workbook shows the `Day`, `Evening`, and `Night` groups as `D`, `E`, and
 `N`, and days off as `O`. It adds **Role** and **Shift** columns from
 groups such as `Senior Nurses` and `Day People`, shows History in compact form,
-and gives each shift letter its own fill. An underlined cell shows a nurse who
-works outside the monthly primary shift. See
+and gives each shift letter and `O` its own fill. An underlined cell shows a
+nurse who works outside the monthly primary shift. A red border marks an unmet
+personal request, and its dotted fill shows the shift that the request asked
+for. See
 [Templates](export-layout.md#templates).
 
 ## 13. Validate the result

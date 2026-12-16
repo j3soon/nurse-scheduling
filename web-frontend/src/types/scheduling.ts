@@ -79,6 +79,10 @@ export interface ExportShiftCellFormatting extends BaseExportFormatting {
   dates: string[];
   shiftTypes: string[];
   when?: ExportFormattingCondition;
+  // Outlines the cell with a thick border. Needs a shift request status.
+  borderColor?: string;
+  // Covers 25% of the cell with dots over backgroundColor or the fill below. Needs a shift request status.
+  patternColor?: string;
   // Needs an unmet status. Optimization progress counts each unmet request that the rule matches.
   alert?: boolean;
 }

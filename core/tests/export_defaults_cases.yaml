@@ -288,6 +288,11 @@
       displayValues: [A]
       backgroundColor: '#f3e8ff'
     - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [O]
+      backgroundColor: '#fafafa'
+    - type: cell
       bold: true
       people: [ALL]
       dates: [ALL]
@@ -295,15 +300,6 @@
       when:
         shiftRequest:
           requestShape: [person-item-to-date-item]
-    - type: cell
-      fontColor: '#c00000'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        shiftRequest:
-          requestShape: [person-item-to-date-item]
-          status: unmet
     - type: cell
       description: Unmet primary shift
       underline: true
@@ -313,6 +309,71 @@
       when:
         shiftRequest:
           labels: [primary shift]
+          status: unmet
+    - type: cell
+      description: Unmet personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for D
+      backgroundColor: '#fef7af'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [D]
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for E
+      backgroundColor: '#ffe7c7'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [E]
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for N
+      backgroundColor: '#d6dfff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [N]
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for A
+      backgroundColor: '#efe0ff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [A]
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for O
+      backgroundColor: '#f8f8f8'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: ['OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
           status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
@@ -429,6 +490,11 @@
       displayValues: [D]
       backgroundColor: '#fef9c3'
     - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: ['OFF']
+      backgroundColor: '#fafafa'
+    - type: cell
       bold: true
       people: [ALL]
       dates: [ALL]
@@ -436,15 +502,6 @@
       when:
         shiftRequest:
           requestShape: [person-item-to-date-item]
-    - type: cell
-      fontColor: '#c00000'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        shiftRequest:
-          requestShape: [person-item-to-date-item]
-          status: unmet
     - type: cell
       description: Unmet primary shift
       underline: true
@@ -454,6 +511,38 @@
       when:
         shiftRequest:
           labels: [primary shift]
+          status: unmet
+    - type: cell
+      description: Unmet personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for D
+      backgroundColor: '#fef7af'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [D]
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for OFF
+      backgroundColor: '#f8f8f8'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: ['OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
           status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history

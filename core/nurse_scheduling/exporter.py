@@ -117,6 +117,23 @@ class ConditionalCellStyle:
     font_color: str | None = None
     bold: bool = False
     underline: bool = False
+    border_color: str | None = None
+    pattern_color: str | None = None
+
+
+# A 25% gray pattern draws dots in the pattern color over the background color.
+REQUEST_PATTERN = "lightGray"
+
+
+def _request_fill(background_color: str | None, pattern_color: str | None) -> PatternFill | None:
+    """Return a solid fill, or a dot pattern over the background color, or no fill."""
+    background = f"FF{background_color[1:].upper()}" if background_color else None
+    if pattern_color:
+        # Without a background color, Excel keeps the fill of a lower-priority format under the dots.
+        return PatternFill(patternType=REQUEST_PATTERN, fgColor=f"FF{pattern_color[1:].upper()}", bgColor=background)
+    if background:
+        return PatternFill(fill_type="solid", start_color=background, end_color=background)
+    return None
 
 
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
@@ -394,6 +411,8 @@ def _build_custom_export_style_info(
                             "fontColor": rule.fontColor,
                             "bold": rule.bold,
                             "underline": rule.underline,
+                            "borderColor": rule.borderColor,
+                            "patternColor": rule.patternColor,
                             "bottomBorderColor": rule.bottomBorderColor,
                             "rightBorderColor": rule.rightBorderColor,
                         }
@@ -454,10 +473,17 @@ def _build_custom_export_style_info(
         ):
             font_color = "#ffffff"
         for condition, cells in groups.items():
-            if rule.backgroundColor:
+            if rule.backgroundColor or rule.patternColor:
                 ranges = _cell_rectangles(unless_later(cells, rule_index, ("backgroundColor",)))
                 if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, background_color=rule.backgroundColor))
+                    conditional_styles.append(
+                        replace(
+                            condition,
+                            ranges=ranges,
+                            background_color=rule.backgroundColor,
+                            pattern_color=rule.patternColor,
+                        )
+                    )
             if font_color:
                 ranges = _cell_rectangles(unless_later(cells, rule_index, ("fontColor", "backgroundColor")))
                 if ranges:
@@ -470,7 +496,48 @@ def _build_custom_export_style_info(
                 ranges = _cell_rectangles(unless_later(cells, rule_index, ("underline",)))
                 if ranges:
                     conditional_styles.append(replace(condition, ranges=ranges, underline=True))
-    return style_map, conditional_styles, legend
+            if rule.borderColor:
+                # Fixed styles have no outline, so no later fixed rule overrides it.
+                conditional_styles.append(
+                    replace(condition, ranges=_cell_rectangles(cells), border_color=rule.borderColor)
+                )
+    return style_map, _merge_conditional_styles(conditional_styles), legend
+
+
+def _rectangles_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def _merge_conditional_styles(styles: Sequence[ConditionalCellStyle]) -> list[ConditionalCellStyle]:
+    """Combine styles with the same rectangle and condition into one format.
+
+    LibreOffice applies only the first true format of a cell, so separate formats would hide
+    the later properties. A style merges into an earlier one only when no format between them
+    covers the same cells, so Excel shows the same result.
+    """
+    merged: list[ConditionalCellStyle] = []
+    index_by_key: dict[tuple, int] = {}
+    for style in styles:
+        for rectangle in style.ranges:
+            part = replace(style, ranges=(rectangle,))
+            key = (rectangle, part.display_values, part.requests, part.status)
+            index = index_by_key.get(key)
+            if index is None or any(_rectangles_overlap(rectangle, other.ranges[0]) for other in merged[index + 1 :]):
+                index_by_key[key] = len(merged)
+                merged.append(part)
+                continue
+            # The earlier style has the higher priority, so it keeps the properties that it sets.
+            first = merged[index]
+            merged[index] = replace(
+                first,
+                background_color=first.background_color or part.background_color,
+                font_color=first.font_color or part.font_color,
+                bold=first.bold or part.bold,
+                underline=first.underline or part.underline,
+                border_color=first.border_color or part.border_color,
+                pattern_color=first.pattern_color or part.pattern_color,
+            )
+    return merged
 
 
 def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:
@@ -1240,10 +1307,12 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
 
     # openpyxl gives each added rule a lower priority, so add the highest-priority style first.
     for style in (cell_export_info or {}).get("conditional_styles", ()):
-        fill = font = None
-        if style.background_color:
-            argb = f"FF{style.background_color[1:].upper()}"
-            fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
+        font = border = None
+        if style.border_color:
+            # Excel's dialog offers only thin conditional borders, but Excel and LibreOffice both draw a thick one.
+            side = Side(style="thick", color=f"FF{style.border_color[1:].upper()}")
+            border = Border(left=side, right=side, top=side, bottom=side)
+        fill = _request_fill(style.background_color, style.pattern_color)
         if style.font_color or style.bold or style.underline:
             font = Font(
                 color=f"FF{style.font_color[1:].upper()}" if style.font_color else None,
@@ -1254,7 +1323,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             anchor = f"{get_column_letter(min_col)}{min_row}"
             ws.conditional_formatting.add(
                 f"{anchor}:{get_column_letter(max_col)}{max_row}",
-                FormulaRule(formula=[_conditional_formula(style, anchor)], fill=fill, font=font),
+                FormulaRule(formula=[_conditional_formula(style, anchor)], fill=fill, font=font, border=border),
             )
 
     if last_date_col is not None:
@@ -1268,9 +1337,9 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             cell = ws.cell(row=row, column=1, value=entry["label"])
             # The legend shows a removed fill as an unfilled cell.
             background_color = entry["backgroundColor"] if entry["backgroundColor"] != "none" else None
-            if background_color:
-                argb = f"FF{background_color[1:].upper()}"
-                cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
+            fill = _request_fill(background_color, entry.get("patternColor"))
+            if fill:
+                cell.fill = fill
             color = (
                 f"FF{entry['fontColor'][1:].upper()}"
                 if entry["fontColor"]
@@ -1279,7 +1348,10 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 else None
             )
             cell.font = Font(bold=bool(entry["bold"]), underline="single" if entry["underline"] else None, color=color)
-            if entry["bottomBorderColor"] or entry["rightBorderColor"]:
+            if entry.get("borderColor"):
+                side = Side(style="thick", color=f"FF{entry['borderColor'][1:].upper()}")
+                cell.border = Border(left=side, right=side, top=side, bottom=side)
+            elif entry["bottomBorderColor"] or entry["rightBorderColor"]:
                 cell.border = Border(
                     bottom=Side(style="thin", color=f"FF{entry['bottomBorderColor'][1:].upper()}")
                     if entry["bottomBorderColor"]

@@ -198,7 +198,7 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.formatting.history header": {"required": ("type",)},
     "export.formatting.cell": {
         "required": ("type", "people", "dates"),
-        "optional": ("shiftTypes", "displayValues", "when", "alert"),
+        "optional": ("shiftTypes", "displayValues", "when", "borderColor", "patternColor", "alert"),
     },
     "export.formatting.condition": {"required": ("shiftRequest",)},
     "export.formatting.condition.shiftRequest": {"optional": ("labels", "requestShape", "status", "weightRange")},

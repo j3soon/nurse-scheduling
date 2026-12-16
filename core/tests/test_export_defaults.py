@@ -58,7 +58,7 @@ def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
     )
 
 
-def test_ward_template_fills_skip_days_off_blank_and_long_values_and_stop_after_the_palette():
+def test_ward_template_fills_skip_blank_and_long_values_and_stop_after_the_palette():
     shift_type_ids = ["D", "D+", "X", "B", "L", *"PQRSTU"]
     values = {"OFF": ["O"], "D": ["D"], "D+": ["D"], "X": ["O"], "B": [""], "L": ["L" * 256]}
     values.update({shift_id: [shift_id] for shift_id in "PQRSTU"})
@@ -67,6 +67,7 @@ def test_ward_template_fills_skip_days_off_blank_and_long_values_and_stop_after_
     )
     fills = [rule for rule in defaults["formatting"] if "displayValues" in rule]
     # D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
+    # Days off keep their own gray fill.
     assert [(rule["displayValues"], rule["backgroundColor"]) for rule in fills] == [
         (["D"], "#fef9c3"),
         (["P"], "#ffedd5"),
@@ -74,6 +75,7 @@ def test_ward_template_fills_skip_days_off_blank_and_long_values_and_stop_after_
         (["R"], "#f3e8ff"),
         (["S"], "#fce7f3"),
         (["T"], "#e0f2fe"),
+        (["O"], "#fafafa"),
     ]
     assert defaults["formatting"][: len(fills)] == fills
     assert not any(

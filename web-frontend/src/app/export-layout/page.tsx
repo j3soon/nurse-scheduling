@@ -83,7 +83,7 @@ const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || 
 const sortedJson = (value: unknown) => JSON.stringify(value, (_key, entry: unknown) => (
   entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort()) : entry
 ));
-type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
+type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
 interface DraftRule {
@@ -102,6 +102,8 @@ interface DraftRule {
   bottomBorderColor: string;
   rightBorderColor: string;
   fontColor: string;
+  borderColor: string;
+  patternColor: string;
   bold: boolean;
   underline: boolean;
   header: string;
@@ -132,6 +134,8 @@ type ExportLayoutErrors = {
   bottomBorderColor?: string;
   rightBorderColor?: string;
   fontColor?: string;
+  borderColor?: string;
+  patternColor?: string;
   people?: string;
   dates?: string;
   shiftTypes?: string;
@@ -216,6 +220,8 @@ const createEmptyDraft = (): DraftRule => ({
   bottomBorderColor: '',
   rightBorderColor: '',
   fontColor: '',
+  borderColor: '',
+  patternColor: '',
   bold: false,
   underline: false,
   header: '',
@@ -483,6 +489,16 @@ export default function ExportFormattingPage() {
         {rule.fontColor && (
           <div>
             <span className="font-medium">{t("Font:")}</span> {renderColorValue(rule.fontColor)}
+          </div>
+        )}
+        {'borderColor' in rule && rule.borderColor && (
+          <div>
+            <span className="font-medium">{t("Border:")}</span> {renderColorValue(rule.borderColor)}
+          </div>
+        )}
+        {'patternColor' in rule && rule.patternColor && (
+          <div>
+            <span className="font-medium">{t("Pattern Color:")}</span> {renderColorValue(rule.patternColor)}
           </div>
         )}
         {rule.bold && (
@@ -759,6 +775,8 @@ export default function ExportFormattingPage() {
       bottomBorderColor: rule.bottomBorderColor || '',
       rightBorderColor: rule.rightBorderColor || '',
       fontColor: rule.fontColor || '',
+      borderColor: ('borderColor' in rule && rule.borderColor) || '',
+      patternColor: ('patternColor' in rule && rule.patternColor) || '',
       bold: Boolean(rule.bold),
       underline: Boolean(rule.underline),
       requestLabels: 'when' in rule && rule.when?.shiftRequest.labels ? rule.when.shiftRequest.labels : [],
@@ -1012,6 +1030,10 @@ export default function ExportFormattingPage() {
     const bottomBorderColor = usesConditionalFormat ? '' : draft.bottomBorderColor.trim().toLowerCase();
     const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
+    // Only a rule with a request status draws a border or a pattern.
+    const usesRequestStatus = usesShiftRequests && draft.requestStatus !== '';
+    const borderColor = usesRequestStatus ? draft.borderColor.trim().toLowerCase() : '';
+    const patternColor = usesRequestStatus ? draft.patternColor.trim().toLowerCase() : '';
     const nextErrors: ExportLayoutErrors = {};
 
     addStyleTargetErrors(nextErrors);
@@ -1036,10 +1058,23 @@ export default function ExportFormattingPage() {
     if (fontColorError) {
       nextErrors.fontColor = fontColorError;
     }
-    if (usesConditionalFormat && !backgroundColor && !fontColor && !draft.bold && !draft.underline && !usesAlert) {
-      nextErrors.styleFields = usesShiftRequests && draft.requestStatus === 'unmet'
-        ? t("Select a background color, a font color, bold, underline or Alert")
-        : t("Select a background color, a font color, bold or underline");
+    const borderColorError = validateColor(borderColor, t("Border Color"));
+    if (borderColorError) {
+      nextErrors.borderColor = borderColorError;
+    }
+    const patternColorError = validateColor(patternColor, t("Pattern Color"));
+    if (patternColorError) {
+      nextErrors.patternColor = patternColorError;
+    }
+    if (
+      usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !draft.bold
+      && !draft.underline && !usesAlert
+    ) {
+      nextErrors.styleFields = !usesRequestStatus
+        ? t("Select a background color, a font color, bold or underline")
+        : draft.requestStatus === 'unmet'
+          ? t("Select a background color, a font color, a border color, a pattern color, bold, underline or Alert")
+          : t("Select a background color, a font color, a border color, a pattern color, bold or underline");
     } else if (
       !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !draft.bold && !draft.underline && !usesAlert
     ) {
@@ -1086,6 +1121,8 @@ export default function ExportFormattingPage() {
             }
           }
         } : {}),
+        ...(borderColor ? { borderColor } : {}),
+        ...(patternColor ? { patternColor } : {}),
         ...(usesAlert ? { alert: true } : {}),
       };
     } else if (draft.type === 'column' || draft.type === 'date header') {
@@ -1891,6 +1928,16 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('fontColor', t("Font Color"))}
                       </div>
+                      {usesShiftRequests && draft.requestStatus !== '' && (
+                        <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                          {renderColorField('borderColor', t("Border Color"))}
+                        </div>
+                      )}
+                      {usesShiftRequests && draft.requestStatus !== '' && (
+                        <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                          {renderColorField('patternColor', t("Pattern Color"))}
+                        </div>
+                      )}
                       <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
                         <input
                           type="checkbox"

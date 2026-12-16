@@ -54,9 +54,11 @@ describe('generateExportDefaults', () => {
     ]);
     const { formatting } = generateExportDefaults(shiftTypeIds, [], new Set(), { labelsById, template: 'nurse-ward-compact' });
     // D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
+    // Days off keep their own gray fill.
     expect(formatting.filter(rule => 'displayValues' in rule).map(rule => [rule.displayValues, rule.backgroundColor]))
       .toEqual([
         [['D'], '#fef9c3'], [['P'], '#ffedd5'], [['Q'], '#e0e7ff'], [['R'], '#f3e8ff'], [['S'], '#fce7f3'], [['T'], '#e0f2fe'],
+        [['O'], '#fafafa'],
       ]);
     expect(generateExportDefaults(shiftTypeIds, [], new Set()).formatting.some(rule => 'displayValues' in rule)).toBe(false);
   });
@@ -68,10 +70,11 @@ describe('generateExportDefaults', () => {
       undefined,
       'nurse-ward-compact',
     );
-    // The template shows days off as O, so O gets no fill and its count reads O.
-    expect(defaults.formatting.slice(0, 2)).toEqual([
+    // The template shows days off as O, so O gets the gray fill and its count reads O.
+    expect(defaults.formatting.slice(0, 3)).toEqual([
       { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' },
       { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#ffedd5' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['O'], backgroundColor: '#fafafa' },
     ]);
     expect(defaults.extraColumns[0]).toMatchObject({ header: 'OFF (Total)', countDisplayValues: ['O'] });
   });

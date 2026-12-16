@@ -36,7 +36,7 @@ Fields:
 
 Rules:
 - Omit `export` to use the current defaults in all sections.
-- `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value instead of weekend columns, and fill only the `FREEDAY` date headers.
+- `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value and days off instead of weekend columns, and fill only the `FREEDAY` date headers.
 - Omit a list to use its defaults. Use `[]` to disable a section other than `columns`, which always needs a Dates block.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
@@ -408,6 +408,8 @@ Fields:
 - optional `displayValues`: flat list of nonblank, single-line texts of at most 255 characters that match the displayed cell text
 - optional common formatting fields
 - optional `when`: formatting condition mapping
+- optional `borderColor`: #RRGGBB string
+- optional `patternColor`: #RRGGBB string
 - optional `alert`: boolean
 
 Rules:
@@ -416,8 +418,8 @@ Rules:
 - Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
 - Later rules override the properties that earlier rules set. Put `displayValues` rules that set `fontColor` or a dark `backgroundColor` before Defaults so the default request font stays visible. A rule after Defaults with only a light `backgroundColor` replaces a nurse ward template fill.
 - `when` has the exact shape `shiftRequest: {labels: [...], requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `labels`, `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
-- Defaults make each personal request, which names one person item and one date item, bold and turn an unmet one red. Nurse ward template Defaults also underline a cell where a request labeled `primary shift` is unmet.
-- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold`, `underline` and `alert`.
+- Defaults make each personal request, which names one person item and one date item, bold. Standard template Defaults turn an unmet personal request red. Nurse ward template Defaults instead give it a red border and the requested shift's fill with white dots, or light gray with white dots for a requested day off. They also underline a cell where a request labeled `primary shift` is unmet.
+- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold`, `underline`, `borderColor`, `patternColor` and `alert`. `borderColor` draws a thick border around the cell. `patternColor` draws dots over 25% of the cell, on `backgroundColor` or on the fill of an earlier rule. Both need `status`.
 - `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
 - The workbook lists each `when` rule below the roster with its style and `description`.
 

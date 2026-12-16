@@ -45,6 +45,12 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling import exporter, models, schedule
+from nurse_scheduling.export_defaults import (
+    OFF_FILL_COLOR,
+    OFF_REQUEST_FILL_COLOR,
+    SHIFT_FILL_COLORS,
+    SHIFT_REQUEST_FILL_COLORS,
+)
 
 
 def _display_count_spec():
@@ -942,7 +948,12 @@ def test_nurse_ward_template_reads_ward_groups_and_keeps_plain_output():
     ]
     assert sheet.freeze_panes == "B3"
     fills = sorted((rule.formula[0], rule.dxf.fill.fgColor.rgb) for rule in _conditional_rules_with_fill(sheet))
-    assert fills == [('EXACT(E3,"A")', "FFE0E7FF"), ('EXACT(E3,"D")', "FFFEF9C3"), ('EXACT(E3,"N")', "FFFFEDD5")]
+    assert fills == [
+        ('EXACT(E3,"A")', "FFE0E7FF"),
+        ('EXACT(E3,"D")', "FFFEF9C3"),
+        ('EXACT(E3,"N")', "FFFFEDD5"),
+        ('EXACT(E3,"O")', "FFFAFAFA"),
+    ]
     # Shift fills cover the roster, so FREEDAY fills only the date headers.
     assert [sheet.cell(row, 6).fill.fill_type for row in (1, 2, 3)] == ["solid", "solid", None]
     assert sheet.cell(1, 5).fill.fill_type is None
@@ -1068,14 +1079,13 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
         ["P3", '"q"', "D"],
     ]
     # Rules apply from the last one. The P2 row fill is later, so P2 keeps its fixed fill and font.
+    # The dark fill and its white font share one format for each range.
     assert _conditional_rules(sheet) == [
         (1, "B5:C5", 'EXACT(B5,"D")', None, "FFFF0000"),
-        (2, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', "FF1F3864", None),
-        (3, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', "FF1F3864", None),
-        (4, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', None, "FFFFFFFF"),
-        (5, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', None, "FFFFFFFF"),
-        (6, "B3:C3", 'EXACT(B3,"D")', "FFFEF9C3", None),
-        (7, "B5:C5", 'EXACT(B5,"D")', "FFFEF9C3", None),
+        (2, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', "FF1F3864", "FFFFFFFF"),
+        (3, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', "FF1F3864", "FFFFFFFF"),
+        (4, "B3:C3", 'EXACT(B3,"D")', "FFFEF9C3", None),
+        (5, "B5:C5", 'EXACT(B5,"D")', "FFFEF9C3", None),
     ]
     assert sheet["B4"].fill.start_color.rgb == "FFEEEEEE"
     assert sheet["B1"].fill.start_color.rgb == "FFDCFCE7"
@@ -1980,6 +1990,153 @@ export:
     # The standard template does not underline primary shift requests.
     standard = export(yaml_content.replace(b"  template: nurse-ward-compact\n", b""))
     assert _conditional_underlines(standard) == []
+
+
+def test_nurse_ward_template_marks_unmet_requests_with_a_red_border_and_the_requested_fill():
+    yaml_content = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}, {id: N}]
+  groups: [{id: Day, members: [D]}, {id: Night, members: [N]}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift type requirement, shiftType: N, date: "01", requiredNumPeople: 1}
+  - {type: shift type requirement, shiftType: D, date: "02", requiredNumPeople: 0}
+  - {type: shift request, person: P1, date: "01", shiftType: D, weight: 5}
+  - {type: shift request, person: P1, date: "02", shiftType: "OFF", weight: 5}
+export: {template: nurse-ward-compact}
+"""
+    df, _, _, _, info = schedule(yaml_content, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(df, output, info)
+    sheet = load_workbook(output).active
+
+    assert [sheet.cell(3, col).value for col in (2, 3)] == ["N", "O"]
+    markings = {
+        str(entry.sqref): (
+            rule.formula,
+            rule.dxf.border.left.style,
+            rule.dxf.border.left.color.rgb,
+            rule.dxf.fill.patternType,
+            rule.dxf.fill.fgColor.rgb,
+            rule.dxf.fill.bgColor.rgb,
+            rule.dxf.font,
+        )
+        for entry in sheet.conditional_formatting
+        for rule in entry.rules
+        if rule.dxf.border is not None and rule.dxf.border.left is not None
+    }
+    # Each marking follows edits: a red border and white dots on a darker fill of the requested D or day off.
+    # The letter keeps its color.
+    assert markings == {
+        "B3": (['NOT(EXACT(B3,"D"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFFEF7AF", None),
+        "C3": (['NOT(EXACT(C3,"O"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFF8F8F8", None),
+    }
+    key = {
+        cell.value: (
+            cell.border.left.color and cell.border.left.color.rgb,
+            cell.fill.patternType,
+            cell.fill.bgColor.rgb,
+        )
+        for (cell,) in sheet.iter_rows(min_row=6, max_col=1)
+        if str(cell.value).startswith("Unmet")
+    }
+    assert key == {
+        "Unmet personal request": ("FFDC2626", None, "00000000"),
+        "Unmet request for D": (None, "lightGray", "FFFEF7AF"),
+        "Unmet request for O": (None, "lightGray", "FFF8F8F8"),
+    }
+
+
+def _shown_conditional_style(sheet, cell):
+    """Return the fill and border color that Excel shows from the true conditional formats of a cell."""
+    pattern = foreground = background = border = None
+    rules = sorted(
+        (rule for entry in sheet.conditional_formatting if cell.coordinate in entry.sqref for rule in entry.rules),
+        key=lambda rule: rule.priority,
+    )
+    for rule in rules:
+        negated, value = re.fullmatch(r'(NOT\()?EXACT\([A-Z]+\d+,"(.*)"\)\)?', rule.formula[0]).groups()
+        if (cell.value == value) == bool(negated):
+            continue
+        # Excel takes each property from the true format with the highest priority, including each part of a fill.
+        if rule.dxf.fill is not None:
+            pattern = pattern or rule.dxf.fill.patternType
+            foreground = foreground or rule.dxf.fill.fgColor.rgb
+            background = background or rule.dxf.fill.bgColor.rgb
+        if rule.dxf.border is not None and rule.dxf.border.left is not None:
+            border = border or (rule.dxf.border.left.style, rule.dxf.border.left.color.rgb)
+    return pattern, foreground, background, border
+
+
+def test_nurse_ward_template_marks_each_cell_of_the_unmet_request_matrix():
+    path = os.path.join(
+        os.path.dirname(__file__), "testcases/basics/03_6nurses_5shifts_6days_nurse_ward_unmet_request_matrix.yaml"
+    )
+    with open(path, "rb") as file:
+        df, _, _, _, info = schedule(file.read(), prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(df, output, info)
+    sheet = load_workbook(output).active
+
+    shifts = ["D", "E", "N", "O", "A", "K"]
+    fills = dict(zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_FILL_COLORS[:5], OFF_FILL_COLOR], strict=True))
+    request_fills = dict(
+        zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_REQUEST_FILL_COLORS[:5], OFF_REQUEST_FILL_COLOR], strict=True)
+    )
+
+    def argb(color):
+        return f"FF{color[1:].upper()}"
+
+    # Row r asks for shifts[r] on every date, and column c assigns shifts[c] to everyone.
+    for r, asked in enumerate(shifts):
+        assert sheet.cell(3 + r, 1).value == f"Asks {asked}"
+        for c, assigned in enumerate(shifts):
+            cell = sheet.cell(3 + r, 2 + c)
+            assert cell.value == assigned
+            assert cell.font.b
+            if asked == assigned:
+                expected = ("solid", argb(fills[assigned]), argb(fills[assigned]), None)
+            else:
+                expected = ("lightGray", "FFFFFFFF", argb(request_fills[asked]), ("thick", "FFDC2626"))
+            assert _shown_conditional_style(sheet, cell) == expected, (asked, assigned)
+
+
+def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
+    def channels(color):
+        return [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+
+    pairs = [*zip(SHIFT_FILL_COLORS, SHIFT_REQUEST_FILL_COLORS, strict=True), (OFF_FILL_COLOR, OFF_REQUEST_FILL_COLOR)]
+    for fill, request_fill in pairs:
+        # The 25% gray pattern draws white over a quarter of the cell.
+        assert [round(0.25 * 255 + 0.75 * value) for value in channels(request_fill)] == channels(fill)
+
+
+def test_conditional_styles_merge_only_without_an_overlapping_format_between():
+    style = exporter.ConditionalCellStyle
+    red = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000")
+    border = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#000000", border_color="#ca8a04")
+    merged = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000", border_color="#ca8a04")
+    # The earlier style has the higher priority, so its red font wins.
+    assert exporter._merge_conditional_styles([red, border]) == [merged]
+    # A format for other cells between them does not change the result.
+    other = style(ranges=((5, 2, 5, 3),), display_values=("N",), background_color="#1f3864")
+    assert exporter._merge_conditional_styles([red, other, border]) == [merged, other]
+    # A format for the same cells between them keeps its priority, so the styles stay separate.
+    fill = replace(other, ranges=((3, 3, 3, 3),))
+    assert exporter._merge_conditional_styles([red, fill, border]) == [red, fill, border]
+
+
+@pytest.mark.parametrize("name", ["borderColor", "patternColor"])
+def test_border_and_pattern_colors_need_a_shift_request_status(name):
+    with pytest.raises(ValidationError, match=f"{name} needs when.shiftRequest.status"):
+        models.ExportCellFormattingRule(
+            type="cell", people=["ALL"], dates=["ALL"], shiftTypes=["ALL"], **{name: "#dc2626"}
+        )
 
 
 def test_export_defaults_expand_in_place_after_schedule_spec_entities_change():

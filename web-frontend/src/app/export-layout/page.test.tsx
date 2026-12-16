@@ -359,7 +359,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('Select a background color, a font color, bold, underline or Alert')).toBeVisible();
+    expect(screen.getByText('Select a background color, a font color, a border color, a pattern color, bold, underline or Alert')).toBeVisible();
     await user.type(screen.getByTitle('Enter font color in hex'), '#C00000');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -992,6 +992,31 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({
       formatting: [expect.objectContaining({ when: { shiftRequest: { labels: ['primary shift'] } } })],
     }));
+  });
+
+  it('draws borders and patterns only in style rules with a shift request status', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      formatting: [{
+        type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], fontColor: '#c00000',
+        when: { shiftRequest: { status: 'unmet' } },
+      }],
+    });
+    const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    await user.click(style.getByRole('button', { name: 'Edit' }));
+    await user.type(screen.getByTitle('Enter border color in hex'), '#DC2626');
+    await user.type(screen.getByTitle('Enter pattern color in hex'), '#FFFFFF');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [expect.objectContaining({
+        borderColor: '#dc2626', patternColor: '#ffffff', when: { shiftRequest: { status: 'unmet' } },
+      })],
+    }));
+
+    await user.click(style.getByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Status'), '');
+    expect(screen.queryByTitle('Enter border color in hex')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Enter pattern color in hex')).not.toBeInTheDocument();
   });
 
   it('dismisses the edited export draft before duplicating export entries', async () => {
