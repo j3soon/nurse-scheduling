@@ -83,3 +83,52 @@ test('renders distinct borders on all four sides', async t => {
   assert.deepEqual(pixelAt(data, info, 167, 130), [0, 0, 255]);
   assert.deepEqual(pixelAt(data, info, 100, 152), [255, 255, 0]);
 });
+
+test('merges true conditional formats by priority and draws pattern dots', async t => {
+  const testDirectory = mkdtempSync(resolve(tmpdir(), 'render-xlsx-conditional-'));
+  t.after(() => rmSync(testDirectory, { recursive: true, force: true }));
+  const input = resolve(testDirectory, 'conditional.xlsx');
+  const output = resolve(testDirectory, 'conditional.png');
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet('Conditional');
+  worksheet.getColumn(1).width = 15;
+  worksheet.getColumn(2).width = 15;
+  worksheet.getRow(1).height = 30;
+  worksheet.getCell('A1').value = 'D';
+  worksheet.getCell('B1').value = 'E';
+  const red = { style: 'thick', color: { argb: 'FFFF0000' } };
+  worksheet.addConditionalFormatting({
+    ref: 'A1:B1',
+    rules: [
+      {
+        type: 'expression',
+        priority: 1,
+        formulae: ['NOT(EXACT(A1,"D"))'],
+        style: {
+          fill: { type: 'pattern', pattern: 'lightGray', fgColor: { argb: 'FFFFFFFF' } },
+          border: { top: red, left: red, bottom: red, right: red },
+        },
+      },
+      {
+        type: 'expression',
+        priority: 2,
+        formulae: ['OR(EXACT(A1,"E"),EXACT(A1,"N"))'],
+        style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF0000FF' } } },
+      },
+      { type: 'expression', priority: 3, formulae: ['LEN(A1)>0'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF00FF00' } } } },
+    ],
+  });
+  await workbook.xlsx.writeFile(input);
+
+  const result = render(input, output, '--range', 'A1:B1');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /skipped the conditional format LEN\(A1\)>0/);
+
+  const { data, info } = await sharp(output).raw().toBuffer({ resolveWithObject: true });
+  // A1 matches no format. B1 takes the dots and border of the first format and the background of the second.
+  assert.deepEqual(pixelAt(data, info, 150, 120), [255, 255, 255]);
+  assert.deepEqual(pixelAt(data, info, 272, 120), [255, 255, 255]);
+  assert.deepEqual(pixelAt(data, info, 273, 120), [0, 0, 255]);
+  assert.deepEqual(pixelAt(data, info, 167, 130), [255, 0, 0]);
+  assert.deepEqual(pixelAt(data, info, 284, 130), [255, 0, 0]);
+});

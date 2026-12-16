@@ -228,6 +228,11 @@ The nurse ward template generates these entries:
   `D` on dotted light gray means that the nurse asked for a day off. The dotted
   fill is a little darker, so from a distance it matches the plain fill.
 
+In the example below, each person asks for one shift on every date, and each
+date assigns one shift to everyone. Only the requests on the diagonal are met.
+
+![Unmet requests in the nurse ward template, with the requested shift in each row and the assigned shift in each column](../assets/images/user-guide/export-layout-unmet-requests.png)
+
 ### Defaults and reset
 
 The workbook generates **Default Counts** in Columns and **Defaults** in
