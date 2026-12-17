@@ -96,7 +96,7 @@ function renderExportLayoutPage(
 }
 
 async function startExtraColumn(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add Count Column' }));
+  await user.click(screen.getByRole('button', { name: 'Add Column' }));
   await user.type(screen.getByPlaceholderText('OFF (Weekend)'), 'Score');
   await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
 }
@@ -419,7 +419,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.getByRole('heading', { name: 'Columns' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Add Column' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'leading column');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'column');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Column Type' }), 'people display');
     expect(screen.getByPlaceholderText('Optional note for this export rule')).toBeVisible();
     await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Role');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
@@ -439,7 +440,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
-  it('keeps repeated Person ID columns from older layouts and lets them move and edit', async () => {
+  it('keeps repeated Person ID columns from older layouts and lets them move, edit, and delete', async () => {
     const user = userEvent.setup();
     const exportData: ExportConfig = {
       leadingColumns: [{ type: 'history' }, { type: 'person id', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' }],
@@ -448,7 +449,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage(exportData);
     const section = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
     expect(screen.getByText('Columns above stay visible while you scroll the dates.')).toBeVisible();
-    expect(section.getAllByRole('button', { name: 'Delete' })).toHaveLength(1);
+    // Person ID and History can be deleted. Freeze and Dates cannot.
+    expect(section.getAllByRole('button', { name: 'Delete' })).toHaveLength(3);
     expect(section.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument();
 
     // The person ID column moves without returning to the top.
@@ -463,7 +465,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const columnType = screen.getByRole('combobox', { name: 'Column Type' });
     expect(columnType).toBeEnabled();
     expect(within(columnType).getAllByRole('option').map(option => option.textContent))
-      .toEqual(['Person ID', 'People Display', 'History']);
+      .toEqual(['Person ID', 'People Display', 'History', 'Count', 'Empty']);
     await user.selectOptions(columnType, 'history');
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(updateExportConfig).toHaveBeenLastCalledWith({
@@ -471,6 +473,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
       columns: [{ type: 'history' }, { type: 'history', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' }, { type: 'dates' }],
     });
 
+    await user.click(section.getAllByRole('button', { name: 'Delete', exact: true })[2]);
+    expect(updateExportConfig).toHaveBeenLastCalledWith({
+      formatting: [], extraRows: [],
+      columns: [{ type: 'history' }, { type: 'person id', header: 'A' }, { type: 'freeze' }, { type: 'dates' }],
+    });
   });
 
   it('saves No fill only for fixed styles', async () => {
@@ -512,7 +519,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(peopleDisplay.getByRole('button', { name: 'Edit', exact: true }));
     // The leading column replaces the style rule in the one export rule form.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
-    expect(screen.getAllByRole('combobox')[0]).toHaveValue('leading column');
+    expect(screen.getAllByRole('combobox')[0]).toHaveValue('column');
     expect(screen.getAllByRole('combobox')[0]).toBeEnabled();
     expect(screen.getByRole('combobox', { name: 'Column Type' })).toBeEnabled();
     expect(screen.queryByRole('checkbox', { name: 'P1' })).not.toBeInTheDocument();
@@ -595,7 +602,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     // A shift display rule becomes a leading column before Dates.
     const shiftDisplay = within(screen.getByRole('heading', { name: 'Shift Display Rules' }).parentElement!.parentElement!);
     await user.click(shiftDisplay.getByRole('button', { name: 'Edit', exact: true }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'leading column');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'column');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Column Type' }), 'people display');
     await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Team');
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'A');
@@ -681,16 +689,54 @@ describe('ExportLayoutPage extra column coefficients', () => {
     ]);
   });
 
-  it('adds the spacer cards and inserts Freeze Rows after Header', async () => {
+  it('adds every column and row type from the rule form at its position', async () => {
     const user = userEvent.setup();
     const rows = [{ type: 'header' }, { type: 'people' }] as const;
-    renderExportLayoutPage({ columns: [{ type: 'dates' }], rows: [...rows] });
-    await user.click(screen.getByRole('button', { name: 'Add Empty Column', exact: true }));
-    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'dates' }, { type: 'empty' }]);
-    await user.click(screen.getByRole('button', { name: 'Add Empty Row', exact: true }));
+    renderExportLayoutPage({ columns: [{ type: 'person id' }, { type: 'dates' }], rows: [...rows] });
+    const description = () => screen.queryByPlaceholderText('Optional note for this export rule');
+    for (const label of ['Add Empty Column', 'Add Empty Row', 'Add Freeze Rows', 'Add Count Column', 'Add Count Row']) {
+      expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Add Column' }));
+    const columnType = screen.getByRole('combobox', { name: 'Column Type' });
+    expect(columnType).toHaveValue('count');
+    expect(within(columnType).getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Person ID', 'People Display', 'History', 'Count', 'Empty', 'Freeze',
+    ]);
+    expect(screen.getByPlaceholderText('OFF (Weekend)')).toBeVisible();
+    await user.selectOptions(columnType, 'freeze');
+    expect(description()).not.toBeInTheDocument();
+    await user.selectOptions(columnType, 'empty');
+    expect(screen.queryByRole('textbox', { name: 'Column Header' })).not.toBeInTheDocument();
+    expect(description()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    // Like counts, Empty columns go to the end.
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'person id' }, { type: 'dates' }, { type: 'empty' }]);
+
+    await user.click(screen.getByRole('button', { name: 'Add Row' }));
+    const rowType = screen.getByRole('combobox', { name: 'Row Type' });
+    expect(rowType).toHaveValue('count');
+    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Count', 'Optimization Results', 'Legends', 'Empty', 'Freeze',
+    ]);
+    expect(screen.getByPlaceholderText('Day Count')).toBeVisible();
+    expect(description()).toBeVisible();
+    await user.selectOptions(rowType, 'empty');
+    expect(description()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([...rows, { type: 'empty' }]);
-    await user.click(screen.getByRole('button', { name: 'Add Freeze Rows', exact: true }));
+
+    await user.click(screen.getByRole('button', { name: 'Add Row' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Row Type' }), 'freeze');
+    expect(screen.getByText('Rows above this entry stay visible while you scroll. A layout has at most one freeze entry.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([rows[0], { type: 'freeze' }, rows[1]]);
+
+    await user.click(screen.getByRole('button', { name: 'Add Row' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Row Type' }), 'legends');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([...rows, { type: 'legends' }]);
   });
 
   it('adds a Freeze column without a description', async () => {
@@ -701,6 +747,29 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.queryByPlaceholderText('Optional note for this export rule')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'person id' }, { type: 'freeze' }, { type: 'dates' }]);
+  });
+
+  it('does not offer a second Freeze column beside a Defaults entry that generates one', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ columns: [{ type: 'defaults' }] });
+    await user.click(screen.getByRole('button', { name: 'Add Column' }));
+    expect(within(screen.getByRole('combobox', { name: 'Column Type' })).getAllByRole('option').map(option => option.textContent))
+      .toEqual(['Person ID', 'People Display', 'History', 'Count', 'Empty']);
+  });
+
+  it('offers only Count and Empty rows beside Defaults and changes an edited count row in place', async () => {
+    const user = userEvent.setup();
+    const count = { type: 'count' as const, header: 'Day Count', countDisplayValues: ['D'], countPeople: ['ALL'] };
+    renderExportLayoutPage({ rows: [{ type: 'defaults' }, count, { type: 'empty' }] });
+    const section = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+    await user.click(section.getByRole('button', { name: 'Edit', exact: true }));
+    expect(screen.getAllByRole('combobox')[0]).toHaveValue('row');
+    const rowType = screen.getByRole('combobox', { name: 'Row Type' });
+    expect(rowType).toHaveValue('count');
+    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual(['Count', 'Empty']);
+    await user.selectOptions(rowType, 'empty');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'defaults' }, { type: 'empty' }, { type: 'empty' }]);
   });
 
   it('moves the People block and expands Row Default Counts in place', async () => {
@@ -912,11 +981,10 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage({ formatting: [], extraColumns: [], extraRows: [] });
 
     for (const [label, kind] of [
-      ['Add Column', 'leading column'],
+      ['Add Column', 'column'],
+      ['Add Row', 'row'],
       ['Add Shift Display', 'shift display'],
       ['Add Style', 'style'],
-      ['Add Count Column', 'extra column'],
-      ['Add Count Row', 'extra row'],
     ] as const) {
       await user.click(screen.getByRole('button', { name: label }));
       expect(screen.getByRole('heading', { name: 'Add Export Rule' })).toBeVisible();
@@ -1217,7 +1285,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'column');
     await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
@@ -1240,7 +1308,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'column');
     await user.type(screen.getByPlaceholderText('OFF (Weekend)'), 'Score');
     await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
@@ -1270,7 +1338,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'extra column');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'column');
     await user.type(screen.getByTitle('Enter right border color in hex'), 'red');
     await user.type(screen.getByRole('textbox', { name: 'Display Values *' }), 'D');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));

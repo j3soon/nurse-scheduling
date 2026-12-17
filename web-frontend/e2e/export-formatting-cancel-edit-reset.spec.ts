@@ -80,6 +80,7 @@ test('dragging across people labels selects people and leaves rule reordering av
 
   await page.goto('/export-layout');
   await page.getByRole('button', { name: 'Add Column', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Column Type' }).selectOption('people display');
   const values = page.getByRole('textbox', { name: 'Display Value' });
   await values.first().fill('First');
   await page.getByRole('button', { name: 'Add Rule', exact: true }).click();

@@ -41,8 +41,10 @@ test('a fresh layout exposes individual cards only after expanding Defaults', as
     await expect(defaults).toHaveCount(0);
     await expect(cards).toHaveCount(blocks);
     await expect(section.getByRole('heading', { name: 'Default Counts', exact: true })).toBeVisible();
-    const spacer = title === 'Columns' ? 'Empty Column' : 'Empty Row';
-    await section.getByRole('button', { name: `Add ${spacer}`, exact: true }).click();
+    const [entry, spacer] = title === 'Columns' ? ['Column', 'Empty Column'] : ['Row', 'Empty Row'];
+    await section.getByRole('button', { name: `Add ${entry}`, exact: true }).click();
+    await page.getByRole('combobox', { name: `${entry} Type` }).selectOption('empty');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(cards).toHaveCount(blocks + 1);
     await expect(cards.last()).toContainText(spacer);
     await cards.last().getByRole('button', { name: 'Delete', exact: true }).click();
@@ -70,7 +72,7 @@ test('extra column coefficients persist through Save and Load YAML and page navi
 
   await page.goto('/export-layout');
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
-  await page.getByRole('main').locator('select').first().selectOption('extra column');
+  await page.getByRole('main').locator('select').first().selectOption('column');
   await page.getByPlaceholder('OFF (Weekend)').fill('Weighted shifts');
   const choices = page.getByRole('group', { name: 'Available display values' });
   await choices.getByRole('button', { name: 'D', exact: true }).click();

@@ -21,7 +21,7 @@ monthly primary shift and includes counts for its shift display values.
 - **Columns** orders person information, the Dates block, and per-person count columns.
 - **Shift Display** changes visible assignments in a prettified workbook.
 - **Style** changes selected cells, rows, columns, or history areas.
-- **Extra Row** adds a per-date count over selected people and shifts.
+- **Rows** orders the header, people, optimization results, legends, and per-date count rows.
 
 Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
 section header to start with the **Rule Kind** of that section.
@@ -33,18 +33,21 @@ Dates, Empty, Freeze, and the Rows entries other than counts have no description
 By default, the workbook shows person IDs and, when any person has history,
 one **History** column per day. The person IDs stay visible while you scroll the dates.
 The **Columns** Defaults card generates **Person ID**, **Freeze**,
-**History**, **Dates**, an **Empty Column**, and **Default Counts**. Select **Add Column** to add person information,
-such as a **People Display** column for a role or team. Select **Add Count
-Column** to add a total for each person.
+**History**, **Dates**, an **Empty Column**, and **Default Counts**. Select
+**Add Column** and choose a **Column Type**. **Count**, the first choice, adds
+a total for each person. **People Display** adds person information, such as
+a role or team.
 Each rule selects people or groups and sets the text to display. Select
 **Choose People** to show the people list of a rule. Drag a rule to change
 its order. Later rules override earlier rules, so put an `ALL` rule first as
 the fallback. People without a matching rule show a blank cell.
 
 Drag entries into workbook order. You can edit the Person ID and History
-headers, and delete History if you do not need it. All dates stay together
+headers, and delete either column if you do not need it. The **Original
+Assignments** worksheet keeps the person IDs. All dates stay together
 in one block. You can move other columns before or after it, but not between
-dates. **Add Empty Column** inserts a spacer you can move or delete.
+dates. New person columns and Freeze go before Dates. New counts and **Empty**
+spacers go to the end. You can move or delete a spacer.
 Columns before **Freeze** stay visible while you scroll. Move Freeze
 to the top of the list if you do not want to freeze any columns.
 
@@ -173,7 +176,9 @@ Both templates start with **Header**, **Freeze Rows**, then **People**.
 **Header** contains the date and weekday rows. **People** contains the
 assignments. Keep one of each. **Freeze Rows** keeps the rows above it
 visible while you scroll. Without a Freeze Rows entry, no rows are frozen.
-**Add Empty Row** inserts a spacer you can move or delete.
+Select **Add Row** and choose a **Row Type**: **Count**, **Empty**,
+**Freeze**, or a deleted Optimization Results or Legends block. Freeze goes
+directly after Header. The other rows go to the end.
 
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) places them below.
@@ -183,7 +188,7 @@ the score and status.
 
 ### Counts that update when you edit the workbook
 
-Add a **Count Column** or a **Count Row**. Select the labels to count or enter
+Add a column or row with the **Count** type. Select the labels to count or enter
 one display value per line. Selecting a label adds its line. Selecting it
 again removes that line.
 Choose the dates or people to include and turn on **Prettify XLSX**. Every
@@ -285,7 +290,7 @@ defaults. The button is hidden when the section uses a single unexpanded
 template layout. Select **Undo** to restore the replaced entries.
 
 Renaming or deleting people, dates, or shifts updates references in custom
-entries. For example, a **Count Column** can count one shift across `ALL`
+entries. For example, a count column can count one shift across `ALL`
 dates for each person.
 
 Omit `export` or a list to use its defaults. A custom list can contain one

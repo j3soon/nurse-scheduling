@@ -66,7 +66,6 @@ import {
   LeadingColumnFields,
   PeopleDisplayRulesEditor,
   createLeadingColumnDraft,
-  hasOtherFreezeEntry,
   validateLeadingColumnDraft,
 } from '@/components/ExportLeadingColumns';
 import WeightInput from '@/components/WeightInput';
@@ -74,12 +73,18 @@ import { saveScrollPosition, restoreScrollPosition } from '@/utils/scrolling';
 import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
-type RuleKind = 'leading column' | 'style' | 'extra column' | 'extra row' | 'shift display';
-const isColumnKind = (kind: RuleKind | 'dates') => kind === 'leading column' || kind === 'extra column';
+type RuleKind = 'column' | 'row' | 'shift display' | 'style';
+// Header and People are required, so the form adds only the other row types.
+type RowFormType = 'count' | 'optimization results' | 'legends' | 'empty' | 'freeze';
+// An unexpanded Defaults entry stands for the entries that it generates.
+const hasEntryType = (entries: { type: string }[], generated: { type: string }[], type: string) =>
+  entries.some(entry => entry.type === type || (entry.type === 'defaults' && generated.some(item => item.type === type)));
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
-const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts' || column.type === 'empty';
+// Person ID columns are optional because Original Assignments keeps the person IDs.
+const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column)
+  || ['person id', 'history', 'default counts', 'empty'].includes(column.type);
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
@@ -116,6 +121,7 @@ interface DraftRule {
   weightRangeMin: number | string;
   weightRangeMax: number | string;
   leadingColumn: LeadingColumnDraft;
+  rowType: RowFormType;
   weekdayLabels: ExportWeekdayLabels;
 }
 
@@ -234,6 +240,7 @@ const createEmptyDraft = (): DraftRule => ({
   weightRangeMin: '',
   weightRangeMax: '',
   leadingColumn: createLeadingColumnDraft(),
+  rowType: 'count',
   weekdayLabels: 'en',
 });
 
@@ -293,8 +300,7 @@ export default function ExportFormattingPage() {
     .filter(row => row !== explicitRowFreeze);
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
-    'leading column': columns,
-    style: formattingRules, 'extra column': columns, 'extra row': rows, 'shift display': shiftDisplayRules,
+    column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
   };
   const isEditingDates = editingTarget?.kind === 'dates';
   const editedColumn = isEditingDates ? columns[editingTarget.index] : undefined;
@@ -427,17 +433,6 @@ export default function ExportFormattingPage() {
     </button>
   );
 
-  const renderAddBlock = (label: string, onAdd: () => void) => (
-    <button
-      key={label}
-      type="button"
-      className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
-      onClick={onAdd}
-    >
-      <FiPlus aria-hidden="true" />
-      {t("Add {value0}", { value0: label })}
-    </button>
-  );
 
   const renderSectionActions = (add: ReactNode, addDefaults: ReactNode, reset: ReactNode) => (
     <div className="flex flex-wrap items-center gap-3">{add}{addDefaults}{reset}</div>
@@ -643,14 +638,29 @@ export default function ExportFormattingPage() {
     </div>
   );
 
+  // Count columns and count rows share the count fields of the form.
+  const countKind = draft.kind === 'column' && draft.leadingColumn.type === 'count' ? 'column'
+    : draft.kind === 'row' && draft.rowType === 'count' ? 'row' : null;
+  // Empty, Freeze, and the other row blocks have no description.
+  const draftHasDescription = draft.kind === 'column' ? !['empty', 'freeze'].includes(draft.leadingColumn.type)
+    : draft.kind !== 'row' || draft.rowType === 'count';
+  // Offer a row block only when the layout lacks it.
+  const rowFormTypes = ([
+    ['count', t("Count")],
+    ['optimization results', t("Optimization Results")],
+    ['legends', t("Legends")],
+    ['empty', t("Empty")],
+    ['freeze', t("Freeze")],
+  ] as const).filter(([type]) => type === 'count' || type === 'empty' || !hasEntryType(rows, defaultRows, type));
+
   const isCompactHistory = (column: { type: string; displayFormat?: string }) => column.type === 'history'
     && (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === 'compact';
   // The draft replaces the column that it edits.
-  const editsLeadingColumn = isFormVisible && !isEditingDates && draft.kind === 'leading column';
-  const editedIndex = editsLeadingColumn && editingTarget?.kind === 'leading column' ? editingTarget.index : -1;
+  const editsColumn = isFormVisible && !isEditingDates && draft.kind === 'column';
+  const editedIndex = editsColumn && editingTarget?.kind === 'column' ? editingTarget.index : -1;
   const usesCompactHistory = expandColumnDefaults(columns.filter((_, index) => index !== editedIndex), leadingDefaults)
     .some(isCompactHistory)
-    || (editsLeadingColumn && isCompactHistory(draft.leadingColumn));
+    || (editsColumn && isCompactHistory(draft.leadingColumn));
   const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData, template);
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData, template);
   // History shows display values, so a count before a value that starts with a digit is ambiguous.
@@ -843,7 +853,7 @@ export default function ExportFormattingPage() {
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
-      kind: 'extra column',
+      kind: 'column',
       header: rule.header,
       countDisplayValuesText: values.filter(value => value !== '').join('\n'),
       countBlank: values.includes(''),
@@ -851,7 +861,7 @@ export default function ExportFormattingPage() {
       countDates: rule.countDates,
       rightBorderColor: rule.rightBorderColor || '',
     });
-    setEditingTarget({ kind: 'extra column', index, rule });
+    setEditingTarget({ kind: 'column', index, rule });
     setIsFormVisible(true);
     setErrors({});
     saveScrollPosition();
@@ -865,7 +875,8 @@ export default function ExportFormattingPage() {
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
-      kind: 'extra row',
+      kind: 'row',
+      rowType: 'count',
       header: rule.header,
       countDisplayValuesText: values.filter(value => value !== '').join('\n'),
       countBlank: values.includes(''),
@@ -873,7 +884,7 @@ export default function ExportFormattingPage() {
       countPeople: rule.countPeople,
       bottomBorderColor: rule.bottomBorderColor || '',
     });
-    setEditingTarget({ kind: 'extra row', index, rule });
+    setEditingTarget({ kind: 'row', index, rule });
     setIsFormVisible(true);
     setErrors({});
     saveScrollPosition();
@@ -897,10 +908,10 @@ export default function ExportFormattingPage() {
     setDraft({
       ...createEmptyDraft(),
       description: column.description || '',
-      kind: 'leading column',
+      kind: 'column',
       leadingColumn: createLeadingColumnDraft(column),
     });
-    setEditingTarget({ kind: 'leading column', index, rule: column });
+    setEditingTarget({ kind: 'column', index, rule: column });
     setIsFormVisible(true);
     setErrors({});
     saveScrollPosition();
@@ -990,10 +1001,8 @@ export default function ExportFormattingPage() {
   const exportDataWithoutEditedEntry = (): ExportConfig => {
     if (editingTarget === null || editingTarget.kind === 'dates' || editingTarget.kind === draft.kind) return effectiveExportData;
     const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
-    if (isColumnKind(editingTarget.kind)) {
-      return isColumnKind(draft.kind) ? effectiveExportData : withExportColumns(effectiveExportData, removeEdited(columns));
-    }
-    if (editingTarget.kind === 'extra row') return withExportRows(effectiveExportData, removeEdited(rows));
+    if (editingTarget.kind === 'column') return withExportColumns(effectiveExportData, removeEdited(columns));
+    if (editingTarget.kind === 'row') return withExportRows(effectiveExportData, removeEdited(rows));
     const sections = {
       'shift display': { shiftDisplay: removeEdited(shiftDisplayRules) },
       style: { formatting: removeEdited(formattingRules) },
@@ -1297,23 +1306,43 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
 
-    const exportData = exportDataWithoutEditedEntry();
-    updateExportConfig(withExportRows(exportData, withSavedEntry(rows, newRule, 'extra row')));
+    saveRow(newRule);
     return true;
   };
 
   const saveColumnEntry = (column: ExportColumn) => {
     const exportData = exportDataWithoutEditedEntry();
     const entries = [...columns];
-    if (editingTarget && isColumnKind(editingTarget.kind)) {
+    if (editingTarget?.kind === 'column') {
       entries[editingTarget.index] = column;
-    } else if (column.type === 'count') {
-      entries.push(column);
-    } else {
+    } else if (isPersonColumn(column)) {
+      // Person columns and Freeze go before Dates. Counts and Empty columns go to the end.
       const index = entries.findIndex(entry => entry.type === 'dates' || entry.type === 'defaults');
       entries.splice(index === -1 ? entries.length : index, 0, column);
+    } else {
+      entries.push(column);
     }
     updateExportConfig(withExportColumns(exportData, entries));
+  };
+
+  const saveRow = (row: ExportRow) => {
+    const exportData = exportDataWithoutEditedEntry();
+    const entries = [...rows];
+    if (editingTarget?.kind === 'row') {
+      entries[editingTarget.index] = row;
+    } else if (row.type === 'freeze') {
+      // Freeze Rows goes directly after Header. Other rows go to the end.
+      entries.splice(entries.findIndex(entry => entry.type === 'header') + 1, 0, row);
+    } else {
+      entries.push(row);
+    }
+    updateExportConfig(withExportRows(exportData, entries));
+  };
+
+  const saveRowRule = () => {
+    if (draft.rowType === 'count') return saveExtraRow();
+    saveRow({ type: draft.rowType });
+    return true;
   };
 
   const saveLeadingColumnEntry = () => {
@@ -1325,6 +1354,8 @@ export default function ExportFormattingPage() {
     saveColumnEntry(buildLeadingColumn(draft.leadingColumn, draft.description));
     return true;
   };
+
+  const saveColumnRule = () => draft.leadingColumn.type === 'count' ? saveExtraColumn() : saveLeadingColumnEntry();
 
   const handleSave = () => {
     if (editingTargetChanged) return;
@@ -1340,11 +1371,10 @@ export default function ExportFormattingPage() {
     }
     const returnsToSection = editingTarget !== null || isAddingFromSection;
     const saveByKind: Record<RuleKind, () => boolean> = {
-      'leading column': saveLeadingColumnEntry,
-      style: saveStyleRule,
-      'extra column': saveExtraColumn,
-      'extra row': saveExtraRow,
+      column: saveColumnRule,
+      row: saveRowRule,
       'shift display': saveShiftDisplayRule,
+      style: saveStyleRule,
     };
     const didSave = saveByKind[draft.kind]();
     if (!didSave) return;
@@ -1811,8 +1841,7 @@ export default function ExportFormattingPage() {
                     {draft.weekdayLabels === 'zh-TW' ? '一、二、三、四、五、六、日' : 'Mon, Tue, Wed, Thu, Fri, Sat, Sun'}
                   </p>
                 </div>
-              ) : !(draft.kind === 'leading column' && draft.leadingColumn.type === 'freeze') && <div>
-                {/* Freeze columns have no description. */}
+              ) : draftHasDescription && <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">{t("Description")}</label>
                 <input
                   type="text"
@@ -1842,33 +1871,29 @@ export default function ExportFormattingPage() {
                         countDates: [],
                         countPeople: [],
                         leadingColumn: createLeadingColumnDraft(),
+                        rowType: 'count',
                       }));
                     }}
                     className="px-3 py-2 border border-gray-300 rounded-md w-full"
                   >
-                    <option value="leading column">{t("Column")}</option>
+                    <option value="column">{t("Column")}</option>
+                    <option value="row">{t("Row")}</option>
                     <option value="shift display">{t("Shift Display")}</option>
                     <option value="style">{t("Style")}</option>
-                    <option value="extra column">{t("Count Column")}</option>
-                    <option value="extra row">{t("Count Row")}</option>
                   </select>
                 </div>
 
-                {draft.kind === 'leading column' ? (
+                {draft.kind === 'column' ? (
                   <LeadingColumnFields
                     draft={draft.leadingColumn}
-                    hasOtherFreeze={hasOtherFreezeEntry(
-                      columns,
-                      editingTarget?.kind === 'leading column' ? editingTarget.index : null,
-                    )}
+                    hasOtherFreeze={hasEntryType(columns, defaultColumns, 'freeze')}
                     errors={errors.leadingColumn}
                     onChange={(leadingColumn, changed) => {
                       setDraft(prev => ({ ...prev, leadingColumn }));
-                      if (changed !== 'displayFormat') {
-                        setErrors(prev => ({
-                          ...prev,
-                          leadingColumn: changed === 'type' ? undefined : { ...prev.leadingColumn, header: undefined },
-                        }));
+                      if (changed === 'type') {
+                        setErrors({});
+                      } else if (changed === 'header') {
+                        setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, header: undefined } }));
                       }
                     }}
                   />
@@ -1900,11 +1925,27 @@ export default function ExportFormattingPage() {
                       </select>
                     </div>
                   </>
-                ) : draft.kind === 'shift display' ? null : (
+                ) : draft.kind === 'row' ? (
+                  <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="row-type">{t("Row Type")}</label>
+                    <select
+                      id="row-type"
+                      value={draft.rowType}
+                      onChange={e => {
+                        setErrors({});
+                        setDraft(prev => ({ ...prev, rowType: e.target.value as RowFormType }));
+                      }}
+                      className="px-3 py-2 border border-gray-300 rounded-md w-full"
+                    >
+                      {rowFormTypes.map(([type, label]) => <option value={type} key={type}>{label}</option>)}
+                    </select>
+                  </div>
+                ) : null}
+                {countKind && (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[280px]">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {draft.kind === 'extra column' ? t("Column Header") : t("Row Header")}
+                        {countKind === 'column' ? t("Column Header") : t("Row Header")}
                       </label>
                       <input
                         type="text"
@@ -1913,13 +1954,13 @@ export default function ExportFormattingPage() {
                           clearError('header');
                           setDraft(prev => ({ ...prev, header: e.target.value }));
                         }}
-                        placeholder={draft.kind === 'extra column' ? t("OFF (Weekend)") : t("Day Count")}
+                        placeholder={countKind === 'column' ? t("OFF (Weekend)") : t("Day Count")}
                         className={inputClassName(Boolean(errors.header))}
                       />
                       {renderErrorMessages(errors.header)}
                     </div>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {draft.kind === 'extra column'
+                      {countKind === 'column'
                         ? renderColorField('rightBorderColor', t("Right Border Color"))
                         : renderColorField('bottomBorderColor', t("Bottom Border Color"))}
                     </div>
@@ -1927,7 +1968,7 @@ export default function ExportFormattingPage() {
                 )}
               </div>}
 
-              {isEditingDates ? null : draft.kind === 'leading column' ? (
+              {isEditingDates ? null : draft.kind === 'column' && !countKind ? (
                 draft.leadingColumn.type === 'people display' ? (
                   <PeopleDisplayRulesEditor
                     key={editingTarget === null ? 'new' : editingTarget.index}
@@ -1948,6 +1989,10 @@ export default function ExportFormattingPage() {
                 ) : draft.leadingColumn.type === 'freeze' ? (
                   <p className="text-sm text-gray-600">{t("Columns above this entry stay visible while you scroll the dates. A layout has at most one freeze entry.")}</p>
                 ) : null
+              ) : draft.kind === 'row' && !countKind ? (
+                draft.rowType === 'freeze'
+                  ? <p className="text-sm text-gray-600">{t("Rows above this entry stay visible while you scroll. A layout has at most one freeze entry.")}</p>
+                  : null
               ) : draft.kind === 'style' ? (
                 <>
                   {renderStyleTargetRows()}
@@ -2101,7 +2146,7 @@ export default function ExportFormattingPage() {
                       {renderErrorMessages(errors.countWeights)}
                     </fieldset>
                   )}
-                  {draft.kind === 'extra column'
+                  {countKind === 'column'
                     ? renderCheckboxes(
                         t("Count Dates *"),
                         dateOptions,
@@ -2173,9 +2218,7 @@ export default function ExportFormattingPage() {
           items={columns}
           headerAction={(
             <div className="flex flex-wrap items-center gap-3">
-              {renderAddEntry('leading column', t("Column"), true)}
-              {renderAddEntry('extra column', t("Count Column"), true)}
-              {renderAddBlock(t("Empty Column"), () => updateColumns([...columns, { type: 'empty' }]))}
+              {renderAddEntry('column', t("Column"), true)}
               {renderAddDefaults(columns, () => updateColumns([...columns, { type: 'default counts' }]), 'default counts')}
               {renderReset(t("Columns"), 'columns')}
             </div>
@@ -2211,19 +2254,8 @@ export default function ExportFormattingPage() {
           emptyMessage={t("The workbook includes the People block.")}
           headerAction={(
             <div className="flex flex-wrap items-center gap-3">
-              {renderAddEntry('extra row', t("Count Row"), true)}
+              {renderAddEntry('row', t("Row"), true)}
               {renderAddDefaults(rows, () => updateRows([...rows, { type: 'default counts' }]), 'default counts')}
-              {renderAddBlock(t("Empty Row"), () => updateRows([...rows, { type: 'empty' }]))}
-              {!rows.some(row => row.type === 'freeze' || row.type === 'defaults') && renderAddBlock(t("Freeze Rows"), () => {
-                const index = rows.findIndex(row => row.type === 'header') + 1;
-                updateRows([...rows.slice(0, index), { type: 'freeze' }, ...rows.slice(index)]);
-              })}
-              {([
-                ['optimization results', t("Optimization Results")],
-                ['legends', t("Legends")],
-              ] as const).map(([type, label]) => !rows.some(row => row.type === type || row.type === 'defaults')
-                && renderAddBlock(label, () => updateRows([...rows, { type }]))
-              )}
               {renderReset(t("Rows"), 'rows')}
             </div>
           )}

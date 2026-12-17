@@ -29,7 +29,8 @@ import { ExportColumn, ExportHistoryFormat, ExportLeadingColumn, ExportPeopleDis
 import { CheckboxList } from './CheckboxList';
 import { DraggableCardList } from './DraggableCardList';
 
-type ColumnType = ExportLeadingColumn['type'];
+// The Column form also offers the count and empty columns. The page edits count fields.
+type ColumnType = ExportLeadingColumn['type'] | 'count' | 'empty';
 
 export interface LeadingColumnDraft {
   type: ColumnType;
@@ -55,6 +56,8 @@ const useTypeLabels = (): Record<ColumnType, string> => {
     'person id': t("Person ID"),
     'people display': t("People Display"),
     history: t("History"),
+    count: t("Count"),
+    empty: t("Empty"),
     freeze: t("Freeze"),
   };
 };
@@ -74,9 +77,7 @@ const HISTORY_FORMAT_EXAMPLES: Record<ExportHistoryFormat, string> = {
   'per-day': 'H-4: D · H-3: D · H-2: N · H-1: D',
 };
 
-// A layout has at most one freeze entry.
-export const hasOtherFreezeEntry = (columns: ExportColumn[], editingIndex: number | null) =>
-  columns.some((column, index) => column.type === 'freeze' && index !== editingIndex);
+const hasLeadingHeader = (type: ColumnType) => type === 'person id' || type === 'people display' || type === 'history';
 
 export const createLeadingColumnDraft = (column?: ExportLeadingColumn): LeadingColumnDraft => column
   ? {
@@ -85,7 +86,7 @@ export const createLeadingColumnDraft = (column?: ExportLeadingColumn): LeadingC
     peopleDisplay: column.type === 'people display' ? column.peopleDisplay : [],
     displayFormat: column.type === 'history' ? column.displayFormat ?? DEFAULT_HISTORY_FORMAT : DEFAULT_HISTORY_FORMAT,
   }
-  : { type: 'people display', header: '', peopleDisplay: [{ people: [], displayValue: '' }], displayFormat: DEFAULT_HISTORY_FORMAT };
+  : { type: 'count', header: '', peopleDisplay: [], displayFormat: DEFAULT_HISTORY_FORMAT };
 
 export const validateLeadingColumnDraft = (draft: LeadingColumnDraft, t: Translator): LeadingColumnErrors => {
   const errors: LeadingColumnErrors = {};
@@ -111,8 +112,11 @@ const withDescription = (description: string | undefined) => {
   return text ? { description: text } : {};
 };
 
-export const buildLeadingColumn = (draft: LeadingColumnDraft, description: string): ExportLeadingColumn => {
+export const buildLeadingColumn = (draft: LeadingColumnDraft, description: string): ExportColumn => {
   const header = draft.header;
+  if (draft.type === 'count') throw new Error('Build count columns from the count fields.');
+  // Empty and Freeze columns have no description.
+  if (draft.type === 'empty' || draft.type === 'freeze') return { type: draft.type };
   if (draft.type === 'history') {
     return {
       ...withDescription(description),
@@ -132,9 +136,7 @@ export const buildLeadingColumn = (draft: LeadingColumnDraft, description: strin
         displayValue: rule.displayValue,
       })),
     }
-    : draft.type === 'freeze'
-      ? { type: 'freeze' }
-      : { ...withDescription(description), type: draft.type, ...(header ? { header } : {}) };
+    : { ...withDescription(description), type: draft.type, ...(header ? { header } : {}) };
 };
 
 export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }) {
@@ -169,7 +171,7 @@ export function LeadingColumnSummary({ column }: { column: ExportLeadingColumn }
 
 interface LeadingColumnFieldsProps {
   draft: LeadingColumnDraft;
-  // Another entry already freezes the columns.
+  // Another entry, or a Defaults entry, already freezes the columns. A layout has at most one.
   hasOtherFreeze: boolean;
   errors?: LeadingColumnErrors;
   onChange: (draft: LeadingColumnDraft, changed: 'type' | 'header' | 'displayFormat') => void;
@@ -194,7 +196,7 @@ export function LeadingColumnFields({ draft, hasOtherFreeze, errors, onChange }:
             onChange({
               ...draft,
               type,
-              header: type === 'freeze' ? '' : draft.header,
+              header: hasLeadingHeader(type) ? draft.header : '',
               peopleDisplay: type === 'people display' ? [{ people: [], displayValue: '' }] : [],
             }, 'type');
           }}
@@ -203,10 +205,12 @@ export function LeadingColumnFields({ draft, hasOtherFreeze, errors, onChange }:
           <option value="person id">{typeLabels['person id']}</option>
           <option value="people display">{typeLabels['people display']}</option>
           <option value="history">{typeLabels.history}</option>
+          <option value="count">{typeLabels.count}</option>
+          <option value="empty">{typeLabels.empty}</option>
           {(!hasOtherFreeze || draft.type === 'freeze') && <option value="freeze">{typeLabels.freeze}</option>}
         </select>
       </div>
-      {draft.type !== 'freeze' && <div className="w-full min-w-0 sm:w-auto sm:min-w-[280px]">
+      {hasLeadingHeader(draft.type) && <div className="w-full min-w-0 sm:w-auto sm:min-w-[280px]">
         <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="leading-column-header">
           {t("Column Header")}
         </label>
