@@ -67,17 +67,20 @@ describe('generateExportDefaults', () => {
 
   it('applies the template to the display values of the current Schedule Spec', () => {
     const defaults = generateCurrentExportDefaults(
-      { items: [{ id: 'D', description: '' }, { id: 'N', description: '' }], groups: [] },
+      { items: [{ id: 'D', description: '' }, { id: 'K', description: '' }, { id: 'N', description: '' }], groups: [] },
       { items: [], groups: [] },
       undefined,
       'nurse-ward-compact',
     );
     // The template shows days off as O, so O gets the gray fill and its count reads O.
-    expect(defaults.formatting.slice(0, 3)).toEqual([
+    expect(defaults.formatting.slice(0, 4)).toEqual([
       { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], backgroundColor: '#fef9c3' },
-      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#ffedd5' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['K'], backgroundColor: '#c7f4f2' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#e0e7ff' },
       { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['O'], backgroundColor: '#fafafa' },
     ]);
+    expect(defaults.formatting.find(rule => rule.description === 'Unmet request for K'))
+      .toMatchObject({ shiftTypes: ['K'], backgroundColor: '#b4f0ee', patternColor: '#ffffff' });
     expect(defaults.extraColumns[0]).toMatchObject({ header: 'OFF (Total)', countDisplayValues: ['O'] });
   });
 

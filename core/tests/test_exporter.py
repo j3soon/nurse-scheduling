@@ -47,6 +47,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling import exporter, models, schedule
 from nurse_scheduling.export_defaults import (
+    K_FILL_COLOR,
+    K_REQUEST_FILL_COLOR,
     OFF_FILL_COLOR,
     OFF_REQUEST_FILL_COLOR,
     SHIFT_FILL_COLORS,
@@ -2480,9 +2482,13 @@ def test_nurse_ward_template_marks_each_cell_of_the_unmet_request_matrix():
     sheet = load_workbook(output).active
 
     shifts = ["D", "E", "N", "O", "A", "K"]
-    fills = dict(zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_FILL_COLORS[:5], OFF_FILL_COLOR], strict=True))
+    fills = dict(zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_FILL_COLORS[:4], "#c7f4f2", OFF_FILL_COLOR], strict=True))
     request_fills = dict(
-        zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_REQUEST_FILL_COLORS[:5], OFF_REQUEST_FILL_COLOR], strict=True)
+        zip(
+            ["D", "E", "N", "A", "K", "O"],
+            [*SHIFT_REQUEST_FILL_COLORS[:4], "#b4f0ee", OFF_REQUEST_FILL_COLOR],
+            strict=True,
+        )
     )
 
     def argb(color):
@@ -2506,7 +2512,11 @@ def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
     def channels(color):
         return [int(color[i : i + 2], 16) for i in (1, 3, 5)]
 
-    pairs = [*zip(SHIFT_FILL_COLORS, SHIFT_REQUEST_FILL_COLORS, strict=True), (OFF_FILL_COLOR, OFF_REQUEST_FILL_COLOR)]
+    pairs = [
+        *zip(SHIFT_FILL_COLORS, SHIFT_REQUEST_FILL_COLORS, strict=True),
+        (OFF_FILL_COLOR, OFF_REQUEST_FILL_COLOR),
+        (K_FILL_COLOR, K_REQUEST_FILL_COLOR),
+    ]
     for fill, request_fill in pairs:
         # The 25% gray pattern draws white over a quarter of the cell.
         assert [round(0.25 * 255 + 0.75 * value) for value in channels(request_fill)] == channels(fill)

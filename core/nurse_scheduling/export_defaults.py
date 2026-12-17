@@ -44,10 +44,12 @@ WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
 # Light fills for working shift display values, in shift type order. FREEDAY
 # headers use green and History uses pale yellow, so the list avoids green.
 SHIFT_FILL_COLORS = ("#fef9c3", "#ffedd5", "#e0e7ff", "#f3e8ff", "#fce7f3", "#e0f2fe")
+K_FILL_COLOR = "#c7f4f2"
 OFF_FILL_COLOR = "#fafafa"
 # An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
 # so that it averages with the dots to the fill of the requested shift or day off.
 SHIFT_REQUEST_FILL_COLORS = ("#fef7af", "#ffe7c7", "#d6dfff", "#efe0ff", "#fbdfef", "#d6eefe")
+K_REQUEST_FILL_COLOR = "#b4f0ee"
 OFF_REQUEST_FILL_COLOR = "#f8f8f8"
 REQUEST_PATTERN_COLOR = "#ffffff"
 UNMET_REQUEST_BORDER_COLOR = "#dc2626"
@@ -114,7 +116,10 @@ def generate_export_defaults(
     if template == NURSE_WARD_COMPACT:
         # Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
         fill_labels = [label for label in item_labels if label and label not in off_values and len(label) <= 255]
-        fills = list(zip(fill_labels, SHIFT_FILL_COLORS, strict=False))
+        fills = [
+            (label, K_FILL_COLOR if label == "K" else color)
+            for label, color in zip(fill_labels, SHIFT_FILL_COLORS, strict=False)
+        ]
         if off_values[0] and len(off_values[0]) <= 255:
             fills.append((off_values[0], OFF_FILL_COLOR))
         formatting = [
@@ -146,7 +151,7 @@ def generate_export_defaults(
         requested_fills = [
             (
                 label,
-                color,
+                K_REQUEST_FILL_COLOR if label == "K" else color,
                 [shift_id for shift_id in shift_type_ids if values.get(str(shift_id), [str(shift_id)])[0] == label],
             )
             for label, color in zip(fill_labels, SHIFT_REQUEST_FILL_COLORS, strict=False)

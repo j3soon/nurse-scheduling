@@ -30,10 +30,12 @@ import { generateDefaultShiftDisplay, WARD_ROLE_HEADER } from './exportTemplates
 import { getShiftDisplayValues } from './schedulingExportConfig';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
+const K_FILL_COLOR = '#c7f4f2';
 const OFF_FILL_COLOR = '#fafafa';
 // An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
 // so that it averages with the dots to the fill of the requested shift or day off.
 const SHIFT_REQUEST_FILL_COLORS = ['#fef7af', '#ffe7c7', '#d6dfff', '#efe0ff', '#fbdfef', '#d6eefe'];
+const K_REQUEST_FILL_COLOR = '#b4f0ee';
 const OFF_REQUEST_FILL_COLOR = '#f8f8f8';
 const REQUEST_PATTERN_COLOR = '#ffffff';
 const UNMET_REQUEST_BORDER_COLOR = '#dc2626';
@@ -71,7 +73,7 @@ export function generateExportDefaults(
     ? itemLabels.filter(label => label && !offValues.includes(label) && label.length <= 255).slice(0, SHIFT_FILL_COLORS.length)
     : [];
   if (template === 'nurse-ward-compact') {
-    const fills = fillLabels.map((label, index) => [label, SHIFT_FILL_COLORS[index]]);
+    const fills = fillLabels.map((label, index) => [label, label === 'K' ? K_FILL_COLOR : SHIFT_FILL_COLORS[index]]);
     if (offValues[0] && offValues[0].length <= 255) {
       fills.push([offValues[0], OFF_FILL_COLOR]);
     }
@@ -99,7 +101,8 @@ export function generateExportDefaults(
         when: unmetRequest(),
       },
       ...fillLabels.map((label, index) => requestedFill(
-        label, SHIFT_REQUEST_FILL_COLORS[index], shiftTypeIds.filter(id => (labelsById.get(id)?.[0] ?? id) === label),
+        label, label === 'K' ? K_REQUEST_FILL_COLOR : SHIFT_REQUEST_FILL_COLORS[index],
+        shiftTypeIds.filter(id => (labelsById.get(id)?.[0] ?? id) === label),
       )),
       requestedFill(offValues[0] || 'OFF', OFF_REQUEST_FILL_COLOR, ['OFF']),
     );
