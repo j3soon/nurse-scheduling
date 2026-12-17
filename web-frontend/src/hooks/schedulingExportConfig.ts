@@ -163,6 +163,8 @@ export function validateLeadingColumnsForImport(
   columns: unknown,
   state: ScheduleSpecState,
   t: Translator,
+  // The location of each column in the Schedule Spec, for error messages.
+  pathOf = (index: number) => `export.leadingColumns[${index}]`,
 ): (ExportLeadingColumn | ExportDefaults)[] {
   if (!Array.isArray(columns)) {
     throw new Error(t("Leading columns must be a list."));
@@ -178,7 +180,7 @@ export function validateLeadingColumnsForImport(
     throw new Error(t("Leading columns can contain only one freeze entry."));
   }
   return entries.map((column, index): ExportLeadingColumn | ExportDefaults => {
-    const path = `export.leadingColumns[${index}]`;
+    const path = pathOf(index);
     const type = column.type as ExportLeadingColumn['type'] | 'defaults';
     const fields = LEADING_COLUMN_FIELDS[type] as string[] | undefined;
     const { description, header, peopleDisplay } = column;

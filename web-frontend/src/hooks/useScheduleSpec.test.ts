@@ -3326,6 +3326,12 @@ describe('useScheduleSpec', () => {
     expect(result.current.savedState.export).toEqual(expectedLayout);
   });
 
+  it('names the Columns entry in an invalid column error', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates' }, { type: 'bogus' }] } }))
+      .toThrow('Invalid leading column at export.columns[1].');
+  });
+
   it('saves only the export lists that differ from their Defaults', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     // The Template card spreads the effective layout, which fills in each omitted list with Defaults.

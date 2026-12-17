@@ -983,7 +983,7 @@ export function useScheduleSpecInternal() {
         || countType('default counts') + countType('defaults') > 1) {
         throw new Error(t("Columns needs one Dates block and at most one Freeze and one set of default counts."));
       }
-      exportConfig.columns = columns.flatMap<ExportColumn>(column => {
+      exportConfig.columns = columns.flatMap<ExportColumn>((column, columnIndex) => {
         if (column?.type === 'count') return [column];
         if (column?.type === 'dates') {
           if (Object.keys(column).some(key => key !== 'type' && key !== 'weekdayLabels')) {
@@ -998,7 +998,7 @@ export function useScheduleSpecInternal() {
           if (Object.keys(column).length !== 1) throw new Error(t("Invalid Columns entry."));
           return [column];
         }
-        return validateLeadingColumnsForImport([column], newState, t);
+        return validateLeadingColumnsForImport([column], newState, t, () => `export.columns[${columnIndex}]`);
       });
     }
     newState.export?.formatting?.forEach((rule, ruleIndex) => {
