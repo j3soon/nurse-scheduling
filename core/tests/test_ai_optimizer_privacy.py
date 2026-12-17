@@ -27,8 +27,10 @@ from openpyxl import load_workbook
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.workbook.defined_name import DefinedName
 
+from nurse_scheduling import schedule
 from nurse_scheduling.ai import optimizer_privacy
 from nurse_scheduling.ai.optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
+from nurse_scheduling.exporter import export_to_excel
 
 from .ai_test_helper import base_schedule_payload, optimizer_workbook_bytes, parse_schedule, schedule_spec_yaml
 
@@ -202,6 +204,48 @@ def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_
         assert snapshot[f"B{first_person_row + 1}"].value == "OFF"
     finally:
         workbook.close()
+
+
+def test_optimizer_workbook_restoration_keeps_formula_results_and_shows_restored_names() -> None:
+    spec = b"""
+apiVersion: alpha
+dates: {range: {startDate: 2025-01-01, endDate: 2025-01-02}}
+people: {items: [{id: P1}, {id: P2}]}
+shiftTypes: {items: [{id: D}, {id: N}]}
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: P1, date: '01', shiftType: N, weight: 5}
+"""
+    result = schedule(
+        spec,
+        prettify=True,
+        forced_solution={(d, s, p): int(s == 0) for d in range(2) for s in range(2) for p in range(2)},
+    )
+    before = BytesIO()
+    export_to_excel(result.dataframe, before, result.cell_export_info)
+
+    restored = restore_people_ids(before.getvalue(), {"P1": "Alice", "P2": "Bob"}, 2)
+    expected = load_workbook(BytesIO(before.getvalue()), data_only=True)
+    cached = load_workbook(BytesIO(restored), data_only=True)
+    formulas = load_workbook(BytesIO(restored))
+    try:
+        formula_cells = [
+            (sheet.title, cell.coordinate)
+            for sheet in formulas.worksheets
+            for row in sheet.iter_rows()
+            for cell in row
+            if cell.data_type == "f"
+        ]
+        assert formula_cells
+        for title, coordinate in formula_cells:
+            value = expected[title][coordinate].value
+            if title == "Request Review" and coordinate[0] == "B":
+                assert value == "P1"
+                value = "Alice"
+            assert value is not None and cached[title][coordinate].value == value, (title, coordinate)
+    finally:
+        for workbook in (expected, cached, formulas):
+            workbook.close()
 
 
 def test_optimizer_workbook_without_roster_ids_restores_only_the_snapshot() -> None:

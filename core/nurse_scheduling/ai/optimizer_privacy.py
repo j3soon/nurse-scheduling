@@ -19,6 +19,7 @@
 
 # This code is mostly AI generated.
 
+import re
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
@@ -34,7 +35,7 @@ from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
-from ..exporter import _content_column_width, position_export_columns
+from ..exporter import _content_column_width, _save_workbook, position_export_columns
 from ..loader import _load_yaml
 from ..models import (
     SHIFT_AFFINITY,
@@ -162,7 +163,7 @@ def restore_people_ids(
                 person_cells = snapshot["A"][first_row - 1 :]
                 person_column.width = max(person_column.width, _content_column_width(person_cells))
             output = BytesIO()
-            workbook.save(output)
+            _save_workbook(workbook, output, _formula_caches(workbook, content))
             return output.getvalue()
         finally:
             workbook.close()
@@ -173,6 +174,42 @@ def restore_people_ids(
         if isinstance(exc.__cause__, OptimizerResultError):
             raise exc.__cause__ from None
         raise OptimizerResultError("The optimizer workbook could not be restored.") from exc
+
+
+# A formula such as ='Schedule'!A3&"" that shows the text of one cell.
+_CELL_TEXT_FORMULA = re.compile(r"^=(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)(?:&\"\")?$")
+
+
+def _formula_caches(workbook, content: bytes) -> dict:
+    """Keep the export-time formula results, which an openpyxl save leaves empty."""
+    reader = _OptimizerWorkbookReader(BytesIO(content), keep_links=False, data_only=True)
+    with reader.archive:
+        reader.read()
+    try:
+        caches = {}
+        for sheet in workbook.worksheets:
+            cached_sheet = reader.wb[sheet.title]
+            cached = {}
+            for row in sheet.iter_rows():
+                for cell in row:
+                    if cell.data_type != "f":
+                        continue
+                    value = cached_sheet[cell.coordinate].value
+                    # Show the restored name in a cell that repeats a person ID, such as in Request Review.
+                    match = _CELL_TEXT_FORMULA.match(cell.value) if isinstance(cell.value, str) else None
+                    if match:
+                        title = match[1].replace("''", "'") if match[1] else match[2]
+                        if title in workbook.sheetnames:
+                            source = workbook[title][f"{match[3]}{match[4]}"]
+                            if source.data_type == "s" and isinstance(source.value, str):
+                                value = source.value
+                    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+                        cached[cell.coordinate] = value
+            if cached:
+                caches[sheet] = cached
+        return caches
+    finally:
+        reader.wb.close()
 
 
 def _restore_person_column(
