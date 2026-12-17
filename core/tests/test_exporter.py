@@ -207,7 +207,15 @@ def test_exported_formula_caches_match_calc(tmp_path, soffice):
             exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
         workbooks.append(path)
 
-    recalculated = _convert_with_calc(soffice, tmp_path, workbooks)
+    # Calc keeps a nonempty cached result of an ordinary formula. An openpyxl save clears every
+    # cached result, so Calc must calculate each formula that the comparison checks.
+    uncached = tmp_path / "uncached"
+    uncached.mkdir()
+    for path in workbooks:
+        workbook = load_workbook(path)
+        workbook.save(uncached / path.name)
+        workbook.close()
+    recalculated = _convert_with_calc(soffice, tmp_path, [uncached / path.name for path in workbooks])
     differences = []
     formula_count = 0
     for path in workbooks:

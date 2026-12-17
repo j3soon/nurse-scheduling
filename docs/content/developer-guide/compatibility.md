@@ -68,8 +68,10 @@ reference on the formula element. Check that person ID restoration preserves
 both attributes. [Excel array evaluation rules](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/c45b0396-bc38-4fd6-abf7-9782b7d6f926)
 
 The core Calc regression compares every cached formula result in fresh XLSX
-regression exports with the result after recalculation. It covers roster
-counts and Request Review formulas, including person ID `0`.
+regression exports with the result after recalculation. Calc keeps the
+nonempty cached result of an ordinary formula, so the test clears the cached
+results before Calc opens the workbook. It covers roster counts and Request
+Review formulas, including person ID `0`.
 
 Each live count also stores its export-time total in the cell's cached value.
 Read the fresh workbook with openpyxl in data-only mode to check those totals
@@ -79,7 +81,8 @@ verify that recalculation updates the total.
 
 Keep the `ISTEXT` guard in text counts so numeric-looking shift labels match
 text cells only. Test both a label stored as text and a pasted numeric value
-with the same digits. Blank counts use `COUNTBLANK`.
+with the same digits. Blank counts use `COUNTBLANK`. A blank count that
+matches a People Display value uses `SUMPRODUCT` with `--(range="")`.
 
 Run the desktop check from `core/` in a Windows user session with Microsoft
 365 Excel and Windows PowerShell installed:
