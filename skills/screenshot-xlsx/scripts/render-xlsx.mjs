@@ -160,7 +160,9 @@ function borderWidth(style) {
 }
 
 function displayText(cell) {
-  return String(cell.text ?? '').replaceAll('\n', ' ').trim();
+  // exceljs gives empty text for a formula whose cached result is 0.
+  const text = typeof cell.result === 'number' ? String(cell.result) : cell.text;
+  return String(text ?? '').replaceAll('\n', ' ').trim();
 }
 
 function textAnchor(cell) {

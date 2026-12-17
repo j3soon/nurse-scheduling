@@ -40,9 +40,10 @@ node /path/to/screenshot-xlsx/scripts/render-xlsx.mjs \
   /path/to/input.xlsx /path/to/output.png \
   --module-root /path/to/project-with-node-modules \
   --sheet Sheet1 \
-  --range A1:M16 \
-  --expect 'B3=D [D]' \
-  --expect 'B14=OPTIMAL'
+  --range A1:M10 \
+  --expect 'B3=D' \
+  --expect 'J3=0' \
+  --expect 'B5=OPTIMAL'
 ```
 
 Use `bun` instead of `node` when that is the repository standard. Pass

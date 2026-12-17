@@ -56,6 +56,20 @@ test('rejects invalid worksheet coordinates without hanging', async t => {
   }
 });
 
+test('shows a cached formula result of 0', async t => {
+  const testDirectory = mkdtempSync(resolve(tmpdir(), 'render-xlsx-formula-'));
+  t.after(() => rmSync(testDirectory, { recursive: true, force: true }));
+  const input = resolve(testDirectory, 'fixture.xlsx');
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Sheet1');
+  sheet.getCell('A1').value = { formula: 'COUNTBLANK(C1)', result: 0 };
+  sheet.getCell('B1').value = { formula: 'COUNTBLANK(C1:C2)', result: 2 };
+  await workbook.xlsx.writeFile(input);
+
+  const result = render(input, resolve(testDirectory, 'output.png'), '--expect', 'A1=0', '--expect', 'B1=2');
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('renders distinct borders on all four sides', async t => {
   const testDirectory = mkdtempSync(resolve(tmpdir(), 'render-xlsx-borders-'));
   t.after(() => rmSync(testDirectory, { recursive: true, force: true }));
