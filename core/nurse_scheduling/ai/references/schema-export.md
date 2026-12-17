@@ -558,7 +558,7 @@ Entries:
 
 Use each named block at most once, including blocks supplied by Defaults.
 Empty and Count entries can repeat. Move a count before Header to show it above the headers. Omit any optional block to
-hide it from the main worksheet.
+hide it from the `Schedule` worksheet.
 
 Fields:
 - required `type`: one of the entries above or `defaults`

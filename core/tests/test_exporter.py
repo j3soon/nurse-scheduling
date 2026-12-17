@@ -509,7 +509,7 @@ export:
     path.write_bytes(output.getvalue())
     with path.open("rb") as stream:
         workbook = load_workbook(stream)
-        assert workbook.sheetnames == ["Sheet1", "Original Assignments", "Version"]
+        assert workbook.sheetnames == ["Schedule", "Original Assignments", "Version"]
         assert [cell.value for cell in workbook.active[3]][:-1] == ["001", "=D", "=D", "D", "O", '["D+"]', None]
         assert 'EXACT(C3:F3,"=D")' in workbook.active["H3"].value.text
         assert workbook.active["C3"].data_type == "s"
@@ -698,7 +698,7 @@ def test_leading_columns_show_people_display_values_and_listed_history(tmp_path)
     ]
     # The later P2 rule overrides the Senior group rule, which overrides ALL.
     assert sheet.freeze_panes == "C3"
-    assert sheet.print_area == "'Sheet1'!$A$1:$E$7"
+    assert sheet.print_area == "'Schedule'!$A$1:$E$7"
     assert sheet["C3"].fill.start_color.rgb == "FFFFFF00"
     assert sheet["E1"].font.color.rgb == "FFFF0000"
     assert sheet["E2"].font.color.rgb == "FFFF0000"
@@ -817,7 +817,7 @@ export:
     assert "B3:C3" in roster["A3"].value.text
     assert roster.freeze_panes == "B3"
     assert roster.print_area.endswith("$F$5")
-    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!B3"
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Schedule'!B3"
     assert "F3" in workbook["Request Review"]["B2"].value
     cached = load_workbook(output, data_only=True).active
     assert (cached["A3"].value, cached["E3"].value, cached["F3"].value) == (1, 1, "P1")
@@ -908,7 +908,7 @@ preferences:
     assert roster.freeze_panes == f"{first_date}3"
     assert f"{first_date}3:{last_date}3" in roster.cell(3, width + 5).value.text
     assert load_workbook(output, data_only=True).active.cell(3, width + 5).value == 2
-    assert workbook["Request Review"]["A2"].hyperlink.target == f"#'Sheet1'!{first_date}4"
+    assert workbook["Request Review"]["A2"].hyperlink.target == f"#'Schedule'!{first_date}4"
 
 
 @pytest.mark.parametrize(
@@ -1020,7 +1020,7 @@ def test_workbook_without_leading_columns_keeps_footer_and_request_review():
     assert roster.print_area.endswith("$B$5")
     assert workbook["Original Assignments"]["A2"].value == "P1"
     review = workbook["Request Review"]
-    assert review["A2"].hyperlink.target == "#'Sheet1'!A3"
+    assert review["A2"].hyperlink.target == "#'Schedule'!A3"
     assert review["B2"].value == "='Original Assignments'!A2&" + '""'
     assert load_workbook(output, data_only=True)["Request Review"]["B2"].value == "P1"
 
@@ -1260,9 +1260,11 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     assert labels.index("Unmet shift request") < labels.index("D Count") < labels.index("Score")
     assert labels[-2:] == ["Score", "Status"]
     review = workbook["Request Review"]
-    assert review["A2"].hyperlink.target == "#'Sheet1'!C5"
-    assert review["B2"].value == ("='Sheet1'!A5&" + '""' if person_id_column else "='Original Assignments'!A2&" + '""')
-    assert review["H2"].value == "='Sheet1'!C5&" + '""'
+    assert review["A2"].hyperlink.target == "#'Schedule'!C5"
+    assert review["B2"].value == (
+        "='Schedule'!A5&" + '""' if person_id_column else "='Original Assignments'!A2&" + '""'
+    )
+    assert review["H2"].value == "='Schedule'!C5&" + '""'
     assert any("C5" in entry.sqref for entry in sheet.conditional_formatting)
     cached = load_workbook(output, data_only=True)
     assert cached.active["B1"].value == 3
@@ -1333,7 +1335,7 @@ def test_empty_columns_and_rows_and_freeze_have_explicit_positions(freeze_index,
     assert sheet["B7"].value == "Score"
     assert all(cell.value is None for column in ("A", "D") for cell in sheet[column])
     assert all(cell.value is None for row in (2, 6) for cell in sheet[row])
-    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!C5"
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Schedule'!C5"
 
 
 def test_xlsx_header_and_people_can_have_rows_between_them():
@@ -1354,7 +1356,7 @@ def test_xlsx_header_and_people_can_have_rows_between_them():
     sheet = load_workbook(output).active
     assert sheet.freeze_panes == "B3"
     assert sheet.print_title_rows == "$1:$2"
-    assert sheet.defined_names["RosterPeople"].attr_text == "'Sheet1'!$A$5"
+    assert sheet.defined_names["RosterPeople"].attr_text == "'Schedule'!$A$5"
     assert sheet["A3"].value == "Day staffing"
     assert sheet["A5"].value == "P1"
     assert "B5:B7" in sheet["B3"].value.text
@@ -1523,10 +1525,10 @@ def test_export_to_excel_preserves_user_text_in_schedule_and_review(text):
     for cell in (workbook.active["A1"], review["D2"]):
         assert cell.value == text
         assert cell.data_type == "s"
-    assert review["H2"].value == "='Sheet1'!A1&\"\""
+    assert review["H2"].value == "='Schedule'!A1&\"\""
     assert load_workbook(output, data_only=True)["Request Review"]["H2"].value == text
     assert workbook.active["A1"].hyperlink is None
-    assert review["A2"].hyperlink.target == "#'Sheet1'!A1"
+    assert review["A2"].hyperlink.target == "#'Schedule'!A1"
 
 
 def test_export_to_excel_preserves_numbers_booleans_and_dates():
@@ -1567,7 +1569,7 @@ def test_export_to_excel_applies_only_the_explicit_fill_and_font_color():
 
     wb = load_workbook(output)
     ws = wb.active
-    assert wb.sheetnames == ["Sheet1"]
+    assert wb.sheetnames == ["Schedule"]
     assert ws["A1"].fill.fgColor.rgb == "FF111111"
     assert ws["A1"].font.color.type == "theme"
     assert ws["B1"].fill.fgColor.rgb == "FFF5F5F5"
@@ -2956,7 +2958,7 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
     assert sheet["C3"].value == "D"
     assert sheet["C4"].value == 123456789012
     assert sheet["C3"].hyperlink is None
-    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!C3"
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Schedule'!C3"
 
 
 def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):

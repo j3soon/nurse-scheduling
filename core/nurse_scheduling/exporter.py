@@ -93,7 +93,7 @@ class ScheduleSheetLayout:
     person_id_cols: tuple[int, ...] = (0,)
     # Extend the print area past dates for roster information or count row labels.
     last_info_col: int = 0
-    # Zero-based rows in the main worksheet.
+    # Zero-based rows in the Schedule worksheet.
     header_row: int = 0
     people_row: int = 2
     result_row: int | None = None
@@ -1189,7 +1189,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     else:
         safe_df = df.map(_sanitize_excel_text)
     temp_buffer = BytesIO()
-    safe_df.to_excel(temp_buffer, index=False, header=False, engine="openpyxl")
+    safe_df.to_excel(temp_buffer, sheet_name=constants.SCHEDULE_SHEET, index=False, header=False, engine="openpyxl")
     temp_buffer.seek(0)
 
     # Load the workbook to apply additional formatting

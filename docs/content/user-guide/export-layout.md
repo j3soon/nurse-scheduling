@@ -184,7 +184,7 @@ directly after Header. The other rows go to the end.
 places them above the count rows. Nurse ward (compact) leaves them out.
 **Legends** explains any shift request markings in the workbook. Each sample
 looks like the cells it explains, including the styles of broader request
-rules. You can move either block or delete it from the main worksheet. The
+rules. You can move either block or delete it from the **Schedule** worksheet. The
 Original Assignments worksheet retains the score and status.
 
 ### Counts that update when you edit the workbook

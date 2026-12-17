@@ -39,7 +39,7 @@ Check `test -f /.dockerenv` and resolve repository paths with
 node /path/to/screenshot-xlsx/scripts/render-xlsx.mjs \
   /path/to/input.xlsx /path/to/output.png \
   --module-root /path/to/project-with-node-modules \
-  --sheet Sheet1 \
+  --sheet Schedule \
   --range A1:M10 \
   --expect 'B3=D' \
   --expect 'J3=0' \

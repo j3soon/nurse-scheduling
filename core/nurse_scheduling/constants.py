@@ -22,6 +22,7 @@ from enum import Enum
 ALL = "ALL"  # For dates, shift types, and people
 OFF = "OFF"  # For shift types
 OFF_sid = -1  # For shift types
+SCHEDULE_SHEET = "Schedule"
 ORIGINAL_ASSIGNMENTS_SHEET = "Original Assignments"
 ROSTER_PEOPLE_NAME = "RosterPeople"
 

@@ -105,10 +105,10 @@ test('the v0.2.0 exporter restores names in a printable schedule with request re
   expect(sheet.getCell('G3').font?.bold).toBe(true);
   const review = workbook.getWorksheet('Request Review');
   expect(sheet.getCell('G3').hyperlink).toBeUndefined();
-  expect(review?.getCell('A2').hyperlink).toBe("#'Sheet1'!G3");
+  expect(review?.getCell('A2').hyperlink).toBe("#'Schedule'!G3");
   // Formulas read the restored roster, so Excel shows the name and the current status.
-  expect(review?.getCell('B2').value).toMatchObject({ formula: `'Sheet1'!A3&""` });
-  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Sheet1'!G3,"")),"Unmet","Met")` });
+  expect(review?.getCell('B2').value).toMatchObject({ formula: `'Schedule'!A3&""` });
+  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Schedule'!G3,"")),"Unmet","Met")` });
 
   // The v0.2.0 restorer rewrites the workbook with ExcelJS. Keep the rules that follow edits.
   expect(sheetXml).toContain('NOT(EXACT(G3,&quot;&quot;))');
