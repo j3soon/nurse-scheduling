@@ -14,7 +14,9 @@ These pages reuse the repository READMEs so commands have one source:
 ## Software Factory
 
 The [Software Factory guide](software-factory.md) covers running coding agents
-in separate worktrees and reviewing their changes in VS Code.
+in separate worktrees and reviewing their changes in VS Code. Use the
+[Review and Merge Guidelines](review-and-merge.md) to match human review depth
+to each area of the codebase when integrating branches.
 
 ## Backend deployment
 

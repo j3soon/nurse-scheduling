@@ -149,7 +149,9 @@ See the [worktree setup and cleanup instructions](reproduce/setup.md#concurrent-
    view, right-click the commit and choose **Open Changes**.
 
 Check the diffs against the task and read the agent's check results before
-integrating the branch. See the VS Code guides for
+integrating the branch. Follow the
+[Review and Merge Guidelines](review-and-merge.md) to decide which areas need
+line-by-line review versus outcome verification. See the VS Code guides for
 [workspace settings](https://code.visualstudio.com/docs/configure/settings#_workspace-settings),
 [worktree detection](https://code.visualstudio.com/docs/sourcecontrol/branches-worktrees#_automatically-detect-worktrees),
 and [commit history](https://code.visualstudio.com/docs/sourcecontrol/history#_inspect-a-commit).
