@@ -25,6 +25,7 @@ const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/r
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const PACKAGE_ROOT = 'https://xlsx.invalid/';
 const ORIGINAL_ASSIGNMENTS_SHEET = 'Original Assignments';
+const ROSTER_PEOPLE_NAME = 'RosterPeople';
 
 async function readXmlPart(zip: JSZip, path: string): Promise<Document> {
   const file = zip.file(path);
@@ -101,17 +102,16 @@ function restorePersonColumns(
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
   peopleCount: number,
   isSnapshot: boolean,
+  rosterStartRow: number,
   // 1-based columns that hold person IDs.
   personIdColumns: ReadonlySet<number>
 ): boolean {
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
   const firstCell = sheetData.firstElementChild?.firstElementChild;
-  // The pane freezes every row through the roster headers, even when other blocks precede them.
-  const frozenRows = Number(worksheet.getElementsByTagNameNS(namespace, 'pane')[0]?.getAttribute('ySplit') ?? 2);
   const firstPersonRow = isSnapshot
     ? firstCell?.getAttribute('r') === 'A1' && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3
-    : frozenRows + 1;
+    : rosterStartRow;
   const endRow = isSnapshot ? Infinity : firstPersonRow + peopleCount;
   const restoredNameWidths = new Map<number, number>();
   for (const row of sheetData.children) {
@@ -202,6 +202,11 @@ export async function restorePeopleIdsInXlsx(
   const sharedStrings = sharedStringsPath
     ? (await readXmlPart(zip, sharedStringsPath)).getElementsByTagNameNS(namespace, 'si')
     : [];
+  // The exporter names the first assignment row, which rows can separate from the headers.
+  const peopleName = Array.from(workbook.getElementsByTagNameNS(namespace, 'definedName'))
+    .find(name => name.getAttribute('localSheetId') === '0' && name.getAttribute('name') === ROSTER_PEOPLE_NAME);
+  const peopleCell = peopleName?.textContent?.match(/!\$A\$(\d+)$/);
+  const rosterStartRow = peopleCell ? Number(peopleCell[1]) : 3;
   const snapshot = sheets.find(sheet => sheet.getAttribute('name') === ORIGINAL_ASSIGNMENTS_SHEET);
   let restored = false;
   for (const sheet of snapshot ? [sheets[0], snapshot] : [sheets[0]]) {
@@ -214,7 +219,7 @@ export async function restorePeopleIdsInXlsx(
     const isSnapshot = sheet === snapshot;
     // The Original Assignments worksheet keeps the person IDs in column A.
     const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
-    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, columns)) {
+    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, rosterStartRow, columns)) {
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
       restored = true;
     }

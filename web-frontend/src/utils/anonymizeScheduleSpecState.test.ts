@@ -130,6 +130,7 @@ describe('anonymizeScheduleSpecState', () => {
       },
       { type: 'history', displayFormat: 'compact' },
       { type: 'dates' },
+      { type: 'empty' },
       { type: 'default counts' },
     ]);
     expect(anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: true, anonymizePeopleGroups: false }).export)

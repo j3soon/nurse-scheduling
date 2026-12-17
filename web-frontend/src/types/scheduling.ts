@@ -159,17 +159,17 @@ export type ExportLeadingColumn =
   | { description?: string; type: 'people display'; header: string; peopleDisplay: ExportPeopleDisplayRule[] }
   | { description?: string; type: 'history'; header?: string; displayFormat?: ExportHistoryFormat }
   // Freeze the columns listed before this entry while the dates scroll.
-  | { description?: string; type: 'freeze' };
+  | { type: 'freeze'; description?: never };
 
 export type ExportWeekdayLabels = 'en' | 'zh-TW';
 export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
-export type ExportRowBlockType = 'people' | 'optimization results' | 'legends';
+export type ExportRowBlockType = 'header' | 'people' | 'optimization results' | 'legends' | 'empty' | 'freeze';
 export type ExportRow = ExportExtraRow | ExportDefaults | {
   type: ExportRowBlockType | 'default counts';
   description?: never;
 };
 
-export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts'; description?: never };
+export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts' | 'empty'; description?: never };
 
 export type ExportTemplate = 'standard' | 'nurse-ward-compact';
 

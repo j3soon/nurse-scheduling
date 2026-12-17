@@ -994,7 +994,7 @@ export function useScheduleSpecInternal() {
           }
           return [column];
         }
-        if (column?.type === 'default counts' || column?.type === 'defaults') {
+        if (column?.type === 'default counts' || column?.type === 'defaults' || column?.type === 'empty') {
           if (Object.keys(column).length !== 1) throw new Error(t("Invalid Columns entry."));
           return [column];
         }
@@ -1065,12 +1065,12 @@ export function useScheduleSpecInternal() {
       }
       const types = rows.map(row => row?.type);
       const countType = (type: string) => types.filter(value => value === type).length;
-      if (countType('people') + countType('defaults') !== 1
-        || ['optimization results', 'default counts', 'legends'].some(type => countType(type) + countType('defaults') > 1)) {
+      if (countType('people') + countType('defaults') !== 1 || countType('freeze') > 1
+        || ['header', 'optimization results', 'default counts', 'legends'].some(type => countType(type) + countType('defaults') > 1)) {
         throw new Error(t("Rows needs one People block and at most one of each other block."));
       }
       if (rows.some(row => row?.type !== 'count'
-        && (!row || !['defaults', 'people', 'optimization results', 'default counts', 'legends'].includes(row.type)
+        && (!row || !['defaults', 'header', 'people', 'optimization results', 'default counts', 'legends', 'empty', 'freeze'].includes(row.type)
           || Object.keys(row).length !== 1))) {
         throw new Error(t("Invalid Rows entry."));
       }

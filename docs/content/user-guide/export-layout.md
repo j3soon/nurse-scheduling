@@ -26,13 +26,14 @@ monthly primary shift and includes counts for its shift display values.
 Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
 section header to start with the **Rule Kind** of that section.
 
-Each entry and each people display rule can have a **Description**. It
+Most entries and each people display rule can have a **Description**. It
 appears in the editor and the Schedule Spec YAML, but not in the workbook.
+Dates, Empty, Freeze, and the Rows entries other than counts have no description.
 
 By default, the workbook shows person IDs and, when any person has history,
 one **History** column per day. The person IDs stay visible while you scroll the dates.
 The **Columns** Defaults card generates **Person ID**, **Freeze**,
-**History**, **Dates**, and **Default Counts**. Select **Add Column** to add person information,
+**History**, **Dates**, an **Empty Column**, and **Default Counts**. Select **Add Column** to add person information,
 such as a **People Display** column for a role or team. Select **Add Count
 Column** to add a total for each person.
 Each rule selects people or groups and sets the text to display. Select
@@ -43,7 +44,8 @@ the fallback. People without a matching rule show a blank cell.
 Drag entries into workbook order. You can edit the Person ID and History
 headers, and delete History if you do not need it. All dates stay together
 in one block. You can move other columns before or after it, but not between
-dates. Columns before **Freeze** stay visible while you scroll. Move Freeze
+dates. **Add Empty Column** inserts a spacer you can move or delete.
+Columns before **Freeze** stay visible while you scroll. Move Freeze
 to the top of the list if you do not want to freeze any columns.
 
 On the **Dates** card, select **Edit** to change **Weekday labels** for
@@ -167,9 +169,11 @@ default layout has no alert rules.
 ### Workbook rows
 
 Drag **Rows** entries to set their order in the prettified workbook.
-**People** includes the date and weekday headers and all assignment rows.
-Keep one People block. If you put a count above it, the workbook freezes
-that count along with the headers.
+Both templates start with **Header**, **Freeze Rows**, then **People**.
+**Header** contains the date and weekday rows. **People** contains the
+assignments. Keep one of each. **Freeze Rows** keeps the rows above it
+visible while you scroll. Without a Freeze Rows entry, no rows are frozen.
+**Add Empty Row** inserts a spacer you can move or delete.
 
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) places them below.
@@ -200,6 +204,7 @@ export:
     - {type: freeze}
     - {type: history}
     - {type: dates}
+    - {type: empty}
     - type: count
       header: Days off
       countDisplayValues: ['']
@@ -209,9 +214,14 @@ export:
       header: On duty
       countDisplayValues: [D, E, N]
       countPeople: [ALL]
+    - {type: empty}
+    - {type: header}
+    - {type: freeze}
     - {type: people}
+    - {type: empty}
     - {type: default counts}
     - {type: optimization results}
+    - {type: empty}
     - {type: legends}
 ```
 
@@ -302,6 +312,7 @@ export:
     - {type: freeze}
     - {type: history}
     - {type: dates}
+    - {type: empty}
     - {type: default counts}
   shiftDisplay:
     - shiftTypes: [Evening]

@@ -128,7 +128,7 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
     assert "export" not in omitted.model_dump(exclude_unset=True)
     assert explicit.model_dump(exclude_unset=True)["export"] == payload["export"]
     assert omitted.compiled_schedule_spec.export == explicit.compiled_schedule_spec.export
-    first_count = explicit.compiled_schedule_spec.export.rows[2]
+    first_count = explicit.compiled_schedule_spec.export.rows[5]
     assert isinstance(first_count, CompiledExportExtraRow)
     assert first_count.rule.header == "D Count"
 
@@ -137,15 +137,28 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
     "layout",
     [
         {"rows": []},
+        {"rows": [{"type": "people"}]},
+        {"rows": [{"type": "header"}, {"type": "header"}, {"type": "people"}]},
         {"rows": [{"type": "defaults"}, {"type": "people"}]},
-        {"rows": [{"type": "people"}, {"type": "legends"}, {"type": "legends"}]},
+        {"rows": [{"type": "defaults"}, {"type": "header"}]},
+        {"rows": [{"type": "header"}, {"type": "people"}, {"type": "legends"}, {"type": "legends"}]},
         {"rows": [{"type": "defaults"}, {"type": "default counts"}]},
-        {"rows": [{"type": "people"}], "extraRows": []},
+        {"rows": [{"type": "header"}, {"type": "people"}, {"type": "freeze"}, {"type": "freeze"}]},
+        {"rows": [{"type": "header"}, {"type": "people"}], "extraRows": []},
     ],
 )
 def test_export_rejects_ambiguous_row_layouts(layout):
     with pytest.raises(ValidationError, match="rows"):
         ScheduleSpec.model_validate({**_base_payload(), "export": layout})
+
+
+@pytest.mark.parametrize("section", ["columns", "leadingColumns"])
+def test_export_rejects_a_freeze_column_description(section):
+    columns = [{"type": "freeze", "description": "Keep IDs visible"}]
+    if section == "columns":
+        columns.append({"type": "dates"})
+    with pytest.raises(ValidationError, match="description"):
+        ScheduleSpec.model_validate({**_base_payload(), "export": {section: columns}})
 
 
 def test_export_expands_default_rows_in_place():
@@ -159,9 +172,13 @@ def test_export_expands_default_rows_in_place():
         for row in result.compiled_schedule_spec.export.rows
     ] == [
         "Custom",
+        "header",
+        "freeze",
         "people",
         "optimization results",
+        "empty",
         "D Count",
+        "empty",
         "legends",
     ]
 

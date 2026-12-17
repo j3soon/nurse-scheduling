@@ -111,6 +111,7 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportHistoryColumn: ("export.leadingColumns", "export.columns.history"),
     models.ExportFreezeColumn: ("export.leadingColumns.freeze",),
     models.ExportDatesColumn: ("export.columns.dates",),
+    models.ExportEmptyColumn: ("export.columns.empty",),
     models.ExportDefaultCounts: ("export.columns.default counts",),
     models.ExportPeopleDisplayRule: ("export.leadingColumns.peopleDisplay",),
     models.ExportDefaults: ("export.defaults",),
@@ -178,6 +179,7 @@ BACKEND_FIELD_REQUIREMENTS = {
         )
     },
     "export.columns.dates": {"required": ("type",), "optional": ("weekdayLabels",)},
+    "export.columns.empty": {"required": ("type",)},
     "export.columns.history": {"required": ("type",), "optional": ("header", "description", "displayFormat")},
     "export.columns.default counts": {"required": ("type",)},
     "export.shiftDisplay": {"required": ("shiftTypes", "displayValue"), "optional": ("description",)},
@@ -187,7 +189,7 @@ BACKEND_FIELD_REQUIREMENTS = {
         "optional": ("description",),
     },
     "export.leadingColumns.peopleDisplay": {"required": ("people", "displayValue"), "optional": ("description",)},
-    "export.leadingColumns.freeze": {"required": ("type",), "optional": ("description",)},
+    "export.leadingColumns.freeze": {"required": ("type",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
         "optional": (

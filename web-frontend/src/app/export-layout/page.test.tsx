@@ -43,10 +43,11 @@ const duplicateExportShiftDisplayRule = vi.fn();
 const duplicateExportLeadingColumn = vi.fn();
 
 const expandedColumns: NonNullable<ExportConfig['columns']> = [
-  { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'default counts' },
+  { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'empty' }, { type: 'default counts' },
 ];
 const expandedRows: NonNullable<ExportConfig['rows']> = [
-  { type: 'people' }, { type: 'optimization results' }, { type: 'default counts' }, { type: 'legends' },
+  { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' },
+  { type: 'default counts' }, { type: 'empty' }, { type: 'legends' },
 ];
 
 function renderExportLayoutPage(
@@ -216,10 +217,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     await user.click(section('Columns').getByRole('button', { name: 'Expand' }));
     const expandedCounts = updateExportConfig.mock.lastCall![0].columns;
-    expect(expandedCounts.slice(0, 4)).toEqual([
-      { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' },
-    ]);
-    expect(expandedCounts.slice(4)).toContainEqual(expect.objectContaining({ type: 'count', header: 'WORK Count' }));
+    expect(expandedCounts.slice(0, 5)).toEqual(expandedColumns.slice(0, -1));
+    expect(expandedCounts.slice(5)).toContainEqual(expect.objectContaining({ type: 'count', header: 'WORK Count' }));
     expect(expandedCounts).not.toContainEqual({ type: 'default counts' });
     await user.click(section('Shift Display Rules').getByRole('button', { name: 'Show Entries (1)' }));
     expect(section('Shift Display Rules').getByText('Blank cell')).toBeVisible();
@@ -325,7 +324,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.type(weight, '5');
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([
-      { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, {
+      { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'empty' }, {
       type: 'count', header: 'Day score', countDisplayValues: ['Day'],
       countDisplayValueCoefficients: [['Day', 5]], countDates: ['2026-01-01'],
     }]);
@@ -667,31 +666,56 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     renderExportLayoutPage({ template: 'nurse-ward-compact' });
     const section = within(screen.getByRole('heading', { name: 'Rows', exact: true }).parentElement!.parentElement!);
-    await user.click(section.getByRole('button', { name: 'Show Entries (4)' }));
+    await user.click(section.getByRole('button', { name: 'Show Entries (9)' }));
     const previews = section.getAllByRole('listitem');
-    expect(previews[0]).toHaveTextContent('People');
-    expect(previews[1]).toHaveTextContent('Default Counts');
-    expect(previews[2]).toHaveTextContent('Optimization Results');
-    expect(previews[3]).toHaveTextContent('Legends');
+    expect(previews[0]).toHaveTextContent('Header');
+    expect(previews[1]).toHaveTextContent('Freeze Rows');
+    expect(previews[2]).toHaveTextContent('People');
+    expect(previews[4]).toHaveTextContent('Default Counts');
+    expect(previews[6]).toHaveTextContent('Optimization Results');
+    expect(previews[8]).toHaveTextContent('Legends');
     await user.click(section.getByRole('button', { name: 'Expand', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([
-      { type: 'people' }, { type: 'default counts' }, { type: 'optimization results' }, { type: 'legends' },
+      { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'empty' }, { type: 'default counts' },
+      { type: 'empty' }, { type: 'optimization results' }, { type: 'empty' }, { type: 'legends' },
     ]);
+  });
+
+  it('adds the spacer cards and inserts Freeze Rows after Header', async () => {
+    const user = userEvent.setup();
+    const rows = [{ type: 'header' }, { type: 'people' }] as const;
+    renderExportLayoutPage({ columns: [{ type: 'dates' }], rows: [...rows] });
+    await user.click(screen.getByRole('button', { name: 'Add Empty Column', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'dates' }, { type: 'empty' }]);
+    await user.click(screen.getByRole('button', { name: 'Add Empty Row', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([...rows, { type: 'empty' }]);
+    await user.click(screen.getByRole('button', { name: 'Add Freeze Rows', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([rows[0], { type: 'freeze' }, rows[1]]);
+  });
+
+  it('adds a Freeze column without a description', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ columns: [{ type: 'person id' }, { type: 'dates' }] });
+    await user.click(screen.getByRole('button', { name: 'Add Column' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Column Type' }), 'freeze');
+    expect(screen.queryByPlaceholderText('Optional note for this export rule')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].columns).toEqual([{ type: 'person id' }, { type: 'freeze' }, { type: 'dates' }]);
   });
 
   it('moves the People block and expands Row Default Counts in place', async () => {
     const user = userEvent.setup();
-    renderExportLayoutPage({ rows: [{ type: 'people' }, { type: 'default counts' }, { type: 'legends' }] });
+    renderExportLayoutPage({ rows: [{ type: 'header' }, { type: 'people' }, { type: 'default counts' }, { type: 'legends' }] });
     const section = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
     const people = within(section.getByText('People', { exact: true }).closest<HTMLElement>('[draggable]')!);
     expect(people.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-    await user.click(section.getByRole('button', { name: 'Move Rows item 1 down' }));
+    await user.click(section.getByRole('button', { name: 'Move Rows item 2 down' }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([
-      { type: 'default counts' }, { type: 'people' }, { type: 'legends' },
+      { type: 'header' }, { type: 'default counts' }, { type: 'people' }, { type: 'legends' },
     ]);
     await user.click(section.getByRole('button', { name: 'Expand' }));
     expect(updateExportConfig.mock.lastCall![0].rows.map((row: { type: string }) => row.type)).toEqual([
-      'people', 'count', 'count', 'count', 'legends',
+      'header', 'people', 'count', 'count', 'count', 'legends',
     ]);
   });
 
@@ -720,7 +744,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].columns).toEqual([
       { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
-      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'default counts' },
+      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'empty' }, { type: 'default counts' },
     ]);
   });
 
@@ -775,7 +799,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const card = within(section.getByRole('heading', { name: 'Default Counts' }).closest<HTMLElement>('[draggable]')!);
     await user.click(card.getByRole('button', { name: 'Delete', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith({
-      columns: [{ type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }],
+      columns: expandedColumns.slice(0, -1),
       formatting: defaultExportConfig.formatting, rows: defaultExportConfig.rows,
     });
   });

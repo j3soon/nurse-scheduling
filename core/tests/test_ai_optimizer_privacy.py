@@ -25,6 +25,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 from openpyxl import load_workbook
 from openpyxl.reader.excel import ExcelReader
+from openpyxl.workbook.defined_name import DefinedName
 
 from nurse_scheduling.ai import optimizer_privacy
 from nurse_scheduling.ai.optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
@@ -99,10 +100,15 @@ def test_optimizer_anonymizes_people_selectors_in_ordered_rows() -> None:
     payload = parse_schedule(named_schedule())
     config = payload["export"]
     _, count = config.pop("extraRows")
-    config["rows"] = [count, {"type": "people"}, {"type": "default counts"}]
+    config["rows"] = [count, {"type": "header"}, {"type": "people"}, {"type": "default counts"}]
     prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
     rows = parse_schedule(prepared.submission_yaml)["export"]["rows"]
-    assert rows == [{**count, "countPeople": ["P3"]}, {"type": "people"}, {"type": "default counts"}]
+    assert rows == [
+        {**count, "countPeople": ["P3"]},
+        {"type": "header"},
+        {"type": "people"},
+        {"type": "default counts"},
+    ]
 
 
 def test_optimizer_rejects_unwritable_person_id_before_anonymization() -> None:
@@ -145,19 +151,21 @@ def test_optimizer_locates_person_ids_after_history_days() -> None:
     assert parse_schedule(prepared.submission_yaml)["export"]["columns"] == columns
 
 
-def test_optimizer_workbook_restores_people_below_counts() -> None:
+def test_optimizer_workbook_restores_people_from_the_named_first_row() -> None:
     workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
     sheet = workbook.active
+    # Rows above the headers and between the headers and the people move the roster down to row 6.
     sheet.insert_rows(1, 2)
-    sheet.freeze_panes = "B5"
+    sheet.insert_rows(5)
     sheet["A1"] = "P1"
+    sheet["A5"] = "P1"
+    sheet.defined_names.add(DefinedName("RosterPeople", attr_text=f"'{sheet.title}'!$A$6"))
     before = BytesIO()
     workbook.save(before)
     workbook.close()
 
     restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1)))
-    assert restored.active["A1"].value == "P1"
-    assert restored.active["A5"].value == "Alice"
+    assert [restored.active[cell].value for cell in ("A1", "A5", "A6")] == ["P1", "P1", "Alice"]
     restored.close()
 
 

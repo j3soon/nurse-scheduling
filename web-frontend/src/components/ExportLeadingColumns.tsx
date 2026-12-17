@@ -133,7 +133,7 @@ export const buildLeadingColumn = (draft: LeadingColumnDraft, description: strin
       })),
     }
     : draft.type === 'freeze'
-      ? { ...withDescription(description), type: 'freeze' }
+      ? { type: 'freeze' }
       : { ...withDescription(description), type: draft.type, ...(header ? { header } : {}) };
 };
 

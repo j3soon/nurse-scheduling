@@ -801,6 +801,7 @@ export:
     - {type: count, header: Before, countDisplayValues: [D], countDates: [ALL]}
     - {type: freeze}
     - {type: dates}
+    - {type: empty}
     - {type: count, header: After, countDisplayValues: [D], countDates: [ALL]}
     - {type: person id, header: Person}
   extraRows: []
@@ -883,6 +884,7 @@ preferences:
         {"type": "person id"},
         {"type": "freeze"},
         {"type": "dates"},
+        {"type": "empty"},
         {"type": "count", "header": "Days", "countDisplayValues": ["Day"], "countDates": ["ALL"]},
     ]
     export = {"columns": columns, "shiftDisplay": [{"shiftTypes": ["D"], "displayValue": "Day"}], "extraRows": []}
@@ -1186,7 +1188,14 @@ export:
         ("nurse-ward-compact", {"extraRows": [{"type": "defaults"}]}, ("D Count", "Score", "Status")),
         (
             "nurse-ward-compact",
-            {"rows": [{"type": "people"}, {"type": "optimization results"}, {"type": "default counts"}]},
+            {
+                "rows": [
+                    {"type": "header"},
+                    {"type": "people"},
+                    {"type": "optimization results"},
+                    {"type": "default counts"},
+                ]
+            },
             ("Score", "Status", "D Count"),
         ),
     ],
@@ -1217,9 +1226,15 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     count = {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countPeople": ["ALL"]}
     config["rows"] = [
         count,
+        {"type": "empty"},
+        {"type": "header"},
+        {"type": "freeze"},
         {"type": "people"},
+        {"type": "empty"},
         {"type": "legends"},
+        {"type": "empty"},
         {"type": "default counts"},
+        {"type": "empty"},
         {"type": "optimization results"},
     ]
     payload["preferences"].append(
@@ -1262,6 +1277,7 @@ def test_rows_keep_the_label_when_dates_start_in_column_a():
     config["columns"] = [{"type": "dates"}]
     config["rows"] = [
         {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countPeople": ["ALL"]},
+        {"type": "header"},
         {"type": "people"},
     ]
     result = schedule(yaml.safe_dump(payload).encode(), prettify=True)
@@ -1270,8 +1286,76 @@ def test_rows_keep_the_label_when_dates_start_in_column_a():
     sheet = load_workbook(output).active
     assert sheet["A1"].data_type == "f"
     assert sheet["D1"].value == "Days"
-    assert sheet.freeze_panes == "A5"
-    assert sheet.print_area.endswith("!$A$1:$D$7")
+    # Without Freeze entries, nothing is frozen.
+    assert sheet.freeze_panes is None
+    assert sheet.print_area.endswith("!$A$1:$D$6")
+
+
+@pytest.mark.parametrize(
+    ("freeze_index", "pane"),
+    [(0, "B1"), (2, "B3"), (3, "B5"), (4, "B6"), (None, "B1")],
+    ids=["before-count", "before-header", "after-header", "after-people", "no-freeze"],
+)
+def test_empty_columns_and_rows_and_freeze_have_explicit_positions(freeze_index, pane):
+    count_row = {"type": "count", "header": "Staffing", "countDisplayValues": ["D"], "countPeople": ["ALL"]}
+    rows = [
+        count_row,
+        {"type": "empty"},
+        {"type": "header"},
+        {"type": "people"},
+        {"type": "empty"},
+        {"type": "optimization results"},
+    ]
+    if freeze_index is not None:
+        rows.insert(freeze_index, {"type": "freeze"})
+    columns = [
+        {"type": "empty"},
+        {"type": "freeze"},
+        {"type": "person id", "header": "Person"},
+        {"type": "dates"},
+        {"type": "empty"},
+        {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countDates": ["ALL"]},
+    ]
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"rows": rows, "columns": columns}}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    sheet = workbook.active
+    assert sheet.freeze_panes == pane
+    assert sheet.print_title_rows == "$3:$4"
+    assert sheet["B1"].value == "Staffing"
+    assert sheet["C1"].data_type == "f"
+    assert sheet["B5"].value == "P1"
+    assert sheet["E5"].data_type == "f"
+    assert sheet["B7"].value == "Score"
+    assert all(cell.value is None for column in ("A", "D") for cell in sheet[column])
+    assert all(cell.value is None for row in (2, 6) for cell in sheet[row])
+    assert workbook["Request Review"]["A2"].hyperlink.target == "#'Sheet1'!C5"
+
+
+def test_xlsx_header_and_people_can_have_rows_between_them():
+    payload = _display_count_spec()
+    config = payload["export"]
+    config.pop("extraRows")
+    config["leadingColumns"] = [{"type": "person id"}, {"type": "freeze"}]
+    config["rows"] = [
+        {"type": "header"},
+        {"type": "freeze"},
+        {"type": "count", "header": "Day staffing", "countDisplayValues": ["D"], "countPeople": ["ALL"]},
+        {"type": "empty"},
+        {"type": "people"},
+    ]
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    sheet = load_workbook(output).active
+    assert sheet.freeze_panes == "B3"
+    assert sheet.print_title_rows == "$1:$2"
+    assert sheet.defined_names["RosterPeople"].attr_text == "'Sheet1'!$A$5"
+    assert sheet["A3"].value == "Day staffing"
+    assert sheet["A5"].value == "P1"
+    assert "B5:B7" in sheet["B3"].value.text
 
 
 def test_background_none_clears_the_fill_and_keeps_the_font_color():

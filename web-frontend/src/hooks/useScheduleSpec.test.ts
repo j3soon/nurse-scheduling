@@ -42,8 +42,9 @@ import { TAIWAN_FREEDAY_GROUP_ID, TAIWAN_WORKDAY_GROUP_ID } from '@/utils/taiwan
 import { generateYamlFromState } from '@/utils/yamlGenerator';
 
 const STORAGE_KEY = 'nurse-scheduling-spec';
-const rowsWithCounts = (counts: ExportRow[]) => [
-  { type: 'people' } as const, { type: 'optimization results' } as const, ...counts, { type: 'legends' } as const,
+const rowsWithCounts = (counts: ExportRow[]): ExportRow[] => [
+  { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' },
+  ...counts, { type: 'empty' }, { type: 'legends' },
 ];
 
 function createPopulatedHistoryState() {
@@ -1955,6 +1956,7 @@ describe('useScheduleSpec', () => {
       [[{ type: 'defaults' }, { type: 'defaults' }], 'allows one Defaults entry'],
       [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'only one freeze entry'],
       [[{ type: 'person id' }, { type: 'freeze', header: 'F' }], 'Invalid leading column'],
+      [[{ type: 'person id' }, { type: 'freeze', description: 'F' }], 'Invalid leading column'],
       [[{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
         { people: ['Missing'], displayValue: 'X' },
       ] }], 'known people or groups'],
@@ -3291,12 +3293,14 @@ describe('useScheduleSpec', () => {
   it('keeps custom row positions after YAML import and rejects a missing People block', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const rows = [
-      { type: 'default counts' }, { type: 'people' }, { type: 'legends' }, { type: 'optimization results' },
+      { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' },
+      { type: 'legends' }, { type: 'optimization results' },
     ];
     act(() => result.current.loadFromYaml({ export: { rows } }));
     const saved = result.current.savedState;
     expect(yaml.load(generateYamlFromState(saved))).toMatchObject({ export: { rows } });
     expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'legends' }] } })).toThrow(/one People block/);
+    expect(() => result.current.loadFromYaml({ export: { rows: [...rows, { type: 'header' }] } })).toThrow(/at most one/);
     expect(() => result.current.loadFromYaml({ export: { rows, extraRows: [] } })).toThrow(/without Extra Rows/);
     expect(result.current.savedState).toBe(saved);
   });

@@ -48,7 +48,7 @@ describe('workbookPersonIdColumns', () => {
     const state = stateWith(false);
     state.dates.range = { startDate: new Date('2026-01-01'), endDate: new Date('2026-01-02') };
     const count = { type: 'count' as const, header: 'Days', countDisplayValues: ['D'], countDates: ['ALL'] };
-    state.export = { columns: [count, { type: 'freeze' }, { type: 'dates' }, { type: 'default counts' }, { type: 'person id' }] };
+    state.export = { columns: [count, { type: 'freeze' }, { type: 'dates' }, { type: 'empty' }, { type: 'default counts' }, { type: 'person id' }] };
     expect(workbookPersonIdColumns(state, true, [count, count])).toEqual([6]);
   });
 
@@ -72,11 +72,11 @@ describe('workbookPersonIdColumns', () => {
     state.people.groups = [{ id: 'Senior Nurses', members: ['P1'] }];
     state.dates.range = { startDate: new Date('2026-01-01'), endDate: new Date('2026-01-02') };
     state.export = { columns: [{ type: 'defaults' }, { type: 'person id' }] };
-    // Person ID, three History days, and two dates come before the trailing person ID.
-    expect(workbookPersonIdColumns(state, true)).toEqual([0, 6]);
-    // Person ID, Role, compact History, and two dates.
+    // Person ID, three History days, two dates, and the spacer come before the trailing person ID.
+    expect(workbookPersonIdColumns(state, true)).toEqual([0, 7]);
+    // Person ID, Role, compact History, two dates, and the spacer.
     state.export.template = 'nurse-ward-compact';
-    expect(workbookPersonIdColumns(state, true)).toEqual([0, 5]);
+    expect(workbookPersonIdColumns(state, true)).toEqual([0, 6]);
   });
 
   it('uses column A without prettify or listed leading columns', () => {

@@ -406,7 +406,6 @@ class ExportFreezeColumn(BaseModel):
     """Freeze the leading columns listed before this entry while the dates scroll."""
 
     model_config = ConfigDict(extra="forbid")
-    description: str | None = None
     type: Literal["freeze"]
 
 
@@ -436,21 +435,36 @@ class ExportDefaultCounts(BaseModel):
     type: Literal["default counts"]
 
 
-ExportColumn = ExportLeadingColumn | ExportDatesColumn | ExportExtraColumn | ExportDefaultCounts | ExportDefaults
+class ExportEmptyColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["empty"]
+
+
+ExportColumn = (
+    ExportLeadingColumn
+    | ExportDatesColumn
+    | ExportEmptyColumn
+    | ExportExtraColumn
+    | ExportDefaultCounts
+    | ExportDefaults
+)
 
 
 class ExportRowBlock(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["people", "optimization results", "legends"]
+    type: Literal["header", "people", "optimization results", "legends", "empty", "freeze"]
 
 
 ExportRow = ExportExtraRow | ExportRowBlock | ExportDefaultCounts | ExportDefaults
 
+_HEADER_ROWS = ExportRowBlock(type="header")
 _PEOPLE_ROWS = ExportRowBlock(type="people")
 _OPTIMIZATION_RESULTS_ROWS = ExportRowBlock(type="optimization results")
 _DEFAULT_COUNT_ROWS = ExportDefaultCounts(type="default counts")
 _LEGEND_ROWS = ExportRowBlock(type="legends")
-PLAIN_EXPORT_ROWS = (_PEOPLE_ROWS, _OPTIMIZATION_RESULTS_ROWS)
+_EMPTY_ROW = ExportRowBlock(type="empty")
+_FREEZE_ROWS = ExportRowBlock(type="freeze")
+PLAIN_EXPORT_ROWS = (_HEADER_ROWS, _FREEZE_ROWS, _PEOPLE_ROWS, _OPTIMIZATION_RESULTS_ROWS)
 
 
 class ExportConfig(BaseModel):
@@ -490,6 +504,10 @@ class ExportConfig(BaseModel):
         types = [row.type for row in self.rows]
         if types.count("people") + types.count("defaults") != 1:
             raise ValueError("rows must contain exactly one People block, either directly or in Defaults")
+        if types.count("header") + types.count("defaults") != 1:
+            raise ValueError("rows must contain exactly one Header block, either directly or in Defaults")
+        if types.count("freeze") > 1:
+            raise ValueError("rows can contain only one 'freeze' entry")
         for entry in ("optimization results", "default counts", "legends"):
             if types.count(entry) + types.count("defaults") > 1:
                 raise ValueError(f"rows can contain only one '{entry}' block")
@@ -782,7 +800,12 @@ class CompiledExportLeadingColumn:
     """One column entry that is not a count, with its value for each person if applicable."""
 
     rule: (
-        ExportPersonIdColumn | ExportPeopleDisplayColumn | ExportHistoryColumn | ExportFreezeColumn | ExportDatesColumn
+        ExportPersonIdColumn
+        | ExportPeopleDisplayColumn
+        | ExportHistoryColumn
+        | ExportFreezeColumn
+        | ExportDatesColumn
+        | ExportEmptyColumn
     )
     values: tuple[str, ...] = ()
 
@@ -1373,10 +1396,11 @@ def _compile_export(data, people_map, shift_map, date_map):
         return CompiledExportLeadingColumn(column, values)
 
     if export.columns is None:
+        count_columns = list(_expand_export_entries(export.extraColumns, defaults.extraColumns))
         columns = [
             *resolve_leading_columns(export.leadingColumns, leading_defaults),
             ExportDatesColumn(type="dates"),
-            *_expand_export_entries(export.extraColumns, defaults.extraColumns),
+            *([ExportEmptyColumn(type="empty"), *count_columns] if count_columns else []),
         ]
     else:
         columns = []
@@ -1387,23 +1411,46 @@ def _compile_export(data, people_map, shift_map, date_map):
                     column for column in leading_defaults if column.type != "freeze" or not has_explicit_freeze
                 )
                 columns.append(ExportDatesColumn(type="dates"))
-                columns.extend(defaults.extraColumns)
+                if defaults.extraColumns:
+                    columns.append(ExportEmptyColumn(type="empty"))
+                    columns.extend(defaults.extraColumns)
             elif isinstance(entry, ExportDefaultCounts):
                 columns.extend(defaults.extraColumns)
             else:
                 columns.append(entry)
     rows: list[CompiledExportExtraRow | ExportRowBlock] = []
-    default_row_layout = (
-        (_PEOPLE_ROWS, _DEFAULT_COUNT_ROWS, _OPTIMIZATION_RESULTS_ROWS, _LEGEND_ROWS)
-        if export.template == NURSE_WARD_COMPACT
-        else (*PLAIN_EXPORT_ROWS, _DEFAULT_COUNT_ROWS, _LEGEND_ROWS)
-    )
+    default_count_layout = (_EMPTY_ROW, _DEFAULT_COUNT_ROWS) if defaults.extraRows else ()
+    freeze_layout = () if any(row.type == "freeze" for row in export.rows or ()) else (_FREEZE_ROWS,)
+    roster_layout = (_HEADER_ROWS, *freeze_layout, _PEOPLE_ROWS)
+    if export.template == NURSE_WARD_COMPACT:
+        default_row_layout = (
+            *roster_layout,
+            *default_count_layout,
+            *([_EMPTY_ROW] if default_count_layout else []),
+            _OPTIMIZATION_RESULTS_ROWS,
+            _EMPTY_ROW,
+            _LEGEND_ROWS,
+        )
+    else:
+        default_row_layout = (
+            *roster_layout,
+            _OPTIMIZATION_RESULTS_ROWS,
+            *default_count_layout,
+            _EMPTY_ROW,
+            _LEGEND_ROWS,
+        )
     if export.rows is not None:
         row_entries = _expand_export_entries(export.rows, default_row_layout)
     elif export.extraRows == [ExportDefaults(type="defaults")]:
         row_entries = default_row_layout
     else:
-        row_entries = [*PLAIN_EXPORT_ROWS, *_expand_export_entries(export.extraRows, defaults.extraRows), _LEGEND_ROWS]
+        count_rows = list(_expand_export_entries(export.extraRows, defaults.extraRows))
+        row_entries = [
+            *PLAIN_EXPORT_ROWS,
+            *([_EMPTY_ROW, *count_rows] if count_rows else []),
+            _EMPTY_ROW,
+            _LEGEND_ROWS,
+        ]
     for row_entry in row_entries:
         for entry in defaults.extraRows if isinstance(row_entry, ExportDefaultCounts) else [row_entry]:
             if isinstance(entry, ExportRowBlock):

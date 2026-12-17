@@ -24,7 +24,7 @@ import { disableModalDialogs, seedScheduleSpecState } from './helpers';
 
 test('a fresh layout exposes individual cards only after expanding Defaults', async ({ page }) => {
   await page.goto('/export-layout');
-  for (const [title, firstLabel, blocks] of [['Columns', 'Person ID', 5], ['Rows', 'People', 4]] as const) {
+  for (const [title, firstLabel, blocks] of [['Columns', 'Person ID', 6], ['Rows', 'Header', 8]] as const) {
     const section = page.getByRole('heading', { name: title, exact: true }).locator('xpath=../..');
     const cards = section.locator('[draggable]');
     const defaults = section.getByRole('heading', { name: 'Defaults', exact: true });
@@ -41,6 +41,12 @@ test('a fresh layout exposes individual cards only after expanding Defaults', as
     await expect(defaults).toHaveCount(0);
     await expect(cards).toHaveCount(blocks);
     await expect(section.getByRole('heading', { name: 'Default Counts', exact: true })).toBeVisible();
+    const spacer = title === 'Columns' ? 'Empty Column' : 'Empty Row';
+    await section.getByRole('button', { name: `Add ${spacer}`, exact: true }).click();
+    await expect(cards).toHaveCount(blocks + 1);
+    await expect(cards.last()).toContainText(spacer);
+    await cards.last().getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(cards).toHaveCount(blocks);
     await reset.click();
     await expect(cards).toHaveCount(1);
     await expect(defaults).toBeVisible();

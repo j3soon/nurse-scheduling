@@ -37,7 +37,8 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.styles.borders import Side
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import get_column_letter, quote_sheetname
+from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.workbook.properties import CalcProperties
 from openpyxl.worksheet.filters import FilterColumn
 from openpyxl.worksheet.formula import ArrayFormula
@@ -94,17 +95,26 @@ class ScheduleSheetLayout:
     last_info_col: int = 0
     # Zero-based rows in the main worksheet.
     header_row: int = 0
+    people_row: int = 2
     result_row: int | None = None
     inline_legend: range = range(0)
+    legend_row: int | None = None
+    # Rows above the Freeze entry. Without one, no rows are frozen.
+    frozen_rows: int = 0
+    empty_columns: tuple[int, ...] = ()
 
     @property
-    def people_row(self) -> int:
-        return self.header_row + 2
+    def label_col(self) -> int:
+        """Return the first column that is not reserved as a spacer (zero-based)."""
+        return next(col for col in range(len(self.empty_columns) + 1) if col not in self.empty_columns)
 
     @property
     def footer_value_col(self) -> int:
-        # The first column holds the labels, even when the schedule starts with dates.
-        return max(2, self.first_date_col)
+        # Keep the result next to its label, skipping empty columns.
+        col = max(self.label_col + 1, self.first_date_col - 1)
+        while col in self.empty_columns:
+            col += 1
+        return col + 1
 
 
 @dataclass(frozen=True)
@@ -334,7 +344,7 @@ def _build_custom_export_style_info(
         elif rule.type == "date header":
             for d in target_dates:
                 col_idx = first_date_col + d
-                for row_idx in range(layout.header_row, people_row):
+                for row_idx in range(layout.header_row, layout.header_row + 2):
                     set_style(
                         row_idx,
                         col_idx,
@@ -346,7 +356,7 @@ def _build_custom_export_style_info(
 
         elif rule.type == "history header":
             for col_idx in history_cols:
-                for row_idx in range(layout.header_row, people_row):
+                for row_idx in range(layout.header_row, layout.header_row + 2):
                     set_style(
                         row_idx,
                         col_idx,
@@ -610,7 +620,6 @@ def position_export_columns(columns, date_count: int, history_days: int):
     """Resolve the date block, freeze marker and visible column spans to workbook positions."""
     placed = []
     next_col = first_date_col = frozen_cols = 0
-    after_dates = False
     for column in columns:
         rule = column.rule
         if rule.type == "history" and not history_days:
@@ -620,17 +629,12 @@ def position_export_columns(columns, date_count: int, history_days: int):
         elif rule.type == "dates":
             first_date_col = next_col
             next_col += date_count
-            after_dates = True
         else:
-            if after_dates and rule.type == "count":
-                # Leave the existing gutter between the roster and counts when they touch.
-                next_col += 1
             per_day = isinstance(rule, models.ExportHistoryColumn) and rule.displayFormat == "per-day"
             width = history_days if per_day else 1
             end = next_col + width
             placed.append((range(next_col, end), column))
             next_col = end
-            after_dates = False
     return placed, first_date_col, frozen_cols, next_col
 
 
@@ -678,34 +682,39 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                     }
                 )
 
-    header_row = 0
-    result_row = None
+    header_row = people_row = 0
+    result_row = legend_row = None
+    frozen_rows = 0
     inline_legend = range(0)
     count_rows = []
     row_count = 0
-    previous_count = False
     for index, entry in enumerate(row_rules):
         if isinstance(entry, models.CompiledExportExtraRow):
-            if row_count and not previous_count and (not inline_legend or row_count > inline_legend.stop + 1):
-                row_count += 1  # Separate each run of count rows from the preceding block.
             count_rows.append((row_count, entry))
             row_count += 1
-            previous_count = True
-            continue
-        if previous_count and entry.type != "legends":
-            row_count += 1
-        previous_count = False
-        if entry.type == "people":
+        elif entry.type == "header":
             header_row = row_count
-            row_count += 2 + len(people)
+            row_count += 2
+        elif entry.type == "people":
+            people_row = row_count
+            row_count += len(people)
         elif entry.type == "optimization results":
             result_row = row_count
             row_count += 2
-        elif legend and index != len(row_rules) - 1:
-            if row_count:
-                row_count += 1
+        elif entry.type == "empty":
+            row_count += 1
+        elif entry.type == "freeze":
+            frozen_rows = row_count
+        elif index == len(row_rules) - 1:
+            legend_row = row_count if legend else None
+            # The spacer directly before trailing legends sits outside the print area.
+            previous_row = row_rules[index - 1] if index else None
+            if isinstance(previous_row, models.ExportRowBlock) and previous_row.type == "empty":
+                row_count -= 1
+        elif legend:
+            legend_row = row_count
             inline_legend = range(row_count, row_count + len(legend))
-            row_count = inline_legend.stop + 1
+            row_count = inline_legend.stop
 
     columns = export.columns if prettify else _PLAIN_COLUMNS
     history_days = max((len(person.history or ()) for person in people), default=0) if prettify else 0
@@ -713,11 +722,18 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     count_columns = [
         (span.start, column) for span, column in placed if isinstance(column, models.CompiledExportExtraColumn)
     ]
-    info_columns = [(span, column) for span, column in placed if isinstance(column, models.CompiledExportLeadingColumn)]
+    empty_columns = tuple(span.start for span, column in placed if column.rule.type == "empty")
+    info_columns = [
+        (span, column)
+        for span, column in placed
+        if isinstance(column, models.CompiledExportLeadingColumn) and column.rule.type != "empty"
+    ]
     person_id_cols = tuple(span.start for span, column in info_columns if column.rule.type == "person id")
     history_cols = tuple(col for span, column in info_columns if column.rule.type == "history" for col in span)
     # A count row needs a label outside the date columns, even when Dates starts in column A.
-    count_label_col = 0 if first_date_col else len(dates)
+    count_label_col = 0
+    while count_label_col in empty_columns or first_date_col <= count_label_col < first_date_col + len(dates):
+        count_label_col += 1
     last_info_col = max((span.stop for span, _ in info_columns), default=0)
     if count_rows:
         last_info_col = max(last_info_col, count_label_col + 1)
@@ -725,14 +741,17 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         len(people),
         len(dates),
         first_date_col + 1,
-        frozen_cols,
-        person_id_cols,
-        last_info_col,
-        header_row,
-        result_row,
-        inline_legend,
+        frozen_cols=frozen_cols,
+        person_id_cols=person_id_cols,
+        last_info_col=last_info_col,
+        header_row=header_row,
+        people_row=people_row,
+        result_row=result_row,
+        inline_legend=inline_legend,
+        legend_row=legend_row,
+        frozen_rows=frozen_rows,
+        empty_columns=empty_columns,
     )
-    people_row = layout.people_row
     people_end = people_row + len(people)
 
     formulas: dict[tuple[int, int], str | ArrayFormula] = {}
@@ -851,9 +870,9 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     objective_value = solver.get_objective_value()
     if result_row is not None:
-        df.iloc[result_row, 0] = "Score"
+        df.iloc[result_row, layout.label_col] = "Score"
         df.iloc[result_row, layout.footer_value_col - 1] = objective_value
-        df.iloc[result_row + 1, 0] = "Status"
+        df.iloc[result_row + 1, layout.label_col] = "Status"
         df.iloc[result_row + 1, layout.footer_value_col - 1] = ctx.solver_status
 
     # Sanity check with offs variables
@@ -894,7 +913,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 for col_idx in range(len(df.columns)):
                     style_df.iloc[row_idx, col_idx] = "text-align: center"
 
-            horizontal_borders = {people_row - 1, people_end - 1}
+            horizontal_borders = {header_row + 1, people_end - 1}
             if result_row is not None:
                 horizontal_borders.add(result_row + 1)
             count_positions = {row for row, _ in count_rows}
@@ -1013,7 +1032,16 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     last_date_col = first_date_col + layout.date_count - 1
     last_print_col = max(last_date_col, layout.footer_value_col, layout.last_info_col)
     ws.print_area = f"A1:{get_column_letter(last_print_col)}{ws.max_row}"
-    ws.print_title_rows = f"{layout.header_row + 1}:{layout.people_row}"
+    ws.print_title_rows = f"{layout.header_row + 1}:{layout.header_row + 2}"
+    # Rows can separate the headers from the assignments, so name the first assignment row.
+    # Person ID restoration reads this name.
+    ws.defined_names.add(
+        DefinedName(
+            constants.ROSTER_PEOPLE_NAME,
+            attr_text=f"{quote_sheetname(ws.title)}!$A${layout.people_row + 1}",
+            hidden=True,
+        )
+    )
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
     compat.keep_page_setup_readable_by_exceljs(ws)
@@ -1035,7 +1063,9 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
         elif first_date_col <= col <= last_date_col:
             width = date_width
         elif col < first_date_col:
-            width = _content_column_width(cells[layout.header_row : layout.people_row + layout.people_count])
+            headers = cells[layout.header_row : layout.header_row + 2]
+            people = cells[layout.people_row : layout.people_row + layout.people_count]
+            width = _content_column_width((*headers, *people))
         else:
             width = _content_column_width(cells)
         ws.column_dimensions[letter].width = width
@@ -1184,8 +1214,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         original_assignments = cell_export_info.get("original_assignments")
         layout = cell_export_info.get("layout")
         if layout is not None:
-            # Keep the leading columns before the freeze entry visible.
-            ws.freeze_panes = ws.cell(layout.people_row + 1, layout.frozen_cols + 1).coordinate
+            ws.freeze_panes = ws.cell(layout.frozen_rows + 1, layout.frozen_cols + 1).coordinate
             last_date_col = _set_schedule_print_layout(ws, layout)
 
     # The Request Review worksheet lists each request with formulas that read the roster,
@@ -1330,9 +1359,10 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     # Add the legends at their configured position. Trailing legends are outside the print area.
     legend = (cell_export_info or {}).get("legend") or ()
     if legend:
-        row = layout.inline_legend.start + 1 if layout and layout.inline_legend else ws.max_row + 2
+        row = layout.legend_row + 1 if layout and layout.legend_row is not None else ws.max_row + 2
+        column = layout.label_col + 1 if layout else 1
         for entry in legend:
-            cell = ws.cell(row=row, column=1, value=entry["label"])
+            cell = ws.cell(row=row, column=column, value=entry["label"])
             # The legend shows a removed fill as an unfilled cell.
             background_color = entry["backgroundColor"] if entry["backgroundColor"] != "none" else None
             fill = _request_fill(background_color, entry.get("patternColor"))

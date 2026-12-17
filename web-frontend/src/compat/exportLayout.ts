@@ -46,6 +46,7 @@ export function readExportColumns(
   return [
     ...leading.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(leading, leadingDefaults) : [column]),
     { type: 'dates' },
+    ...(counts.length ? [{ type: 'empty' } as const] : []),
     ...counts.map((column): ExportColumn => column.type === 'defaults' ? { type: 'default counts' } : column),
   ];
 }
@@ -64,9 +65,13 @@ export function readExportRows(config: ExportConfig | undefined): ExportRow[] {
     return [{ type: 'defaults' }];
   }
   return [
+    { type: 'header' },
+    { type: 'freeze' },
     { type: 'people' },
     { type: 'optimization results' },
+    ...(config.extraRows.length ? [{ type: 'empty' } as const] : []),
     ...config.extraRows.map((row): ExportRow => row.type === 'defaults' ? { type: 'default counts' } : row),
+    { type: 'empty' },
     { type: 'legends' },
   ];
 }

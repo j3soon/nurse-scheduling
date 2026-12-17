@@ -79,7 +79,7 @@ const isColumnKind = (kind: RuleKind | 'dates') => kind === 'leading column' || 
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
-const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts';
+const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts' || column.type === 'empty';
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
@@ -288,7 +288,9 @@ export default function ExportFormattingPage() {
   };
   const { columns, rows } = layoutEntries;
   const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
-  const defaultRows = expandRowDefaults([defaultExportEntry], template);
+  const explicitRowFreeze = rows.find(row => row.type === 'freeze');
+  const defaultRows = expandRowDefaults([defaultExportEntry, ...(explicitRowFreeze ? [explicitRowFreeze] : [])], template)
+    .filter(row => row !== explicitRowFreeze);
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
     'leading column': columns,
@@ -327,8 +329,10 @@ export default function ExportFormattingPage() {
     updateExportConfig(withExportRows(effectiveExportData, entries));
   };
 
+  const canDeleteRow = (row: ExportRow) => !['header', 'people', 'defaults', 'freeze'].includes(row.type);
+
   const deleteRow = (index: number) => {
-    if (rows[index].type !== 'people' && rows[index].type !== 'defaults') updateRows(rows.filter((_, i) => i !== index));
+    if (canDeleteRow(rows[index])) updateRows(rows.filter((_, i) => i !== index));
   };
 
   const handleDuplicateStyleRule = (index: number) => {
@@ -420,6 +424,18 @@ export default function ExportFormattingPage() {
     >
       <FiPlus aria-hidden="true" />
       {showKind ? t("Add {value0}", { value0: kindLabel }) : t("Add")}
+    </button>
+  );
+
+  const renderAddBlock = (label: string, onAdd: () => void) => (
+    <button
+      key={label}
+      type="button"
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+      onClick={onAdd}
+    >
+      <FiPlus aria-hidden="true" />
+      {t("Add {value0}", { value0: label })}
     </button>
   );
 
@@ -679,6 +695,7 @@ export default function ExportFormattingPage() {
 
   const renderColumnSummary = (column: ExportColumn) => {
     if (column.type === 'count') return renderExtraColumnContent(column);
+    if (column.type === 'empty') return <div className="text-sm font-medium">{t("Empty Column")}</div>;
     if (column.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
     if (isPersonColumn(column)) return <LeadingColumnSummary column={column} />;
     if (column.type === 'dates') return (
@@ -695,15 +712,18 @@ export default function ExportFormattingPage() {
     if (row.type === 'count') return renderExtraRowContent(row);
     if (row.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
     const labels = {
-      people: [t("People"), t("Date and weekday headers, followed by the assignment rows.")],
+      header: [t("Header"), t("Date and weekday header rows.")],
+      people: [t("People"), t("Assignment rows for all people.")],
       'optimization results': [t("Optimization Results"), t("Score and Status.")],
       legends: [t("Legends"), t("Explains shift request markings.")],
+      empty: [t("Empty Row"), ""],
+      freeze: [t("Freeze Rows"), t("Rows above stay visible while you scroll.")],
     } as const;
     const [label, description] = labels[row.type];
     return (
       <div className="text-sm text-gray-700">
         <div className="font-medium">{label}</div>
-        <p className="mt-1 text-xs text-gray-600">{description}</p>
+        {description && <p className="mt-1 text-xs text-gray-600">{description}</p>}
       </div>
     );
   };
@@ -1791,7 +1811,8 @@ export default function ExportFormattingPage() {
                     {draft.weekdayLabels === 'zh-TW' ? '一、二、三、四、五、六、日' : 'Mon, Tue, Wed, Thu, Fri, Sat, Sun'}
                   </p>
                 </div>
-              ) : <div>
+              ) : !(draft.kind === 'leading column' && draft.leadingColumn.type === 'freeze') && <div>
+                {/* Freeze columns have no description. */}
                 <label className="block text-sm font-medium text-gray-700 mb-2">{t("Description")}</label>
                 <input
                   type="text"
@@ -2154,6 +2175,7 @@ export default function ExportFormattingPage() {
             <div className="flex flex-wrap items-center gap-3">
               {renderAddEntry('leading column', t("Column"), true)}
               {renderAddEntry('extra column', t("Count Column"), true)}
+              {renderAddBlock(t("Empty Column"), () => updateColumns([...columns, { type: 'empty' }]))}
               {renderAddDefaults(columns, () => updateColumns([...columns, { type: 'default counts' }]), 'default counts')}
               {renderReset(t("Columns"), 'columns')}
             </div>
@@ -2191,26 +2213,23 @@ export default function ExportFormattingPage() {
             <div className="flex flex-wrap items-center gap-3">
               {renderAddEntry('extra row', t("Count Row"), true)}
               {renderAddDefaults(rows, () => updateRows([...rows, { type: 'default counts' }]), 'default counts')}
+              {renderAddBlock(t("Empty Row"), () => updateRows([...rows, { type: 'empty' }]))}
+              {!rows.some(row => row.type === 'freeze' || row.type === 'defaults') && renderAddBlock(t("Freeze Rows"), () => {
+                const index = rows.findIndex(row => row.type === 'header') + 1;
+                updateRows([...rows.slice(0, index), { type: 'freeze' }, ...rows.slice(index)]);
+              })}
               {([
                 ['optimization results', t("Optimization Results")],
                 ['legends', t("Legends")],
-              ] as const).map(([type, label]) => !rows.some(row => row.type === type || row.type === 'defaults') && (
-                <button
-                  key={type}
-                  type="button"
-                  className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
-                  onClick={() => updateRows([...rows, { type }])}
-                >
-                  <FiPlus aria-hidden="true" />
-                  {t("Add {value0}", { value0: label })}
-                </button>
-              ))}
+              ] as const).map(([type, label]) => !rows.some(row => row.type === type || row.type === 'defaults')
+                && renderAddBlock(label, () => updateRows([...rows, { type }]))
+              )}
               {renderReset(t("Rows"), 'rows')}
             </div>
           )}
           isEditable={row => row.type === 'count'}
           isDuplicable={row => row.type === 'count'}
-          isDeletable={row => row.type !== 'people' && row.type !== 'defaults'}
+          isDeletable={canDeleteRow}
           onEdit={handleStartEditExtraRow}
           onDuplicate={duplicateRow}
           onDelete={deleteRow}

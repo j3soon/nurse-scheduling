@@ -145,7 +145,7 @@ const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'] | 'defaults', st
   'person id': ['description', 'type', 'header'],
   'people display': ['description', 'type', 'header', 'peopleDisplay'],
   history: ['description', 'type', 'header', 'displayFormat'],
-  freeze: ['description', 'type'],
+  freeze: ['type'],
   defaults: ['type'],
 };
 const PEOPLE_DISPLAY_RULE_FIELDS = ['description', 'people', 'displayValue'];
@@ -187,6 +187,7 @@ export function validateLeadingColumnsForImport(
       throw new Error(t("Invalid leading column at {value0}.", { value0: path }));
     }
     if (type === 'defaults') return defaultExportEntry;
+    if (type === 'freeze') return { type };
     const descriptionField = description !== undefined ? { description } : {};
     if (type === 'history' && 'displayFormat' in column) {
       if (!isExportHistoryFormat(column.displayFormat)) {
@@ -270,11 +271,15 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
 type ExpandedExportRow = Exclude<NonNullable<ExportConfig['rows']>[number], ExportDefaults>;
 
 export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>, template: ExportTemplate): ExpandedExportRow[] {
+  const empty = { type: 'empty' } as const;
   const counts = { type: 'default counts' } as const;
   const results = { type: 'optimization results' } as const;
   const defaults: ExpandedExportRow[] = [
+    { type: 'header' },
+    ...(!rows.some(row => row.type === 'freeze') ? [{ type: 'freeze' } as const] : []),
     { type: 'people' },
-    ...(template === 'nurse-ward-compact' ? [counts, results] : [results, counts]),
+    ...(template === 'nurse-ward-compact' ? [empty, counts, empty, results] : [results, empty, counts]),
+    empty,
     { type: 'legends' },
   ];
   return rows.flatMap(row => row.type === 'defaults' ? defaults : [row]);
@@ -286,7 +291,7 @@ export function expandColumnDefaults(
   columns: ExportColumn[], leadingDefaults: readonly ExportLeadingColumn[] = DEFAULT_LEADING_COLUMNS,
 ): ExportColumn[] {
   return columns.flatMap(column => column.type === 'defaults'
-    ? [...getDefaultLeadingColumns(columns, leadingDefaults), { type: 'dates' }, { type: 'default counts' }]
+    ? [...getDefaultLeadingColumns(columns, leadingDefaults), { type: 'dates' }, { type: 'empty' }, { type: 'default counts' }]
     : [column]);
 }
 
@@ -303,17 +308,13 @@ export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: bool
   const dateCount = startDate && endDate ? Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1 : 0;
   const ids: number[] = [];
   let index = 0;
-  let afterDates = false;
   for (const column of columns.flatMap(column => column.type === 'default counts' ? defaultCounts : [column])) {
     if (column.type === 'freeze' || (column.type === 'history' && !historyDays)) continue;
     if (column.type === 'dates') {
       index += dateCount;
-      afterDates = true;
     } else {
-      if (afterDates && column.type === 'count') index++;
       if (column.type === 'person id') ids.push(index);
       index += column.type === 'history' && (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === 'per-day' ? historyDays : 1;
-      afterDates = false;
     }
   }
   return ids;

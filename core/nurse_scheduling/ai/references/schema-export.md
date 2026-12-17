@@ -28,22 +28,23 @@ Workbook shift display, formatting and count summaries.
 Fields:
 - optional `template`: `standard` (default) or `nurse-ward-compact`. It chooses what each `{type: defaults}` entry stands for. Custom entries stay unchanged.
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to use the template defaults. The standard template shows days off as blank cells.
-- optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: default counts}` for the generated counts without the other defaults. Do not combine this field with `leadingColumns` or `extraColumns`.
+- optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: empty}` for a spacer column and `{type: default counts}` for the generated count columns. Do not combine this field with `leadingColumns` or `extraColumns`.
 - legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
-- optional `rows`: ordered workbook rows. Include exactly one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
+- optional `rows`: ordered workbook rows. Include one `{type: header}` and one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
 - legacy `extraRows`: count rows after Score and Status.
 
 Rules:
 - Omit `export` to use the current defaults in all sections.
 - `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value and days off instead of weekend columns, add right borders to Friday and Sunday columns, and fill only the `FREEDAY` date headers.
-- Omit a list to use its defaults. Use `[]` to disable a section other than `columns` and `rows`, which need a Dates and People block respectively.
+- Omit a list to use its defaults. Use `[]` to disable a section other than `columns` and `rows`. Columns needs Dates. Rows needs Header and People.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
 - export.shiftDisplay
 - export.columns.dates
+- export.columns.empty
 - export.columns.history
 - export.columns.default counts
 - export.leadingColumns
@@ -114,6 +115,15 @@ Use `{type: default counts}` in `columns` to place the generated count columns w
 
 Fields:
 - required `type`: default counts
+
+---
+
+Path: export.columns.empty
+
+Use `{type: empty}` in `columns` to add one blank column.
+
+Fields:
+- required `type`: empty
 
 ---
 
@@ -190,7 +200,6 @@ Keep the leading columns listed before this entry visible while scrolling the da
 
 Fields:
 - required `type`: `freeze`
-- optional `description`: string
 
 Rules:
 - Use at most one explicit `freeze` entry. It replaces the freeze that `{type: defaults}` would insert. It adds no column and has no header.
@@ -221,6 +230,8 @@ export:
   extraColumns:
     - type: defaults
   rows:
+    - {type: header}
+    - {type: freeze}
     - {type: people}
     - {type: optimization results}
     - {type: legends}
@@ -531,18 +542,23 @@ Related paths:
 Path: export.rows
 
 Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
-expands to `people`, `optimization results`, `default counts` and `legends`.
-In Nurse ward (compact), `default counts` comes before `optimization results`.
+expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
+`empty` and `legends`. In Nurse ward (compact), `default counts` comes before
+`optimization results`, separated by an `empty` entry.
 
 Entries:
-- `type: people`: the date and weekday headers followed by all assignment rows.
+- `type: header`: the date and weekday header rows.
+- `type: people`: all assignment rows.
+- `type: freeze`: freeze the rows above this entry. An explicit Freeze replaces the one in Defaults.
+  Without a Freeze entry, no rows are frozen.
+- `type: empty`: add one blank row at this position. Use as many as needed.
 - `type: optimization results`: Score and Status together.
 - `type: default counts`: template-generated count rows expanded at this position.
 - `type: legends`: legends for the styles used in the workbook.
 - `type: count`: a per-date count across selected people.
 
-Use each block at most once, including blocks supplied by Defaults. Move a
-count before People to show it above the headers. Omit any optional block to
+Use each named block at most once, including blocks supplied by Defaults.
+Empty and Count entries can repeat. Move a count before Header to show it above the headers. Omit any optional block to
 hide it from the main worksheet.
 
 Fields:
@@ -566,6 +582,8 @@ export:
       header: Night staffing
       countDisplayValues: [N]
       countPeople: [ALL]
+    - {type: header}
+    - {type: freeze}
     - {type: people}
     - {type: default counts}
     - {type: optimization results}

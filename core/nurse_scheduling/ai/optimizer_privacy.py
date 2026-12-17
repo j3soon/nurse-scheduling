@@ -27,13 +27,13 @@ from zipfile import BadZipFile, ZipFile
 from defusedxml.ElementTree import DefusedXMLParser
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.utils import get_column_letter
-from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.utils.cell import range_boundaries
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
-from ..constants import ORIGINAL_ASSIGNMENTS_SHEET
+from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
 from ..exporter import _content_column_width, position_export_columns
 from ..loader import _load_yaml
 from ..models import (
@@ -138,7 +138,10 @@ def restore_people_ids(
             if identity_mapping:
                 return content
             sheet = workbook.worksheets[0]
-            first_row = coordinate_to_tuple(sheet.freeze_panes)[0] if sheet.freeze_panes else 3
+            # The exporter names the first assignment row.
+            people_name = sheet.defined_names.get(ROSTER_PEOPLE_NAME)
+            people_cell = next((cell for _, cell in people_name.destinations), None) if people_name else None
+            first_row = range_boundaries(people_cell)[1] if people_cell else 3
             for column in person_id_columns:
                 _restore_person_column(
                     sheet,

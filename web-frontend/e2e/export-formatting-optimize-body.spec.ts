@@ -66,9 +66,10 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await people.scrollIntoViewIfNeeded();
   await rowCounts.scrollIntoViewIfNeeded();
   await rowCounts.dragTo(people, { sourcePosition: { x: 26, y: 12 }, targetPosition: { x: 30, y: 4 } });
-  await expect(rowCards.first()).toContainText('Default Counts');
+  await expect(rowCards.nth(2)).toContainText('Default Counts');
   const orderedRows = [
-    { type: 'default counts' }, { type: 'people' }, { type: 'optimization results' }, { type: 'legends' },
+    { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' }, { type: 'optimization results' },
+    { type: 'empty' }, { type: 'empty' }, { type: 'legends' },
   ];
 
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
@@ -112,7 +113,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
     ],
     columns: [
       { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
-      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'default counts' },
+      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'empty' }, { type: 'default counts' },
     ],
     rows: orderedRows,
   });
