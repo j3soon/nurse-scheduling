@@ -30,8 +30,8 @@ Fields:
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to use the template defaults. The standard template shows days off as blank cells.
 - optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: empty}` for a spacer column and `{type: default counts}` for the generated count columns. Do not combine this field with `leadingColumns` or `extraColumns`.
 - legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
-- optional `formatting`: list, default []
-- optional `extraColumns`: list, default []
+- optional `formatting`: ordered list of style rules. Omit it to use the template defaults. An empty list adds no styles.
+- legacy `extraColumns`: count columns after the dates. Omit it to show the default counts.
 - optional `rows`: ordered workbook rows. Include one `{type: header}` and one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
 - legacy `extraRows`: count rows after Score and Status.
 
@@ -214,7 +214,7 @@ Fields:
 - required `type`: defaults
 
 Rules:
-- Each of the five export lists accepts at most one Defaults entry. The entry has no other fields.
+- Each export list accepts at most one Defaults entry. The entry has no other fields.
 - Rules run in list order. The workbook expands the entry in place from the current Schedule Spec.
 - Insert a custom style after Defaults to override a default style property. Move count entries before or after Defaults to change their display order.
 
