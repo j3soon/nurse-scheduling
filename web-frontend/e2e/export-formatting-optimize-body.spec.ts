@@ -95,7 +95,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.getByPlaceholder('Optional note for this export rule').fill('Draft after reorder');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(cards.first()).toContainText('Defaults');
-  await page.keyboard.press('Enter');
+  await page.getByPlaceholder('Optional note for this export rule').press('Enter');
   await expect(cards.first()).toContainText('Defaults');
   const update = page.getByRole('button', { name: 'Update', exact: true });
   await expect(update).toBeDisabled();

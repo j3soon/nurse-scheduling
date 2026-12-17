@@ -582,6 +582,32 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
+  it('lets Enter run a focused editor button instead of saving the draft', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      leadingColumns: [
+        { type: 'person id' },
+        { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
+        { type: 'history' },
+      ],
+      formatting: [], extraColumns: [], extraRows: [],
+    });
+    const peopleDisplay = within(screen.getByText('People Display', { exact: true }).closest<HTMLElement>('[draggable]')!);
+    await user.click(peopleDisplay.getByRole('button', { name: 'Edit', exact: true }));
+    screen.getByRole('button', { name: 'Add Rule' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByRole('textbox', { name: 'Display Value' })).toHaveLength(2);
+    screen.getAllByRole('button', { name: 'Choose People' })[0].focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Hide People' })).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+    const added = screen.getAllByRole('textbox', { name: 'Display Value' })[1];
+    await user.click(within(added.closest<HTMLElement>('[draggable]')!).getByRole('button', { name: 'Delete' }));
+    // Enter in a text field still saves the draft.
+    await user.type(screen.getByRole('textbox', { name: 'Display Value' }), '{Enter}');
+    expect(updateExportConfig).toHaveBeenCalledOnce();
+  });
+
   it('moves entries between leading columns and other rule kinds', async () => {
     const user = userEvent.setup();
     const roleColumn = {

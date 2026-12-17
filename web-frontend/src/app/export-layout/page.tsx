@@ -1465,9 +1465,11 @@ export default function ExportFormattingPage() {
     if (!isFormVisible) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Let the display pickers handle their own keys and let Enter add a line in the text area.
+      // Let the display pickers handle their own keys.
       if (e.target instanceof HTMLSelectElement && (isEditingDates || e.target.id === 'history-display-format')) return;
-      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !(e.target instanceof HTMLTextAreaElement)) {
+      // Buttons, links, and pickers run their own Enter action, and Enter adds a line in the text area.
+      const handlesEnter = e.target instanceof Element && e.target.closest('button, a, select, textarea');
+      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !handlesEnter) {
         e.preventDefault();
         handleSave();
       } else if (e.key === 'Escape') {
