@@ -40,6 +40,7 @@ import pytest
 import yaml
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.formula import ArrayFormula
 from pydantic import ValidationError
 
 # Add the project root to the Python path so imports will work when running directly
@@ -1505,6 +1506,36 @@ preferences: [{{type: at most one shift per day}}]
             for cell in dates
             if (right := cell.border.right) and right.color is not None and right.color.rgb == "FF9CA3AF"
         ] == ["C"]
+    workbook.close()
+
+
+def test_request_formulas_split_long_display_values_into_short_text_constants():
+    spec = b"""
+apiVersion: alpha
+dates: {range: {startDate: 2025-01-01, endDate: 2025-01-01}}
+people: {items: [{id: P1}]}
+shiftTypes: {items: [{id: D}]}
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: P1, date: '01', shiftType: D, weight: 5}
+export:
+  shiftDisplay: [{shiftTypes: [D], displayValue: %s}]
+""" % ("D" * 300).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    formulas = [
+        str(cell.value.text if isinstance(cell.value, ArrayFormula) else cell.value)
+        for sheet in workbook.worksheets
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.data_type == "f"
+    ]
+    formulas += [rule.formula[0] for rules in workbook.active.conditional_formatting for rule in rules.rules]
+    assert any("D" * 127 in formula for formula in formulas)
+    # Excel rejects a text constant longer than 255 characters.
+    assert max(len(text) for formula in formulas for text in re.findall(r'"((?:[^"]|"")*)"', formula)) <= 255
     workbook.close()
 
 

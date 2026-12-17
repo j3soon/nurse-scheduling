@@ -162,7 +162,7 @@ def _request_border(color: str) -> Border:
 
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
     # EXACT compares text case-sensitively. A value typed as a number still matches its text.
-    tests = [f'EXACT({anchor},"{value.replace(chr(34), chr(34) * 2)}")' for value in values]
+    tests = [f"EXACT({anchor},{_text_literal(value)})" for value in values]
     return tests[0] if len(tests) == 1 else f"OR({','.join(tests)})"
 
 
