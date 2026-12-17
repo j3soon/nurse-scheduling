@@ -1978,7 +1978,8 @@ describe('useScheduleSpec', () => {
     act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'Day'));
     expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }, { shiftTypes: ['Day'], displayValue: 'Day' }]);
     act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day'));
-    expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }]);
+    // Only Defaults remain, so the saved layout leaves the list out.
+    expect(result.current.exportData?.shiftDisplay).toBeUndefined();
     act(() => result.current.updateExportConfig({ ...result.current.exportData, leadingColumns: [] }));
     expect(result.current.exportData?.leadingColumns).toEqual([]);
     expect(() => result.current.loadFromYaml({ export: { shiftDisplay: [{ type: 'defaults' }, { type: 'defaults' }] } }))
@@ -2146,10 +2147,11 @@ describe('useScheduleSpec', () => {
     });
     const previous = result.current.exportData;
     act(() => result.current.updateExportConfig(previous));
-    expect(result.current.exportData).toEqual(previous);
+    // Saving leaves out the Defaults-only lists, which mean the same as omitted lists.
+    expect(result.current.exportData).toEqual({ shiftDisplay: previous?.shiftDisplay });
     const serialized = generateYamlFromState(result.current.savedState);
     act(() => result.current.loadFromYaml(yaml.load(serialized)));
-    expect(result.current.exportData).toEqual(previous);
+    expect(result.current.exportData).toEqual({ shiftDisplay: previous?.shiftDisplay });
     act(() => result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Evening', 'Late'));
     expect(result.current.exportData?.shiftDisplay).toEqual([
       { shiftTypes: ['Late'], displayValue: '01' },
@@ -3281,7 +3283,8 @@ describe('useScheduleSpec', () => {
     unmount();
 
     const { result: reloaded } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    expect(reloaded.current.savedState.export?.rows).toEqual([defaults]);
+    // An omitted Rows list uses its Defaults.
+    expect(reloaded.current.savedState.export).toEqual({ formatting: layout.formatting, extraColumns: layout.extraColumns });
     act(() => reloaded.current.undo());
     expect(reloaded.current.savedState.export).toEqual({
       formatting: layout.formatting,
@@ -3289,10 +3292,9 @@ describe('useScheduleSpec', () => {
       rows: rowsWithCounts([{ type: 'default counts' }, { type: 'count', header: 'Count', countDisplayValues: ['D'], countPeople: ['P1'] }]),
     });
     act(() => reloaded.current.redo());
-    expect(reloaded.current.savedState.export?.rows).toEqual([defaults]);
+    expect(reloaded.current.savedState.export?.rows).toBeUndefined();
     act(() => reloaded.current.deleteItem(DataType.PEOPLE, reloaded.current.peopleData, 'P1'));
-    expect(reloaded.current.savedState.export?.formatting).toEqual([defaults]);
-    expect(reloaded.current.savedState.export?.extraColumns).toEqual(layout.extraColumns);
+    expect(reloaded.current.savedState.export).toEqual({ extraColumns: layout.extraColumns });
   });
 
   it.each([
@@ -3313,7 +3315,8 @@ describe('useScheduleSpec', () => {
     }));
 
     act(() => result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P1'));
-    const expectedLayout = keepEmptyColumns ? { ...layout, formatting: [defaults] } : undefined;
+    // Lists that hold only Defaults are left out of the saved layout.
+    const expectedLayout = keepEmptyColumns ? { extraColumns: [] } : undefined;
     expect(result.current.savedState.export).toEqual(expectedLayout);
     expect(loadStateFromStorage().state.export).toEqual(expectedLayout);
 
@@ -3321,6 +3324,20 @@ describe('useScheduleSpec', () => {
     expect(result.current.savedState.export).toEqual(layout);
     act(() => result.current.redo());
     expect(result.current.savedState.export).toEqual(expectedLayout);
+  });
+
+  it('saves only the export lists that differ from their Defaults', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    // The Template card spreads the effective layout, which fills in each omitted list with Defaults.
+    act(() => result.current.updateExportConfig({ ...result.current.effectiveExportData, template: 'nurse-ward-compact' }));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact' });
+
+    const rule = { type: 'row' as const, people: ['ALL'], backgroundColor: '#111111' };
+    act(() => result.current.updateExportFormatting([{ type: 'defaults' }, rule]));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact', formatting: [{ type: 'defaults' }, rule] });
+    expect(yaml.load(generateYamlFromState(result.current.savedState))).toMatchObject({
+      export: { template: 'nurse-ward-compact', formatting: [{ type: 'defaults' }, rule] },
+    });
   });
 
   it('keeps custom row positions after YAML import and rejects a missing People block', () => {

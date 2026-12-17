@@ -342,10 +342,20 @@ export function usesExportSectionDefaults(config: ExportConfig, section: Exclude
   return entries.length === 1 && 'type' in entries[0] && entries[0].type === 'defaults';
 }
 
+const EXPORT_LISTS = ['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const;
+
 // True when every export list uses the selected template's defaults.
 export function usesOnlyTemplateDefaults(config: ExportConfig) {
-  return (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const)
-    .every(section => usesExportSectionDefaults(config, section));
+  return EXPORT_LISTS.every(section => usesExportSectionDefaults(config, section));
+}
+
+// The backend uses Defaults for an omitted list, so the saved Schedule Spec leaves out Defaults-only lists.
+export function omitDefaultOnlyExportLists(config: ExportConfig): ExportConfig {
+  const result = { ...config };
+  for (const section of EXPORT_LISTS) {
+    if (usesExportSectionDefaults(result, section)) delete result[section];
+  }
+  return result;
 }
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {

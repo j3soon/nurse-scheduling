@@ -21,7 +21,7 @@ import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColum
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { mapPeopleDisplayRules, usesOnlyExportDefaults } from './schedulingExportConfig';
+import { mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
 
 const renameReferenceIds = (ids: ReferenceIdTree, oldId: string, newId: string): ReferenceIdTree =>
   mapReferenceIdTree(ids, id => id === oldId ? newId : id);
@@ -380,7 +380,10 @@ export const applyExportLayoutForIdDeletion = (
       extraRows: deleteRowTargets(state.export.extraRows)
     }
   };
-  return usesOnlyExportDefaults(updatedState.export) ? { ...updatedState, export: undefined } : updatedState;
+  return {
+    ...updatedState,
+    export: usesOnlyExportDefaults(updatedState.export) ? undefined : omitDefaultOnlyExportLists(updatedState.export),
+  };
 };
 
 export const applyExportLayoutForIdChange = (
