@@ -252,6 +252,8 @@ export:
 The **Template** card at the top of the page chooses what each **Defaults**
 entry generates. In Schedule Spec YAML, set `export.template`. A new template
 keeps your custom entries and changes only the generated ones.
+The dot on the **Export Layout** tab marks custom entries. Choosing a template
+and keeping its defaults leaves the dot hidden.
 
 - **Standard** (`standard`) is the default. Days off show a blank cell,
   History shows one column per day, and weekend columns are shaded.

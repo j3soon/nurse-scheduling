@@ -1004,6 +1004,7 @@ export const zhTW: Catalog = {
   "Wants this shift": "希望安排此班別",
   "Wants to avoid": "希望避免此班別",
   "Warning": "警告",
+  "We recommend choosing a predefined template. Customize the layout rules only if you are confident about how your changes will affect the workbook.": "建議選擇預先定義的範本。請在確定變更會如何影響活頁簿時，才自訂版面規則。",
   "Warning:": "警告：",
   "Warning: ": "警告：",
   "Was this optimization result useful?": "此最佳化結果對您有幫助嗎？",

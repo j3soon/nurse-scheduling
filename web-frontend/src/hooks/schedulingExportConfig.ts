@@ -342,7 +342,12 @@ export function usesExportSectionDefaults(config: ExportConfig, section: Exclude
   return entries.length === 1 && 'type' in entries[0] && entries[0].type === 'defaults';
 }
 
-export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && (config.template ?? 'standard') === 'standard' && (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const)
+// True when every export list uses the selected template's defaults.
+export function usesOnlyTemplateDefaults(config: ExportConfig) {
+  return (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const)
     .every(section => usesExportSectionDefaults(config, section));
+}
+
+export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
+  return config && (config.template ?? 'standard') === 'standard' && usesOnlyTemplateDefaults(config);
 }

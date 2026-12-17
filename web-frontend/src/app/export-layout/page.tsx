@@ -1892,6 +1892,16 @@ export default function ExportFormattingPage() {
         />
       </div>
 
+      <section aria-labelledby="export-layout-warning" className="mb-6 bg-amber-50 border border-amber-200 rounded-lg p-4">
+        <h2 id="export-layout-warning" className="text-lg font-medium text-amber-800 mb-3 flex items-center gap-2">
+          <FiAlertCircle className="h-5 w-5" aria-hidden="true" />
+          {t("Warning")}
+        </h2>
+        <p className="text-sm text-amber-700">
+          {t("We recommend choosing a predefined template. Customize the layout rules only if you are confident about how your changes will affect the workbook.")}
+        </p>
+      </section>
+
       {numericDisplayValues.length > 0 && (
         <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <h2 className="flex items-center gap-2 font-semibold">

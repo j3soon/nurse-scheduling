@@ -1081,6 +1081,7 @@ export const en = {
   "Wants this shift": "Wants this shift",
   "Wants to avoid": "Wants to avoid",
   "Warning": "Warning",
+  "We recommend choosing a predefined template. Customize the layout rules only if you are confident about how your changes will affect the workbook.": "We recommend choosing a predefined template. Customize the layout rules only if you are confident about how your changes will affect the workbook.",
   "Warning:": "Warning:",
   "Warning: ": "Warning: ",
   "Was this optimization result useful?": "Was this optimization result useful?",

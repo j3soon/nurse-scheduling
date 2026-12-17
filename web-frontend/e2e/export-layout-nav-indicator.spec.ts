@@ -22,6 +22,28 @@
 import { expect, test } from './test';
 import { disableModalDialogs, seedScheduleSpecState } from './helpers';
 
+test('only shows the indicator after customizing the compact template', async ({ page }) => {
+  await page.goto('/export-layout');
+  await expect(page.getByRole('region', { name: 'Warning' })).toContainText('choosing a predefined template');
+  const template = page.getByRole('combobox', { name: 'Template' });
+  const indicator = page.getByTestId('custom-export-layout-indicator');
+  await template.selectOption('nurse-ward-compact');
+  await expect(indicator).toHaveCount(0);
+
+  await page.reload();
+  await expect(template).toHaveValue('nurse-ward-compact');
+  await expect(indicator).toHaveCount(0);
+
+  const rows = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Rows', exact: true }),
+  });
+  await rows.getByRole('button', { name: 'Expand', exact: true }).click();
+  await expect(indicator).toBeVisible();
+  await rows.getByRole('button', { name: 'Reset Rows' }).click();
+  await expect(indicator).toHaveCount(0);
+  await expect(template).toHaveValue('nurse-ward-compact');
+});
+
 test('shows the custom export layout indicator on the navigation tab only when a layout is stored', async ({ page }) => {
   /*
    * Steps:

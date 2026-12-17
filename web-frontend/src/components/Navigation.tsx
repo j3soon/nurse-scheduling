@@ -26,7 +26,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiChevronLeft, FiChevronRight, FiRotateCcw, FiRotateCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
-import { usesOnlyExportDefaults } from '@/hooks/schedulingExportConfig';
+import { usesOnlyTemplateDefaults } from '@/hooks/schedulingExportConfig';
 import { useUnsavedEditingState } from '@/utils/unsavedEditingState';
 
 interface NavTab {
@@ -58,7 +58,7 @@ export default function Navigation() {
   const currentTabIndex = TABS.findIndex(tab => tab.path === pathname);
   const { hasTabSwitchWarningActive, tabSwitchWarningMessage } = useUnsavedEditingState();
   const { exportData, undo, redo, canUndo, canRedo } = useScheduleSpec();
-  const hasCustomExportLayout = exportData !== undefined && !usesOnlyExportDefaults(exportData);
+  const hasCustomExportLayout = exportData !== undefined && !usesOnlyTemplateDefaults(exportData);
 
   const navigateToTab = useCallback((index: number) => {
     if (index < 0 || index >= TABS.length || index === currentTabIndex) {
