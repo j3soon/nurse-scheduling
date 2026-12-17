@@ -14,7 +14,7 @@ shift letters with their own fills, adds Role and Shift columns, and
 highlights requested and unmet shifts. It underlines shifts outside a nurse's
 monthly primary shift and includes counts for its shift display values.
 
-![The ward’s template and the columns that it generates](../assets/images/user-guide/18-real-export-layout.png)
+![The ward’s columns after expanding Defaults](../assets/images/user-guide/18-real-export-layout.png)
 
 ## Customize the layout
 
@@ -31,8 +31,8 @@ appears in the editor and the Schedule Spec YAML, but not in the workbook.
 
 By default, the workbook shows person IDs and, when any person has history,
 one **History** column per day. The person IDs stay visible while you scroll the dates.
-**Columns** starts with **Person ID**, **Freeze**, **History**, **Dates**,
-and **Default Counts**. Select **Add Column** to add person information,
+The **Columns** Defaults card generates **Person ID**, **Freeze**,
+**History**, **Dates**, and **Default Counts**. Select **Add Column** to add person information,
 such as a **People Display** column for a role or team. Select **Add Count
 Column** to add a total for each person.
 Each rule selects people or groups and sets the text to display. Select
@@ -164,9 +164,21 @@ alert rules match counts once. Alerts compare the exact assigned shifts, so a
 request for `D+` is unmet when the person works `D`, even if both show `D`. The
 default layout has no alert rules.
 
+### Workbook rows
+
+Drag **Rows** entries to set their order in the prettified workbook.
+**People** includes the date and weekday headers and all assignment rows.
+Keep one People block. If you put a count above it, the workbook freezes
+that count along with the headers.
+
+**Optimization Results** shows Score and Status together. **Legends** explains
+any shift request markings in the workbook. You can move either block or
+delete it from the main worksheet. The Original Assignments worksheet retains
+the score and status.
+
 ### Counts that update when you edit the workbook
 
-Add a **Count Column** or an **Extra Row**. Select the labels to count or enter
+Add a **Count Column** or a **Count Row**. Select the labels to count or enter
 one display value per line. Selecting a label adds its line. Selecting it
 again removes that line.
 Choose the dates or people to include and turn on **Prettify XLSX**. Every
@@ -191,11 +203,15 @@ export:
       header: Days off
       countDisplayValues: ['']
       countDates: [ALL]
-  extraRows:
+  rows:
     - type: count
       header: On duty
       countDisplayValues: [D, E, N]
       countPeople: [ALL]
+    - {type: people}
+    - {type: default counts}
+    - {type: optimization results}
+    - {type: legends}
 ```
 
 ### Templates
@@ -237,30 +253,40 @@ date assigns one shift to everyone. Only the requests on the diagonal are met.
 
 ### Defaults and reset
 
-The workbook generates **Default Counts** in Columns and **Defaults** in
-the other sections from the current Schedule Spec. Put a custom style after
+The workbook generates **Defaults** and **Default Counts** from the current
+Schedule Spec. Put a custom style after
 **Defaults** to override a property set by a default style.
 
 Select **Show Entries** to see which entries a card generates. Select
 **Expand** to replace the card with individual entries you can edit, move, or
 delete. Delete the card to remove all entries it generates. **Add Default
-Counts** restores the generated counts without changing other columns. In
+Counts** restores the generated counts at the end of its list. In
 the other sections use **Add Defaults**.
 
+Columns and Rows start with a single **Defaults** card. Select **Show Entries**
+to preview the layout, or use the card's **Expand** action to edit individual
+entries. Expand Columns before inserting a custom column between default
+columns. **Default Counts** stays live until you expand that card separately.
+
 Select **Reset** in a section header to replace that section's entries with its
-defaults. The button appears when the section differs from its defaults.
-Select **Undo** to restore the replaced entries.
+defaults. The button is hidden when the section uses a single unexpanded
+**Defaults** entry. It appears for explicit entries, even when they match the
+template layout. Select **Undo** to restore the replaced entries.
 
 Renaming or deleting people, dates, or shifts updates references in custom
 entries. For example, a **Count Column** can count one shift across `ALL`
 dates for each person.
 
 Omit `export` or a list to use its defaults. A custom list can contain one
-`type: defaults` entry. Set other lists to `[]` to disable them. The `columns`
-list needs exactly one Dates block, either `type: dates` or the block supplied
-by `type: defaults`. Older `leadingColumns` and `extraColumns` lists retain
-their order around the Dates block. Editing Columns saves that layout as one
-`columns` list.
+`type: defaults` entry. The `columns` and `rows` lists require one Dates and
+one People block respectively. A `type: defaults` entry supplies the required
+block for its list. Set other lists to `[]` to disable them. Remove the
+**Default Counts** card and any custom count rows to omit counts from Rows.
+
+Older `leadingColumns` and `extraColumns` lists retain their order around
+the Dates block. Editing Columns saves that layout as one `columns` list.
+Older `extraRows` lists convert to `rows`, keeping their count rows after
+Score and Status.
 
 ```yaml
 export:
@@ -283,7 +309,7 @@ export:
   formatting:
     - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: "#fef9c3"}
     - {type: defaults}
-  extraRows: [{type: defaults}]
+  rows: [{type: defaults}]
 ```
 
 The solver model is unchanged by export layout rules. Continue with

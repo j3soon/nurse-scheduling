@@ -252,7 +252,7 @@ test('export layout duplicate actions insert copied entries for every export lis
 
   const styleRules = page.getByRole('heading', { name: 'Style Rules', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
   const extraColumns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
-  const extraRows = page.getByRole('heading', { name: 'Extra Rows', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
+  const extraRows = page.getByRole('heading', { name: 'Rows', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
 
   await styleRules.getByRole('button', { name: 'Duplicate' }).first().click();
   await waitForStoredCurrentSchedulingData(page, 'Style day cells copy');

@@ -20,7 +20,7 @@
 // This code is mostly AI generated.
 
 import type { ScheduleSpecState } from '@/hooks/scheduleSpecState';
-import type { ExportColumn, ExportConfig, ExportLeadingColumn } from '@/types/scheduling';
+import type { ExportColumn, ExportConfig, ExportLeadingColumn, ExportRow } from '@/types/scheduling';
 
 export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
   { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
@@ -54,6 +54,26 @@ export function withExportColumns(config: ExportConfig, columns: ExportColumn[])
   const next = { ...config, columns };
   delete next.leadingColumns;
   delete next.extraColumns;
+  return next;
+}
+
+/** Read legacy count rows in their original position after Score and Status. */
+export function readExportRows(config: ExportConfig | undefined): ExportRow[] {
+  if (config?.rows) return config.rows;
+  if (!config?.extraRows || (config.extraRows.length === 1 && config.extraRows[0].type === 'defaults')) {
+    return [{ type: 'defaults' }];
+  }
+  return [
+    { type: 'people' },
+    { type: 'optimization results' },
+    ...config.extraRows.map((row): ExportRow => row.type === 'defaults' ? { type: 'default counts' } : row),
+    { type: 'legends' },
+  ];
+}
+
+export function withExportRows(config: ExportConfig, rows: ExportRow[]): ExportConfig {
+  const next = { ...config, rows };
+  delete next.extraRows;
   return next;
 }
 

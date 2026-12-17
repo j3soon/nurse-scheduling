@@ -27,11 +27,11 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultShiftDisplay, getShiftDisplayValues,
+  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, expandRowDefaults, getBlankShiftTypeIds, getDefaultShiftDisplay, getShiftDisplayValues,
   getTemplateLeadingColumns, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
-import { readExportColumns, withExportColumns } from '@/compat/exportLayout';
+import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
 import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
@@ -42,6 +42,7 @@ import {
   ExportDatesColumn,
   ExportDefaults,
   ExportExtraRow,
+  ExportRow,
   ExportFormatting,
   ExportFormattingType,
   ExportLeadingColumn,
@@ -79,10 +80,6 @@ const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
 const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column) || column.type === 'history' || column.type === 'default counts';
-// Compare entries regardless of the order in which their fields were written.
-const sortedJson = (value: unknown) => JSON.stringify(value, (_key, entry: unknown) => (
-  entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort()) : entry
-));
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
 type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
@@ -260,10 +257,8 @@ export default function ExportFormattingPage() {
   const {
     effectiveExportData,
     updateExportFormatting,
-    updateExportExtraRows,
     updateExportConfig,
     duplicateExportFormatting,
-    duplicateExportExtraRow,
     duplicateExportShiftDisplayRule,
     peopleData,
     dateData,
@@ -282,17 +277,22 @@ export default function ExportFormattingPage() {
   useTabSwitchWarning(isFormVisible);
 
   const template = effectiveExportData.template ?? 'standard';
-  // Keep the generated columns the same objects, so editing one of them does not look like a change.
+  // Keep generated entries from legacy column lists stable while a form is open.
   const leadingDefaults = useMemo(() => getTemplateLeadingColumns(template, peopleData.groups), [template, peopleData.groups]);
-  const defaultColumns = expandColumnDefaults([defaultExportEntry], leadingDefaults);
   const defaultShiftDisplay = getDefaultShiftDisplay(template, shiftTypeData);
   const formattingRules = effectiveExportData.formatting || [];
-  const columns = expandColumnDefaults(readExportColumns(effectiveExportData, leadingDefaults), leadingDefaults);
-  const extraRows = effectiveExportData.extraRows || [];
+  const layoutEntries = {
+    ...effectiveExportData,
+    columns: readExportColumns(effectiveExportData, leadingDefaults),
+    rows: readExportRows(effectiveExportData),
+  };
+  const { columns, rows } = layoutEntries;
+  const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
+  const defaultRows = expandRowDefaults([defaultExportEntry]);
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
     'leading column': columns,
-    style: formattingRules, 'extra column': columns, 'extra row': extraRows, 'shift display': shiftDisplayRules,
+    style: formattingRules, 'extra column': columns, 'extra row': rows, 'shift display': shiftDisplayRules,
   };
   const isEditingDates = editingTarget?.kind === 'dates';
   const editedColumn = isEditingDates ? columns[editingTarget.index] : undefined;
@@ -322,9 +322,13 @@ export default function ExportFormattingPage() {
     if (canDeleteColumn(columns[index])) updateColumns(columns.filter((_, i) => i !== index));
   };
 
-  const deleteExtraRow = (index: number) => {
+  const updateRows = (entries: ExportRow[]) => {
     dismissEditingDraft();
-    updateExportExtraRows(extraRows.filter((_, i) => i !== index));
+    updateExportConfig(withExportRows(effectiveExportData, entries));
+  };
+
+  const deleteRow = (index: number) => {
+    if (rows[index].type !== 'people' && rows[index].type !== 'defaults') updateRows(rows.filter((_, i) => i !== index));
   };
 
   const handleDuplicateStyleRule = (index: number) => {
@@ -344,9 +348,10 @@ export default function ExportFormattingPage() {
     duplicateExportShiftDisplayRule(index);
   };
 
-  const handleDuplicateExtraRow = (index: number) => {
-    dismissEditingDraft();
-    duplicateExportExtraRow(index);
+  const duplicateRow = (index: number) => {
+    if (rows[index].type !== 'count') return;
+    const next = duplicateEntryWithCopiedDescription(rows, index, 'export extra row');
+    if (next) updateRows(next);
   };
 
   const handleReorderStyleRules = (newItems: typeof formattingRules) => {
@@ -354,16 +359,11 @@ export default function ExportFormattingPage() {
     updateExportFormatting(newItems);
   };
 
-  const handleReorderExtraRows = (newItems: typeof extraRows) => {
-    dismissEditingDraft();
-    updateExportExtraRows(newItems);
-  };
-
   const renderAddDefaults = (
     entries: object[],
     onAdd: () => void,
     type: 'defaults' | 'default counts' = 'defaults',
-  ) => entries.some(entry => 'type' in entry && entry.type === type) ? null : (
+  ) => entries.some(entry => 'type' in entry && (entry.type === type || entry.type === 'defaults')) ? null : (
     <button
       type="button"
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -381,7 +381,7 @@ export default function ExportFormattingPage() {
     columns: { columns: [defaultExportEntry] },
     shiftDisplay: { shiftDisplay: [defaultExportEntry] },
     formatting: { formatting: [defaultExportEntry] },
-    extraRows: { extraRows: [defaultExportEntry] },
+    rows: { rows: [defaultExportEntry] },
   } satisfies Partial<Record<keyof ExportConfig, Partial<ExportConfig>>>;
 
   const updateTemplate = (value: ExportTemplate) => {
@@ -394,23 +394,12 @@ export default function ExportFormattingPage() {
 
   const resetSection = (section: keyof typeof sectionDefaults) => {
     if (section === 'columns') return updateColumns([defaultExportEntry]);
+    if (section === 'rows') return updateRows([defaultExportEntry]);
     dismissEditingDraft();
     updateExportConfig({ ...effectiveExportData, ...sectionDefaults[section] });
   };
 
-  const renderReset = (title: string, section: keyof typeof sectionDefaults) => (section === 'columns'
-    ? columns.length === defaultColumns.length
-      && columns.every((column, index) => {
-        const defaultColumn = defaultColumns[index];
-        if (column.type !== defaultColumn.type) return false;
-        if (column.type === 'dates') return column.weekdayLabels !== 'zh-TW';
-        if (column.type === 'history' && defaultColumn.type === 'history') {
-          return (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === (defaultColumn.displayFormat ?? DEFAULT_HISTORY_FORMAT)
-            && column.header === undefined && column.description === undefined;
-        }
-        return sortedJson(column) === sortedJson(defaultColumn);
-      })
-    : usesExportSectionDefaults(effectiveExportData, section)) ? null : (
+  const renderReset = (title: string, section: keyof typeof sectionDefaults) => usesExportSectionDefaults(layoutEntries, section) ? null : (
     <button
       type="button"
       aria-label={t("Reset {value0}", { value0: title })}
@@ -643,7 +632,8 @@ export default function ExportFormattingPage() {
   // The draft replaces the column that it edits.
   const editsLeadingColumn = isFormVisible && !isEditingDates && draft.kind === 'leading column';
   const editedIndex = editsLeadingColumn && editingTarget?.kind === 'leading column' ? editingTarget.index : -1;
-  const usesCompactHistory = columns.some((column, index) => index !== editedIndex && isCompactHistory(column))
+  const usesCompactHistory = expandColumnDefaults(columns.filter((_, index) => index !== editedIndex), leadingDefaults)
+    .some(isCompactHistory)
     || (editsLeadingColumn && isCompactHistory(draft.leadingColumn));
   const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData, template);
   const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData, template);
@@ -653,8 +643,8 @@ export default function ExportFormattingPage() {
     : [];
   const possibleCountValues = new Set(countMapping.labels.values());
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
-  const countWarnings = [...columns.filter(column => column.type === 'count'), ...extraRows].flatMap(rule => {
-    if (rule.type === 'defaults') return [];
+  const countWarnings = [...columns.filter(column => column.type === 'count'), ...rows].flatMap(rule => {
+    if (rule.type !== 'count') return [];
     const { values, needsReview } = getCountTargets(rule, countMapping);
     if (values.length && values.every(value => !possibleCountValues.has(value))) {
       return [t("{header} will export as 0 because no shift displays these values: {values}.", {
@@ -686,6 +676,37 @@ export default function ExportFormattingPage() {
       onExpand={onExpand}
     />
   );
+
+  const renderColumnSummary = (column: ExportColumn) => {
+    if (column.type === 'count') return renderExtraColumnContent(column);
+    if (column.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
+    if (isPersonColumn(column)) return <LeadingColumnSummary column={column} />;
+    if (column.type === 'dates') return (
+      <div className="text-sm text-gray-700">
+        <div className="font-medium">{t("Dates")}</div>
+        <div><span className="font-medium">{t("Weekday labels")}:</span> {weekdayLabelsName(column.weekdayLabels)}</div>
+        <p className="mt-1 text-xs text-gray-600">{t("All dates stay together in one block.")}</p>
+      </div>
+    );
+    return null;
+  };
+
+  const renderRowSummary = (row: Exclude<ExportRow, ExportDefaults>) => {
+    if (row.type === 'count') return renderExtraRowContent(row);
+    if (row.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
+    const labels = {
+      people: [t("People"), t("Date and weekday headers, followed by the assignment rows.")],
+      'optimization results': [t("Optimization Results"), t("Score and Status.")],
+      legends: [t("Legends"), t("Explains shift request markings.")],
+    } as const;
+    const [label, description] = labels[row.type];
+    return (
+      <div className="text-sm text-gray-700">
+        <div className="font-medium">{label}</div>
+        <p className="mt-1 text-xs text-gray-600">{description}</p>
+      </div>
+    );
+  };
 
   const peopleOptions = [
     ...peopleData.items.map(person => ({ id: person.id, description: person.description })),
@@ -818,8 +839,8 @@ export default function ExportFormattingPage() {
   };
 
   const handleStartEditExtraRow = (index: number) => {
-    const rule = extraRows[index];
-    if (rule.type === 'defaults') return;
+    const rule = rows[index];
+    if (rule.type !== 'count') return;
     const { values, weights } = getCountTargets(rule, countMapping);
     setDraft({
       ...createEmptyDraft(),
@@ -952,10 +973,10 @@ export default function ExportFormattingPage() {
     if (isColumnKind(editingTarget.kind)) {
       return isColumnKind(draft.kind) ? effectiveExportData : withExportColumns(effectiveExportData, removeEdited(columns));
     }
+    if (editingTarget.kind === 'extra row') return withExportRows(effectiveExportData, removeEdited(rows));
     const sections = {
       'shift display': { shiftDisplay: removeEdited(shiftDisplayRules) },
       style: { formatting: removeEdited(formattingRules) },
-      'extra row': { extraRows: removeEdited(extraRows) },
     };
     return { ...effectiveExportData, ...sections[editingTarget.kind] };
   };
@@ -1257,7 +1278,7 @@ export default function ExportFormattingPage() {
     };
 
     const exportData = exportDataWithoutEditedEntry();
-    updateExportConfig({ ...exportData, extraRows: withSavedEntry(exportData.extraRows, newRule, 'extra row') });
+    updateExportConfig(withExportRows(exportData, withSavedEntry(rows, newRule, 'extra row')));
     return true;
   };
 
@@ -1808,7 +1829,7 @@ export default function ExportFormattingPage() {
                     <option value="shift display">{t("Shift Display")}</option>
                     <option value="style">{t("Style")}</option>
                     <option value="extra column">{t("Count Column")}</option>
-                    <option value="extra row">{t("Extra Row")}</option>
+                    <option value="extra row">{t("Count Row")}</option>
                   </select>
                 </div>
 
@@ -2151,21 +2172,59 @@ export default function ExportFormattingPage() {
           onDuplicate={duplicateColumn}
           onReorder={updateColumns}
           renderContent={column => {
+            if (column.type === 'defaults') {
+              return renderDefaults(defaultColumns, renderColumnSummary, () => updateColumns(expandColumnDefaults(columns, leadingDefaults)));
+            }
             if (column.type === 'default counts') {
               return renderDefaults(generatedDefaults.extraColumns, renderExtraColumnContent, () => updateColumns(
                 columns.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraColumns : [entry]),
               ), t("Default Counts"));
             }
-            if (column.type === 'count') return renderExtraColumnContent(column);
-            if (isPersonColumn(column)) return <LeadingColumnSummary column={column} />;
-            if (column.type === 'dates') return (
-              <div className="text-sm text-gray-700">
-                <div className="font-medium">{t("Dates")}</div>
-                <div><span className="font-medium">{t("Weekday labels")}:</span> {weekdayLabelsName(column.weekdayLabels)}</div>
-                <p className="mt-1 text-xs text-gray-600">{t("All dates stay together in one block.")}</p>
-              </div>
-            );
-            return null;
+            return renderColumnSummary(column);
+          }}
+        />
+        <DraggableCardList
+          title={t("Rows")}
+          items={rows}
+          emptyMessage={t("The workbook includes the People block.")}
+          headerAction={(
+            <div className="flex flex-wrap items-center gap-3">
+              {renderAddEntry('extra row', t("Count Row"), true)}
+              {renderAddDefaults(rows, () => updateRows([...rows, { type: 'default counts' }]), 'default counts')}
+              {([
+                ['optimization results', t("Optimization Results")],
+                ['legends', t("Legends")],
+              ] as const).map(([type, label]) => !rows.some(row => row.type === type || row.type === 'defaults') && (
+                <button
+                  key={type}
+                  type="button"
+                  className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+                  onClick={() => updateRows([...rows, { type }])}
+                >
+                  <FiPlus aria-hidden="true" />
+                  {t("Add {value0}", { value0: label })}
+                </button>
+              ))}
+              {renderReset(t("Rows"), 'rows')}
+            </div>
+          )}
+          isEditable={row => row.type === 'count'}
+          isDuplicable={row => row.type === 'count'}
+          isDeletable={row => row.type !== 'people' && row.type !== 'defaults'}
+          onEdit={handleStartEditExtraRow}
+          onDuplicate={duplicateRow}
+          onDelete={deleteRow}
+          onReorder={updateRows}
+          renderContent={row => {
+            if (row.type === 'defaults') {
+              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(expandRowDefaults(rows)));
+            }
+            if (row.type === 'default counts') {
+              return renderDefaults(generatedDefaults.extraRows, renderExtraRowContent, () => updateRows(
+                rows.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraRows : [entry]),
+              ), t("Default Counts"));
+            }
+            return renderRowSummary(row);
           }}
         />
         <DraggableCardList
@@ -2216,24 +2275,7 @@ export default function ExportFormattingPage() {
             : renderStyleRuleContent(rule)}
         />
 
-        <DraggableCardList
-          title={t("Extra Rows")}
-          items={extraRows}
-          headerAction={renderSectionActions(
-            renderAddEntry('extra row', t("Extra Row")),
-            renderAddDefaults(extraRows, () => updateExportExtraRows([defaultExportEntry, ...extraRows])),
-            renderReset(t("Extra Rows"), 'extraRows'),
-          )}
-          isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("The workbook shows no extra rows below the Score and Status rows.")}
-          onEdit={handleStartEditExtraRow}
-          onDuplicate={handleDuplicateExtraRow}
-          onDelete={deleteExtraRow}
-          onReorder={handleReorderExtraRows}
-          renderContent={(rule) => rule.type === 'defaults'
-            ? renderDefaults(generatedDefaults.extraRows, renderExtraRowContent, () => expandDefaults(extraRows, generatedDefaults.extraRows, updateExportExtraRows))
-            : renderExtraRowContent(rule)}
-        />
+
       </div>
     </div>
   );

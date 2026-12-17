@@ -27,6 +27,7 @@ from zipfile import BadZipFile, ZipFile
 from defusedxml.ElementTree import DefusedXMLParser
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
@@ -137,11 +138,18 @@ def restore_people_ids(
             if identity_mapping:
                 return content
             sheet = workbook.worksheets[0]
+            first_row = coordinate_to_tuple(sheet.freeze_panes)[0] if sheet.freeze_panes else 3
             for column in person_id_columns:
-                _restore_person_column(sheet, 3 + people_count - 1, original_id_by_anonymized_id, column=column)
+                _restore_person_column(
+                    sheet,
+                    first_row + people_count - 1,
+                    original_id_by_anonymized_id,
+                    first_row=first_row,
+                    column=column,
+                )
                 if sheet.sheet_properties.pageSetUpPr.fitToPage:
                     name_column = sheet.column_dimensions[get_column_letter(column)]
-                    people_cells = (sheet.cell(row, column) for row in range(3, 3 + people_count))
+                    people_cells = (sheet.cell(row, column) for row in range(first_row, first_row + people_count))
                     name_column.width = max(name_column.width, _content_column_width(people_cells))
             if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
                 snapshot = workbook[ORIGINAL_ASSIGNMENTS_SHEET]
@@ -238,7 +246,7 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     for column in export.get("columns") or export.get("leadingColumns") or []:
         for rule in column.get("peopleDisplay", []):
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
-    for rule in export.get("extraRows", []):
+    for rule in export.get("rows") or export.get("extraRows") or []:
         if "countPeople" in rule:
             rule["countPeople"] = _map_references(rule["countPeople"], anonymized_id_by_original_id)
 

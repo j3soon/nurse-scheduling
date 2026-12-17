@@ -25,7 +25,7 @@ import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients'
 import { ALL, OFF } from '@/utils/keywords';
 import { getOrderedEntries, sortIdsByEntryOrder, sortPairsByFirstIdEntryOrder } from '@/utils/entityOrdering';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { DEFAULT_LEADING_COLUMNS, getDefaultLeadingColumns, readExportColumns } from '@/compat/exportLayout';
+import { DEFAULT_LEADING_COLUMNS, getDefaultLeadingColumns, readExportColumns, readExportRows, withExportRows } from '@/compat/exportLayout';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
 export function isShiftDisplayValue(value: unknown): value is string {
@@ -128,13 +128,13 @@ export function normalizeExportExtraColumnsOrder<T extends ExportColumn>(columns
   });
 }
 
-export function normalizeExportExtraRowsOrder(extraRows: ExportConfig['extraRows'], state: ScheduleSpecState) {
-  if (!extraRows) return extraRows;
+function normalizeExportRowsOrder(rows: ExportConfig['rows'], state: ScheduleSpecState) {
+  if (!rows) return rows;
 
   const peopleEntries = getOrderedEntries(state.people);
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
-  return extraRows.map(rule => {
-    if (rule.type === 'defaults') return rule;
+  return rows.map(rule => {
+    if (rule.type !== 'count') return rule;
     const normalized = { ...rule, countPeople: sortIdsByEntryOrder(rule.countPeople, peopleEntries) };
     if (normalized.countShiftTypes === undefined) return normalized;
     return { ...normalized, countShiftTypes: sortIdsByEntryOrder(normalized.countShiftTypes, shiftTypeEntries) };
@@ -244,6 +244,7 @@ export function mapPeopleDisplayRules<T extends ExportColumn>(
 
 export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefined, state: ScheduleSpecState) {
   if (!exportConfig) return exportConfig;
+  if (exportConfig.extraRows !== undefined) exportConfig = withExportRows(exportConfig, readExportRows(exportConfig));
 
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   return {
@@ -262,8 +263,21 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
     })),
     formatting: normalizeExportFormattingOrder(exportConfig.formatting, state),
     extraColumns: normalizeExportExtraColumnsOrder(exportConfig.extraColumns, state),
-    extraRows: normalizeExportExtraRowsOrder(exportConfig.extraRows, state),
+    ...(exportConfig.rows && { rows: normalizeExportRowsOrder(exportConfig.rows, state) }),
   };
+}
+
+const DEFAULT_EXPORT_ROWS = [
+  { type: 'people' },
+  { type: 'optimization results' },
+  { type: 'default counts' },
+  { type: 'legends' },
+] as const;
+
+type ExpandedExportRow = Exclude<NonNullable<ExportConfig['rows']>[number], ExportDefaults>;
+
+export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>): ExpandedExportRow[] {
+  return rows.flatMap<ExpandedExportRow>(row => row.type === 'defaults' ? [...DEFAULT_EXPORT_ROWS] : [row]);
 }
 
 export const defaultExportEntry: ExportDefaults = { type: 'defaults' };
@@ -308,7 +322,7 @@ export function workbookPersonIdColumns(state: ScheduleSpecState, prettify: bool
 export const defaultExportConfig = {
   formatting: [defaultExportEntry],
   extraColumns: [defaultExportEntry],
-  extraRows: [defaultExportEntry],
+  rows: [defaultExportEntry],
 } satisfies ExportConfig;
 
 export function getEffectiveExportConfig(config: ExportConfig | undefined): ExportConfig {
@@ -316,7 +330,7 @@ export function getEffectiveExportConfig(config: ExportConfig | undefined): Expo
     ...config,
     formatting: config?.formatting ?? defaultExportConfig.formatting,
     ...(config?.columns ? {} : { extraColumns: config?.extraColumns ?? defaultExportConfig.extraColumns }),
-    extraRows: config?.extraRows ?? defaultExportConfig.extraRows,
+    ...(config?.extraRows ? {} : { rows: config?.rows ?? defaultExportConfig.rows }),
   };
 }
 
@@ -327,6 +341,6 @@ export function usesExportSectionDefaults(config: ExportConfig, section: Exclude
 }
 
 export function usesOnlyExportDefaults(config: ExportConfig | undefined) {
-  return config && (config.template ?? 'standard') === 'standard' && (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'extraRows'] as const)
+  return config && (config.template ?? 'standard') === 'standard' && (['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const)
     .every(section => usesExportSectionDefaults(config, section));
 }

@@ -50,6 +50,7 @@ type StoredState = {
   export?: {
     formatting?: Array<Record<string, unknown>>;
     extraColumns?: Array<Record<string, unknown>>;
+    rows?: Array<Record<string, unknown>>;
     extraRows?: Array<Record<string, unknown>>;
   };
 };

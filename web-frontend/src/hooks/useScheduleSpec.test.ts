@@ -34,6 +34,7 @@ import {
   SHIFT_TYPE_REQUIREMENT,
   SHIFT_TYPE_SUCCESSIONS,
   ShiftRequestPreference,
+  type ExportRow,
 } from '@/types/scheduling';
 import { anonymizeScheduleSpecStateWithMapping } from '@/utils/anonymizeScheduleSpecState';
 import { ALL, OFF } from '@/utils/keywords';
@@ -41,6 +42,9 @@ import { TAIWAN_FREEDAY_GROUP_ID, TAIWAN_WORKDAY_GROUP_ID } from '@/utils/taiwan
 import { generateYamlFromState } from '@/utils/yamlGenerator';
 
 const STORAGE_KEY = 'nurse-scheduling-spec';
+const rowsWithCounts = (counts: ExportRow[]) => [
+  { type: 'people' } as const, { type: 'optimization results' } as const, ...counts, { type: 'legends' } as const,
+];
 
 function createPopulatedHistoryState() {
   const state = {
@@ -2192,12 +2196,12 @@ describe('useScheduleSpec', () => {
     });
     act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
     expect(result.current.exportData?.extraColumns).toEqual([column]);
-    expect(result.current.exportData?.extraRows).toEqual([row]);
+    expect(result.current.exportData?.rows).toEqual(rowsWithCounts([row]));
 
     act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D'));
     act(() => result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Team', 'Seniors'));
     expect(result.current.exportData?.extraColumns).toEqual([column]);
-    expect(result.current.exportData?.extraRows).toEqual([{ ...row, countPeople: ['Seniors'] }]);
+    expect(result.current.exportData?.rows).toEqual(rowsWithCounts([{ ...row, countPeople: ['Seniors'] }]));
 
     const previous = result.current.exportData;
     for (const badColumn of [
@@ -2248,14 +2252,16 @@ describe('useScheduleSpec', () => {
           countShiftTypeCoefficients: [['Night', 3], ['D', 2]],
         },
       ]);
-      result.current.updateExportExtraRows([
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
         {
           type: 'count',
           header: 'People',
           countPeople: ['Group 1', 'Person 2', 'Person 1'],
           countShiftTypes: ['Night', 'E', 'D'],
         },
-      ]);
+      ]) });
     });
 
     await waitFor(() => {
@@ -2274,8 +2280,8 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns?.[0].countDates).toEqual(['01', '03', ALL]);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['D', 2], ['Night', 3]]);
-      expect(result.current.exportData?.extraRows?.[0].countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
-      expect(result.current.exportData?.extraRows?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['D', 'E', 'Night']);
     });
   });
 
@@ -2328,8 +2334,8 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns?.[0].countDates).toEqual(['01', '03', ALL]);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['D', 2], ['Night', 3]]);
-      expect(result.current.exportData?.extraRows?.[0].countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
-      expect(result.current.exportData?.extraRows?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['D', 'E', 'Night']);
     });
   });
 
@@ -2374,14 +2380,16 @@ describe('useScheduleSpec', () => {
       result.current.updateExportExtraColumns([
         { type: 'count', header: 'Old column', countDates: ['ALL'], countShiftTypes: ['D'] },
       ]);
-      result.current.updateExportExtraRows([
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
         { type: 'count', header: 'Old row', countPeople: ['ALL'], countShiftTypes: ['D'] },
-      ]);
+      ]) });
     });
 
     await waitFor(() => {
       expect(result.current.exportData?.extraColumns).toHaveLength(1);
-      expect(result.current.exportData?.extraRows).toHaveLength(1);
+      expect(result.current.exportData?.rows?.filter(rule => rule.type === 'count')).toHaveLength(1);
     });
 
     act(() => {
@@ -2519,7 +2527,7 @@ describe('useScheduleSpec', () => {
         { type: 'column', dates: ['01', '02'], backgroundColor: '#222222' },
         { type: 'history header', backgroundColor: '#444444' },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([]);
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([]));
     });
 
     act(() => {
@@ -2535,7 +2543,7 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns).toEqual([
         { type: 'count', header: 'N on second day', countDates: ['02'], countDisplayValues: ['N'], countDisplayValueCoefficients: [['N', 2]] },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([]);
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([]));
     });
 
     act(() => {
@@ -2628,9 +2636,9 @@ describe('useScheduleSpec', () => {
           countDisplayValueCoefficients: [['D', 2]],
         },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([
         { type: 'count', header: 'Person day count', countPeople: ['P1X'], countDisplayValues: ['D'] },
-      ]);
+      ]));
     });
   });
 
@@ -3234,15 +3242,19 @@ describe('useScheduleSpec', () => {
       shiftTypes: { items: [{ id: 'D', description: '' }] },
       export: layout,
     }));
-    act(() => result.current.updateExportExtraRows([defaults]));
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, rows: [defaults] }));
     unmount();
 
     const { result: reloaded } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    expect(reloaded.current.savedState.export?.extraRows).toEqual([defaults]);
+    expect(reloaded.current.savedState.export?.rows).toEqual([defaults]);
     act(() => reloaded.current.undo());
-    expect(reloaded.current.savedState.export).toEqual(layout);
+    expect(reloaded.current.savedState.export).toEqual({
+      formatting: layout.formatting,
+      extraColumns: layout.extraColumns,
+      rows: rowsWithCounts([{ type: 'default counts' }, { type: 'count', header: 'Count', countDisplayValues: ['D'], countPeople: ['P1'] }]),
+    });
     act(() => reloaded.current.redo());
-    expect(reloaded.current.savedState.export?.extraRows).toEqual([defaults]);
+    expect(reloaded.current.savedState.export?.rows).toEqual([defaults]);
     act(() => reloaded.current.deleteItem(DataType.PEOPLE, reloaded.current.peopleData, 'P1'));
     expect(reloaded.current.savedState.export?.formatting).toEqual([defaults]);
     expect(reloaded.current.savedState.export?.extraColumns).toEqual(layout.extraColumns);
@@ -3258,7 +3270,7 @@ describe('useScheduleSpec', () => {
     const layout = {
       formatting: [defaults, custom],
       extraColumns: keepEmptyColumns ? [] : [defaults],
-      extraRows: [defaults],
+      rows: [defaults],
     };
     act(() => result.current.loadFromYaml({
       people: { items: [{ id: 'P1', description: '' }] },
@@ -3274,6 +3286,19 @@ describe('useScheduleSpec', () => {
     expect(result.current.savedState.export).toEqual(layout);
     act(() => result.current.redo());
     expect(result.current.savedState.export).toEqual(expectedLayout);
+  });
+
+  it('keeps custom row positions after YAML import and rejects a missing People block', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const rows = [
+      { type: 'default counts' }, { type: 'people' }, { type: 'legends' }, { type: 'optimization results' },
+    ];
+    act(() => result.current.loadFromYaml({ export: { rows } }));
+    const saved = result.current.savedState;
+    expect(yaml.load(generateYamlFromState(saved))).toMatchObject({ export: { rows } });
+    expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'legends' }] } })).toThrow(/one People block/);
+    expect(() => result.current.loadFromYaml({ export: { rows, extraRows: [] } })).toThrow(/without Extra Rows/);
+    expect(result.current.savedState).toBe(saved);
   });
 
   it('rejects an invalid Defaults import without replacing the current Schedule Spec', () => {
@@ -5139,7 +5164,7 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.formatting?.[0]).toMatchObject({ shiftTypes: ['DX'] });
       expect(result.current.exportData?.extraColumns?.[0].countDisplayValues).toEqual(['D']);
       expect(result.current.exportData?.extraColumns?.[0].countDisplayValueCoefficients).toEqual([['D', 2]]);
-      expect(result.current.exportData?.extraRows?.[0].countDisplayValues).toEqual(['D']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countDisplayValues).toEqual(['D']);
     });
   });
 
@@ -5182,9 +5207,9 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns).toEqual([
         { type: 'count', header: 'D count', countDates: ['01'], countDisplayValues: ['D'] },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([
         { type: 'count', header: 'Both people', countPeople: ['P2'], countDisplayValues: ['D'] },
-      ]);
+      ]));
     });
   });
 

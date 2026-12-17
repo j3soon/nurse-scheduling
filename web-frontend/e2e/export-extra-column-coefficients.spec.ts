@@ -22,6 +22,32 @@
 import { expect, test } from './test';
 import { disableModalDialogs, seedScheduleSpecState } from './helpers';
 
+test('a fresh layout exposes individual cards only after expanding Defaults', async ({ page }) => {
+  await page.goto('/export-layout');
+  for (const [title, firstLabel, blocks] of [['Columns', 'Person ID', 5], ['Rows', 'People', 4]] as const) {
+    const section = page.getByRole('heading', { name: title, exact: true }).locator('xpath=../..');
+    const cards = section.locator('[draggable]');
+    const defaults = section.getByRole('heading', { name: 'Defaults', exact: true });
+    const show = section.getByRole('button', { name: `Show Entries (${blocks})`, exact: true });
+    const reset = section.getByRole('button', { name: `Reset ${title}`, exact: true });
+    await expect(cards).toHaveCount(1);
+    await expect(defaults).toBeVisible();
+    await expect(reset).toHaveCount(0);
+    await show.click();
+    await expect(section.getByText(firstLabel, { exact: true })).toBeVisible();
+    await expect(cards).toHaveCount(1);
+    await expect(reset).toHaveCount(0);
+    await section.getByRole('button', { name: 'Expand', exact: true }).click();
+    await expect(defaults).toHaveCount(0);
+    await expect(cards).toHaveCount(blocks);
+    await expect(section.getByRole('heading', { name: 'Default Counts', exact: true })).toBeVisible();
+    await reset.click();
+    await expect(cards).toHaveCount(1);
+    await expect(defaults).toBeVisible();
+    await expect(reset).toHaveCount(0);
+  }
+});
+
 test('extra column coefficients persist through Save and Load YAML and page navigation', async ({ page }) => {
   await disableModalDialogs(page);
   await seedScheduleSpecState(page, {

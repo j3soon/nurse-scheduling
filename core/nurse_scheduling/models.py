@@ -438,6 +438,21 @@ class ExportDefaultCounts(BaseModel):
 ExportColumn = ExportLeadingColumn | ExportDatesColumn | ExportExtraColumn | ExportDefaultCounts | ExportDefaults
 
 
+class ExportRowBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["people", "optimization results", "legends"]
+
+
+ExportRow = ExportExtraRow | ExportRowBlock | ExportDefaultCounts | ExportDefaults
+
+DEFAULT_EXPORT_ROWS = (
+    ExportRowBlock(type="people"),
+    ExportRowBlock(type="optimization results"),
+    ExportDefaultCounts(type="default counts"),
+    ExportRowBlock(type="legends"),
+)
+
+
 class ExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # The template chooses what each Defaults entry stands for.
@@ -448,6 +463,7 @@ class ExportConfig(BaseModel):
     leadingColumns: list[ExportLeadingColumn | ExportDefaults] | None = None
     formatting: list[ExportFormattingRule | ExportDefaults] = [ExportDefaults(type="defaults")]
     extraColumns: list[ExportExtraColumn | ExportDefaults] = [ExportDefaults(type="defaults")]
+    rows: list[ExportRow] | None = None
     extraRows: list[ExportExtraRow | ExportDefaults] = [ExportDefaults(type="defaults")]
 
     @model_validator(mode="after")
@@ -465,14 +481,32 @@ class ExportConfig(BaseModel):
             raise ValueError("columns can contain only one 'freeze' entry")
         return self
 
+    @model_validator(mode="after")
+    def validate_rows(self) -> Self:
+        if self.rows is None:
+            return self
+        if "extraRows" in self.model_fields_set:
+            raise ValueError("Use rows without extraRows")
+        types = [row.type for row in self.rows]
+        if types.count("people") + types.count("defaults") != 1:
+            raise ValueError("rows must contain exactly one People block, either directly or in Defaults")
+        for entry in ("optimization results", "default counts", "legends"):
+            if types.count(entry) + types.count("defaults") > 1:
+                raise ValueError(f"rows can contain only one '{entry}' block")
+        return self
+
     @model_serializer(mode="wrap")
-    def serialize_columns(self, handler):
+    def serialize_layout(self, handler):
         data = handler(self)
         if self.columns is None:
             data.pop("columns", None)
         else:
             data.pop("leadingColumns", None)
             data.pop("extraColumns", None)
+        if self.rows is None:
+            data.pop("rows", None)
+        else:
+            data.pop("extraRows", None)
         return data
 
     @field_validator("leadingColumns")
@@ -762,7 +796,7 @@ class CompiledExport:
     default_shift_display: Mapping[int, str]
     columns: tuple[CompiledExportLeadingColumn | CompiledExportExtraColumn, ...]
     formatting: tuple[CompiledExportFormattingRule, ...]
-    extra_rows: tuple[CompiledExportExtraRow, ...]
+    rows: tuple[CompiledExportExtraRow | ExportRowBlock, ...]
 
 
 @dataclass(frozen=True)
@@ -1255,7 +1289,7 @@ def _compile_export(data, people_map, shift_map, date_map):
         for section in (
             export.formatting,
             export.columns if export.columns is not None else export.extraColumns,
-            export.extraRows,
+            export.rows if export.rows is not None else export.extraRows,
         )
         for entry in section
     ):
@@ -1358,20 +1392,34 @@ def _compile_export(data, people_map, shift_map, date_map):
                 columns.extend(defaults.extraColumns)
             else:
                 columns.append(entry)
-    extra_rows = tuple(
-        CompiledExportExtraRow(
-            rule=rule,
-            people=tuple(utils.parse_pids(rule.countPeople, people_map)),
-            display_counts=display_counts(rule),
-        )
-        for rule in _expand_export_entries(export.extraRows, defaults.extraRows)
-    )
+    rows: list[CompiledExportExtraRow | ExportRowBlock] = []
+    if export.rows is None:
+        row_entries = [
+            *DEFAULT_EXPORT_ROWS[:2],
+            *_expand_export_entries(export.extraRows, defaults.extraRows),
+            DEFAULT_EXPORT_ROWS[-1],
+        ]
+    else:
+        row_entries = _expand_export_entries(export.rows, DEFAULT_EXPORT_ROWS)
+    for row_entry in row_entries:
+        for entry in defaults.extraRows if isinstance(row_entry, ExportDefaultCounts) else [row_entry]:
+            if isinstance(entry, ExportRowBlock):
+                rows.append(entry)
+            else:
+                assert isinstance(entry, ExportExtraRow)
+                rows.append(
+                    CompiledExportExtraRow(
+                        rule=entry,
+                        people=tuple(utils.parse_pids(entry.countPeople, people_map)),
+                        display_counts=display_counts(entry),
+                    )
+                )
     return CompiledExport(
         shift_display,
         default_shift_display,
         tuple(compile_column(column) for column in columns),
         tuple(formatting),
-        extra_rows,
+        tuple(rows),
     )
 
 

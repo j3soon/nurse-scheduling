@@ -163,6 +163,12 @@ export type ExportLeadingColumn =
 
 export type ExportWeekdayLabels = 'en' | 'zh-TW';
 export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
+export type ExportRowBlockType = 'people' | 'optimization results' | 'legends';
+export type ExportRow = ExportExtraRow | ExportDefaults | {
+  type: ExportRowBlockType | 'default counts';
+  description?: never;
+};
+
 export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts'; description?: never };
 
 export type ExportTemplate = 'standard' | 'nurse-ward-compact';
@@ -176,6 +182,7 @@ export interface ExportConfig {
   leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
+  rows?: ExportRow[];
   extraRows?: (ExportExtraRow | ExportDefaults)[];
 }
 

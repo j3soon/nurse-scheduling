@@ -105,6 +105,7 @@ export function migrateExportCounts(state: ScheduleSpecState): ExportConfig | un
     ...config,
     ...(config.columns && { columns: config.columns.map(rule => rule.type === 'count' ? migrate(rule) : rule) }),
     extraColumns: config.extraColumns?.map(rule => rule.type === 'defaults' ? rule : migrate(rule)),
+    ...(config.rows && { rows: config.rows.map(rule => rule.type === 'count' ? migrate(rule) : rule) }),
     extraRows: config.extraRows?.map(rule => rule.type === 'defaults' ? rule : migrate(rule)),
   };
 }

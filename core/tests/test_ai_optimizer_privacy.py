@@ -95,6 +95,16 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     assert "Bob" not in prepared.submission_yaml
 
 
+def test_optimizer_anonymizes_people_selectors_in_ordered_rows() -> None:
+    payload = parse_schedule(named_schedule())
+    config = payload["export"]
+    _, count = config.pop("extraRows")
+    config["rows"] = [count, {"type": "people"}, {"type": "default counts"}]
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    rows = parse_schedule(prepared.submission_yaml)["export"]["rows"]
+    assert rows == [{**count, "countPeople": ["P3"]}, {"type": "people"}, {"type": "default counts"}]
+
+
 def test_optimizer_rejects_unwritable_person_id_before_anonymization() -> None:
     payload = base_schedule_payload()
     payload["people"]["items"][1]["id"] = "P2\x07"
@@ -133,6 +143,22 @@ def test_optimizer_locates_person_ids_after_history_days() -> None:
     prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
     assert prepared.person_id_columns == (6,)
     assert parse_schedule(prepared.submission_yaml)["export"]["columns"] == columns
+
+
+def test_optimizer_workbook_restores_people_below_counts() -> None:
+    workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
+    sheet = workbook.active
+    sheet.insert_rows(1, 2)
+    sheet.freeze_panes = "B5"
+    sheet["A1"] = "P1"
+    before = BytesIO()
+    workbook.save(before)
+    workbook.close()
+
+    restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1)))
+    assert restored.active["A1"].value == "P1"
+    assert restored.active["A5"].value == "Alice"
+    restored.close()
 
 
 @pytest.mark.parametrize("has_top_metadata", [False, True])

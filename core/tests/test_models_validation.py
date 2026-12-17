@@ -32,7 +32,7 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling.context import Context
-from nurse_scheduling.models import CompiledShiftTypeRequirements, ScheduleSpec
+from nurse_scheduling.models import CompiledExportExtraRow, CompiledShiftTypeRequirements, ScheduleSpec
 
 
 def _base_payload() -> dict:
@@ -128,7 +128,42 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
     assert "export" not in omitted.model_dump(exclude_unset=True)
     assert explicit.model_dump(exclude_unset=True)["export"] == payload["export"]
     assert omitted.compiled_schedule_spec.export == explicit.compiled_schedule_spec.export
-    assert explicit.compiled_schedule_spec.export.extra_rows[0].rule.header == "D Count"
+    first_count = explicit.compiled_schedule_spec.export.rows[2]
+    assert isinstance(first_count, CompiledExportExtraRow)
+    assert first_count.rule.header == "D Count"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"rows": []},
+        {"rows": [{"type": "defaults"}, {"type": "people"}]},
+        {"rows": [{"type": "people"}, {"type": "legends"}, {"type": "legends"}]},
+        {"rows": [{"type": "defaults"}, {"type": "default counts"}]},
+        {"rows": [{"type": "people"}], "extraRows": []},
+    ],
+)
+def test_export_rejects_ambiguous_row_layouts(layout):
+    with pytest.raises(ValidationError, match="rows"):
+        ScheduleSpec.model_validate({**_base_payload(), "export": layout})
+
+
+def test_export_expands_default_rows_in_place():
+    payload = _base_payload()
+    count = {"type": "count", "header": "Custom", "countPeople": ["ALL"], "countDisplayValues": ["D"]}
+    rows = [count, {"type": "defaults"}]
+    result = ScheduleSpec.model_validate({**payload, "export": {"rows": rows}})
+    assert result.model_dump(exclude_unset=True)["export"] == {"rows": rows}
+    assert [
+        row.rule.header if isinstance(row, CompiledExportExtraRow) else row.type
+        for row in result.compiled_schedule_spec.export.rows
+    ] == [
+        "Custom",
+        "people",
+        "optimization results",
+        "D Count",
+        "legends",
+    ]
 
 
 @pytest.mark.parametrize("section", ["formatting", "extraColumns", "extraRows"])

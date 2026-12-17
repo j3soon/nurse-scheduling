@@ -148,6 +148,8 @@ export function anonymizeScheduleSpecStateWithMapping(
               ...rule,
               people: anonymizeIds(rule.people)
             })),
+            ...(exportConfig.rows && { rows: exportConfig.rows.map(rule => rule.type === 'count'
+              ? { ...rule, countPeople: anonymizeIds(rule.countPeople) } : rule) }),
             extraRows: exportConfig.extraRows?.map(rule => rule.type === 'defaults' ? rule : ({
               ...rule,
               countPeople: anonymizeIds(rule.countPeople)

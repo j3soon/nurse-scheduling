@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColumn, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
+import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColumn, type ExportRow, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
@@ -336,6 +336,14 @@ export const applyExportLayoutForIdDeletion = (
       const people = filterIds(rule.people);
       return people.length > 0 ? { ...rule, people } : undefined;
     }) : columns;
+  const deleteRowTargets = <T extends ExportRow>(rows?: T[]) => rows?.flatMap<T>(row => {
+    if (row.type !== 'count') return [row];
+    const countPeople = dataType === DataType.PEOPLE ? filterIds(row.countPeople) : row.countPeople;
+    const countShiftTypes = dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined
+      ? filterIds(row.countShiftTypes) : row.countShiftTypes;
+    if (countPeople.length === 0 || countShiftTypes?.length === 0) return [];
+    return [{ ...row, countPeople, ...(countShiftTypes && { countShiftTypes }) }];
+  });
   const updatedState = {
     ...state,
     export: {
@@ -368,18 +376,8 @@ export const applyExportLayoutForIdDeletion = (
           return true;
         }),
       extraColumns: state.export.extraColumns?.flatMap<ExportDefaults | ExportExtraColumn>(rule => rule.type === 'count' ? deleteCountTargets(rule) ?? [] : [rule]),
-      extraRows: state.export.extraRows
-        ?.map(rule => {
-          if (rule.type === 'defaults') return rule;
-          if (dataType === DataType.PEOPLE) {
-            return { ...rule, countPeople: filterIds(rule.countPeople) };
-          }
-          if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
-            return { ...rule, countShiftTypes: filterIds(rule.countShiftTypes) };
-          }
-          return rule;
-        })
-        .filter(rule => rule.type === 'defaults' || (rule.countPeople.length > 0 && rule.countShiftTypes?.length !== 0))
+      ...(state.export.rows && { rows: deleteRowTargets(state.export.rows) }),
+      extraRows: deleteRowTargets(state.export.extraRows)
     }
   };
   return usesOnlyExportDefaults(updatedState.export) ? { ...updatedState, export: undefined } : updatedState;
@@ -409,6 +407,14 @@ export const applyExportLayoutForIdChange = (
     }
     return rule;
   };
+  const renameRowTargets = <T extends ExportRow>(row: T): T => {
+    if (row.type !== 'count') return row;
+    if (dataType === DataType.PEOPLE) return { ...row, countPeople: renameIds(row.countPeople) };
+    if (dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined) {
+      return { ...row, countShiftTypes: renameIds(row.countShiftTypes) };
+    }
+    return row;
+  };
   const columns = dataType === DataType.PEOPLE
     ? mapPeopleDisplayRules(state.export.columns, rule => ({ ...rule, people: renameIds(rule.people) }))
     : state.export.columns?.map(rule => rule.type === 'count' ? renameCountTargets(rule) : rule);
@@ -436,16 +442,8 @@ export const applyExportLayoutForIdChange = (
         return rule;
       }),
       extraColumns: state.export.extraColumns?.map(rule => rule.type === 'count' ? renameCountTargets(rule) : rule),
-      extraRows: state.export.extraRows?.map(rule => {
-        if (rule.type === 'defaults') return rule;
-        if (dataType === DataType.PEOPLE) {
-          return { ...rule, countPeople: renameIds(rule.countPeople) };
-        }
-        if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
-          return { ...rule, countShiftTypes: renameIds(rule.countShiftTypes) };
-        }
-        return rule;
-      })
+      ...(state.export.rows && { rows: state.export.rows.map(renameRowTargets) }),
+      extraRows: state.export.extraRows?.map(renameRowTargets)
     }
   };
 };

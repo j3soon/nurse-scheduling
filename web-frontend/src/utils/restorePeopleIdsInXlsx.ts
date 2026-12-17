@@ -99,7 +99,7 @@ function restorePersonColumns(
   namespace: string | null,
   sharedStrings: HTMLCollectionOf<Element> | Element[],
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
-  endRow: number,
+  peopleCount: number,
   isSnapshot: boolean,
   // 1-based columns that hold person IDs.
   personIdColumns: ReadonlySet<number>
@@ -107,8 +107,12 @@ function restorePersonColumns(
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
   const firstCell = sheetData.firstElementChild?.firstElementChild;
-  const firstPersonRow = isSnapshot && firstCell?.getAttribute('r') === 'A1'
-    && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3;
+  // The pane freezes every row through the roster headers, even when other blocks precede them.
+  const frozenRows = Number(worksheet.getElementsByTagNameNS(namespace, 'pane')[0]?.getAttribute('ySplit') ?? 2);
+  const firstPersonRow = isSnapshot
+    ? firstCell?.getAttribute('r') === 'A1' && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3
+    : frozenRows + 1;
+  const endRow = isSnapshot ? Infinity : firstPersonRow + peopleCount;
   const restoredNameWidths = new Map<number, number>();
   for (const row of sheetData.children) {
     const rowNumber = Number(row.getAttribute('r'));
@@ -208,10 +212,9 @@ export async function restorePeopleIdsInXlsx(
     }
     const worksheet = await readXmlPart(zip, sheetPath);
     const isSnapshot = sheet === snapshot;
-    const endRow = isSnapshot ? Infinity : 3 + peopleCount;
     // The Original Assignments worksheet keeps the person IDs in column A.
     const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
-    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, endRow, isSnapshot, columns)) {
+    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, columns)) {
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
       restored = true;
     }

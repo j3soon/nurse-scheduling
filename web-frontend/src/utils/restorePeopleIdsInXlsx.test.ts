@@ -83,6 +83,18 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputWorkbook.getWorksheet('Version')!.getCell('A1').value).toBe('v0.2.0-1462-g90212328');
   });
 
+  it('restores the People block below a count without changing the count label', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Schedule', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }] });
+    for (const cell of ['A1', 'A5', 'A6']) worksheet.getCell(cell).value = 'P1';
+    const bytes = Uint8Array.from(await workbook.xlsx.writeBuffer() as unknown as ArrayLike<number>);
+    const restored = await restorePeopleIdsInXlsx(new Blob([bytes.buffer]), new Map([['P1', 'Alice']]), 1, [0]);
+    const output = new ExcelJS.Workbook();
+    await output.xlsx.load(await restored.arrayBuffer() as unknown as Parameters<typeof output.xlsx.load>[0]);
+    const sheet = output.getWorksheet('Schedule')!;
+    expect(['A1', 'A5', 'A6'].map(cell => sheet.getCell(cell).value)).toEqual(['P1', 'Alice', 'P1']);
+  });
+
   it('restores people IDs in every listed person ID column of the schedule worksheet', async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Schedule');

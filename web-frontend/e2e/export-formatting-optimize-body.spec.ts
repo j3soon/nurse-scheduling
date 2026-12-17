@@ -37,10 +37,11 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.goto('/save-and-load');
   await expect(page.locator('pre')).not.toContainText('export:');
   await page.goto('/export-layout');
-  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
   const columns = page.locator('div.bg-white').filter({
     has: page.getByRole('heading', { name: 'Columns', exact: true }),
   });
+  await columns.getByRole('button', { name: 'Expand', exact: true }).click();
   const defaultCounts = columns.getByRole('heading', { name: 'Default Counts', exact: true });
   const defaultCountsCard = columns.locator('[draggable="true"]').filter({
     has: page.getByRole('heading', { name: 'Default Counts', exact: true }),
@@ -56,6 +57,20 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.getByRole('combobox', { name: 'Weekday labels' }).selectOption('zh-TW');
   await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(dates).toContainText('繁體中文');
+  const rows = page.getByRole('heading', { name: 'Rows', exact: true })
+    .locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
+  await rows.getByRole('button', { name: 'Expand', exact: true }).click();
+  const rowCards = rows.locator('[draggable="true"]');
+  const rowCounts = rowCards.filter({ has: page.getByRole('heading', { name: 'Default Counts', exact: true }) });
+  const people = rowCards.filter({ has: page.getByText('People', { exact: true }) });
+  await people.scrollIntoViewIfNeeded();
+  await rowCounts.scrollIntoViewIfNeeded();
+  await rowCounts.dragTo(people, { sourcePosition: { x: 26, y: 12 }, targetPosition: { x: 30, y: 4 } });
+  await expect(rowCards.first()).toContainText('Default Counts');
+  const orderedRows = [
+    { type: 'default counts' }, { type: 'people' }, { type: 'optimization results' }, { type: 'legends' },
+  ];
+
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
   await page.getByRole('checkbox', { name: 'P1', exact: true }).check();
@@ -99,7 +114,7 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
       { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
       { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'default counts' },
     ],
-    extraRows: [{ type: 'defaults' }],
+    rows: orderedRows,
   });
 
   let submittedBody = '';
@@ -109,7 +124,8 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toHaveCount(0);
   await page.getByRole('button', { name: 'Optimize and Download' }).click();
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toBeVisible();
-  expect(submittedBody.match(/type: defaults/g)).toHaveLength(2);
+  expect(submittedBody.match(/type: defaults/g)).toHaveLength(1);
+  expect(submittedBody).toMatch(/rows:[\s\S]*type: default counts[\s\S]*type: people[\s\S]*type: optimization results/);
   expect(submittedBody).toContain('type: default counts');
   expect(submittedBody).toContain('weekdayLabels: zh-TW');
   expect(submittedBody).toMatch(/backgroundColor:[^\n]*00ff00[\s\S]*type: defaults/);
@@ -130,6 +146,8 @@ test('compact History warns about digit-prefixed display values without blocking
     preferences: [{ type: 'at most one shift per day' }],
   });
   await page.goto('/export-layout');
+  const columns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=../..');
+  await columns.getByRole('button', { name: 'Expand', exact: true }).click();
   const history = page.locator('[draggable="true"]').filter({ has: page.getByText('History', { exact: true }) });
   await history.getByRole('button', { name: 'Edit', exact: true }).click();
   const format = page.getByRole('combobox', { name: 'Display format' });

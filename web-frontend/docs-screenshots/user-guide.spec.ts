@@ -359,9 +359,10 @@ test.describe('page guides', () => {
       await page.goto(route);
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
       if (route === '/export-layout') {
-        // Columns show their generated entries. Every other section shows one Defaults entry.
-        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
+        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
         await expect(page.getByRole('combobox', { name: 'Template' })).toHaveValue('nurse-ward-compact');
+        const columns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=../..');
+        await columns.getByRole('button', { name: 'Expand', exact: true }).click();
       }
       if (route === '/optimize-and-export') {
         await expect(page.getByRole('button', { name: 'Optimize and Download', exact: true })).toBeEnabled();
@@ -371,6 +372,9 @@ test.describe('page guides', () => {
       // The AI page follows the end of the conversation. Show every page from its top.
       await page.evaluate(() => window.scrollTo(0, 0));
       await capture(page, path.join(IMAGES, file));
+      if (route === '/export-layout') {
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      }
     }
   });
 });

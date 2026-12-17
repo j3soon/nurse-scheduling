@@ -1177,6 +1177,74 @@ export:
 """
 
 
+@pytest.mark.parametrize("person_id_column", [True, False])
+def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
+    payload = _display_count_spec()
+    config = payload["export"]
+    config.pop("extraRows")
+    config["leadingColumns"] = [
+        {"type": "person id"} if person_id_column else {"type": "people display", "header": "Team", "peopleDisplay": []}
+    ]
+    count = {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countPeople": ["ALL"]}
+    config["rows"] = [
+        count,
+        {"type": "people"},
+        {"type": "legends"},
+        {"type": "default counts"},
+        {"type": "optimization results"},
+    ]
+    payload["preferences"].append(
+        {"type": "shift request", "person": "P1", "date": "02", "shiftType": "N", "weight": 5}
+    )
+    solution = {(d, shift, p): int(shift == 0) for d in range(3) for shift in range(4) for p in range(3)}
+    result = schedule(yaml.safe_dump(payload).encode(), forced_solution=solution, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    sheet = workbook.active
+    assert sheet["A1"].value == "Days"
+    assert sheet["B1"].value.text == '=SUMPRODUCT(--ISTEXT(B5:B7),--IFERROR(EXACT(B5:B7,"D"),FALSE))'
+    assert sheet["B3"].value == 1
+    assert sheet["B4"].value == "Wed"
+    assert sheet["C5"].value == "D"
+    assert sheet.freeze_panes in {"A5", "B5"}
+    assert sheet.print_title_rows == "$3:$4"
+    assert sheet["A9"].value == "Shift request"
+    labels = [cell.value for cell in sheet["A"]]
+    assert labels.index("Unmet shift request") < labels.index("D Count") < labels.index("Score")
+    assert labels[-2:] == ["Score", "Status"]
+    review = workbook["Request Review"]
+    assert review["A2"].hyperlink.target == "#'Sheet1'!C5"
+    assert review["B2"].value == ("='Sheet1'!A5&" + '""' if person_id_column else "='Original Assignments'!A2&" + '""')
+    assert review["H2"].value == "='Sheet1'!C5&" + '""'
+    assert any("C5" in entry.sqref for entry in sheet.conditional_formatting)
+    cached = load_workbook(output, data_only=True)
+    assert cached.active["B1"].value == 3
+    assert cached["Request Review"]["B2"].value == "P1"
+    assert cached["Request Review"]["I2"].value == "Unmet"
+
+
+def test_rows_keep_the_label_when_dates_start_in_column_a():
+    payload = _display_count_spec()
+    config = payload["export"]
+    config.pop("leadingColumns")
+    config.pop("extraColumns")
+    config.pop("extraRows")
+    config["columns"] = [{"type": "dates"}]
+    config["rows"] = [
+        {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countPeople": ["ALL"]},
+        {"type": "people"},
+    ]
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    sheet = load_workbook(output).active
+    assert sheet["A1"].data_type == "f"
+    assert sheet["D1"].value == "Days"
+    assert sheet.freeze_panes == "A5"
+    assert sheet.print_area.endswith("!$A$1:$D$7")
+
+
 def test_background_none_clears_the_fill_and_keeps_the_font_color():
     pretty = schedule(NO_FILL_SPEC.encode(), forced_solution={(0, 0, 0): 1, (1, 0, 0): 1}, prettify=True)
     output = BytesIO()
@@ -2570,19 +2638,19 @@ def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
     ctx = SimpleNamespace(compiled_schedule_spec=SimpleNamespace(export=SimpleNamespace(formatting=[compiled_rule])))
 
     # n_rows=0 forces set_style to hit out-of-bounds guard and skip writes.
-    style_map, conditional_styles, legend = exporter._build_custom_export_style_info(
+    style_map, conditional_styles = exporter._build_custom_export_style_info(
         ctx,
         n_rows=0,
         n_cols=1,
-        n_leading_rows=2,
+        layout=exporter.ScheduleSheetLayout(1, 1, 2),
         first_date_col=1,
         person_id_cols=(0,),
         history_cols=(),
         shift_display={},
+        request_matches={},
     )
     assert style_map == {}
     assert conditional_styles == []
-    assert legend == []
 
 
 def test_dataframe_generation_supports_multiple_assigned_shift_types():

@@ -713,7 +713,6 @@ export function useScheduleSpecInternal() {
 
   const updateExportFormatting = (formatting: ExportConfig['formatting']) => updateExportSection('formatting', formatting);
   const updateExportExtraColumns = (extraColumns: ExportConfig['extraColumns']) => updateExportSection('extraColumns', extraColumns);
-  const updateExportExtraRows = (extraRows: ExportConfig['extraRows']) => updateExportSection('extraRows', extraRows);
 
   const duplicateExportFormatting = (index: number) => {
     const entries = effectiveExportData.formatting ?? [];
@@ -727,13 +726,6 @@ export function useScheduleSpecInternal() {
     if (entries[index]?.type === 'defaults') return;
     const updated = duplicateEntryWithCopiedDescription(entries, index, 'export extra column');
     if (updated) updateExportExtraColumns(updated);
-  };
-
-  const duplicateExportExtraRow = (index: number) => {
-    const entries = effectiveExportData.extraRows ?? [];
-    if (entries[index]?.type === 'defaults') return;
-    const updated = duplicateEntryWithCopiedDescription(entries, index, 'export extra row');
-    if (updated) updateExportExtraRows(updated);
   };
 
   const duplicateExportShiftDisplayRule = (index: number) => {
@@ -1066,9 +1058,27 @@ export function useScheduleSpecInternal() {
       }
       rule.countDates = normalizeRequiredReferenceIdsForImport(rule.countDates, `${path}.countDates`, true) as string[];
     });
-    newState.export?.extraRows?.forEach((rule, ruleIndex) => {
-      if (rule.type === 'defaults') return;
-      const path = `export.extraRows[${ruleIndex}]`;
+    if (newState.export?.rows !== undefined) {
+      const { rows, extraRows } = newState.export;
+      if (!Array.isArray(rows) || extraRows !== undefined) {
+        throw new Error(t("Use a Rows list without Extra Rows."));
+      }
+      const types = rows.map(row => row?.type);
+      const countType = (type: string) => types.filter(value => value === type).length;
+      if (countType('people') + countType('defaults') !== 1
+        || ['optimization results', 'default counts', 'legends'].some(type => countType(type) + countType('defaults') > 1)) {
+        throw new Error(t("Rows needs one People block and at most one of each other block."));
+      }
+      if (rows.some(row => row?.type !== 'count'
+        && (!row || !['defaults', 'people', 'optimization results', 'default counts', 'legends'].includes(row.type)
+          || Object.keys(row).length !== 1))) {
+        throw new Error(t("Invalid Rows entry."));
+      }
+    }
+    const rowKey = newState.export?.rows === undefined ? 'extraRows' : 'rows';
+    newState.export?.[rowKey]?.forEach((rule, ruleIndex) => {
+      if (rule.type !== 'count') return;
+      const path = `export.${rowKey}[${ruleIndex}]`;
       normalizeCountTarget(rule, path);
       rule.countPeople = normalizeRequiredReferenceIdsForImport(rule.countPeople, `${path}.countPeople`) as string[];
     });
@@ -1129,11 +1139,9 @@ export function useScheduleSpecInternal() {
     duplicatePreferenceByType,
     updateExportFormatting,
     updateExportExtraColumns,
-    updateExportExtraRows,
     updateExportConfig,
     duplicateExportFormatting,
     duplicateExportExtraColumn,
-    duplicateExportExtraRow,
     duplicateExportShiftDisplayRule,
     duplicateExportLeadingColumn,
 

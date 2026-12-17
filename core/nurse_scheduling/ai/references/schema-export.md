@@ -32,12 +32,13 @@ Fields:
 - legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
 - optional `formatting`: list, default []
 - optional `extraColumns`: list, default []
-- optional `extraRows`: list, default []
+- optional `rows`: ordered workbook rows. Include exactly one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
+- legacy `extraRows`: count rows after Score and Status.
 
 Rules:
 - Omit `export` to use the current defaults in all sections.
 - `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value and days off instead of weekend columns, add right borders to Friday and Sunday columns, and fill only the `FREEDAY` date headers.
-- Omit a list to use its defaults. Use `[]` to disable a section other than `columns`, which always needs a Dates block.
+- Omit a list to use its defaults. Use `[]` to disable a section other than `columns` and `rows`, which need a Dates and People block respectively.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
 
 Related paths:
@@ -49,7 +50,7 @@ Related paths:
 - export.defaults
 - export.formatting
 - export.extraColumns
-- export.extraRows
+- export.rows
 
 ---
 
@@ -80,7 +81,7 @@ export:
       displayValue: "O"
   formatting: [{type: defaults}]
   extraColumns: [{type: defaults}]
-  extraRows: [{type: defaults}]
+  rows: [{type: defaults}]
 ```
 
 ---
@@ -154,7 +155,7 @@ export:
     - type: history
   formatting: [{type: defaults}]
   extraColumns: [{type: defaults}]
-  extraRows: [{type: defaults}]
+  rows: [{type: defaults}]
 ```
 
 ---
@@ -219,7 +220,10 @@ export:
       backgroundColor: "#ede9fe"
   extraColumns:
     - type: defaults
-  extraRows: []
+  rows:
+    - {type: people}
+    - {type: optimization results}
+    - {type: legends}
 ```
 
 ---
@@ -520,16 +524,27 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export
-- export.extraRows
+- export.rows
 
 ---
 
-Path: export.extraRows
+Path: export.rows
 
-Add per-date rows that count selected shifts over selected people.
+Order the row blocks in a prettified workbook. `{type: defaults}` expands to
+`people`, `optimization results`, `default counts` and `legends`, in that order.
 
-Fields:
-- required `type`: count
+Entries:
+- `type: people`: the date and weekday headers followed by all assignment rows.
+- `type: optimization results`: Score and Status together.
+- `type: default counts`: template-generated count rows expanded at this position.
+- `type: legends`: legends for the styles used in the workbook.
+- `type: count`: a per-date count across selected people.
+
+Use each block at most once, including blocks supplied by Defaults. Move a
+count before People to show it above the headers. Omit any optional block to
+hide it from the main worksheet.
+
+Count fields:
 - required `header`: string
 - optional `countShiftTypes`: legacy flat list of shift-type or group IDs
 - optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
@@ -544,11 +559,15 @@ Rules:
 Minimal frontend-compatible YAML:
 
 export:
-  extraRows:
+  rows:
     - type: count
       header: Night staffing
       countDisplayValues: [N]
       countPeople: [ALL]
+    - {type: people}
+    - {type: default counts}
+    - {type: optimization results}
+    - {type: legends}
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
 
