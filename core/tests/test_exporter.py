@@ -2377,7 +2377,8 @@ export: {{template: {template}}}
                 assert f'bgcolor="{fill}"' in cell
 
 
-def test_nurse_ward_template_marks_unmet_requests_with_a_red_border_and_the_requested_fill():
+@pytest.mark.parametrize("primary_shift", [False, True])
+def test_nurse_ward_template_marks_unmet_requests_with_a_red_border_and_the_requested_fill(primary_shift):
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -2395,6 +2396,8 @@ preferences:
   - {type: shift request, person: P1, date: "02", shiftType: "OFF", weight: 5}
 export: {template: nurse-ward-compact}
 """
+    if primary_shift:
+        yaml_content = yaml_content.replace(b"weight: 5}", b"weight: 5, labels: [primary shift]}")
     df, _, _, _, info = schedule(yaml_content, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(df, output, info)
@@ -2409,7 +2412,7 @@ export: {template: nurse-ward-compact}
             rule.dxf.fill.patternType,
             rule.dxf.fill.fgColor.rgb,
             rule.dxf.fill.bgColor.rgb,
-            rule.dxf.font,
+            rule.dxf.font and rule.dxf.font.color,
         )
         for entry in sheet.conditional_formatting
         for rule in entry.rules
@@ -2421,6 +2424,9 @@ export: {template: nurse-ward-compact}
         "B3": (['NOT(EXACT(B3,"D"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFFEF7AF", None),
         "C3": (['NOT(EXACT(C3,"O"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFF8F8F8", None),
     }
+    if primary_shift:
+        assert _conditional_underlines(sheet)
+
     # Each key sample looks like its cells: bold, the red border, and the dotted fill of the requested shift.
     key = {
         cell.value: (
@@ -2430,13 +2436,16 @@ export: {template: nurse-ward-compact}
             cell.fill.bgColor.rgb,
         )
         for (cell,) in sheet.iter_rows(min_row=6, max_col=1)
-        if str(cell.value).startswith("Unmet")
+        if str(cell.value).startswith("Unmet") and cell.value != "Unmet primary shift"
     }
     assert key == {
         "Unmet personal request": (True, "FFDC2626", None, "00000000"),
         "Unmet request for D": (True, "FFDC2626", "lightGray", "FFFEF7AF"),
         "Unmet request for O": (True, "FFDC2626", "lightGray", "FFF8F8F8"),
     }
+    assert [cell.value for cell in sheet["A"] if cell.font.u == "single"] == (
+        ["Unmet primary shift"] if primary_shift else []
+    )
 
 
 def _shown_conditional_style(sheet, cell):

@@ -126,7 +126,8 @@ remove one. Count coefficients are optional and default to `1`.
 The default layout makes each personal request bold. The standard template
 turns an unmet personal request red. The nurse ward compact template marks it
 as [Templates](#templates) describes. It also underlines a cell where a request
-labeled `primary shift` is unmet.
+labeled `primary shift` is unmet. In the default legend, only **Unmet primary
+shift** is underlined.
 A personal request names one person and one date. To change the markings, add a
 **Style** rule with type **cell** and set **Match** to **Shift requests**.
 **Shift Types** selects the requested shift types. **Status** limits the rule

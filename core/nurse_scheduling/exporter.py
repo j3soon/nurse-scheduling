@@ -196,14 +196,13 @@ def _combined_legend_style(rules) -> dict[str, Any]:
     style: dict[str, Any] = dict.fromkeys(
         ("backgroundColor", "patternColor", "fontColor", "borderColor", "bottomBorderColor", "rightBorderColor")
     )
-    style.update(bold=False, underline=False)
+    style["bold"] = False
     for rule in rules:
         if rule.backgroundColor or rule.patternColor:
             style.update(backgroundColor=rule.backgroundColor, patternColor=rule.patternColor)
         for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
             style[name] = getattr(rule, name) or style[name]
         style["bold"] = style["bold"] or bool(rule.bold)
-        style["underline"] = style["underline"] or bool(rule.underline)
     return style
 
 
@@ -711,7 +710,14 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                     for other, other_status, other_cells in request_rules
                     if other_status in (None, status) and cells <= other_cells
                 ]
-                legend.append({"label": _request_legend_label(rule), **_combined_legend_style(styles)})
+                legend.append(
+                    {
+                        "label": _request_legend_label(rule),
+                        **_combined_legend_style(styles),
+                        # An underline in the legend identifies the rule that adds it.
+                        "underline": bool(rule.underline),
+                    }
+                )
 
     header_row = people_row = 0
     result_row = legend_row = None
