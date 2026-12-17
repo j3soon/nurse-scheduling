@@ -33,6 +33,8 @@ const convert = Converter({ from: 'cn', to: 'twp' });
 const chunks = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 process.stdout.write(JSON.stringify(chunks.map(convert)));
 """
+# Guards against a hung converter. The first Node start on a Windows CI runner can exceed 10 s.
+OPENCC_TIMEOUT_SECONDS = 120
 MARKDOWN = MarkdownIt("gfm-like2", {"html": False, "alerts": False})
 
 
@@ -77,7 +79,7 @@ def displayed_text(markdown: str) -> str:
         encoding="utf-8",
         capture_output=True,
         check=True,
-        timeout=10,
+        timeout=OPENCC_TIMEOUT_SECONDS,
     )
     converted = iter(json.loads(result.stdout))
     return "".join(next(converted) if convert else value for value, convert in chunks)
