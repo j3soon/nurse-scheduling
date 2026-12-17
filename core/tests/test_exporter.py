@@ -145,6 +145,15 @@ def test_display_value_counts_write_formulas_for_only_the_selected_roster_cells(
     assert list(plain.dataframe.iloc[2]) == ["P1", "D", "D+", ""]
 
 
+def _soffice_env() -> dict[str, str]:
+    """Return the environment for soffice without LD_LIBRARY_PATH.
+
+    The CUDA dev image lists /usr/lib/x86_64-linux-gnu in LD_LIBRARY_PATH. soffice then loads
+    the system copies of its UNO libraries first and cannot find libreglo.so.
+    """
+    return {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
+
+
 def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
     soffice = shutil.which("soffice")
     if not soffice:
@@ -178,6 +187,7 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
         capture_output=True,
         text=True,
         timeout=30,
+        env=_soffice_env(),
     )
     assert conversion.returncode == 0, conversion.stderr
 
@@ -282,6 +292,7 @@ def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path):
         capture_output=True,
         text=True,
         timeout=30,
+        env=_soffice_env(),
     )
     assert conversion.returncode == 0, conversion.stderr
 
@@ -2666,6 +2677,7 @@ def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):
         encoding="utf-8",
         errors="replace",
         timeout=45,
+        env=_soffice_env(),
     )
     pdf = month_workbook.with_suffix(".pdf")
     assert rendered.returncode == 0 and pdf.is_file(), rendered.stderr
