@@ -182,9 +182,10 @@ directly after Header. The other rows go to the end.
 
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) places them below.
-**Legends** explains any shift request markings in the workbook. You can move either block or
-delete it from the main worksheet. The Original Assignments worksheet retains
-the score and status.
+**Legends** explains any shift request markings in the workbook. Each sample
+looks like the cells it explains, including the styles of broader request
+rules. You can move either block or delete it from the main worksheet. The
+Original Assignments worksheet retains the score and status.
 
 ### Counts that update when you edit the workbook
 

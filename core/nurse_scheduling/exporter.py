@@ -191,6 +191,22 @@ def _request_legend_label(rule) -> str:
     return {"met": "Met shift request", "unmet": "Unmet shift request"}.get(status, "Shift request")
 
 
+def _combined_legend_style(rules) -> dict[str, Any]:
+    """Combine rule styles in order. A later fill, font color, or border replaces only that property."""
+    style: dict[str, Any] = dict.fromkeys(
+        ("backgroundColor", "patternColor", "fontColor", "borderColor", "bottomBorderColor", "rightBorderColor")
+    )
+    style.update(bold=False, underline=False)
+    for rule in rules:
+        if rule.backgroundColor or rule.patternColor:
+            style.update(backgroundColor=rule.backgroundColor, patternColor=rule.patternColor)
+        for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
+            style[name] = getattr(rule, name) or style[name]
+        style["bold"] = style["bold"] or bool(rule.bold)
+        style["underline"] = style["underline"] or bool(rule.underline)
+    return style
+
+
 def _cell_rectangles(cells: set[tuple[int, int]]) -> tuple[tuple[int, int, int, int], ...]:
     """Cover cells with rectangles by merging equal column runs on consecutive rows."""
     columns_by_row: dict[int, list[int]] = {}
@@ -661,26 +677,21 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     }
     legend = []
     if any(isinstance(entry, models.ExportRowBlock) and entry.type == "legends" for entry in row_rules):
+        request_rules = []
         for index, matches in request_matches.items():
-            if matches:
-                rule = export.formatting[index].rule
-                legend.append(
-                    {
-                        "label": _request_legend_label(rule),
-                        **rule.model_dump(
-                            include={
-                                "backgroundColor",
-                                "fontColor",
-                                "bold",
-                                "underline",
-                                "borderColor",
-                                "patternColor",
-                                "bottomBorderColor",
-                                "rightBorderColor",
-                            }
-                        ),
-                    }
-                )
+            rule = export.formatting[index].rule
+            assert isinstance(rule, models.ExportCellFormattingRule) and rule.when is not None
+            request_rules.append((rule, rule.when.shiftRequest.status, {(d, p) for d, p, *_ in matches}))
+        for rule, status, cells in request_rules:
+            if cells:
+                # Show the sample as its cells look: combine every request rule that matches all of them.
+                # A rule for the other status never styles those cells together with this one.
+                styles = [
+                    other
+                    for other, other_status, other_cells in request_rules
+                    if other_status in (None, status) and cells <= other_cells
+                ]
+                legend.append({"label": _request_legend_label(rule), **_combined_legend_style(styles)})
 
     header_row = people_row = 0
     result_row = legend_row = None

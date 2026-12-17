@@ -1668,11 +1668,11 @@ export:
     assert [(sqref, rule.formula, rule.dxf.font.color.rgb) for sqref, rule in rules] == [
         (coordinate, [f'EXACT({coordinate},"D")'], "FFC00000")
     ]
-    # The key below the footer shows each shift request rule in its style.
+    # The key below the footer shows each shift request rule as its cells look. Unmet requests are also bold.
     key = [ws.cell(r, 1) for r in range(ws.max_row - 1, ws.max_row + 1)]
     assert [(cell.value, cell.font.b, cell.font.color and cell.font.color.rgb) for cell in key] == [
         ("Shift request", True, None),
-        ("Unmet shift request", False, "FFC00000"),
+        ("Unmet shift request", True, "FFC00000"),
     ]
     assert ws.print_area == f"'{ws.title}'!$A$1:$D${ws.max_row - 3}"
 
@@ -2352,8 +2352,10 @@ export: {template: nurse-ward-compact}
         "B3": (['NOT(EXACT(B3,"D"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFFEF7AF", None),
         "C3": (['NOT(EXACT(C3,"O"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFF8F8F8", None),
     }
+    # Each key sample looks like its cells: bold, the red border, and the dotted fill of the requested shift.
     key = {
         cell.value: (
+            cell.font.b,
             cell.border.left.color and cell.border.left.color.rgb,
             cell.fill.patternType,
             cell.fill.bgColor.rgb,
@@ -2362,9 +2364,9 @@ export: {template: nurse-ward-compact}
         if str(cell.value).startswith("Unmet")
     }
     assert key == {
-        "Unmet personal request": ("FFDC2626", None, "00000000"),
-        "Unmet request for D": (None, "lightGray", "FFFEF7AF"),
-        "Unmet request for O": (None, "lightGray", "FFF8F8F8"),
+        "Unmet personal request": (True, "FFDC2626", None, "00000000"),
+        "Unmet request for D": (True, "FFDC2626", "lightGray", "FFFEF7AF"),
+        "Unmet request for O": (True, "FFDC2626", "lightGray", "FFF8F8F8"),
     }
 
 
