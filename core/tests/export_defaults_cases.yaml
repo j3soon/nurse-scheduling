@@ -231,10 +231,12 @@
       countDisplayValues: [WORK]
       countPeople: [ALL]
 # The nurse ward template reads ward groups and fills each working display value.
+# roleValues lists the values of the Role column, from which the Senior rows count three.
 - template: nurse-ward-compact
   shiftTypeIds: [D, E, N, A]
   shiftGroupIds: [Day, Evening, Night]
-  peopleGroupIds: [Senior Nurses, Students, Day People, Night People]
+  peopleGroupIds: [Senior Nurses, Admin People, Head Nurses, Students, Day People, Night People]
+  roleValues: [Nurse, Senior, Admin, Head Nurse, Student]
   dateGroups: [FREEDAY, WORKDAY]
   expected:
     shiftDisplay:
@@ -256,6 +258,10 @@
         displayValue: Nurse
       - people: [Senior Nurses]
         displayValue: Senior
+      - people: [Admin People]
+        displayValue: Admin
+      - people: [Head Nurses]
+        displayValue: Head Nurse
       - people: [Students]
         displayValue: Student
     - type: people display
@@ -435,6 +441,39 @@
       countDisplayValues: [A]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
+    - {type: empty}
+    - type: count
+      header: Senior D
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior E
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [E]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior N
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [N]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior A
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [A]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
 # Without any ward group, the nurse ward template adds no Role or Shift column
 # and no shift display letters. The group o makes days off show OFF instead of O.
 - template: nurse-ward-compact

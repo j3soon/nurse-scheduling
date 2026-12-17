@@ -203,11 +203,22 @@ number. Export Layout warns when no shift can display any of the values in a
 count. You can still type a matching label into the workbook to change the
 total. Default request details appear on the **Request Review** worksheet.
 
+A count row can also select a **Match Column**, which is a People Display
+column such as Role. The row then counts only the people whose cell in that
+column shows one of the **Match Values**. When you change a Role cell in the
+workbook, the count follows. The column header must be unique. Renaming the
+column updates the count rows that match it.
+
 ```yaml
 export:
   columns:
     - {type: person id}
     - {type: freeze}
+    - type: people display
+      header: Role
+      peopleDisplay:
+        - {people: [ALL], displayValue: Nurse}
+        - {people: [Senior Nurses], displayValue: Senior}
     - {type: history}
     - {type: dates}
     - {type: empty}
@@ -220,6 +231,11 @@ export:
       header: On duty
       countDisplayValues: [D, E, N]
       countPeople: [ALL]
+    - type: count
+      header: Senior D
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      countColumnValues: {header: Role, values: [Senior]}
     - {type: empty}
     - {type: header}
     - {type: freeze}
@@ -254,7 +270,10 @@ The nurse ward template generates these entries:
   Freeze follows Person ID, so only the IDs stay visible while you scroll.
 - **Default Counts** count only the values that cells show. Columns count
   days off in total and on `WORKDAY` and `FREEDAY` dates, then each working
-  display value. Rows count each working display value.
+  display value. Rows count each working display value. After an empty row,
+  Senior rows such as **Senior D** count the same values for people whose
+  Role shows `Senior`, `Admin`, or `Head Nurse`. Without a Role column, the
+  Senior rows are left out.
 - **Rows** leaves out Optimization Results. The Original Assignments worksheet
   keeps the score and status.
 - **Style** gives each working display value its own light fill, up to six

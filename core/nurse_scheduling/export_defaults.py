@@ -37,6 +37,9 @@ WARD_ROLE_GROUPS = (
     ("Students", "Student"),
 )
 WARD_PRIMARY_SHIFT_GROUPS = (("Day People", "D"), ("Evening People", "E"), ("Night People", "N"))
+WARD_ROLE_HEADER = "Role"
+# Senior count rows count the people whose Role cell shows one of these values.
+WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
 
 # Light fills for working shift display values, in shift type order. FREEDAY
 # headers use green and History uses pale yellow, so the list avoids green.
@@ -77,7 +80,7 @@ def generate_default_leading_columns(template: str, people_group_ids: list[int |
     if roles:
         # Later rules override earlier ones, so everyone else stays a nurse.
         people_display = [{"people": ["ALL"], "displayValue": "Nurse"}, *roles]
-        columns.append({"type": "people display", "header": "Role", "peopleDisplay": people_display})
+        columns.append({"type": "people display", "header": WARD_ROLE_HEADER, "peopleDisplay": people_display})
     primary = [
         {"people": [group], "displayValue": value} for group, value in WARD_PRIMARY_SHIFT_GROUPS if group in groups
     ]
@@ -93,8 +96,12 @@ def generate_export_defaults(
     *,
     display_values_by_id: dict[str, list[str]] | None = None,
     template: str = STANDARD,
+    role_values: Iterable[str] = (),
 ) -> dict:
-    """Build workbook defaults from the current Schedule Spec entities."""
+    """Build workbook defaults from the current Schedule Spec entities.
+
+    `role_values` lists the values that the People Display column with the header Role shows.
+    """
     if display_values_by_id is None:
         off_rule = generate_default_shift_display(template, shift_type_ids, shift_group_ids)[-1]
         display_values_by_id = {"OFF": [off_rule["displayValue"]]}
@@ -239,4 +246,24 @@ def generate_export_defaults(
             row["bottomBorderColor"] = "#000000"
         columns.append(column)
         rows.append(row)
+    senior_roles = [role for role in WARD_SENIOR_ROLES if role in set(role_values)]
+    if template == NURSE_WARD_COMPACT and senior_roles:
+        rows.append({"type": "empty"})
+        rows.extend(
+            {
+                "type": "count",
+                "header": f"Senior {label or 'Blank'}",
+                "description": f"Counts {_join_words(senior_roles)}.",
+                "countDisplayValues": [label],
+                "countPeople": ["ALL"],
+                "countColumnValues": {"header": WARD_ROLE_HEADER, "values": senior_roles},
+            }
+            for label in item_labels
+        )
     return {"formatting": formatting, "extraColumns": columns, "extraRows": rows}
+
+
+def _join_words(words: list[str]) -> str:
+    if len(words) < 3:
+        return " and ".join(words)
+    return f"{', '.join(words[:-1])}, and {words[-1]}"

@@ -183,6 +183,63 @@ def test_export_expands_default_rows_in_place():
     ]
 
 
+def _compiled_row_names(spec: ScheduleSpec) -> list[str]:
+    return [
+        row.rule.header if isinstance(row, CompiledExportExtraRow) else row.type
+        for row in spec.compiled_schedule_spec.export.rows
+    ]
+
+
+def test_compact_default_counts_add_senior_rows_only_with_a_role_column():
+    payload = _base_payload()
+    payload["people"] = {"items": [{"id": "n1"}], "groups": [{"id": "Senior Nurses", "members": ["n1"]}]}
+    payload["export"] = {"template": "nurse-ward-compact"}
+    spec = ScheduleSpec.model_validate(payload)
+    assert _compiled_row_names(spec) == [
+        "header",
+        "freeze",
+        "people",
+        "empty",
+        "D Count",
+        "empty",
+        "Senior D",
+        "empty",
+        "legends",
+    ]
+    senior = spec.compiled_schedule_spec.export.rows[6]
+    assert isinstance(senior, CompiledExportExtraRow)
+    assert senior.rule.countColumnValues.model_dump() == {"header": "Role", "values": ["Senior"]}
+
+    payload["export"]["columns"] = [{"type": "person id"}, {"type": "dates"}, {"type": "default counts"}]
+    assert "Senior D" not in _compiled_row_names(ScheduleSpec.model_validate(payload))
+
+
+_ROLE_COLUMN = {"type": "people display", "header": "Role", "peopleDisplay": [{"people": ["ALL"], "displayValue": "A"}]}
+
+
+@pytest.mark.parametrize(
+    ("columns", "condition", "message"),
+    [
+        ([{"type": "defaults"}], {"header": "Role", "values": ["A"]}, "no People Display column has this header"),
+        ([_ROLE_COLUMN, _ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": ["A"]}, "2 People Display"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": " ", "values": ["A"]}, "Name the People Display column"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": []}, "at least 1 item"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": [" "]}, "nonblank"),
+    ],
+)
+def test_export_rejects_a_count_row_without_one_matched_column(columns, condition, message):
+    row = {
+        "type": "count",
+        "header": "Senior D",
+        "countPeople": ["ALL"],
+        "countDisplayValues": ["D"],
+        "countColumnValues": condition,
+    }
+    payload = {**_base_payload(), "export": {"columns": columns, "rows": [{"type": "defaults"}, row]}}
+    with pytest.raises(ValidationError, match=message):
+        ScheduleSpec.model_validate(payload)
+
+
 @pytest.mark.parametrize("section", ["formatting", "extraColumns", "extraRows"])
 def test_export_rejects_duplicate_defaults_entries(section):
     payload = _base_payload()

@@ -2468,6 +2468,39 @@ describe('useScheduleSpec', () => {
     }).toThrow(expectedError);
   });
 
+  it('imports the column match of a count row and rejects an incomplete one', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const spec = (countColumnValues: unknown) => ({
+      apiVersion: 'alpha',
+      dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, items: [{ id: '01', description: '' }], groups: [] },
+      people: { items: [{ id: 'P1', description: '', history: [] }], groups: [] },
+      shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+      preferences: [{ type: 'at most one shift per day' }],
+      export: {
+        rows: [
+          { type: 'defaults' },
+          { type: 'count', header: 'Senior D', countDisplayValues: ['D'], countPeople: ['ALL'], countColumnValues },
+        ],
+      },
+    });
+    act(() => {
+      result.current.loadFromYaml(spec({ header: 'Role', values: ['Senior', 1, 'Senior'] }));
+    });
+    expect(result.current.exportData?.rows?.[1]).toEqual(expect.objectContaining({
+      countColumnValues: { header: 'Role', values: ['Senior', '1'] },
+    }));
+    for (const invalid of [
+      { header: 'Role', values: [] },
+      { header: ' ', values: ['Senior'] },
+      { header: 'Role', values: ['Senior'], other: 1 },
+      'Role',
+    ]) {
+      expect(() => act(() => {
+        result.current.loadFromYaml(spec(invalid));
+      })).toThrow('export.rows[1].countColumnValues needs a column header and a list of single-line values to match.');
+    }
+  });
+
   it('cascades entity deletion through export layout rules and extra count rows', async () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 

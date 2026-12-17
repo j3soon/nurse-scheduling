@@ -30,6 +30,7 @@ const WARD_ROLE_GROUPS: [string, string][] = [
   ['Senior Nurses', 'Senior'], ['Admin People', 'Admin'], ['Head Nurses', 'Head Nurse'], ['Students', 'Student'],
 ];
 const WARD_PRIMARY_SHIFT_GROUPS: [string, string][] = [['Day People', 'D'], ['Evening People', 'E'], ['Night People', 'N']];
+export const WARD_ROLE_HEADER = 'Role';
 
 /** Show days off as O, or as OFF when a shift type or group ID already reads as O. */
 export function defaultOffDisplayValue(shiftIds: string[]): string {
@@ -59,7 +60,9 @@ export function generateDefaultLeadingColumns(template: ExportTemplate | undefin
   const roles = rules(WARD_ROLE_GROUPS);
   if (roles.length) {
     // Later rules override earlier ones, so everyone else stays a nurse.
-    columns.push({ type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, ...roles] });
+    columns.push({
+      type: 'people display', header: WARD_ROLE_HEADER, peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, ...roles],
+    });
   }
   const primary = rules(WARD_PRIMARY_SHIFT_GROUPS);
   if (primary.length) columns.push({ type: 'people display', header: 'Shift', peopleDisplay: primary });

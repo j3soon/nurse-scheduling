@@ -543,7 +543,8 @@ Path: export.rows
 
 Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
 expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
-`empty` and `legends`. Nurse ward (compact) leaves out `optimization results`.
+`empty` and `legends`. Nurse ward (compact) leaves out `optimization results`. Its `default counts`
+end with an `empty` entry and Senior rows when the `Role` column shows `Senior`, `Admin` or `Head Nurse`.
 
 Entries:
 - `type: header`: the date and weekday header rows.
@@ -568,6 +569,7 @@ Fields:
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
 - optional `mode`: legacy field accepted from older Schedule Specs
 - required `countPeople`: flat list of person or group IDs. Use ALL to count every person
+- optional `countColumnValues`: count only the selected people whose People Display cell shows a listed value. See export.rows.countColumnValues
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string
 
 Rules:
@@ -593,3 +595,18 @@ This example is validated and authoritative for this shape. Do not search schedu
 Related paths:
 - export
 - export.extraColumns
+- export.rows.countColumnValues
+
+---
+
+Path: export.rows.countColumnValues
+
+Count only the people whose cell in one People Display column shows one of the values. Editing that cell in the
+workbook updates the count.
+
+Fields:
+- required `header`: the header of exactly one People Display column
+- required `values`: flat list of nonblank, single-line strings. A cell matches when it shows any of them. The match is case-sensitive.
+
+Rules:
+- `countPeople` still selects the people first. Give the People Display columns distinct headers. Renaming the column on the Export Layout page also renames this header.

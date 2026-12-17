@@ -30,6 +30,7 @@ interface DefaultsCase {
   shiftTypeIds: string[];
   shiftGroupIds: string[];
   peopleGroupIds?: string[];
+  roleValues?: string[];
   dateGroups: string[];
   expected: Record<string, unknown>;
 }
@@ -40,10 +41,11 @@ const cases = yaml.load(readFileSync(resolve('../core/tests/export_defaults_case
 describe('generateExportDefaults', () => {
   it.each(cases)('matches the backend defaults for shift types $shiftTypeIds', (testCase) => {
     const { shiftDisplay, leadingColumns, ...expected } = testCase.expected;
-    const { template, shiftTypeIds, shiftGroupIds } = testCase;
+    const { template, shiftTypeIds, shiftGroupIds, roleValues } = testCase;
     if (shiftDisplay) expect(generateDefaultShiftDisplay(template, shiftTypeIds, shiftGroupIds)).toEqual(shiftDisplay);
     if (leadingColumns) expect(generateDefaultLeadingColumns(template, testCase.peopleGroupIds ?? [])).toEqual(leadingColumns);
-    expect(generateExportDefaults(shiftTypeIds, shiftGroupIds, new Set(testCase.dateGroups), { template })).toEqual(expected);
+    expect(generateExportDefaults(shiftTypeIds, shiftGroupIds, new Set(testCase.dateGroups), { template, roleValues }))
+      .toEqual(expected);
   });
 
   it('fills each working display value of the nurse ward template until the palette ends', () => {

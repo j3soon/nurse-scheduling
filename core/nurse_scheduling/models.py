@@ -44,6 +44,7 @@ from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF,
 from .export_defaults import (
     NURSE_WARD_COMPACT,
     STANDARD,
+    WARD_ROLE_HEADER,
     generate_default_leading_columns,
     generate_default_shift_display,
     generate_export_defaults,
@@ -334,9 +335,33 @@ class ExportExtraColumn(BaseExportCount):
         return self
 
 
+class ExportCountColumnValues(BaseModel):
+    """Count only the people whose cell in a People Display column shows one of these values."""
+
+    model_config = ConfigDict(extra="forbid")
+    header: Annotated[str, AfterValidator(_validate_workbook_id)]
+    values: Annotated[list[Annotated[str, AfterValidator(_validate_workbook_id)]], Field(min_length=1)]
+
+    @field_validator("header")
+    @classmethod
+    def validate_header(cls, header: str) -> str:
+        if not header.strip():
+            raise ValueError("Name the People Display column that the count matches.")
+        return header
+
+    @field_validator("values")
+    @classmethod
+    def validate_values(cls, values: list[str]) -> list[str]:
+        for value in values:
+            if not value.strip() or "\n" in value or "\r" in value or len(value) > 32767:
+                raise ValueError("Use nonblank, single-line column values of at most 32767 characters.")
+        return list(dict.fromkeys(values))
+
+
 class ExportExtraRow(BaseExportCount):
     bottomBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     countPeople: list[int | str]
+    countColumnValues: ExportCountColumnValues | None = None
 
 
 class ExportDefaults(BaseModel):
@@ -464,6 +489,8 @@ _DEFAULT_COUNT_ROWS = ExportDefaultCounts(type="default counts")
 _LEGEND_ROWS = ExportRowBlock(type="legends")
 _EMPTY_ROW = ExportRowBlock(type="empty")
 _FREEZE_ROWS = ExportRowBlock(type="freeze")
+# Default Counts can separate groups of count rows with empty rows.
+_DEFAULT_ROWS_ADAPTER = TypeAdapter(list[ExportExtraRow | ExportRowBlock])
 PLAIN_EXPORT_ROWS = (_HEADER_ROWS, _FREEZE_ROWS, _PEOPLE_ROWS, _OPTIMIZATION_RESULTS_ROWS)
 
 
@@ -1306,7 +1333,23 @@ def _compile_export(data, people_map, shift_map, date_map):
     original_ids = {s: str(item.id) for s, item in enumerate(data.shiftTypes.items)}
     original_ids[OFF_sid] = OFF
     labels = {s: shift_display.get(s, shift_id) for s, shift_id in original_ids.items()}
+    # Expand the column Defaults except for the counts, which can depend on the Role column.
+    column_entries = (
+        resolve_leading_columns(export.leadingColumns, leading_defaults)
+        if export.columns is None
+        else [
+            column
+            for entry in export.columns
+            for column in (leading_defaults if isinstance(entry, ExportDefaults) else (entry,))
+        ]
+    )
+    role_columns = [
+        column
+        for column in column_entries
+        if isinstance(column, ExportPeopleDisplayColumn) and column.header == WARD_ROLE_HEADER
+    ]
     defaults = ExportConfig(formatting=[], extraColumns=[], extraRows=[])
+    default_rows: list[ExportExtraRow | ExportRowBlock] = []
     if any(
         isinstance(entry, ExportDefaults | ExportDefaultCounts)
         for section in (
@@ -1316,17 +1359,18 @@ def _compile_export(data, people_map, shift_map, date_map):
         )
         for entry in section
     ):
-        defaults = ExportConfig.model_validate(
-            generate_export_defaults(
-                shift_type_ids,
-                shift_group_ids,
-                {group.id for group in data.dates.groups},
-                display_values_by_id={
-                    key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
-                },
-                template=export.template,
-            )
+        generated = generate_export_defaults(
+            shift_type_ids,
+            shift_group_ids,
+            {group.id for group in data.dates.groups},
+            display_values_by_id={
+                key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
+            },
+            template=export.template,
+            role_values=[rule.displayValue for rule in role_columns[0].peopleDisplay] if len(role_columns) == 1 else (),
         )
+        default_rows = _DEFAULT_ROWS_ADAPTER.validate_python(generated.pop("extraRows"))
+        defaults = ExportConfig.model_validate(generated)
     formatting = []
     for rule in _expand_export_entries(export.formatting, defaults.formatting):
         people = ()
@@ -1398,7 +1442,7 @@ def _compile_export(data, people_map, shift_map, date_map):
     if export.columns is None:
         count_columns = list(_expand_export_entries(export.extraColumns, defaults.extraColumns))
         columns = [
-            *resolve_leading_columns(export.leadingColumns, leading_defaults),
+            *column_entries,
             ExportDatesColumn(type="dates"),
             *([ExportEmptyColumn(type="empty"), *count_columns] if count_columns else []),
         ]
@@ -1419,7 +1463,7 @@ def _compile_export(data, people_map, shift_map, date_map):
             else:
                 columns.append(entry)
     rows: list[CompiledExportExtraRow | ExportRowBlock] = []
-    default_count_layout = (_EMPTY_ROW, _DEFAULT_COUNT_ROWS) if defaults.extraRows else ()
+    default_count_layout = (_EMPTY_ROW, _DEFAULT_COUNT_ROWS) if default_rows else ()
     freeze_layout = () if any(row.type == "freeze" for row in export.rows or ()) else (_FREEZE_ROWS,)
     roster_layout = (_HEADER_ROWS, *freeze_layout, _PEOPLE_ROWS)
     if export.template == NURSE_WARD_COMPACT:
@@ -1438,19 +1482,33 @@ def _compile_export(data, people_map, shift_map, date_map):
     elif export.extraRows == [ExportDefaults(type="defaults")]:
         row_entries = default_row_layout
     else:
-        count_rows = list(_expand_export_entries(export.extraRows, defaults.extraRows))
+        count_rows = list(_expand_export_entries(export.extraRows, default_rows))
         row_entries = [
             *PLAIN_EXPORT_ROWS,
             *([_EMPTY_ROW, *count_rows] if count_rows else []),
             _EMPTY_ROW,
             _LEGEND_ROWS,
         ]
+    display_headers = [column.header for column in columns if isinstance(column, ExportPeopleDisplayColumn)]
     for row_entry in row_entries:
-        for entry in defaults.extraRows if isinstance(row_entry, ExportDefaultCounts) else [row_entry]:
+        for entry in default_rows if isinstance(row_entry, ExportDefaultCounts) else [row_entry]:
             if isinstance(entry, ExportRowBlock):
                 rows.append(entry)
             else:
                 assert isinstance(entry, ExportExtraRow)
+                if entry.countColumnValues is not None:
+                    header = entry.countColumnValues.header
+                    matches = display_headers.count(header)
+                    if matches == 0:
+                        raise ValueError(
+                            f"Count row '{entry.header}' matches the column '{header}', "
+                            "but no People Display column has this header."
+                        )
+                    if matches > 1:
+                        raise ValueError(
+                            f"Count row '{entry.header}' matches the column '{header}', "
+                            f"but {matches} People Display columns have this header. Give them distinct headers."
+                        )
                 rows.append(
                     CompiledExportExtraRow(
                         rule=entry,

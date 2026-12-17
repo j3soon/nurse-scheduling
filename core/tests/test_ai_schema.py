@@ -124,6 +124,7 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportCellFormattingRule: ("export.formatting", "export.formatting.cell"),
     models.ExportExtraColumn: ("export.extraColumns",),
     models.ExportExtraRow: ("export.rows",),
+    models.ExportCountColumnValues: ("export.rows.countColumnValues",),
     models.ExportRowBlock: ("export.rows",),
 }
 BACKEND_FIELD_REQUIREMENTS = {
@@ -235,8 +236,10 @@ BACKEND_FIELD_REQUIREMENTS = {
             "countDisplayValues",
             "countDisplayValueCoefficients",
             "mode",
+            "countColumnValues",
         ),
     },
+    "export.rows.countColumnValues": {"required": ("header", "values")},
 }
 FRONTEND_FLAT_LIST_FIELDS = {
     "export.shiftDisplay": ("shiftTypes",),
@@ -258,6 +261,7 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
     "export.extraColumns": ("countShiftTypes", "countDisplayValues", "countDates"),
     "export.rows": ("countShiftTypes", "countDisplayValues", "countPeople"),
+    "export.rows.countColumnValues": ("values",),
 }
 
 

@@ -258,6 +258,71 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path, s
     assert totals(edited) == [2, 1, 0, 1, 1, 0, 0, 2]
 
 
+def _role_count_spec():
+    payload = _display_count_spec()
+    config = payload["export"]
+    del config["extraColumns"]
+    roles = [{"people": ["ALL"], "displayValue": "Nurse"}, {"people": ["Seniors"], "displayValue": "Senior"}]
+    config["leadingColumns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": roles},
+    ]
+    match = {"header": "Role", "values": ["Senior", "Admin"]}
+    config["extraRows"] = [
+        {
+            "type": "count",
+            "header": "Senior D",
+            "countDisplayValues": ["D"],
+            "countPeople": ["ALL"],
+            "countColumnValues": match,
+        },
+        {
+            "type": "count",
+            "header": "Senior off",
+            "countDisplayValues": [""],
+            "countPeople": ["ALL"],
+            "countColumnValues": {"header": "Role", "values": ["Senior"]},
+        },
+    ]
+    return payload
+
+
+def test_count_rows_match_the_role_cell_of_each_person(tmp_path, soffice):
+    original = tmp_path / "roles.xlsx"
+    edited = tmp_path / "edited-roles.xlsx"
+    _export_display_count_spec(_role_count_spec(), original)
+    workbook = load_workbook(original)
+    sheet = workbook.active
+    # P1 and P3 are seniors. Column B holds the roles and columns C to E the dates.
+    assert [sheet[f"B{row}"].value for row in range(3, 6)] == ["Senior", "Nurse", "Senior"]
+    assert (sheet["A9"].value, sheet["A10"].value) == ("Senior D", "Senior off")
+    assert sheet["C9"].value.text == (
+        '=SUMPRODUCT(--ISTEXT(C3:C5),--IFERROR(EXACT(C3:C5,"D"),FALSE),EXACT(B3:B5,"Senior")+EXACT(B3:B5,"Admin"))'
+    )
+    assert sheet["E10"].value.text == '=SUMPRODUCT(--(E3:E5=""),--EXACT(B3:B5,"Senior"))'
+    sheet["B4"] = "Admin"
+    sheet["B5"] = "senior"
+    workbook.save(edited)
+    workbook.close()
+
+    cells = [f"{col}{row}" for row in (9, 10) for col in "CDE"]
+    cached = load_workbook(original, data_only=True)
+    assert [cached.active[cell].value for cell in cells] == [2, 1, 0, 0, 0, 1]
+    cached.close()
+    recalculated = _convert_with_calc(soffice, tmp_path, [original, edited])
+
+    def totals(path):
+        counted_workbook = load_workbook(recalculated / path.name, data_only=True)
+        try:
+            return [counted_workbook.active[cell].value for cell in cells]
+        finally:
+            counted_workbook.close()
+
+    assert totals(original) == [2, 1, 0, 0, 0, 1]
+    # P2 now counts as Admin. The lowercase role no longer matches, so P3 drops out.
+    assert totals(edited) == [2, 2, 1, 0, 0, 1]
+
+
 @pytest.mark.parametrize("prettify", [True, False], ids=["styled", "plain"])
 def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
     payload = _display_count_spec()

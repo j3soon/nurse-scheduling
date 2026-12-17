@@ -771,6 +771,76 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'defaults' }, { type: 'empty' }, { type: 'empty' }]);
   });
 
+  describe('count rows that match a People Display column', () => {
+    const role = {
+      type: 'people display' as const, header: 'Role',
+      peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, { people: ['P1'], displayValue: 'Senior' }],
+    };
+    const senior = {
+      type: 'count' as const, header: 'Senior D', countDisplayValues: ['D'], countPeople: ['P1'],
+      countColumnValues: { header: 'Role', values: ['Senior'] },
+    };
+    const layout = (rows: ExportConfig['rows']): ExportConfig => ({
+      columns: [{ type: 'person id' }, role, { type: 'dates' }], rows,
+    });
+
+    it('adds a count row that matches the values of a column', async () => {
+      const user = userEvent.setup();
+      renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }]));
+      await user.click(screen.getByRole('button', { name: 'Add Row' }));
+      await user.type(screen.getByPlaceholderText('Day Count'), 'Senior D');
+      await user.click(within(screen.getByRole('group', { name: 'Available display values' })).getByRole('button', { name: 'D' }));
+      await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Match Column' }), 'Role');
+      await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+      expect(screen.getByText('Enter at least one value to match.')).toBeVisible();
+      await user.click(within(screen.getByRole('group', { name: 'Available column values' })).getByRole('button', { name: 'Senior' }));
+      await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+      expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'header' }, { type: 'people' }, senior]);
+    });
+
+    it('renames the matched header with its column and warns when no column has it', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }, senior]));
+      const rows = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+      expect(rows.getByText('Role shows Senior')).toBeVisible();
+      expect(screen.queryByText(/cannot export/)).not.toBeInTheDocument();
+      const columns = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
+      await user.click(within(columns.getByText('Senior').closest<HTMLElement>('[draggable]')!).getByRole('button', { name: 'Edit' }));
+      const header = screen.getByRole('textbox', { name: 'Column Header' });
+      await user.clear(header);
+      await user.type(header, 'Grade');
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      const saved = updateExportConfig.mock.lastCall![0];
+      expect(saved.columns[1]).toEqual({ ...role, header: 'Grade' });
+      expect(saved.rows[2]).toEqual({ ...senior, countColumnValues: { header: 'Grade', values: ['Senior'] } });
+      unmount();
+
+      renderExportLayoutPage({ ...layout([{ type: 'header' }, { type: 'people' }, senior]), columns: [{ type: 'dates' }] });
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Senior D cannot export. No People Display column has the header Role.',
+      );
+    });
+
+    it('adds Senior rows to the compact Default Counts from the Role column', async () => {
+      const user = userEvent.setup();
+      renderExportLayoutPage(
+        { template: 'nurse-ward-compact', rows: [{ type: 'header' }, { type: 'people' }, { type: 'default counts' }] },
+        [], [{ id: 'Senior Nurses', members: ['P1'], description: '' }],
+      );
+      const rows = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+      await user.click(rows.getByRole('button', { name: 'Expand' }));
+      const expanded = updateExportConfig.mock.lastCall![0].rows;
+      expect(expanded.map((row: { type: string; header?: string }) => row.header ?? row.type)).toEqual([
+        'header', 'people', 'D Count', 'N Count', 'empty', 'Senior D', 'Senior N',
+      ]);
+      expect(expanded[5]).toEqual({
+        type: 'count', header: 'Senior D', description: 'Counts Senior.', countDisplayValues: ['D'], countPeople: ['ALL'],
+        countColumnValues: { header: 'Role', values: ['Senior'] },
+      });
+    });
+  });
+
   it('moves the People block and expands Row Default Counts in place', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({ rows: [{ type: 'header' }, { type: 'people' }, { type: 'default counts' }, { type: 'legends' }] });

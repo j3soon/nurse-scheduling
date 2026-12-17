@@ -581,22 +581,39 @@ def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
     return [alerts[key] for key in sorted(alerts, key=lambda key: (key[1], key[0]))]
 
 
-def _display_count_formula(cells: set[tuple[int, int]], counts: tuple[tuple[str, int], ...]) -> str | None:
+def _text_literal(value: str) -> str:
+    # Excel caps each text constant at 255 characters. A long label
+    # can use concatenated literals within the overall formula limit.
+    parts = [value]
+    if len(value.encode("utf-16-le")) > 510:
+        parts = [value[i : i + 127] for i in range(0, len(value), 127)]
+    return "&".join('"' + part.replace('"', '""') + '"' for part in parts)
+
+
+def _display_count_formula(
+    cells: set[tuple[int, int]],
+    counts: tuple[tuple[str, int], ...],
+    match: tuple[int, tuple[str, ...]] | None = None,
+) -> str | None:
+    """Count display values in cells. With `match`, count only rows whose cell in column `match[0]` shows a value."""
     terms = []
     formula_length = 1  # Leading equals sign.
     for top, left, bottom, right in _cell_rectangles(cells):
         address = f"{get_column_letter(left)}{top}:{get_column_letter(right)}{bottom}"
+        condition = ""
+        if match is not None:
+            # Each count row formula reads one date column, so the matched cells have the same rows.
+            assert left == right
+            match_address = f"{get_column_letter(match[0])}{top}:{get_column_letter(match[0])}{bottom}"
+            exact = [f"EXACT({match_address},{_text_literal(value)})" for value in match[1]]
+            # The values differ, so at most one EXACT is true in each row.
+            condition = "," + ("+".join(exact) if len(exact) > 1 else f"--{exact[0]}")
         for value, weight in counts:
             if value == "":
-                term = f"COUNTBLANK({address})"
+                term = f'SUMPRODUCT(--({address}=""){condition})' if condition else f"COUNTBLANK({address})"
             else:
-                # Excel caps each text constant at 255 characters. A long label
-                # can use concatenated literals within the overall formula limit.
-                parts = [value]
-                if len(value.encode("utf-16-le")) > 510:
-                    parts = [value[i : i + 127] for i in range(0, len(value), 127)]
-                literal = "&".join('"' + part.replace('"', '""') + '"' for part in parts)
-                term = f"SUMPRODUCT(--ISTEXT({address}),--IFERROR(EXACT({address},{literal}),FALSE))"
+                literal = _text_literal(value)
+                term = f"SUMPRODUCT(--ISTEXT({address}),--IFERROR(EXACT({address},{literal}),FALSE){condition})"
             if weight != 1:
                 term = f"{weight}*{term}"
             formula_length += len(term.encode("utf-16-le")) // 2 + bool(terms)
@@ -612,23 +629,26 @@ def _fill_display_counts(
     counts: tuple[tuple[str, int], ...],
     sources: dict[tuple[int, int], set[tuple[int, int]]],
     formulas: dict[tuple[int, int], str | ArrayFormula],
+    match: tuple[int, tuple[str, ...]] | None = None,
 ) -> None:
     weights = dict(counts)
     match_text = any(weights)
     for (row, col), targets in sources.items():
-        formula = _display_count_formula(targets, counts)
+        formula = _display_count_formula(targets, counts, match)
         if formula is None:
             raise InputValidationError(
                 f"Live count {header!r} exceeds the Excel formula length limit. Reduce its targets or split it."
             )
-        if match_text and targets:
+        if (match_text or match) and targets:
             # Excel can implicitly intersect the ranges passed to EXACT in an
             # ordinary formula. Evaluate the full ranges with a single result cell.
             formulas[(row, col)] = ArrayFormula(ref=f"{get_column_letter(col)}{row}", text=formula)
         else:
             formulas[(row, col)] = formula
         df.iat[row - 1, col - 1] = sum(
-            weights.get(_sanitize_excel_text(df.iat[r - 1, c - 1])[:32767], 0) for r, c in targets
+            weights.get(_sanitize_excel_text(df.iat[r - 1, c - 1])[:32767], 0)
+            for r, c in targets
+            if match is None or _sanitize_excel_text(df.iat[r - 1, match[0] - 1]) in match[1]
         )
 
 
@@ -904,13 +924,21 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             }
             _fill_display_counts(df, compiled_rule.rule.header, compiled_rule.display_counts, sources, formulas)
 
+        # Validation makes these headers unique when a count row matches one.
+        display_cols = {
+            column.rule.header: span.start + 1 for span, column in info_columns if column.rule.type == "people display"
+        }
         for row_idx, compiled_rule in count_rows:
-            df.iloc[row_idx, count_label_col] = compiled_rule.rule.header
+            rule = compiled_rule.rule
+            df.iloc[row_idx, count_label_col] = rule.header
             sources = {
                 (row_idx + 1, col): {(people_row + p + 1, col) for p in compiled_rule.people}
                 for col in range(first_date_col + 1, first_date_col + len(dates) + 1)
             }
-            _fill_display_counts(df, compiled_rule.rule.header, compiled_rule.display_counts, sources, formulas)
+            match = None
+            if rule.countColumnValues is not None:
+                match = (display_cols[rule.countColumnValues.header], tuple(rule.countColumnValues.values))
+            _fill_display_counts(df, rule.header, compiled_rule.display_counts, sources, formulas, match)
 
     # Apply default styling and borders if prettify is enabled
     if prettify:

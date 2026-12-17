@@ -82,6 +82,8 @@ const hasEntryType = (entries: { type: string }[], generated: { type: string }[]
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
+const peopleDisplayHeaders = (columns: readonly ExportColumn[]) =>
+  columns.flatMap(column => column.type === 'people display' ? [column.header] : []);
 // Person ID columns are optional because Original Assignments keeps the person IDs.
 const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column)
   || ['person id', 'history', 'default counts', 'empty'].includes(column.type);
@@ -114,6 +116,9 @@ interface DraftRule {
   countWeights: Map<string, string | number>;
   countDates: string[];
   countPeople: string[];
+  // A count row can count only people whose cell in a People Display column shows a value.
+  countMatchHeader: string;
+  countMatchValuesText: string;
   requestLabels: string[];
   requestShape: string[];
   requestStatus: '' | ExportShiftRequestStatus;
@@ -148,6 +153,8 @@ type ExportLayoutErrors = {
   countWeights?: string;
   countDates?: string;
   countPeople?: string;
+  countMatchHeader?: string;
+  countMatchValues?: string;
   requestLabels?: string;
   requestShape?: string;
   weightRangeMin?: string;
@@ -233,6 +240,8 @@ const createEmptyDraft = (): DraftRule => ({
   countWeights: new Map(),
   countDates: [],
   countPeople: [],
+  countMatchHeader: '',
+  countMatchValuesText: '',
   requestLabels: [],
   requestShape: [],
   requestStatus: '',
@@ -294,6 +303,7 @@ export default function ExportFormattingPage() {
     rows: readExportRows(effectiveExportData),
   };
   const { columns, rows } = layoutEntries;
+  const expandedColumns = expandColumnDefaults(columns, leadingDefaults);
   const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
   const explicitRowFreeze = rows.find(row => row.type === 'freeze');
   const defaultRows = expandRowDefaults([defaultExportEntry, ...(explicitRowFreeze ? [explicitRowFreeze] : [])], template)
@@ -620,6 +630,14 @@ export default function ExportFormattingPage() {
         <div>
           <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
         </div>
+        {rule.countColumnValues && (
+          <div className="md:col-span-2">
+            <span className="font-medium">{t("Match Column:")}</span>{' '}
+            {t("{header} shows {values}", {
+              header: rule.countColumnValues.header, values: rule.countColumnValues.values.join(', '),
+            })}
+          </div>
+        )}
         {rule.bottomBorderColor && (
           <div>
             <span className="font-medium">{t("Bottom Border:")}</span> {renderColorValue(rule.bottomBorderColor)}
@@ -669,8 +687,20 @@ export default function ExportFormattingPage() {
     : [];
   const possibleCountValues = new Set(countMapping.labels.values());
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
+  // A count row can match only one People Display column, so its header must be unique.
+  const getMatchColumnError = (header: string) => {
+    const matches = peopleDisplayHeaders(expandedColumns).filter(value => value === header).length;
+    if (matches === 1) return undefined;
+    return matches === 0
+      ? t("No People Display column has the header {header}.", { header })
+      : t("{count} People Display columns have the header {header}. Give them distinct headers.", { count: matches, header });
+  };
   const countWarnings = [...columns.filter(column => column.type === 'count'), ...rows].flatMap(rule => {
     if (rule.type !== 'count') return [];
+    const matchError = 'countPeople' in rule && rule.countColumnValues && getMatchColumnError(rule.countColumnValues.header);
+    if (matchError) {
+      return [t("{header} cannot export. {error}", { header: rule.header, error: matchError })];
+    }
     const { values, needsReview } = getCountTargets(rule, countMapping);
     if (values.length && values.every(value => !possibleCountValues.has(value))) {
       return [t("{header} will export as 0 because no shift displays these values: {values}.", {
@@ -681,7 +711,9 @@ export default function ExportFormattingPage() {
       ? [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })]
       : [];
   });
-  const generatedDefaults = generateCurrentExportDefaults(shiftTypeData, dateData, effectiveExportData.shiftDisplay, template);
+  const generatedDefaults = generateCurrentExportDefaults(
+    shiftTypeData, dateData, effectiveExportData.shiftDisplay, template, expandedColumns,
+  );
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends object,>(
@@ -882,6 +914,8 @@ export default function ExportFormattingPage() {
       countBlank: values.includes(''),
       countWeights: new Map(weights),
       countPeople: rule.countPeople,
+      countMatchHeader: rule.countColumnValues?.header ?? '',
+      countMatchValuesText: rule.countColumnValues?.values.join('\n') ?? '',
       bottomBorderColor: rule.bottomBorderColor || '',
     });
     setEditingTarget({ kind: 'row', index, rule });
@@ -1291,6 +1325,17 @@ export default function ExportFormattingPage() {
       if (countPeopleError) nextErrors.countPeople = countPeopleError;
     }
 
+    const matchValues = [...new Set(parseDisplayValues(draft.countMatchValuesText))];
+    if (draft.countMatchHeader) {
+      const matchError = getMatchColumnError(draft.countMatchHeader);
+      if (matchError) nextErrors.countMatchHeader = matchError;
+      if (!matchValues.length) {
+        nextErrors.countMatchValues = t("Enter at least one value to match.");
+      } else if (!matchValues.every(isShiftDisplayValue)) {
+        nextErrors.countMatchValues = t("Enter single-line values to match.");
+      }
+    }
+
     const displayTarget = displayCountTarget(nextErrors);
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
@@ -1303,6 +1348,7 @@ export default function ExportFormattingPage() {
       header,
       ...displayTarget,
       countPeople: draft.countPeople,
+      ...(draft.countMatchHeader ? { countColumnValues: { header: draft.countMatchHeader, values: matchValues } } : {}),
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
 
@@ -1322,7 +1368,18 @@ export default function ExportFormattingPage() {
     } else {
       entries.push(column);
     }
-    updateExportConfig(withExportColumns(exportData, entries));
+    let next = withExportColumns(exportData, entries);
+    // Count rows that match a renamed People Display column follow the new header.
+    const previous = editingTarget?.kind === 'column' ? editingTarget.rule : undefined;
+    const oldHeader = previous && 'type' in previous && previous.type === 'people display' ? previous.header : undefined;
+    if (oldHeader !== undefined && column.type === 'people display' && column.header !== oldHeader
+      && !peopleDisplayHeaders(expandColumnDefaults(entries, leadingDefaults)).includes(oldHeader)) {
+      const renamed = rows.map(row => row.type === 'count' && row.countColumnValues?.header === oldHeader
+        ? { ...row, countColumnValues: { ...row.countColumnValues, header: column.header } }
+        : row);
+      if (renamed.some((row, index) => row !== rows[index])) next = withExportRows(next, renamed);
+    }
+    updateExportConfig(next);
   };
 
   const saveRow = (row: ExportRow) => {
@@ -1526,12 +1583,13 @@ export default function ExportFormattingPage() {
     text: string,
     onChange: (text: string) => void,
     blank?: { selected: boolean; onToggle: () => void },
+    label = t("Available display values"),
   ) => {
     const choices = blank ? [...values, ''] : values;
     if (!choices.length) return null;
     const lines = text.split(/\r?\n/);
     return (
-      <div role="group" aria-label={t("Available display values")} className="mb-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+      <div role="group" aria-label={label} className="mb-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
         {choices.map(value => {
           const isBlank = value === '';
           const selected = isBlank ? blank?.selected : lines.includes(value);
@@ -1550,6 +1608,71 @@ export default function ExportFormattingPage() {
             </button>
           );
         })}
+      </div>
+    );
+  };
+
+  const renderMatchColumnFields = () => {
+    const headers = [...new Set(peopleDisplayHeaders(expandedColumns))];
+    // Keep a header that no column has, so that the form can show its error.
+    if (draft.countMatchHeader && !headers.includes(draft.countMatchHeader)) headers.push(draft.countMatchHeader);
+    const choices = [...new Set(expandedColumns.flatMap(column =>
+      column.type === 'people display' && column.header === draft.countMatchHeader
+        ? column.peopleDisplay.map(rule => rule.displayValue)
+        : []))];
+    return (
+      <div className="space-y-4">
+        <div className="w-full min-w-0 sm:max-w-xs">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-match-column">
+            {t("Match Column")}
+          </label>
+          <select
+            id="export-count-match-column"
+            value={draft.countMatchHeader}
+            onChange={(e) => {
+              clearError('countMatchHeader');
+              clearError('countMatchValues');
+              setDraft(prev => ({ ...prev, countMatchHeader: e.target.value }));
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-md w-full"
+          >
+            <option value="">{t("None")}</option>
+            {headers.map(header => <option value={header} key={header}>{header}</option>)}
+          </select>
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Count only the people whose cell in this People Display column shows one of the values.")}
+          </p>
+          {renderErrorMessages(errors.countMatchHeader)}
+        </div>
+        {draft.countMatchHeader && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-match-values">
+              {t("Match Values *")}
+            </label>
+            {renderDisplayValueButtons(
+              choices,
+              draft.countMatchValuesText,
+              (text) => {
+                clearError('countMatchValues');
+                setDraft(prev => ({ ...prev, countMatchValuesText: text }));
+              },
+              undefined,
+              t("Available column values"),
+            )}
+            <textarea
+              id="export-count-match-values"
+              rows={3}
+              className={inputClassName(Boolean(errors.countMatchValues))}
+              value={draft.countMatchValuesText}
+              onChange={(e) => {
+                clearError('countMatchValues');
+                setDraft(prev => ({ ...prev, countMatchValuesText: e.target.value }));
+              }}
+            />
+            <p className="mt-1 text-sm text-gray-600">{t("Enter one value per line.")}</p>
+            {renderErrorMessages(errors.countMatchValues)}
+          </div>
+        )}
       </div>
     );
   };
@@ -2169,6 +2292,7 @@ export default function ExportFormattingPage() {
                         false,
                         errors.countPeople
                       )}
+                  {countKind === 'row' && renderMatchColumnFields()}
                 </div>
               )}
 
@@ -2271,7 +2395,7 @@ export default function ExportFormattingPage() {
               return renderDefaults(defaultRows, renderRowSummary, () => updateRows(expandRowDefaults(rows, template)));
             }
             if (row.type === 'default counts') {
-              return renderDefaults(generatedDefaults.extraRows, renderExtraRowContent, () => updateRows(
+              return renderDefaults(generatedDefaults.extraRows, renderRowSummary, () => updateRows(
                 rows.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraRows : [entry]),
               ), t("Default Counts"));
             }

@@ -53,6 +53,7 @@ def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
             case["shiftGroupIds"],
             set(case["dateGroups"]),
             template=template,
+            role_values=case.get("roleValues", ()),
         )
         == expected
     )

@@ -127,13 +127,23 @@ export type ExportExtraColumn = {
   | (ExportDisplayValueCount & { countShiftTypeCoefficients?: never })
 );
 
+// Count only the people whose cell in the People Display column with this header shows one of the values.
+export interface ExportCountColumnValues {
+  header: string;
+  values: string[];
+}
+
 export type ExportExtraRow = {
   description?: string;
   bottomBorderColor?: string;
   type: 'count';
   header: string;
   countPeople: string[];
+  countColumnValues?: ExportCountColumnValues;
 } & (ExportShiftTypeCount | ExportDisplayValueCount);
+
+// Default Counts in Rows can separate groups of count rows with an empty row.
+export type ExportDefaultCountRow = ExportExtraRow | { type: 'empty'; description?: never };
 
 export interface ExportDefaults {
   type: 'defaults';
