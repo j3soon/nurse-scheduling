@@ -557,7 +557,7 @@ export const en = {
   "Date and weekday header rows.": "Date and weekday header rows.",
   "Assignment rows for all people.": "Assignment rows for all people.",
   "Use a Rows list without Extra Rows.": "Use a Rows list without Extra Rows.",
-  "Rows needs one People block and at most one of each other block.": "Rows needs one People block and at most one of each other block.",
+  "Rows needs one Header block, one People block, and at most one of each other block.": "Rows needs one Header block, one People block, and at most one of each other block.",
   "Invalid Rows entry.": "Invalid Rows entry.",
   "The workbook includes the People block.": "The workbook includes the People block.",
   "Extra Row": "Extra Row",

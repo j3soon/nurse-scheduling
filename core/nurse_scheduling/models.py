@@ -536,8 +536,12 @@ class ExportConfig(BaseModel):
             raise ValueError("rows must contain exactly one Header block, either directly or in Defaults")
         if types.count("freeze") > 1:
             raise ValueError("rows can contain only one 'freeze' entry")
+        # Nurse ward (compact) Defaults leave out the optimization results.
+        default_blocks = {"default counts", "legends"}
+        if self.template != "nurse-ward-compact":
+            default_blocks.add("optimization results")
         for entry in ("optimization results", "default counts", "legends"):
-            if types.count(entry) + types.count("defaults") > 1:
+            if types.count(entry) + (types.count("defaults") if entry in default_blocks else 0) > 1:
                 raise ValueError(f"rows can contain only one '{entry}' block")
         return self
 

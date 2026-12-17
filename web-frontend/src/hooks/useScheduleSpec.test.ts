@@ -3334,8 +3334,17 @@ describe('useScheduleSpec', () => {
     expect(yaml.load(generateYamlFromState(saved))).toMatchObject({ export: { rows } });
     expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'legends' }] } })).toThrow(/one People block/);
     expect(() => result.current.loadFromYaml({ export: { rows: [...rows, { type: 'header' }] } })).toThrow(/at most one/);
+    expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'people' }, { type: 'legends' }] } }))
+      .toThrow(/one Header block/);
+    expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'defaults' }, { type: 'optimization results' }] } }))
+      .toThrow(/at most one/);
     expect(() => result.current.loadFromYaml({ export: { rows, extraRows: [] } })).toThrow(/without Extra Rows/);
     expect(result.current.savedState).toBe(saved);
+
+    // Nurse ward (compact) Defaults leave out the optimization results, as in the backend.
+    const compactRows = [{ type: 'defaults' }, { type: 'optimization results' }];
+    act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact', rows: compactRows } }));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact', rows: compactRows });
   });
 
   it('rejects an invalid Defaults import without replacing the current Schedule Spec', () => {

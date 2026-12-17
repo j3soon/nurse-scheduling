@@ -1065,9 +1065,13 @@ export function useScheduleSpecInternal() {
       }
       const types = rows.map(row => row?.type);
       const countType = (type: string) => types.filter(value => value === type).length;
-      if (countType('people') + countType('defaults') !== 1 || countType('freeze') > 1
-        || ['header', 'optimization results', 'default counts', 'legends'].some(type => countType(type) + countType('defaults') > 1)) {
-        throw new Error(t("Rows needs one People block and at most one of each other block."));
+      // Nurse ward (compact) Defaults leave out the optimization results.
+      const compact = newState.export.template === 'nurse-ward-compact';
+      const inDefaults = (type: string) => compact && type === 'optimization results' ? 0 : countType('defaults');
+      if (countType('people') + countType('defaults') !== 1 || countType('header') + countType('defaults') !== 1
+        || countType('freeze') > 1
+        || ['optimization results', 'default counts', 'legends'].some(type => countType(type) + inDefaults(type) > 1)) {
+        throw new Error(t("Rows needs one Header block, one People block, and at most one of each other block."));
       }
       if (rows.some(row => row?.type !== 'count'
         && (!row || !['defaults', 'header', 'people', 'optimization results', 'default counts', 'legends', 'empty', 'freeze'].includes(row.type)

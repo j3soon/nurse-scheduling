@@ -514,7 +514,7 @@ export const zhTW: Catalog = {
   "Date and weekday header rows.": "日期與星期標題列。",
   "Assignment rows for all people.": "所有人員的排班列。",
   "Use a Rows list without Extra Rows.": "請使用列清單，勿同時指定額外列。",
-  "Rows needs one People block and at most one of each other block.": "列清單須有一個人員區塊，其他區塊各最多一個。",
+  "Rows needs one Header block, one People block, and at most one of each other block.": "列清單須有一個標題區塊與一個人員區塊，其他區塊各最多一個。",
   "Invalid Rows entry.": "無效的列項目。",
   "The workbook includes the People block.": "活頁簿包含人員區塊。",
   "Extra Row": "額外列",
