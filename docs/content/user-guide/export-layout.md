@@ -34,7 +34,7 @@ By default, the workbook shows person IDs and, when any person has history,
 one **History** column per day. The person IDs stay visible while you scroll the dates.
 The **Columns** Defaults card generates **Person ID**, **Freeze**,
 **History**, **Dates**, an **Empty Column**, and **Default Counts**. Select
-**Add Column** and choose a **Column Type**. **Count**, the first choice, adds
+**Add Column** and choose a **Column Type**. **Count** adds
 a total for each person. **People Display** adds person information, such as
 a role or team.
 Each rule selects people or groups and sets the text to display. Select
@@ -77,7 +77,7 @@ text to display. Later rules override earlier rules, so put a group rule
 first and its exceptions after it.
 Select **OFF** to show a day-off value such as `O`. Unmapped shifts display
 their IDs, including `OFF`. Leave **Display Value** empty to show a blank
-cell. Request annotations can append text to any of these cells.
+cell.
 
 By default, **Shift Display Rules** holds one **Defaults** entry. In the
 standard template, it holds the rule `OFF` → blank, so days off show a blank
@@ -157,7 +157,7 @@ The person name comes from the first Person ID column or from **Original
 Assignments** when the roster has no Person ID column. Select the cell
 address to open the roster cell.
 
-Export Layouts saved before this change used `appendText` or `when.preference`.
+Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`.
 The app shows a warning and uses the default layout instead. It removes the
 `note` of other rules and keeps the rest of each rule.
 
@@ -317,6 +317,8 @@ Columns and Rows start with a single **Defaults** card. Select **Show Entries**
 to preview the layout, or use the card's **Expand** action to edit individual
 entries. Expand Columns before inserting a custom column between default
 columns. **Default Counts** stays live until you expand that card separately.
+These two **Defaults** cards hold the required Dates, Header, and People
+entries, so they have no **Delete** action. Expand them to delete other entries.
 
 Select **Reset** in a section header to replace that section's entries with its
 defaults. The button is hidden when the section uses a single unexpanded

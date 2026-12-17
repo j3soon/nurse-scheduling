@@ -57,8 +57,9 @@ the score, so higher is better. Compare scores only between runs of the same mod
 
 Rows in the workbook are people. Date cells contain shift IDs, and a plain
 blank means `OFF`. The default layout makes each individual-person to
-individual-date request bold and turns an unmet request red. The **Request
-Review** sheet lists each of these requests with its weight and status.
+individual-date request bold with a thick blue border. A thick red border marks
+an unmet request with a weight of at least 11 billion in absolute value. The
+**Request Review** sheet lists each of these requests with its weight and status.
 Count summaries appear at the edges. In the Standard template, **Score** and
 **Status** appear below the schedule.
 
