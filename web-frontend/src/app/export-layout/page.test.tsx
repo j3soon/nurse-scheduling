@@ -36,11 +36,8 @@ vi.mock('@/hooks/useScheduleSpec', () => ({
 
 const updateExportConfig = vi.fn();
 const updateExportFormatting = vi.fn();
-const updateExportExtraColumns = vi.fn();
 const duplicateExportFormatting = vi.fn();
-const duplicateExportExtraColumn = vi.fn();
 const duplicateExportShiftDisplayRule = vi.fn();
-const duplicateExportLeadingColumn = vi.fn();
 
 const expandedColumns: NonNullable<ExportConfig['columns']> = [
   { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'empty' }, { type: 'default counts' },
@@ -60,12 +57,9 @@ function renderExportLayoutPage(
     preferences,
     effectiveExportData: getEffectiveExportConfig(exportData),
     updateExportFormatting,
-    updateExportExtraColumns,
     updateExportConfig,
     duplicateExportFormatting,
-    duplicateExportExtraColumn,
     duplicateExportShiftDisplayRule,
-    duplicateExportLeadingColumn,
     peopleData: {
       items: [{ id: 'P1', description: 'Person 1', history: [] }],
       groups: peopleGroups,
@@ -105,11 +99,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
   beforeEach(() => {
     updateExportConfig.mockReset();
     updateExportFormatting.mockReset();
-    updateExportExtraColumns.mockReset();
     duplicateExportFormatting.mockReset();
-    duplicateExportExtraColumn.mockReset();
     duplicateExportShiftDisplayRule.mockReset();
-    duplicateExportLeadingColumn.mockReset();
   });
 
   it.each<{ mode: string; config: ExportConfig; showReset: boolean }>([

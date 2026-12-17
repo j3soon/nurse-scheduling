@@ -712,7 +712,6 @@ export function useScheduleSpecInternal() {
   };
 
   const updateExportFormatting = (formatting: ExportConfig['formatting']) => updateExportSection('formatting', formatting);
-  const updateExportExtraColumns = (extraColumns: ExportConfig['extraColumns']) => updateExportSection('extraColumns', extraColumns);
 
   const duplicateExportFormatting = (index: number) => {
     const entries = effectiveExportData.formatting ?? [];
@@ -721,26 +720,11 @@ export function useScheduleSpecInternal() {
     if (updated) updateExportFormatting(updated);
   };
 
-  const duplicateExportExtraColumn = (index: number) => {
-    const entries = effectiveExportData.extraColumns ?? [];
-    if (entries[index]?.type === 'defaults') return;
-    const updated = duplicateEntryWithCopiedDescription(entries, index, 'export extra column');
-    if (updated) updateExportExtraColumns(updated);
-  };
-
   const duplicateExportShiftDisplayRule = (index: number) => {
     const entries = effectiveExportData.shiftDisplay ?? [];
     if (entries[index] && 'type' in entries[index]) return;
     const updated = duplicateEntryWithCopiedDescription(entries, index, 'export shift display rule');
     if (updated) updateExportConfig({ ...effectiveExportData, shiftDisplay: updated });
-  };
-
-  const duplicateExportLeadingColumn = (index: number) => {
-    const entries = effectiveExportData.leadingColumns ?? [];
-    // A layout has at most one freeze entry.
-    if (entries[index] === undefined || entries[index].type === 'freeze' || entries[index].type === 'defaults') return;
-    const updated = duplicateEntryWithCopiedDescription(entries, index, 'export leading column');
-    if (updated) updateExportConfig({ ...effectiveExportData, leadingColumns: updated });
   };
 
   const loadFromYaml = (yamlData: unknown) => {
@@ -1152,12 +1136,9 @@ export function useScheduleSpecInternal() {
     getPreferencesByType,
     duplicatePreferenceByType,
     updateExportFormatting,
-    updateExportExtraColumns,
     updateExportConfig,
     duplicateExportFormatting,
-    duplicateExportExtraColumn,
     duplicateExportShiftDisplayRule,
-    duplicateExportLeadingColumn,
 
     addPersonHistory,
     updatePersonHistory,

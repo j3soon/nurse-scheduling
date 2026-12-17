@@ -2034,7 +2034,7 @@ describe('useScheduleSpec', () => {
     expect(serialized).not.toContain('extraColumns:');
   });
 
-  it('duplicates shift display rules and leading columns except the freeze entry under the original', () => {
+  it('duplicates shift display rules under the original', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const roleColumn = { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }] };
     act(() => {
@@ -2055,16 +2055,6 @@ describe('useScheduleSpec', () => {
       { description: 'Day copy', shiftTypes: ['D'], displayValue: 'D' },
       { shiftTypes: ['OFF'], displayValue: 'O' },
     ]);
-    act(() => result.current.duplicateExportLeadingColumn(1));
-    act(() => result.current.duplicateExportLeadingColumn(0));
-    expect(result.current.exportData?.leadingColumns).toEqual([
-      { type: 'person id' }, { type: 'person id', description: 'Copy 2' }, roleColumn, { ...roleColumn, description: 'Copy' },
-      { type: 'freeze' }, { type: 'history' },
-    ]);
-    // A layout keeps at most one freeze entry.
-    const columns = result.current.exportData?.leadingColumns;
-    act(() => result.current.duplicateExportLeadingColumn(4));
-    expect(result.current.exportData?.leadingColumns).toBe(columns);
   });
 
   it('keeps empty display values and an empty shift display list through YAML round trips', () => {
@@ -2247,7 +2237,9 @@ describe('useScheduleSpec', () => {
           backgroundColor: '#eeeeee',
         },
       ]);
-      result.current.updateExportExtraColumns([
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, extraColumns: [
         {
           type: 'count',
           header: 'Count',
@@ -2255,7 +2247,7 @@ describe('useScheduleSpec', () => {
           countShiftTypes: ['Night', 'E', 'D'],
           countShiftTypeCoefficients: [['Night', 3], ['D', 2]],
         },
-      ]);
+      ] });
     });
     act(() => {
       result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
@@ -2381,9 +2373,9 @@ describe('useScheduleSpec', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
     act(() => {
-      result.current.updateExportExtraColumns([
+      result.current.updateExportConfig({ extraColumns: [
         { type: 'count', header: 'Old column', countDates: ['ALL'], countShiftTypes: ['D'] },
-      ]);
+      ] });
     });
     act(() => {
       result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
@@ -3218,53 +3210,6 @@ describe('useScheduleSpec', () => {
     });
   });
 
-  it('duplicates export entries under the original with hook-generated copied descriptions', async () => {
-    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-
-    act(() => {
-      result.current.loadFromYaml({
-        apiVersion: 'alpha',
-        description: 'duplicate export entries',
-        dates: {
-          range: { startDate: '2026-01-01', endDate: '2026-01-01' },
-          items: [{ id: '01', description: 'Jan 1' }],
-          groups: [],
-        },
-        people: {
-          items: [{ id: 'P1', description: 'Person 1', history: [] }],
-          groups: [],
-          history: [],
-        },
-        shiftTypes: {
-          items: [{ id: 'D', description: 'Day' }],
-          groups: [],
-        },
-        preferences: [],
-        export: {
-          formatting: [],
-          extraColumns: [{
-            type: 'count',
-            header: 'Existing Score',
-            countShiftTypes: ['D'],
-            countDates: ['01'],
-          }],
-          extraRows: [],
-        },
-      });
-    });
-
-    act(() => {
-      result.current.duplicateExportExtraColumn(0);
-    });
-
-    await waitFor(() => {
-      expect(result.current.effectiveExportData.extraColumns).toMatchObject([
-        { header: 'Existing Score' },
-        { header: 'Existing Score', description: 'Copy' },
-      ]);
-    });
-  });
-
   it('preserves Defaults alongside custom rules across entity changes and history reload', () => {
     const defaults = { type: 'defaults' } as const;
     const layout = {
@@ -3441,14 +3386,11 @@ describe('useScheduleSpec', () => {
 
     act(() => {
       result.current.duplicatePreferenceByType(SHIFT_COUNT, 9);
-      result.current.duplicateExportExtraColumn(9);
     });
 
     await waitFor(() => {
       expect(result.current.getPreferencesByType(SHIFT_COUNT)).toHaveLength(1);
-      expect(result.current.effectiveExportData.extraColumns).toHaveLength(1);
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Cannot duplicate shift count at index 9'));
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Cannot duplicate export extra column at index 9'));
     });
   });
 
