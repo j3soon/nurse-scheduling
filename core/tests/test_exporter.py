@@ -1509,6 +1509,42 @@ preferences: [{{type: at most one shift per day}}]
     workbook.close()
 
 
+def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
+    rules = [
+        {
+            "type": "cell",
+            "people": ["ALL"],
+            "dates": ["ALL"],
+            "shiftTypes": ["ALL"],
+            "when": {"shiftRequest": {"status": "unmet"}},
+            "alert": True,
+            "description": "Watched request",
+        },
+        {
+            "type": "cell",
+            "people": ["ALL"],
+            "dates": ["ALL"],
+            "shiftTypes": ["ALL"],
+            "when": {"shiftRequest": {}},
+            "bottomBorderColor": "#123456",
+            "description": "Bottom marked",
+        },
+    ]
+    layout = {"formatting": rules}
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": layout}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    sheet = load_workbook(output).active
+    labels = {cell.value: cell for (cell,) in sheet.iter_rows(max_col=1) if isinstance(cell.value, str)}
+    # A rule that only counts alerts adds no style, so the legend has nothing to show for it.
+    assert "Watched request" not in labels
+    roster = sheet.cell(labels["P1"].row, 2)
+    sample = labels["Bottom marked"]
+    assert (sample.border.bottom.style, sample.border.bottom.color.rgb) == (roster.border.bottom.style, "FF123456")
+    assert sample.border.bottom.style != "thin"
+
+
 def test_request_formulas_split_long_display_values_into_short_text_constants():
     spec = b"""
 apiVersion: alpha

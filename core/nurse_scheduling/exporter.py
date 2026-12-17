@@ -197,6 +197,18 @@ def _request_legend_label(rule) -> str:
     return {"met": "Met shift request", "unmet": "Unmet shift request"}.get(status, "Shift request")
 
 
+LEGEND_STYLE_FIELDS = (
+    "backgroundColor",
+    "patternColor",
+    "fontColor",
+    "borderColor",
+    "bottomBorderColor",
+    "rightBorderColor",
+    "bold",
+    "underline",
+)
+
+
 def _combined_legend_style(rules) -> dict[str, Any]:
     """Combine rule styles in order. A later fill, font color, or border replaces only that property."""
     style: dict[str, Any] = dict.fromkeys(
@@ -712,7 +724,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             assert isinstance(rule, models.ExportCellFormattingRule) and rule.when is not None
             request_rules.append((rule, rule.when.shiftRequest, {(d, p) for d, p, *_ in matches}))
         for rule, condition, cells in request_rules:
-            if cells:
+            # A rule that only counts alerts changes no cell, so the legend has nothing to show for it.
+            if cells and any(getattr(rule, name, None) for name in LEGEND_STYLE_FIELDS):
                 # An unweighted sample shows the general marking even if some cells also match a weight tier.
                 styles = [
                     other
@@ -1438,10 +1451,10 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 cell.border = _request_border(entry["borderColor"])
             elif entry["bottomBorderColor"] or entry["rightBorderColor"]:
                 cell.border = Border(
-                    bottom=Side(style="thin", color=f"FF{entry['bottomBorderColor'][1:].upper()}")
+                    bottom=Side(style="medium", color=f"FF{entry['bottomBorderColor'][1:].upper()}")
                     if entry["bottomBorderColor"]
                     else Side(),
-                    right=Side(style="thin", color=f"FF{entry['rightBorderColor'][1:].upper()}")
+                    right=Side(style="medium", color=f"FF{entry['rightBorderColor'][1:].upper()}")
                     if entry["rightBorderColor"]
                     else Side(),
                 )
