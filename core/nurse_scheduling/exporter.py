@@ -1237,7 +1237,7 @@ def _save_workbook(workbook: Workbook, output_buffer, caches: dict[Worksheet, di
 
 def export_to_excel(df, output_buffer, cell_export_info=None):
     """
-    Export DataFrame to Excel with frozen panes at B3 (first two rows and first column).
+    Export DataFrame to Excel. Freeze the layout's header rows and leading columns, or B3 without a layout.
     Apply configured cell styles. Keep all user text literal in every sheet.
 
     Args:
@@ -1258,9 +1258,6 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     # Load the workbook to apply additional formatting
     wb = load_workbook(temp_buffer)
     ws = wb.active
-
-    # Freeze the two header rows and the person ID column.
-    ws.freeze_panes = "B3"
 
     style_info = {}
     last_date_col = None
@@ -1288,8 +1285,10 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         original_assignments = cell_export_info.get("original_assignments")
         layout = cell_export_info.get("layout")
         if layout is not None:
-            ws.freeze_panes = ws.cell(layout.frozen_rows + 1, layout.frozen_cols + 1).coordinate
             last_date_col = _set_schedule_print_layout(ws, layout)
+    # Set the panes once. openpyxl adds selections on each assignment, and Excel allows four.
+    # Without a layout, freeze the two header rows and the person ID column.
+    ws.freeze_panes = ws.cell(layout.frozen_rows + 1, layout.frozen_cols + 1).coordinate if layout is not None else "B3"
 
     # The Request Review worksheet lists each request with formulas that read the roster,
     # so names restored there and later edits appear in it too.

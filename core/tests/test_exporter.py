@@ -160,6 +160,9 @@ def _soffice_env() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
 
 
+SHEET_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+
 @pytest.fixture
 def soffice():
     executable = shutil.which("soffice")
@@ -1515,6 +1518,18 @@ preferences: [{{type: at most one shift per day}}]
             if (right := cell.border.right) and right.color is not None and right.color.rgb == "FF9CA3AF"
         ] == ["C"]
     workbook.close()
+
+
+@pytest.mark.parametrize("prettify", [False, True])
+def test_schedule_worksheet_sets_its_frozen_panes_once(prettify):
+    result = schedule(_single_day_spec("P1", "['01']"), prettify=prettify)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    with ZipFile(output) as archive:
+        view = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml")).find(f"{{{SHEET_MAIN}}}sheetViews")
+    # SpreadsheetML allows at most four selections, one for each pane.
+    assert len(view.findall(f".//{{{SHEET_MAIN}}}selection")) <= 4
+    assert view.find(f".//{{{SHEET_MAIN}}}pane").get("topLeftCell") == "B3"
 
 
 def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
