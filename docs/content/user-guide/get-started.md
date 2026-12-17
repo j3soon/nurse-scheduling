@@ -115,7 +115,8 @@ Open the XLSX and confirm:
 
 - every person and date is present
 - each staffed shift has the required coverage
-- the individual request from this walkthrough was satisfied or marked in red
+- the request from this walkthrough is bold, and its text is red only when the
+  request is unmet
 
 ![Optimized XLSX with the schedule, counts, score, and status](../assets/images/user-guide/09-workbook.png)
 
