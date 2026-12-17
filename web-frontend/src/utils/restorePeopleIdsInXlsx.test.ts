@@ -83,6 +83,33 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputWorkbook.getWorksheet('Version')!.getCell('A1').value).toBe('v0.2.0-1462-g90212328');
   });
 
+  it('caches restored names in Request Review formulas that repeat a restored cell', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Schedule');
+    worksheet.getCell('A1').value = 'P1';
+    worksheet.getCell('A3').value = 'P1';
+    worksheet.getCell('B3').value = 'D';
+    const review = workbook.addWorksheet('Request Review');
+    review.getCell('B2').value = { formula: "'Schedule'!A3&\"\"", result: 'P1' };
+    review.getCell('B3').value = { formula: "'Schedule'!A1&\"\"", result: 'P1' };
+    review.getCell('B4').value = { formula: "LOWER('Schedule'!A3)", result: 'p1' };
+    review.getCell('H2').value = { formula: "'Schedule'!B3&\"\"", result: 'D' };
+    const inputBytes = Uint8Array.from(await workbook.xlsx.writeBuffer() as unknown as ArrayLike<number>);
+
+    const outputBlob = await restorePeopleIdsInXlsx(new Blob([inputBytes.buffer]), new Map([['P1', 'Alice']]), 1, [0]);
+    const outputWorkbook = new ExcelJS.Workbook();
+    await outputWorkbook.xlsx.load(
+      await outputBlob.arrayBuffer() as unknown as Parameters<typeof outputWorkbook.xlsx.load>[0]
+    );
+    const outputReview = outputWorkbook.getWorksheet('Request Review')!;
+
+    expect(outputWorkbook.getWorksheet('Schedule')!.getCell('A3').value).toBe('Alice');
+    expect(outputReview.getCell('B2').value).toEqual({ formula: "'Schedule'!A3&\"\"", result: 'Alice' });
+    expect(outputReview.getCell('B3').value).toEqual({ formula: "'Schedule'!A1&\"\"", result: 'P1' });
+    expect(outputReview.getCell('B4').value).toEqual({ formula: "LOWER('Schedule'!A3)", result: 'p1' });
+    expect(outputReview.getCell('H2').value).toEqual({ formula: "'Schedule'!B3&\"\"", result: 'D' });
+  });
+
   it('restores the People block at its named first row and leaves other rows unchanged', async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Schedule', {

@@ -25,6 +25,9 @@ const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/r
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const PACKAGE_ROOT = 'https://xlsx.invalid/';
 const ORIGINAL_ASSIGNMENTS_SHEET = 'Original Assignments';
+const REQUEST_REVIEW_SHEET = 'Request Review';
+// A formula such as 'Schedule'!A3&"" that shows the text of one cell.
+const CELL_TEXT_FORMULA = /^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)(?:&"")?$/;
 const ROSTER_PEOPLE_NAME = 'RosterPeople';
 
 async function readXmlPart(zip: JSZip, path: string): Promise<Document> {
@@ -105,7 +108,7 @@ function restorePersonColumns(
   rosterStartRow: number,
   // 1-based columns that hold person IDs.
   personIdColumns: ReadonlySet<number>
-): boolean {
+): Map<string, string> {
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
   const firstCell = sheetData.firstElementChild?.firstElementChild;
@@ -114,6 +117,7 @@ function restorePersonColumns(
     : rosterStartRow;
   const endRow = isSnapshot ? Infinity : firstPersonRow + peopleCount;
   const restoredNameWidths = new Map<number, number>();
+  const restoredNames = new Map<string, string>();
   for (const row of sheetData.children) {
     const rowNumber = Number(row.getAttribute('r'));
     if (rowNumber < firstPersonRow || rowNumber >= endRow) {
@@ -140,6 +144,7 @@ function restorePersonColumns(
       inlineString.append(text);
       cell.firstElementChild?.replaceWith(inlineString);
       cell.setAttribute('t', 'inlineStr');
+      restoredNames.set(cell.getAttribute('r')!, originalId);
 
       for (const line of originalId.split(/\r?\n/)) {
         // Estimate wide glyphs in units of the default font's digit width.
@@ -152,8 +157,8 @@ function restorePersonColumns(
     }
   }
 
-  if (restoredNameWidths.size === 0) {
-    return false;
+  if (restoredNames.size === 0) {
+    return restoredNames;
   }
   const fitToPage = worksheet.getElementsByTagNameNS(namespace, 'pageSetUpPr')[0]?.getAttribute('fitToPage');
   if (isSnapshot || fitToPage === '1' || fitToPage === 'true') {
@@ -168,7 +173,30 @@ function restorePersonColumns(
       }
     }
   }
-  return true;
+  return restoredNames;
+}
+
+// Cache the restored name in each formula that repeats a restored cell, such as the Request Review Person column.
+// Spreadsheet apps that do not recalculate on load would otherwise show the anonymized ID.
+function refreshCellTextCaches(worksheet: Document, namespace: string | null, restoredNames: ReadonlyMap<string, string>): boolean {
+  let refreshed = false;
+  for (const formula of Array.from(worksheet.getElementsByTagNameNS(namespace, 'f'))) {
+    const match = formula.textContent?.match(CELL_TEXT_FORMULA);
+    const name = match ? restoredNames.get(`${match[1]?.replace(/''/g, "'") ?? match[2]}!${match[3]}${match[4]}`) : undefined;
+    const cell = formula.parentElement;
+    if (name === undefined || !cell) {
+      continue;
+    }
+    let value = Array.from(cell.children).find(child => child.localName === 'v');
+    if (!value) {
+      value = worksheet.createElementNS(namespace, 'v');
+      cell.append(value);
+    }
+    value.textContent = escapeSpreadsheetText(name);
+    cell.setAttribute('t', 'str');
+    refreshed = true;
+  }
+  return refreshed;
 }
 
 export async function restorePeopleIdsInXlsx(
@@ -208,10 +236,13 @@ export async function restorePeopleIdsInXlsx(
   const peopleCell = peopleName?.textContent?.match(/!\$A\$(\d+)$/);
   const rosterStartRow = peopleCell ? Number(peopleCell[1]) : 3;
   const snapshot = sheets.find(sheet => sheet.getAttribute('name') === ORIGINAL_ASSIGNMENTS_SHEET);
-  let restored = false;
-  for (const sheet of snapshot ? [sheets[0], snapshot] : [sheets[0]]) {
+  const restoredNames = new Map<string, string>();
+  const sheetPathOf = (sheet: Element | undefined) => {
     const sheetId = sheet?.getAttributeNS(RELATIONSHIP_NS, 'id');
-    const sheetPath = partTarget(workbookPath, relationships.find(relation => relation.getAttribute('Id') === sheetId));
+    return partTarget(workbookPath, relationships.find(relation => relation.getAttribute('Id') === sheetId));
+  };
+  for (const sheet of snapshot ? [sheets[0], snapshot] : [sheets[0]]) {
+    const sheetPath = sheetPathOf(sheet);
     if (!sheetPath) {
       throw new Error('Missing XLSX schedule worksheet');
     }
@@ -219,13 +250,23 @@ export async function restorePeopleIdsInXlsx(
     const isSnapshot = sheet === snapshot;
     // The Original Assignments worksheet keeps the person IDs in column A.
     const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
-    if (restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, rosterStartRow, columns)) {
+    const names = restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, rosterStartRow, columns);
+    if (names.size > 0) {
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
-      restored = true;
+      for (const [address, name] of names) {
+        restoredNames.set(`${sheet.getAttribute('name')}!${address}`, name);
+      }
     }
   }
-  if (!restored) {
+  if (restoredNames.size === 0) {
     return xlsxBlob;
+  }
+  const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === REQUEST_REVIEW_SHEET));
+  if (reviewPath) {
+    const review = await readXmlPart(zip, reviewPath);
+    if (refreshCellTextCaches(review, namespace, restoredNames)) {
+      zip.file(reviewPath, new XMLSerializer().serializeToString(review), { createFolders: false });
+    }
   }
   const output = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
   return new Blob([output], { type: XLSX_MIME_TYPE });
