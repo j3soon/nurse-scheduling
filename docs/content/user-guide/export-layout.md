@@ -95,12 +95,13 @@ To color assignments, add a **Style** rule with type **cell** and set
 and choose a background or font color. The workbook stores the rule as an Excel
 conditional format, so a cell changes color when someone edits its text.
 These rules compare the whole cell text. They support background colors, font
-colors and bold, and apply only to prettified workbooks. Later rules override
-the properties that earlier rules set. Put a rule that sets a font color before
-**Defaults**, so the standard template's red font for unmet requests stays visible. A dark
-fill also sets a white font, so put it before **Defaults** too. A light fill can
-go after **Defaults**, for example to replace a shift fill of the nurse ward
-template.
+colors, bold and underline, and apply only to prettified workbooks. The last
+matching rule that sets a style property wins for that property. A background
+color changes the fill only, even on a dark background. For example, a navy
+fill after **Defaults** keeps the standard template's red text for unmet
+requests. Set **Font Color** explicitly when a cell needs light text.
+LibreOffice Calc can show only the first matching conditional format when
+separate conditional formats overlap.
 
 The default style of the standard template fills both History header rows and the history cells in
 pale yellow. It fills Saturday and Sunday columns in pale blue. When the
@@ -114,8 +115,6 @@ fill that an earlier rule set. In Schedule Spec YAML, this is
 `backgroundColor: none`. Rules that match display values or a request status
 cannot use it, because an Excel conditional format can add a fill but cannot
 remove one. Count coefficients are optional and default to `1`.
-Rules apply in displayed order within each section, so later styles can change
-earlier ones.
 
 ### Shift request markings
 

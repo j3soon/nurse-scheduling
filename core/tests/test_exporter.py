@@ -165,7 +165,7 @@ def soffice():
     return executable
 
 
-def _recalculate_with_calc(soffice, tmp_path, paths):
+def _convert_with_calc(soffice, tmp_path, paths, format_name="xlsx"):
     recalculated = tmp_path / "recalculated"
     recalculated.mkdir()
     profile = tmp_path / "calc-profile"
@@ -175,7 +175,7 @@ def _recalculate_with_calc(soffice, tmp_path, paths):
             f"-env:UserInstallation={profile.as_uri()}",
             "--headless",
             "--convert-to",
-            "xlsx",
+            format_name,
             "--outdir",
             str(recalculated),
             *map(str, paths),
@@ -204,7 +204,7 @@ def test_exported_formula_caches_match_calc(tmp_path, soffice):
             exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
         workbooks.append(path)
 
-    recalculated = _recalculate_with_calc(soffice, tmp_path, workbooks)
+    recalculated = _convert_with_calc(soffice, tmp_path, workbooks)
     differences = []
     formula_count = 0
     for path in workbooks:
@@ -243,7 +243,7 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path, s
     workbook.save(edited)
     workbook.close()
 
-    recalculated = _recalculate_with_calc(soffice, tmp_path, [original, edited])
+    recalculated = _convert_with_calc(soffice, tmp_path, [original, edited])
 
     def totals(path):
         counted_workbook = load_workbook(recalculated / path.name, data_only=True)
@@ -323,7 +323,7 @@ def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path, soffic
     workbook.save(edited)
     workbook.close()
 
-    recalculated = _recalculate_with_calc(soffice, tmp_path, [original, edited])
+    recalculated = _convert_with_calc(soffice, tmp_path, [original, edited])
 
     def review(path):
         review_workbook = load_workbook(recalculated / path.name, data_only=True)
@@ -1118,12 +1118,11 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
         ["P2", "N", '"q"'],
         ["P3", '"q"', "D"],
     ]
-    # Rules apply from the last one. The P2 row fill is later, so P2 keeps its fixed fill and font.
-    # The dark fill and its white font share one format for each range.
+    # P2's later fixed row fill takes priority over both conditional fills.
     assert _conditional_rules(sheet) == [
         (1, "B5:C5", 'EXACT(B5,"D")', None, "FFFF0000"),
-        (2, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', "FF1F3864", "FFFFFFFF"),
-        (3, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', "FF1F3864", "FFFFFFFF"),
+        (2, "B3:C3", 'OR(EXACT(B3,"N"),EXACT(B3,"""q"""))', "FF1F3864", None),
+        (3, "B5:C5", 'OR(EXACT(B5,"N"),EXACT(B5,"""q"""))', "FF1F3864", None),
         (4, "B3:C3", 'EXACT(B3,"D")', "FFFEF9C3", None),
         (5, "B5:C5", 'EXACT(B5,"D")', "FFFEF9C3", None),
     ]
@@ -1134,6 +1133,31 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
     assert sheet["B3"].fill.start_color.rgb == "FFDCFCE7"
     assert sheet["C3"].fill.start_color.rgb == "FFDBEAFE"
     assert sheet["C1"].fill.start_color.rgb == "FFDBEAFE"
+    workbook.close()
+
+
+@pytest.mark.parametrize("last_font_rule", [None, "conditional", "fixed"], ids=["none", "conditional", "fixed"])
+def test_conditional_fill_and_font_have_independent_priority(last_font_rule):
+    cell = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": ["D"]}
+    formatting = [
+        {**cell, "fontColor": "#c00000"},
+        {**cell, "backgroundColor": "#1f3864"},
+    ]
+    if last_font_rule == "conditional":
+        formatting.append({**cell, "fontColor": "#ffffff"})
+    elif last_font_rule == "fixed":
+        formatting.append({"type": "column", "dates": ["ALL"], "fontColor": "#ffffff"})
+
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"formatting": formatting}}).encode()
+    result = schedule(content, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    sheet = workbook.active
+    expected_font = {None: "FFC00000", "conditional": "FFFFFFFF", "fixed": None}
+    assert _conditional_rules(sheet) == [(1, "B3", 'EXACT(B3,"D")', "FF1F3864", expected_font[last_font_rule])]
+    if last_font_rule == "fixed":
+        assert sheet["B3"].font.color.rgb == "FFFFFFFF"
     workbook.close()
 
 
@@ -1148,20 +1172,19 @@ shiftTypes:
 preferences: [{type: at most one shift per day}]
 export:
   formatting:
-    - {type: column, dates: [ALL], backgroundColor: "#000000"}
+    - {type: column, dates: [ALL], backgroundColor: "#000000", fontColor: "#dc2626"}
     - {type: column, dates: ["02"], backgroundColor: none}
 """
 
 
-def test_background_none_removes_an_earlier_fill_and_its_white_font():
+def test_background_none_clears_the_fill_and_keeps_the_font_color():
     pretty = schedule(NO_FILL_SPEC.encode(), forced_solution={(0, 0, 0): 1, (1, 0, 0): 1}, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
     sheet = load_workbook(output).active
     assert [sheet.cell(row, 2).fill.start_color.rgb for row in (1, 2, 3)] == ["FF000000"] * 3
-    assert sheet["B3"].font.color.rgb == "FFFFFFFF"
     assert [sheet.cell(row, 3).fill.fill_type for row in (1, 2, 3)] == [None] * 3
-    assert sheet["C3"].font.color is None or sheet["C3"].font.color.rgb != "FFFFFFFF"
+    assert [sheet[cell].font.color.rgb for cell in ("B3", "C3")] == ["FFDC2626"] * 2
 
 
 @pytest.mark.parametrize(
@@ -1342,7 +1365,7 @@ def test_export_to_excel_rejects_legacy_comment_info_shape():
         exporter.export_to_excel(df, output, {(1, 1): [3, 7]})
 
 
-def test_export_to_excel_applies_style_and_font_contrast():
+def test_export_to_excel_applies_only_the_explicit_fill_and_font_color():
     df = pd.DataFrame([["dark", "light"]])
     output = BytesIO()
     cell_export_info = {
@@ -1363,8 +1386,7 @@ def test_export_to_excel_applies_style_and_font_contrast():
     ws = wb.active
     assert wb.sheetnames == ["Sheet1"]
     assert ws["A1"].fill.fgColor.rgb == "FF111111"
-    assert ws["A1"].font.color is not None
-    assert ws["A1"].font.color.rgb == "FFFFFFFF"
+    assert ws["A1"].font.color.type == "theme"
     assert ws["B1"].fill.fgColor.rgb == "FFF5F5F5"
     assert ws["B1"].font.color is not None
     assert ws["B1"].font.color.rgb == "FFDC2626"
@@ -2029,6 +2051,80 @@ export:
     # The standard template does not underline primary shift requests.
     standard = export(yaml_content.replace(b"  template: nurse-ward-compact\n", b""))
     assert _conditional_underlines(standard) == []
+
+
+@pytest.mark.parametrize(
+    ("template", "day", "fill", "initial", "edited"),
+    [
+        ("standard", "03", None, "D", "E"),
+        ("standard", "04", "#dbeafe", "E", "D"),
+        ("standard", "05", "#dbeafe", "E", "D"),
+        ("standard", "06", "#dcfce7", "D", "E"),
+        ("nurse-ward-compact", "04", None, "E", "D"),
+    ],
+    ids=["weekday", "saturday", "sunday", "freeday", "compact"],
+)
+def test_request_styles_follow_roster_edits_in_calc(tmp_path, soffice, template, day, fill, initial, edited):
+    # A one-cell roster keeps the request and assignment formats on the same range in Calc.
+    compact = template == "nurse-ward-compact"
+    pdftoppm = shutil.which("pdftoppm") if compact else None
+    if compact and not pdftoppm:
+        pytest.skip("requires pdftoppm to check Calc's printed border")
+    freeday_group = '  groups: [{id: FREEDAY, members: ["2025-01-06"]}]' if day == "06" else ""
+    content = f"""
+apiVersion: alpha
+dates:
+  range: {{startDate: 2025-01-{day}, endDate: 2025-01-{day}}}
+{freeday_group}
+people:
+  items: [{{id: StyleProbe}}]
+shiftTypes:
+  items: [{{id: D}}, {{id: E}}]
+preferences:
+  - {{type: at most one shift per day}}
+  - {{type: shift request, person: StyleProbe, date: "{day}", shiftType: D, weight: 5}}
+export: {{template: {template}}}
+"""
+    assignment = {(0, shift, 0): int(initial == label) for shift, label in enumerate(("D", "E"))}
+    result = schedule(content.encode(), prettify=True, forced_solution=assignment)
+    original_path = tmp_path / "original.xlsx"
+    changed_path = tmp_path / "edited.xlsx"
+    with original_path.open("wb") as output:
+        exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(original_path)
+    workbook.active["B3"] = edited
+    workbook.save(changed_path)
+    workbook.close()
+
+    # Calc's HTML export reports the Standard font and fill, but omits the Compact
+    # conditional border. Render the Compact print area to check what Calc draws.
+    format_name = "pdf" if compact else "html"
+    directory = _convert_with_calc(soffice, tmp_path, [original_path, changed_path], format_name)
+    for name, label in [("original", initial), ("edited", edited)]:
+        path = directory / f"{name}.{format_name}"
+        if pdftoppm:
+            ppm = subprocess.check_output(
+                [pdftoppm, "-scale-to", "1600", "-singlefile", str(path)],
+                timeout=15,
+            )
+            pixels = ppm.split(b"\n", maxsplit=3)[3]
+            border = bytes.fromhex("dc2626")
+            assert (pixels.count(border) > 100) == (label == "E")
+            # Calc can render the requested D fill as the flat shift color or the darker
+            # background of the dotted fill, depending on how it renders the print area.
+            fills = [SHIFT_FILL_COLORS[0]]
+            if label == "E":
+                fills.append(SHIFT_REQUEST_FILL_COLORS[0])
+            assert any(pixels.count(bytes.fromhex(fill[1:])) > 100 for fill in fills)
+        else:
+            page = path.read_text(encoding="utf-8")
+            person_cell = page.split(">StyleProbe<", 1)[1]
+            cell = re.search(r"<td\b[^>]*>.*?</td>", person_cell, flags=re.DOTALL).group().lower()
+            assert f">{label.lower()}<" in cell
+            color = "#c00000" if label == "E" else "#000000"
+            assert f'<font color="{color}">' in cell
+            if fill:
+                assert f'bgcolor="{fill}"' in cell
 
 
 def test_nurse_ward_template_marks_unmet_requests_with_a_red_border_and_the_requested_fill():

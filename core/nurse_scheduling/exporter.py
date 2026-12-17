@@ -203,16 +203,6 @@ def _cell_rectangles(cells: set[tuple[int, int]]) -> tuple[tuple[int, int, int, 
     return tuple(sorted(rectangles))
 
 
-def _get_font_color_for_background(hex_color: str) -> str:
-    """Return ARGB font color (black/white) for readable contrast on a hex background."""
-    r = int(hex_color[1:3], 16)
-    g = int(hex_color[3:5], 16)
-    b = int(hex_color[5:7], 16)
-    luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-    # Match frontend threshold used in getPickerDisplay().
-    return "FF000000" if luminance > 0.6 else "FFFFFFFF"
-
-
 def _build_custom_export_style_info(
     ctx: Context,
     n_rows: int,
@@ -458,23 +448,15 @@ def _build_custom_export_style_info(
                         rule.fontColor,
                     )
 
-    def unless_later(cells, rule_index, properties):
-        # A later fixed rule keeps the properties it sets, as later rules override earlier ones.
-        return {cell for cell in cells if all(property_order.get((cell, name), -1) < rule_index for name in properties)}
+    def unless_later(cells, rule_index, property_name):
+        # Only a later fixed rule for the same property takes priority.
+        return {cell for cell in cells if property_order.get((cell, property_name), -1) < rule_index}
 
     conditional_styles = []
-    for rule_index, rule, groups in sorted(conditional_rules, key=lambda entry: entry[0], reverse=True):
-        # The default font is black, so set a font only when it differs. This keeps request fonts visible.
-        font_color = rule.fontColor
-        if (
-            font_color is None
-            and rule.backgroundColor
-            and _get_font_color_for_background(rule.backgroundColor) == "FFFFFFFF"
-        ):
-            font_color = "#ffffff"
+    for rule_index, rule, groups in reversed(conditional_rules):
         for condition, cells in groups.items():
             if rule.backgroundColor or rule.patternColor:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, ("backgroundColor",)))
+                ranges = _cell_rectangles(unless_later(cells, rule_index, "backgroundColor"))
                 if ranges:
                     conditional_styles.append(
                         replace(
@@ -484,16 +466,16 @@ def _build_custom_export_style_info(
                             pattern_color=rule.patternColor,
                         )
                     )
-            if font_color:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, ("fontColor", "backgroundColor")))
+            if rule.fontColor:
+                ranges = _cell_rectangles(unless_later(cells, rule_index, "fontColor"))
                 if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, font_color=font_color))
+                    conditional_styles.append(replace(condition, ranges=ranges, font_color=rule.fontColor))
             if rule.bold:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, ("bold",)))
+                ranges = _cell_rectangles(unless_later(cells, rule_index, "bold"))
                 if ranges:
                     conditional_styles.append(replace(condition, ranges=ranges, bold=True))
             if rule.underline:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, ("underline",)))
+                ranges = _cell_rectangles(unless_later(cells, rule_index, "underline"))
                 if ranges:
                     conditional_styles.append(replace(condition, ranges=ranges, underline=True))
             if rule.borderColor:
@@ -1222,9 +1204,6 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             elif background_color:
                 argb = f"FF{background_color[1:].upper()}"
                 cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
-                updated_font = copy(cell.font)
-                updated_font.color = _get_font_color_for_background(background_color)
-                cell.font = updated_font
 
             font_color = styles.get("fontColor")
             if font_color:
@@ -1305,13 +1284,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             fill = _request_fill(background_color, entry.get("patternColor"))
             if fill:
                 cell.fill = fill
-            color = (
-                f"FF{entry['fontColor'][1:].upper()}"
-                if entry["fontColor"]
-                else _get_font_color_for_background(background_color)
-                if background_color
-                else None
-            )
+            color = f"FF{entry['fontColor'][1:].upper()}" if entry["fontColor"] else None
             cell.font = Font(bold=bool(entry["bold"]), underline="single" if entry["underline"] else None, color=color)
             if entry.get("borderColor"):
                 side = Side(style="thick", color=f"FF{entry['borderColor'][1:].upper()}")
