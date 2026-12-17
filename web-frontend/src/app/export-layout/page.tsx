@@ -49,7 +49,8 @@ import {
   ExportShiftRequestStatus,
   ExportShiftDisplayRule,
   ExportTemplate,
-  ExportWeekdayLabels
+  ExportWeekdayLabels,
+  SHIFT_REQUEST,
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
 import ToggleButton from '@/components/ToggleButton';
@@ -83,7 +84,7 @@ const sortedJson = (value: unknown) => JSON.stringify(value, (_key, entry: unkno
   entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort()) : entry
 ));
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
-type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
+type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
 interface DraftRule {
   description: string;
@@ -108,6 +109,7 @@ interface DraftRule {
   countWeights: Map<string, string | number>;
   countDates: string[];
   countPeople: string[];
+  requestLabels: string[];
   requestShape: string[];
   requestStatus: '' | ExportShiftRequestStatus;
   alert: boolean;
@@ -138,6 +140,7 @@ type ExportLayoutErrors = {
   countWeights?: string;
   countDates?: string;
   countPeople?: string;
+  requestLabels?: string;
   requestShape?: string;
   weightRangeMin?: string;
   weightRangeMax?: string;
@@ -219,6 +222,7 @@ const createEmptyDraft = (): DraftRule => ({
   countWeights: new Map(),
   countDates: [],
   countPeople: [],
+  requestLabels: [],
   requestShape: [],
   requestStatus: '',
   alert: false,
@@ -255,8 +259,12 @@ export default function ExportFormattingPage() {
     duplicateExportShiftDisplayRule,
     peopleData,
     dateData,
-    shiftTypeData
+    shiftTypeData,
+    preferences
   } = useScheduleSpec();
+  // Style rules offer the labels that shift requests use.
+  const requestLabels = [...new Set(preferences.flatMap(pref => pref.type === SHIFT_REQUEST ? pref.labels ?? [] : []))]
+    .sort((a, b) => a.localeCompare(b, 'en'));
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(null);
   // The form opened from a section header returns to that section when it closes, like Edit.
@@ -497,6 +505,19 @@ export default function ExportFormattingPage() {
                     ? t("Unmet")
                     : t("Any status")}
               </div>
+              {rule.when.shiftRequest.labels && (
+                <div>
+                  <span className="font-medium">{t("Labels:")}</span>{' '}
+                  <span>{rule.when.shiftRequest.labels.join(', ')}</span>
+                  {rule.when.shiftRequest.labels.some(label => !requestLabels.includes(label)) && (
+                    <div className="text-amber-700">
+                      {t("No shift request has {value0}.", {
+                        value0: rule.when.shiftRequest.labels.filter(label => !requestLabels.includes(label)).join(', '),
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               {rule.when.shiftRequest.requestShape && (
                 <div>
                   <span className="font-medium">{t("Request Shape:")}</span>{' '}
@@ -732,6 +753,7 @@ export default function ExportFormattingPage() {
       rightBorderColor: rule.rightBorderColor || '',
       fontColor: rule.fontColor || '',
       bold: Boolean(rule.bold),
+      requestLabels: 'when' in rule && rule.when?.shiftRequest.labels ? rule.when.shiftRequest.labels : [],
       requestShape: 'when' in rule && rule.when?.shiftRequest.requestShape ? rule.when.shiftRequest.requestShape : [],
       requestStatus: 'when' in rule ? rule.when?.shiftRequest.status ?? '' : '',
       alert: 'alert' in rule && Boolean(rule.alert),
@@ -1046,6 +1068,7 @@ export default function ExportFormattingPage() {
         ...(usesShiftRequests ? {
           when: {
             shiftRequest: {
+              ...(draft.requestLabels.length > 0 ? { labels: draft.requestLabels } : {}),
               ...(draft.requestShape.length > 0 ? { requestShape: draft.requestShape as ExportRequestShape[] } : {}),
               ...(draft.requestStatus ? { status: draft.requestStatus } : {}),
               ...(weightRange ? { weightRange } : {})
@@ -1552,6 +1575,18 @@ export default function ExportFormattingPage() {
             </>
           )}
         </div>
+
+        {renderCheckboxes(
+          t("Request Labels"),
+          [...new Set([...requestLabels, ...draft.requestLabels])].map(label => ({ id: label, label, description: label })),
+          draft.requestLabels,
+          (id) => toggleDraftArrayField('requestLabels', id),
+          t("No request labels yet. Add labels to requests in the cell editor on the"),
+          '/shift-requests',
+          t("Shift Requests"),
+          false,
+          errors.requestLabels
+        )}
 
         {renderCheckboxes(
           t("Request Shape"),

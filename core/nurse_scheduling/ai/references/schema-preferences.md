@@ -73,9 +73,11 @@ Fields:
 - required `shiftType`: flat list containing exactly one shift-type ID
 - optional `weight`: integer or infinity, default 1
 - optional `description`: string
+- optional `labels`: flat list of free-text labels
 
 Rules:
 - A positive `weight` encourages the requested assignment and a negative weight discourages it.
+- Omit `labels` unless the user names a label. Export style rules can select requests by label.
 - A person, date, and shift type supplied by the user map directly to `person`, `date`, and `shiftType`. Confirm those selectors and any matching existing request in one focused search.
 - For ordinary language such as wants or prefers without a specified strength, omit `weight` to use the soft default 1. Do not infer a stronger weight from unrelated requests.
 - Use the user's exact weight when provided. `.inf` requires the assignment and `-.inf` forbids it.

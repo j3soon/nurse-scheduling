@@ -1979,6 +1979,18 @@ describe('useScheduleSpec', () => {
       .toThrow('allows one Defaults entry');
   });
 
+  it('keeps shift request labels and rejects labels the cell editor cannot edit', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const request = { type: 'shift request', person: 'P1', date: '01', shiftType: 'D', weight: 1 };
+    const base = { people: { items: [{ id: 'P1' }] }, shiftTypes: { items: [{ id: 'D' }] } };
+    act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels: ['primary shift', 'vacation'] }] }));
+    expect(result.current.savedState.preferences).toEqual([expect.objectContaining({ labels: ['primary shift', 'vacation'] })]);
+    for (const labels of [['a,b'], [' vacation'], ['vacation', 'vacation'], 'vacation']) {
+      expect(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels }] }))
+        .toThrow('preferences[0].labels must list unique labels without commas or surrounding spaces.');
+    }
+  });
+
   it('round-trips the export template and rejects an unknown one', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));

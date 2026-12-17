@@ -415,7 +415,8 @@ Rules:
 - A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor` and `bold`, without `when`. It applies only to prettified workbooks.
 - Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
 - Later rules override the properties that earlier rules set. Put `displayValues` rules that set `fontColor` or a dark `backgroundColor` before Defaults so the default request font stays visible. A rule after Defaults with only a light `backgroundColor` replaces a nurse ward template fill.
-- `when` has the exact shape `shiftRequest: {requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
+- `when` has the exact shape `shiftRequest: {labels: [...], requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `labels`, `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
+- Defaults make each personal request, which names one person item and one date item, bold and turn an unmet one red.
 - A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold` and `alert`.
 - `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
 - The workbook lists each `when` rule below the roster with its style and `description`.
@@ -468,11 +469,13 @@ Path: export.formatting.condition.shiftRequest
 Select the shift requests that control conditional cell formatting.
 
 Fields:
+- optional `labels`: flat list of shift request labels
 - optional `requestShape`: flat list containing person-item-to-date-item, people-group-to-date-item, person-item-to-date-group, people-group-to-date-group, or ALL
 - optional `status`: met or unmet
 - optional `weightRange`: two-value numeric list
 
 Rules:
+- `labels` matches a request that has any of the listed labels. `requestShape` matches what the request selects, whatever its labels.
 - `weightRange` must contain exactly [minimum, maximum], with minimum no greater than maximum.
 
 Related paths:

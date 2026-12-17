@@ -142,7 +142,7 @@ BACKEND_FIELD_REQUIREMENTS = {
     "preferences.shift request": {
         "write": ("type",),
         "required": ("person", "date", "shiftType"),
-        "optional": ("description", "weight"),
+        "optional": ("description", "weight", "labels"),
     },
     "preferences.shift type successions": {
         "write": ("type",),
@@ -193,7 +193,7 @@ BACKEND_FIELD_REQUIREMENTS = {
         "optional": ("shiftTypes", "displayValues", "when", "alert"),
     },
     "export.formatting.condition": {"required": ("shiftRequest",)},
-    "export.formatting.condition.shiftRequest": {"optional": ("requestShape", "status", "weightRange")},
+    "export.formatting.condition.shiftRequest": {"optional": ("labels", "requestShape", "status", "weightRange")},
     "export.extraColumns": {
         "required": ("type", "header", "countDates"),
         "optional": (

@@ -39,6 +39,7 @@ import { ERROR_SHOULD_NOT_HAPPEN } from '@/constants/errors';
 import { dateStrToDate } from '@/utils/dateParsing';
 import { DataType } from '@/types/scheduling';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
+import { shiftRequestLabelKey } from '@/utils/shiftRequestLabels';
 
 function addShiftRequest(
   requests: ShiftRequestPreference[],
@@ -53,6 +54,7 @@ function addShiftRequest(
       candidate.shiftType.length === 1 && candidate.shiftType[0] === request.shiftType[0] &&
       candidate.weight === request.weight &&
       (candidate.description || '') === (request.description || '') &&
+      shiftRequestLabelKey(candidate.labels) === shiftRequestLabelKey(request.labels) &&
       candidate.date.every(id => dateItemIds.has(id) && !request.date.includes(id))
     )
     : -1;
@@ -926,6 +928,7 @@ export default function ShiftRequestsPage() {
           shiftTypeId: pref.shiftType[0],
           weight: pref.weight,
           description: pref.description,
+          labels: pref.labels,
         }));
 
       if (!clearFirst) {
@@ -955,6 +958,7 @@ export default function ShiftRequestsPage() {
           shiftType: [preference.shiftTypeId],
           weight: preference.weight,
           ...(preference.description?.trim() ? { description: preference.description } : {}),
+          ...(preference.labels?.length ? { labels: preference.labels } : {}),
         }, dateItemIds);
       }
     }
@@ -1065,6 +1069,10 @@ export default function ShiftRequestsPage() {
     }
     setDescriptionEdit(null);
   };
+
+  // Suggest the labels that other requests use, so the same label keeps one spelling.
+  const labelSuggestions = [...new Set(shiftRequestPreferences.flatMap(pref => pref.labels ?? []))]
+    .sort((a, b) => a.localeCompare(b, 'en'));
 
   const editorRequests = editorState.isOpen ? getShiftPreferences(editorState.personId, editorState.dateId) : [];
   const editableRequests = editorRequests.filter(canEditInCell);
@@ -1937,6 +1945,14 @@ export default function ShiftRequestsPage() {
                           </div>
                         </div>
                       </div>
+                      {preference.labels && preference.labels.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-blue-600">
+                          <span className="font-medium">{t("Labels:")}</span>
+                          {preference.labels.map(label => (
+                            <span key={label} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-900">{label}</span>
+                          ))}
+                        </div>
+                      )}
                     </article>
                   );
                 })}
@@ -2035,9 +2051,10 @@ export default function ShiftRequestsPage() {
         dateId={editorState.dateId}
         shiftTypes={getAllShiftTypes()}
         initialPreferences={editableRequests.map(p => ({
-          shiftTypeId: p.shiftType[0], weight: p.weight, description: p.description,
+          shiftTypeId: p.shiftType[0], weight: p.weight, description: p.description, labels: p.labels,
         }))}
         hasOtherRequests={editableRequests.length !== editorRequests.length}
+        labelSuggestions={labelSuggestions}
       />
 
       {/* History Editor Modal */}

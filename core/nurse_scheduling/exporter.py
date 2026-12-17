@@ -459,6 +459,8 @@ def _build_custom_export_style_info(
 
 def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:
     request_condition = condition.shiftRequest
+    if request_condition.labels is not None and not set(request_condition.labels) & set(pref.labels or ()):
+        return False
     if request_condition.weightRange is not None:
         min_weight, max_weight = request_condition.weightRange
         if pref.weight < min_weight or pref.weight > max_weight:

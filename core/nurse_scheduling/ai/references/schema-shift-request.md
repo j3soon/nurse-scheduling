@@ -21,6 +21,7 @@ Fields:
 - required `shiftType`: flat list containing exactly one shift-type ID
 - optional `weight`: integer or `.inf` or `-.inf`, default 1
 - optional `description`: string
+- optional `labels`: flat list of free-text labels without commas
 
 Rules:
 - If a request to add a shift request omits the required shift type, ask "Which shift type?" immediately without
@@ -31,7 +32,8 @@ Rules:
 - For ordinary wants or prefers language without a strength, omit `weight` to use the soft default 1.
 - Use the user's exact weight. `.inf` requires the assignment and `-.inf` forbids it.
 - Confirm the supplied selectors and matching requests in one focused search.
-- A copy preserves the selected source request's date, shift type, weight, and explicit description while replacing
+- Omit `labels` unless the user names a label. Export style rules can select requests by label.
+- A copy preserves the selected source request's date, shift type, weight, labels, and explicit description while replacing
   only the person selector, unless the user requests other changes.
 - Updating or removing one request must preserve near-duplicate requests that were not selected.
 

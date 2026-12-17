@@ -25,7 +25,7 @@ import ExportLayoutPage from '@/app/export-layout/page';
 import { defaultExportConfig, getEffectiveExportConfig } from '@/hooks/schedulingExportConfig';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { LOCALE_STORAGE_KEY } from '@/i18n/messages';
-import { ExportConfig, Group } from '@/types/scheduling';
+import { ExportConfig, Group, Preference } from '@/types/scheduling';
 import { UnsavedEditingStateProvider } from '@/utils/unsavedEditingState';
 
 const mockUseScheduleSpec = vi.hoisted(() => vi.fn());
@@ -48,8 +48,10 @@ function renderExportLayoutPage(
   exportData: ExportConfig = { formatting: [], extraColumns: [], extraRows: [] },
   additionalShiftIds: string[] = [],
   peopleGroups: Group[] = [],
+  preferences: Preference[] = [],
 ) {
   mockUseScheduleSpec.mockReturnValue({
+    preferences,
     effectiveExportData: getEffectiveExportConfig(exportData),
     updateExportFormatting,
     updateExportExtraColumns,
@@ -967,6 +969,29 @@ describe('ExportLayoutPage extra column coefficients', () => {
       ],
     }));
     localStorage.removeItem(LOCALE_STORAGE_KEY);
+  });
+
+  it('selects the labels that shift requests use in a style rule', async () => {
+    const user = userEvent.setup();
+    const request = { type: 'shift request', person: ['P1'], date: ['2026-01-01'], shiftType: ['D'], weight: 1 } as const;
+    renderExportLayoutPage({
+      formatting: [{
+        type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], bold: true,
+        when: { shiftRequest: { labels: ['vacation', 'typo'] } },
+      }],
+    }, [], [], [{ ...request, labels: ['vacation'] }, { ...request, labels: ['primary shift'] }]);
+    const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    expect(style.getByText('vacation, typo')).toBeInTheDocument();
+    expect(style.getByText('No shift request has typo.')).toBeInTheDocument();
+    await user.click(style.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('checkbox', { name: 'vacation' })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: 'vacation' }));
+    await user.click(screen.getByRole('checkbox', { name: 'typo' }));
+    await user.click(screen.getByRole('checkbox', { name: 'primary shift' }));
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({
+      formatting: [expect.objectContaining({ when: { shiftRequest: { labels: ['primary shift'] } } })],
+    }));
   });
 
   it('dismisses the edited export draft before duplicating export entries', async () => {

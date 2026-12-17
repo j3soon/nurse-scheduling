@@ -21,6 +21,7 @@ import { ShiftTypeRequirementsPreference, ShiftRequestPreference, Preference, AT
 import { ALL } from '@/utils/keywords';
 import { compareFirstIdByEntryOrder, getOrderedEntries, sortIdsByEntryOrder, sortPairsByFirstIdEntryOrder } from '@/utils/entityOrdering';
 import { hasNestedReferenceIds, ReferenceIdTree } from '@/utils/referenceIds';
+import { shiftRequestLabelKey } from '@/utils/shiftRequestLabels';
 import { ScheduleSpecState } from './scheduleSpecState';
 
 export type NullableShiftTypeRequirementsPreference = Omit<ShiftTypeRequirementsPreference, 'qualifiedPeople'> & {
@@ -108,7 +109,7 @@ export function sortPreferencesByType(preferences: Preference[]): Preference[] {
 export function sortShiftRequestsByEntityOrder(preferences: ShiftRequestPreference[], state: ScheduleSpecState): ShiftRequestPreference[] {
   const peopleEntries = getOrderedEntries(state.people);
   const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
-  // Sort requests by person, shift type, weight, then description.
+  // Sort requests by person, shift type, weight, labels, then description.
   // Dates are sorted within each request.
   return [...preferences].sort((a, b) => {
     const personOrder = compareFirstIdByEntryOrder(a.person, b.person, peopleEntries);
@@ -116,6 +117,8 @@ export function sortShiftRequestsByEntityOrder(preferences: ShiftRequestPreferen
     const shiftTypeOrder = compareFirstIdByEntryOrder(a.shiftType, b.shiftType, shiftTypeEntries);
     if (shiftTypeOrder !== 0) return shiftTypeOrder;
     if (a.weight !== b.weight) return a.weight - b.weight;
+    const labelOrder = shiftRequestLabelKey(a.labels).localeCompare(shiftRequestLabelKey(b.labels), 'en');
+    if (labelOrder !== 0) return labelOrder;
     return (a.description ?? '').localeCompare(b.description ?? '', 'en');
   });
 }

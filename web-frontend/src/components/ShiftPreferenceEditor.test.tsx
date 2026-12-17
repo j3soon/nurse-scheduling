@@ -409,4 +409,32 @@ describe('ShiftPreferenceEditor', () => {
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('edits request labels as a comma-separated list and adds suggested labels', () => {
+    const onSave = vi.fn();
+    render(
+      <ShiftPreferenceEditor
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        personId="P1"
+        dateId="01"
+        shiftTypes={shiftTypes}
+        initialPreferences={[{ shiftTypeId: 'D', weight: 1, labels: ['vacation'] }]}
+        labelSuggestions={['primary shift', 'vacation']}
+      />,
+    );
+
+    const labels = screen.getByRole('textbox', { name: 'Request labels for D' });
+    expect(labels).toHaveValue('vacation');
+    expect(screen.queryByRole('button', { name: 'Add label vacation to D' })).not.toBeInTheDocument();
+    fireEvent.change(labels, { target: { value: 'vacation,  sick   leave , ,vacation' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add label primary shift to D' }));
+    expect(labels).toHaveValue('vacation, sick leave, primary shift');
+    fireEvent.click(screen.getByRole('button', { name: /save preferences/i }));
+
+    expect(onSave).toHaveBeenCalledWith([
+      { shiftTypeId: 'D', weight: 1, labels: ['vacation', 'sick leave', 'primary shift'] },
+    ]);
+  });
 });

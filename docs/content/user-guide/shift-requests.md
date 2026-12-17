@@ -34,6 +34,14 @@ requests for overlapping date groups keep their own descriptions and weights.
 Use the list to edit descriptions on imported entries that target multiple people
 or shift types, or that combine date groups with other dates.
 
+To add labels, open a matrix cell and type them under **Labels**, separated
+by commas. Select a suggested label to reuse a label that another request has.
+Labels are free text, such as `vacation` or `primary shift`. They do not
+change the schedule. [Export Layout](export-layout.md#shift-request-markings)
+style rules can select requests by label. **Current Shift Requests** shows the
+labels of each entry. Entries with different labels stay separate when you edit
+dates.
+
 Use finite weights for normal priorities. A `+∞` request should normally target
 one concrete shift. On a multi-member group that does not cover every working
 shift, it requires every member shift simultaneously and usually conflicts

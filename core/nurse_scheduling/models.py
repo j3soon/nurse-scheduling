@@ -172,6 +172,11 @@ class ExportHistoryHeaderFormattingRule(BaseExportFormattingRule):
     type: Literal["history header"]
 
 
+# Labels are free text. The web app edits them as a comma-separated list, so a label has no
+# comma and no surrounding whitespace.
+ShiftRequestLabel = Annotated[str, Field(min_length=1, pattern=r"^[^,\s](?:[^,\r\n]*[^,\s])?$")]
+
+
 class ExportShiftRequestCondition(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requestShape: (
@@ -186,6 +191,8 @@ class ExportShiftRequestCondition(BaseModel):
         ]
         | None
     ) = None
+    # A request matches when it has any of these labels.
+    labels: Annotated[list[ShiftRequestLabel], Field(min_length=1)] | None = None
     # The workbook checks the status against the displayed cell text, so it follows edits.
     status: Literal["met", "unmet"] | None = None
     weightRange: list[int | float] | None = None
@@ -478,11 +485,19 @@ class ShiftRequestPreference(BasePreference):
     date: (int | str | datetime.date) | list[int | str | datetime.date]  # Single date or list of dates
     shiftType: str | list[str]  # Single shift type ID or list
     weight: int | float = Field(default=1)  # For float can only be .inf or -.inf
+    labels: list[ShiftRequestLabel] | None = None
 
     @field_validator("weight")
     @classmethod
     def validate_weight_field(cls, v):
         return validate_weight(v)
+
+    @field_validator("labels")
+    @classmethod
+    def validate_labels_field(cls, v):
+        if v is not None and len(set(v)) != len(v):
+            raise ValueError("Shift request labels must be unique")
+        return v
 
 
 class ShiftTypeSuccessionsPreference(BasePreference):

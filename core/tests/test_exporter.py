@@ -39,11 +39,12 @@ import pytest
 import yaml
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from pydantic import ValidationError
 
 # Add the project root to the Python path so imports will work when running directly
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from nurse_scheduling import exporter, schedule
+from nurse_scheduling import exporter, models, schedule
 
 
 def _display_count_spec():
@@ -1875,6 +1876,54 @@ preferences:
     assert all(sheet.cell(3, col).comment is None for col in (2, 3, 4))
     review = load_workbook(output, data_only=True)["Request Review"]
     assert [row[8] for row in review.iter_rows(min_row=2, values_only=True)] == ["Unmet", "Met"]
+
+
+def test_request_labels_select_style_rules_apart_from_request_shape():
+    yaml_content = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: n1}, {id: n2}]
+  groups: [{id: G, members: [n2]}]
+shiftTypes:
+  items: [{id: D}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift type requirement, shiftType: D, requiredNumPeople: 0}
+  - {type: shift request, person: n1, date: "01", shiftType: D, weight: 5}
+  - {type: shift request, person: n1, date: "02", shiftType: D, weight: 5, labels: [vacation]}
+  - {type: shift request, person: G, date: "01", shiftType: D, weight: -5, labels: [ward, primary shift]}
+export:
+  extraColumns: []
+  extraRows: []
+  formatting:
+    - {type: defaults}
+    - type: cell
+      fontColor: "#123456"
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL]
+      when: {shiftRequest: {labels: [primary shift, vacation]}}
+"""
+
+    _df, _solution, _score, _status, info = schedule(yaml_content, prettify=True)
+
+    # Labels do not change the request shape, so the default bold rule and
+    # Request Review still select each request for one person on one date.
+    bold = {cell for cell, style in info["styles"].items() if style.get("bold")}
+    assert bold == {(3, 2), (3, 3)}
+    assert [entry["cell"] for entry in info["request_review"]] == [(3, 2), (3, 3)]
+    assert {cell for cell, style in info["styles"].items() if style.get("fontColor") == "#123456"} == {
+        (3, 3),
+        (4, 2),
+    }
+
+
+@pytest.mark.parametrize("labels", [[""], [" vacation"], ["a,b"], ["a\nb"], ["vacation", "vacation"]])
+def test_shift_request_labels_reject_values_the_web_app_cannot_edit(labels):
+    with pytest.raises(ValidationError):
+        models.ShiftRequestPreference(person="n1", date="01", shiftType="D", labels=labels)
 
 
 def test_export_defaults_expand_in_place_after_schedule_spec_entities_change():

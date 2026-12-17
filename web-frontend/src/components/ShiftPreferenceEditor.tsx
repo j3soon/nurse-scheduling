@@ -27,14 +27,17 @@ import { Item } from '@/types/scheduling';
 import { getWeightDisplayLabel, getWeightColor, isValidWeightValue } from '@/utils/numberParsing';
 import WeightInput from '@/components/WeightInput';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
+import { formatShiftRequestLabels, parseShiftRequestLabels } from '@/utils/shiftRequestLabels';
 
 export interface ShiftPreferenceEdit {
   shiftTypeId: string;
   weight: number;
   description?: string;
+  labels?: string[];
 }
 
-type ShiftPreferenceDraft = Omit<ShiftPreferenceEdit, 'weight'> & { weight: number | string };
+// The labels field keeps its typed text until the editor saves.
+type ShiftPreferenceDraft = Omit<ShiftPreferenceEdit, 'weight'> & { weight: number | string; labelsText?: string };
 
 interface ShiftPreferenceEditorProps {
   isOpen: boolean;
@@ -45,6 +48,7 @@ interface ShiftPreferenceEditorProps {
   shiftTypes: Item[];
   initialPreferences: ShiftPreferenceEdit[];
   hasOtherRequests?: boolean;
+  labelSuggestions?: string[];
 }
 
 export default function ShiftPreferenceEditor({
@@ -56,6 +60,7 @@ export default function ShiftPreferenceEditor({
   shiftTypes,
   initialPreferences,
   hasOtherRequests,
+  labelSuggestions = [],
 }: ShiftPreferenceEditorProps) {
   const { t } = useI18n();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -108,6 +113,40 @@ export default function ShiftPreferenceEditor({
     ));
   };
 
+  const labelsText = (pref: ShiftPreferenceDraft) => pref.labelsText ?? formatShiftRequestLabels(pref.labels);
+
+  const handleLabelsChange = (index: number, text: string) => {
+    setDraftPreferences(prev => (prev ?? initialPreferences).map((pref, i) =>
+      i === index ? { ...pref, labelsText: text } : pref
+    ));
+  };
+
+  const addLabel = (index: number, label: string) => {
+    const pref = preferences[index];
+    handleLabelsChange(index, formatShiftRequestLabels([...parseShiftRequestLabels(labelsText(pref)), label]));
+  };
+
+  const renderLabelSuggestions = (pref: ShiftPreferenceDraft, index: number) => {
+    const current = new Set(parseShiftRequestLabels(labelsText(pref)));
+    const suggestions = labelSuggestions.filter(label => !current.has(label));
+    if (suggestions.length === 0) return null;
+    return (
+      <div className="mt-1 flex flex-wrap gap-1">
+        {suggestions.map(label => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => addLabel(index, label)}
+            aria-label={t("Add label {value0} to {value1}", { value0: label, value1: pref.shiftTypeId })}
+            className="rounded-full border border-gray-300 px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-100"
+          >
+            + {label}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
   const validateForm = (): boolean => {
     const newErrors: {[key: string]: string} = {};
 
@@ -124,11 +163,15 @@ export default function ShiftPreferenceEditor({
   function handleSave() {
     if (!validateForm()) return;
     // Convert all weights to numbers
-    onSave(preferences.map(p => ({
-      shiftTypeId: p.shiftTypeId,
-      weight: p.weight as number,
-      ...(p.description ? { description: p.description } : {}),
-    })));
+    onSave(preferences.map(p => {
+      const labels = parseShiftRequestLabels(labelsText(p));
+      return {
+        shiftTypeId: p.shiftTypeId,
+        weight: p.weight as number,
+        ...(p.description ? { description: p.description } : {}),
+        ...(labels.length > 0 ? { labels } : {}),
+      };
+    }));
     setDraftPreferences(null);
     onClose();
   }
@@ -313,6 +356,17 @@ export default function ShiftPreferenceEditor({
                             className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-sm"
                           />
                         </label>
+                        <label className="mt-2 block text-xs font-medium text-gray-700">
+                          {t("Labels (optional, comma-separated)")}
+                          <input
+                            type="text"
+                            aria-label={t("Request labels for {value0}", { value0: pref.shiftTypeId })}
+                            value={labelsText(pref)}
+                            onChange={event => handleLabelsChange(index, event.target.value)}
+                            className="mt-1 block w-full rounded-md border border-gray-300 px-2 py-1 text-sm"
+                          />
+                        </label>
+                        {renderLabelSuggestions(pref, index)}
                       </div>
                     ))}
                 </div>

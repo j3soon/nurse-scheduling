@@ -119,10 +119,14 @@ earlier ones.
 
 ### Shift request markings
 
-The default layout makes each individual shift request bold and turns an unmet
-request red. To change the markings, add a **Style** rule with type **cell**
-and set **Match** to **Shift requests**. **Shift Types** selects the requested
-shift types. **Status** limits the rule to met or unmet requests.
+The default layout makes each personal request bold and turns an unmet one red.
+A personal request names one person and one date. To change the markings, add a
+**Style** rule with type **cell** and set **Match** to **Shift requests**.
+**Shift Types** selects the requested shift types. **Status** limits the rule
+to met or unmet requests. **Request Labels** limits it to requests that have
+any of the selected [labels](shift-requests.md#add-requests). **Request Shape**
+limits it to requests that select people and dates in that way, whatever their
+labels.
 
 The workbook checks the status when someone edits a cell. It compares the cell
 text with the display values of the requested shift types. For example, if
@@ -134,7 +138,7 @@ bold.
 Below the roster, the workbook shows each shift request rule in its style with
 its description. The workbook has no Excel notes.
 
-The **Request Review** worksheet lists each individual request. A row shows the
+The **Request Review** worksheet lists each personal request. A row shows the
 cell, person, date, description, requested shift, display values, hard or soft
 and weight. The roster value and status update when someone edits the roster.
 The person name comes from the first Person ID column or from **Original

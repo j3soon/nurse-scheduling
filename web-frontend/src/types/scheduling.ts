@@ -37,6 +37,8 @@ export type ExportRequestShape =
 export type ExportShiftRequestStatus = 'met' | 'unmet';
 
 export interface ExportShiftRequestCondition {
+  // A request matches when it has any of these labels.
+  labels?: string[];
   requestShape?: ExportRequestShape[];
   // The workbook checks the status against the displayed cell text, so it follows edits.
   status?: ExportShiftRequestStatus;
@@ -251,6 +253,7 @@ export interface ShiftRequestPreference extends BasePreference {
   date: string[];  // Can contain multiple dates
   shiftType: string[];  // Should only contain one shift type
   weight: number;
+  labels?: string[];  // Free text without commas
 }
 
 export interface ShiftTypeSuccessionsPreference extends BasePreference {
