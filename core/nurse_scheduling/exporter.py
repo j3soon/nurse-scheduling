@@ -155,6 +155,11 @@ def _request_fill(background_color: str | None, pattern_color: str | None) -> Pa
     return None
 
 
+def _request_border(color: str) -> Border:
+    side = Side(style="thick", color=f"FF{color[1:].upper()}")
+    return Border(left=side, right=side, top=side, bottom=side)
+
+
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
     # EXACT compares text case-sensitively. A value typed as a number still matches its text.
     tests = [f'EXACT({anchor},"{value.replace(chr(34), chr(34) * 2)}")' for value in values]
@@ -265,6 +270,7 @@ def _build_custom_export_style_info(
         font_color: str | None,
         bold: bool | None = None,
         underline: bool | None = None,
+        border_color: str | None = None,
     ):
         if row_idx < 0 or row_idx >= n_rows or col_idx < 0 or col_idx >= n_cols:
             return
@@ -278,6 +284,7 @@ def _build_custom_export_style_info(
             ("fontColor", font_color),
             ("bold", bold),
             ("underline", underline),
+            ("borderColor", border_color),
         ):
             if value:
                 property_order[(key, name)] = rule_index
@@ -293,6 +300,8 @@ def _build_custom_export_style_info(
             style_map[key]["rightBorderColor"] = right_border_color
         if font_color:
             style_map[key]["fontColor"] = font_color
+        if border_color:
+            style_map[key]["borderColor"] = border_color
 
     def displayed(shift_types: Sequence[int]) -> tuple[str, ...]:
         return _requested_display_values(ctx, shift_display, shift_types)
@@ -404,6 +413,7 @@ def _build_custom_export_style_info(
                         rule.fontColor,
                         rule.bold,
                         rule.underline,
+                        rule.borderColor,
                     )
                 # Cells with the same requests share one conditional format.
                 groups: dict[ConditionalCellStyle, set[tuple[int, int]]] = {}
@@ -484,10 +494,9 @@ def _build_custom_export_style_info(
                 if ranges:
                     conditional_styles.append(replace(condition, ranges=ranges, underline=True))
             if rule.borderColor:
-                # Fixed styles have no outline, so no later fixed rule overrides it.
-                conditional_styles.append(
-                    replace(condition, ranges=_cell_rectangles(cells), border_color=rule.borderColor)
-                )
+                ranges = _cell_rectangles(unless_later(cells, rule_index, "borderColor"))
+                if ranges:
+                    conditional_styles.append(replace(condition, ranges=ranges, border_color=rule.borderColor))
     # Excel combines separate formats on its own. LibreOffice needs them merged.
     return style_map, libreoffice.merge_conditional_styles(conditional_styles)
 
@@ -701,24 +710,25 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         for index, matches in request_matches.items():
             rule = export.formatting[index].rule
             assert isinstance(rule, models.ExportCellFormattingRule) and rule.when is not None
-            request_rules.append((rule, rule.when.shiftRequest.status, {(d, p) for d, p, *_ in matches}))
-        for rule, status, cells in request_rules:
+            request_rules.append((rule, rule.when.shiftRequest, {(d, p) for d, p, *_ in matches}))
+        for rule, condition, cells in request_rules:
             if cells:
-                # Show the sample as its cells look: combine every request rule that matches all of them.
-                # A rule for the other status never styles those cells together with this one.
+                # An unweighted sample shows the general marking even if some cells also match a weight tier.
                 styles = [
                     other
-                    for other, other_status, other_cells in request_rules
-                    if other_status in (None, status) and cells <= other_cells
+                    for other, other_condition, other_cells in request_rules
+                    if other_condition.status in (None, condition.status)
+                    and (other_condition.status is None or other_condition.weightRange == condition.weightRange)
+                    and cells <= other_cells
                 ]
-                legend.append(
-                    {
-                        "label": _request_legend_label(rule),
-                        **_combined_legend_style(styles),
-                        # An underline in the legend identifies the rule that adds it.
-                        "underline": bool(rule.underline),
-                    }
-                )
+                sample = {
+                    "label": _request_legend_label(rule),
+                    **_combined_legend_style(styles),
+                    # Each sample identifies the rule that adds its underline.
+                    "underline": bool(rule.underline),
+                }
+                if sample not in legend:
+                    legend.append(sample)
 
     header_row = people_row = 0
     result_row = legend_row = None
@@ -1141,7 +1151,7 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     return last_print_col
 
 
-def _set_schedule_print_frame(ws, last_date_col: int):
+def _set_schedule_print_frame(ws, last_date_col: int, style_info):
     # XLSX margins use inches. Leave a 5 mm offset on each side for printing.
     margin = 5 / 25.4
     ws.page_margins.left = ws.page_margins.right = margin
@@ -1150,6 +1160,8 @@ def _set_schedule_print_frame(ws, last_date_col: int):
     black = Side(style="medium", color="FF000000")
 
     def set_edge(cell, edge):
+        if style_info.get((cell.row, cell.column), {}).get("borderColor"):
+            return
         border = copy(cell.border)
         setattr(border, edge, black)
         cell.border = border
@@ -1380,14 +1392,15 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                     vertical=existing_border.vertical,
                     horizontal=existing_border.horizontal,
                 )
+            if styles.get("borderColor"):
+                cell.border = _request_border(styles["borderColor"])
 
     # openpyxl gives each added rule a lower priority, so add the highest-priority style first.
     for style in (cell_export_info or {}).get("conditional_styles", ()):
         font = border = None
         if style.border_color:
             # Excel's dialog offers only thin conditional borders, but Excel and LibreOffice both draw a thick one.
-            side = Side(style="thick", color=f"FF{style.border_color[1:].upper()}")
-            border = Border(left=side, right=side, top=side, bottom=side)
+            border = _request_border(style.border_color)
         fill = _request_fill(style.background_color, style.pattern_color)
         if style.font_color or style.bold or style.underline:
             font = Font(
@@ -1403,7 +1416,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             )
 
     if last_date_col is not None:
-        _set_schedule_print_frame(ws, last_date_col)
+        _set_schedule_print_frame(ws, last_date_col, style_info)
 
     # Add the legends at their configured position. Trailing legends are outside the print area.
     legend = (cell_export_info or {}).get("legend") or ()
@@ -1422,8 +1435,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             color = f"FF{entry['fontColor'][1:].upper()}" if entry["fontColor"] else None
             cell.font = Font(bold=bool(entry["bold"]), underline="single" if entry["underline"] else None, color=color)
             if entry.get("borderColor"):
-                side = Side(style="thick", color=f"FF{entry['borderColor'][1:].upper()}")
-                cell.border = Border(left=side, right=side, top=side, bottom=side)
+                cell.border = _request_border(entry["borderColor"])
             elif entry["bottomBorderColor"] or entry["rightBorderColor"]:
                 cell.border = Border(
                     bottom=Side(style="thin", color=f"FF{entry['bottomBorderColor'][1:].upper()}")

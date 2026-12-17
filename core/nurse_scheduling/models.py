@@ -214,7 +214,7 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
     # Match the displayed text, so the color follows edits in the workbook.
     displayValues: Annotated[list[str], Field(min_length=1)] | None = None
     when: ExportFormattingCondition | None = None
-    # Outline the cell with a thick border. Needs a shift request status, because only conditional formats use it.
+    # Outline a shift request with a thick border.
     borderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     # Cover 25% of the cell with dots in this color, over backgroundColor or the fill below. Needs a shift request
     # status, because only conditional formats use it.
@@ -253,9 +253,10 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
                 raise ValueError(
                     "Export cell formatting with 'displayValues' needs backgroundColor, fontColor, bold or underline"
                 )
-        for name in ("borderColor", "patternColor"):
-            if getattr(self, name) and (self.when is None or self.when.shiftRequest.status is None):
-                raise ValueError(f"Export cell formatting {name} needs when.shiftRequest.status")
+        if self.borderColor and self.when is None:
+            raise ValueError("Export cell formatting borderColor needs when.shiftRequest")
+        if self.patternColor and (self.when is None or self.when.shiftRequest.status is None):
+            raise ValueError("Export cell formatting patternColor needs when.shiftRequest.status")
         if self.alert and (self.when is None or self.when.shiftRequest.status != "unmet"):
             raise ValueError("Export cell formatting alerts need when.shiftRequest.status 'unmet'")
         if self.when and self.when.shiftRequest.status is not None:

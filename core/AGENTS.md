@@ -58,6 +58,9 @@ the recalculation check.
 Do not write Excel notes (cell comments) in exported workbooks. They distract
 readers. Put request details on a worksheet, such as **Request Review**.
 
+Do not add thin borders to XLSX exports. Use thick outlines for request
+markings so readers can see them clearly in Microsoft Excel.
+
 For AI refactor slices, use the
 [AI validation ladder](../skills/implement-change-series/references/ai-validation.md)
 to choose focused, affected, browser, and selected live checks. For AI persistence

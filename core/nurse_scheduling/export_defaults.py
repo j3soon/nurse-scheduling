@@ -52,7 +52,9 @@ SHIFT_REQUEST_FILL_COLORS = ("#fef7af", "#ffe7c7", "#d6dfff", "#efe0ff", "#fbdfe
 K_REQUEST_FILL_COLOR = "#b4f0ee"
 OFF_REQUEST_FILL_COLOR = "#f8f8f8"
 REQUEST_PATTERN_COLOR = "#ffffff"
-UNMET_REQUEST_BORDER_COLOR = "#dc2626"
+PERSONAL_REQUEST_BORDER_COLOR = "#2563eb"
+CRITICAL_REQUEST_BORDER_COLOR = "#dc2626"
+CRITICAL_REQUEST_WEIGHT = 11_000_000_000
 
 
 def default_off_display_value(shift_ids: Iterable[int | str]) -> str:
@@ -126,11 +128,20 @@ def generate_export_defaults(
             {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": [label], "backgroundColor": color}
             for label, color in fills
         ]
-    formatting.append({"type": "cell", "bold": True, **selector, "when": {"shiftRequest": request}})
+    formatting.append(
+        {
+            "type": "cell",
+            "description": "Personal request",
+            "bold": True,
+            "borderColor": PERSONAL_REQUEST_BORDER_COLOR,
+            **selector,
+            "when": {"shiftRequest": request},
+        }
+    )
     unmet_request = {"shiftRequest": {**request, "status": "unmet"}}
     if template == NURSE_WARD_COMPACT:
-        # A red border marks an unmet personal request, and a dotted fill shows the requested shift.
-        formatting += [
+        # A dotted fill shows the requested shift when a personal request is unmet.
+        formatting.append(
             # This rule comes before the request rules, so that its format does not separate their
             # formats. LibreOffice needs them merged.
             {
@@ -139,15 +150,8 @@ def generate_export_defaults(
                 "underline": True,
                 **selector,
                 "when": {"shiftRequest": {"labels": ["primary shift"], "status": "unmet"}},
-            },
-            {
-                "type": "cell",
-                "description": "Unmet personal request",
-                "borderColor": UNMET_REQUEST_BORDER_COLOR,
-                **selector,
-                "when": unmet_request,
-            },
-        ]
+            }
+        )
         requested_fills = [
             (
                 label,
@@ -170,8 +174,16 @@ def generate_export_defaults(
             }
             for label, color, ids in requested_fills
         ]
-    else:
-        formatting.append({"type": "cell", "fontColor": "#c00000", **selector, "when": unmet_request})
+    formatting += [
+        {
+            "type": "cell",
+            "description": "Unmet critical personal request",
+            "borderColor": CRITICAL_REQUEST_BORDER_COLOR,
+            **selector,
+            "when": {"shiftRequest": {**request, "status": "unmet", "weightRange": bounds}},
+        }
+        for bounds in ([-float("inf"), -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, float("inf")])
+    ]
     formatting += [
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},

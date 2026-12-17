@@ -1114,9 +1114,9 @@ export default function ExportFormattingPage() {
     const bottomBorderColor = usesConditionalFormat ? '' : draft.bottomBorderColor.trim().toLowerCase();
     const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
-    // Only a rule with a request status draws a border or a pattern.
+    // A request status makes the border conditional and enables patterns.
     const usesRequestStatus = usesShiftRequests && draft.requestStatus !== '';
-    const borderColor = usesRequestStatus ? draft.borderColor.trim().toLowerCase() : '';
+    const borderColor = usesShiftRequests ? draft.borderColor.trim().toLowerCase() : '';
     const patternColor = usesRequestStatus ? draft.patternColor.trim().toLowerCase() : '';
     const nextErrors: ExportLayoutErrors = {};
 
@@ -1160,7 +1160,8 @@ export default function ExportFormattingPage() {
           ? t("Select a background color, a font color, a border color, a pattern color, bold, underline or Alert")
           : t("Select a background color, a font color, a border color, a pattern color, bold or underline");
     } else if (
-      !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !draft.bold && !draft.underline && !usesAlert
+      !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !borderColor && !patternColor
+      && !draft.bold && !draft.underline && !usesAlert
     ) {
       nextErrors.styleFields = t("At least one style field is required");
     }
@@ -2148,7 +2149,7 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('fontColor', t("Font Color"))}
                       </div>
-                      {usesShiftRequests && draft.requestStatus !== '' && (
+                      {usesShiftRequests && (
                         <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                           {renderColorField('borderColor', t("Border Color"))}
                         </div>

@@ -102,9 +102,8 @@ conditional format, so a cell changes color when someone edits its text.
 These rules compare the whole cell text. They support background colors, font
 colors, bold and underline, and apply only to prettified workbooks. The last
 matching rule that sets a style property wins for that property. A background
-color changes the fill only, even on a dark background. For example, a navy
-fill after **Defaults** keeps the standard template's red text for unmet
-requests. Set **Font Color** explicitly when a cell needs light text.
+color changes the fill only, even on a dark background. Set **Font Color**
+explicitly when a cell needs light text.
 LibreOffice Calc can show only the first matching conditional format when
 separate conditional formats overlap.
 
@@ -123,12 +122,14 @@ remove one. Count coefficients are optional and default to `1`.
 
 ### Shift request markings
 
-The default layout makes each personal request bold. The standard template
-turns an unmet personal request red. The nurse ward compact template marks it
-as [Templates](#templates) describes. It also underlines a cell where a request
-labeled `primary shift` is unmet. In the default legend, only **Unmet primary
-shift** is underlined.
-A personal request names one person and one date. To change the markings, add a
+Both templates use bold text and a thick blue border for requests that name one
+person and one date. A thick red border takes priority when an unmet personal
+request has a weight of at least 11 billion in absolute value. The **Request
+Review** worksheet lists the status and weight of each personal request.
+Nurse ward (compact) also shows the requested shift with a dotted fill for
+unmet personal requests and underlines unmet requests labeled `primary shift`.
+
+To change the markings, add a
 **Style** rule with type **cell** and set **Match** to **Shift requests**.
 **Shift Types** selects the requested shift types. **Status** limits the rule
 to met or unmet requests. **Request Labels** limits it to requests that have
@@ -141,8 +142,9 @@ text with the display values of the requested shift types. For example, if
 `D+`, `D` and `D~` all show `D`, a request for any of them is met by a cell
 that shows `D`. Give shifts separate display values if a request must tell
 them apart. A rule with a status supports background colors, font colors,
-bold, underline, a **Border Color** and a **Pattern Color**. The border outlines
-the cell with a thick line. The pattern covers a quarter of the cell with dots,
+bold, underline, a **Border Color** and a **Pattern Color**. **Border Color**
+draws a thick outline for matching requests. With a status, the outline
+follows edits. The pattern covers a quarter of the cell with dots,
 over the background color or over the fill of an earlier rule.
 
 Below the roster, the workbook shows each shift request rule that marks a cell,
@@ -286,12 +288,12 @@ The nurse ward template generates these entries:
 - **Style** gives each working display value its own light fill, up to six
   values. Class `K` uses teal and days off use very light gray. Gray right
   borders on Friday and Sunday columns frame the weekend.
-  The `FREEDAY` date headers are pale green. An unmet personal request
-  gets a thick red border. Its fill shows the requested shift with white dots.
+  The `FREEDAY` date headers are pale green. An unmet personal request's fill
+  shows the requested shift with white dots.
   An `E` on dotted yellow, for example, means that the nurse asked for `D`. A
   `D` on dotted light gray means that the nurse asked for a day off. The dotted
   fill is a little darker, so from a distance it matches the plain fill.
-  LibreOffice Calc shows the red border and the darker fill of the requested
+  LibreOffice Calc shows the request border and the darker fill of the requested
   shift, but no dots.
 
 In the example below, each person asks for one shift on every date, and each

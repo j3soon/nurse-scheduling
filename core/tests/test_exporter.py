@@ -1324,13 +1324,13 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     assert sheet["C5"].value == "D"
     assert sheet.freeze_panes in {"A5", "B5"}
     assert sheet.print_title_rows == "$3:$4"
-    assert sheet["A9"].value == "Shift request"
+    assert sheet["A9"].value == "Personal request"
     assert sheet["A9"].alignment.horizontal == "left"
     assert not sheet["A9"].alignment.shrink_to_fit
     assert sheet.column_dimensions["A"].width == 12
     assert {sheet.column_dimensions[col].width for col in "BCD"} == {4.5}
     labels = [cell.value for cell in sheet["A"]]
-    assert labels.index("Unmet shift request") < labels.index("D Count") < labels.index("Score")
+    assert labels.index("Personal request") < labels.index("D Count") < labels.index("Score")
     assert labels[-2:] == ["Score", "Status"]
     review = workbook["Request Review"]
     assert review["A2"].hyperlink.target == "#'Schedule'!C5"
@@ -1338,7 +1338,7 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
         "='Schedule'!A5&" + '""' if person_id_column else "='Original Assignments'!A2&" + '""'
     )
     assert review["H2"].value == "='Schedule'!C5&" + '""'
-    assert any("C5" in entry.sqref for entry in sheet.conditional_formatting)
+    assert sheet["C5"].border.left.color.rgb == "FF2563EB"
     cached = load_workbook(output, data_only=True)
     assert cached.active["B1"].value == 3
     assert cached["Request Review"]["B2"].value == "P1"
@@ -2195,13 +2195,11 @@ preferences:
     sheet = workbook.worksheets[0]
     assert [sheet.cell(3, col).value for col in (2, 3, 4)] == ["D", None, None]
     assert [sheet.cell(3, col).font.b for col in (2, 3, 4)] == [True, True, False]
-    (unmet,) = [
-        (str(entry.sqref), rule.formula, rule.dxf.font.color.rgb)
-        for entry in sheet.conditional_formatting
-        for rule in entry.rules
-        if rule.dxf.font is not None and rule.dxf.font.color is not None
+    assert not sheet.conditional_formatting
+    assert [(cell.border.left.style, cell.border.left.color.rgb) for cell in sheet[3][1:3]] == [
+        ("thick", "FF2563EB"),
+        ("thick", "FF2563EB"),
     ]
-    assert unmet == ("B3:C3", ['NOT(EXACT(B3,""))'], "FFC00000")
     assert all(sheet.cell(3, col).comment is None for col in (2, 3, 4))
     review = load_workbook(output, data_only=True)["Request Review"]
     assert [row[8] for row in review.iter_rows(min_row=2, values_only=True)] == ["Unmet", "Met"]
@@ -2325,8 +2323,8 @@ export:
 def test_request_styles_follow_roster_edits_in_calc(tmp_path, soffice, template, day, fill, initial, edited):
     # A one-cell roster keeps the request and assignment formats on the same range in Calc.
     compact = template == "nurse-ward-compact"
-    pdftoppm = shutil.which("pdftoppm") if compact else None
-    if compact and not pdftoppm:
+    pdftoppm = shutil.which("pdftoppm")
+    if not pdftoppm:
         pytest.skip("requires pdftoppm to check Calc's printed border")
     freeday_group = '  groups: [{id: FREEDAY, members: ["2025-01-06"]}]' if day == "06" else ""
     content = f"""
@@ -2340,7 +2338,7 @@ shiftTypes:
   items: [{{id: D}}, {{id: E}}]
 preferences:
   - {{type: at most one shift per day}}
-  - {{type: shift request, person: StyleProbe, date: "{day}", shiftType: D, weight: 5}}
+  - {{type: shift request, person: StyleProbe, date: "{day}", shiftType: D, weight: 11000000000}}
 export: {{template: {template}}}
 """
     assignment = {(0, shift, 0): int(initial == label) for shift, label in enumerate(("D", "E"))}
@@ -2354,39 +2352,29 @@ export: {{template: {template}}}
     workbook.save(changed_path)
     workbook.close()
 
-    # Calc's HTML export reports the Standard font and fill, but omits the Compact
-    # conditional border. Render the Compact print area to check what Calc draws.
-    format_name = "pdf" if compact else "html"
-    directory = _convert_with_calc(soffice, tmp_path, [original_path, changed_path], format_name)
+    # Render the print area to check which outlines Calc draws.
+    directory = _convert_with_calc(soffice, tmp_path, [original_path, changed_path], "pdf")
     for name, label in [("original", initial), ("edited", edited)]:
-        path = directory / f"{name}.{format_name}"
-        if pdftoppm:
-            ppm = subprocess.check_output(
-                [pdftoppm, "-scale-to", "1600", "-singlefile", str(path)],
-                timeout=15,
-            )
-            pixels = ppm.split(b"\n", maxsplit=3)[3]
-            border = bytes.fromhex("dc2626")
-            assert (pixels.count(border) > 100) == (label == "E")
-            # Calc can render the requested D fill as the flat shift color or the darker
-            # background of the dotted fill, depending on how it renders the print area.
+        path = directory / f"{name}.pdf"
+        ppm = subprocess.check_output(
+            [pdftoppm, "-scale-to", "1600", "-singlefile", str(path)],
+            timeout=15,
+        )
+        pixels = ppm.split(b"\n", maxsplit=3)[3]
+        assert (pixels.count(bytes.fromhex("dc2626")) > 100) == (label == "E")
+        assert (pixels.count(bytes.fromhex("2563eb")) > 100) == (label == "D")
+        if compact:
+            # Calc can render the requested shift's plain fill in place of the dots.
             fills = [SHIFT_FILL_COLORS[0]]
             if label == "E":
                 fills.append(SHIFT_REQUEST_FILL_COLORS[0])
             assert any(pixels.count(bytes.fromhex(fill[1:])) > 100 for fill in fills)
-        else:
-            page = path.read_text(encoding="utf-8")
-            person_cell = page.split(">StyleProbe<", 1)[1]
-            cell = re.search(r"<td\b[^>]*>.*?</td>", person_cell, flags=re.DOTALL).group().lower()
-            assert f">{label.lower()}<" in cell
-            color = "#c00000" if label == "E" else "#000000"
-            assert f'<font color="{color}">' in cell
-            if fill:
-                assert f'bgcolor="{fill}"' in cell
+        elif fill:
+            assert pixels.count(bytes.fromhex(fill[1:])) > 100
 
 
 @pytest.mark.parametrize("primary_shift", [False, True])
-def test_nurse_ward_template_marks_unmet_requests_with_a_red_border_and_the_requested_fill(primary_shift):
+def test_nurse_ward_template_marks_requests_with_a_blue_border_and_unmet_fills(primary_shift):
     yaml_content = b"""
 apiVersion: alpha
 dates:
@@ -2415,8 +2403,6 @@ export: {template: nurse-ward-compact}
     markings = {
         str(entry.sqref): (
             rule.formula,
-            rule.dxf.border.left.style,
-            rule.dxf.border.left.color.rgb,
             rule.dxf.fill.patternType,
             rule.dxf.fill.fgColor.rgb,
             rule.dxf.fill.bgColor.rgb,
@@ -2424,18 +2410,19 @@ export: {template: nurse-ward-compact}
         )
         for entry in sheet.conditional_formatting
         for rule in entry.rules
-        if rule.dxf.border is not None and rule.dxf.border.left is not None
+        if rule.dxf.fill is not None and rule.dxf.fill.patternType == "lightGray"
     }
-    # Each marking follows edits: a red border and white dots on a darker fill of the requested D or day off.
-    # The letter keeps its color.
+    # The border is fixed for each request. The fill follows edits.
+    assert all(sheet[cell].border.left.color.rgb == "FF2563EB" for cell in ("B3", "C3"))
+    assert sheet["C3"].border.right.color.rgb == "FF2563EB"
     assert markings == {
-        "B3": (['NOT(EXACT(B3,"D"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFFEF7AF", None),
-        "C3": (['NOT(EXACT(C3,"O"))'], "thick", "FFDC2626", "lightGray", "FFFFFFFF", "FFF8F8F8", None),
+        "B3": (['NOT(EXACT(B3,"D"))'], "lightGray", "FFFFFFFF", "FFFEF7AF", None),
+        "C3": (['NOT(EXACT(C3,"O"))'], "lightGray", "FFFFFFFF", "FFF8F8F8", None),
     }
     if primary_shift:
         assert _conditional_underlines(sheet)
 
-    # Each key sample looks like its cells: bold, the red border, and the dotted fill of the requested shift.
+    # The key shows the blue border and the requested shift's dotted fill.
     key = {
         cell.value: (
             cell.font.b,
@@ -2444,12 +2431,12 @@ export: {template: nurse-ward-compact}
             cell.fill.bgColor.rgb,
         )
         for (cell,) in sheet.iter_rows(min_row=6, max_col=1)
-        if str(cell.value).startswith("Unmet") and cell.value != "Unmet primary shift"
+        if cell.value == "Personal request" or str(cell.value).startswith("Unmet request for ")
     }
     assert key == {
-        "Unmet personal request": (True, "FFDC2626", None, "00000000"),
-        "Unmet request for D": (True, "FFDC2626", "lightGray", "FFFEF7AF"),
-        "Unmet request for O": (True, "FFDC2626", "lightGray", "FFF8F8F8"),
+        "Personal request": (True, "FF2563EB", None, "00000000"),
+        "Unmet request for D": (True, "FF2563EB", "lightGray", "FFFEF7AF"),
+        "Unmet request for O": (True, "FF2563EB", "lightGray", "FFF8F8F8"),
     }
     assert [cell.value for cell in sheet["A"] if cell.font.u == "single"] == (
         ["Unmet primary shift"] if primary_shift else []
@@ -2474,7 +2461,49 @@ def _shown_conditional_style(sheet, cell):
             background = background or rule.dxf.fill.bgColor.rgb
         if rule.dxf.border is not None and rule.dxf.border.left is not None:
             border = border or (rule.dxf.border.left.style, rule.dxf.border.left.color.rgb)
+    if border is None and cell.border.left.style:
+        border = (cell.border.left.style, cell.border.left.color.rgb)
     return pattern, foreground, background, border
+
+
+@pytest.mark.parametrize("template", ["standard", "nurse-ward-compact"])
+def test_both_templates_outline_critical_personal_misses_at_the_inclusive_threshold(template):
+    content = f"""
+apiVersion: alpha
+dates:
+  range: {{startDate: 2025-01-01, endDate: 2025-01-05}}
+people:
+  items: [{{id: P1}}]
+shiftTypes:
+  items: [{{id: D}}, {{id: E}}]
+preferences:
+  - {{type: at most one shift per day}}
+  - {{type: shift request, person: P1, date: "01", shiftType: E, weight: 10999999999}}
+  - {{type: shift request, person: P1, date: "02", shiftType: E, weight: 11000000000}}
+  - {{type: shift request, person: P1, date: "03", shiftType: D, weight: -11000000000}}
+  - {{type: shift request, person: P1, date: "04", shiftType: D, weight: 11000000000}}
+  - {{type: shift request, person: P1, date: "04", shiftType: E, weight: 5}}
+export: {{template: {template}}}
+"""
+    assignment = {(d, shift, 0): int(shift == 0) for d in range(5) for shift in range(2)}
+    result = schedule(content.encode(), prettify=True, forced_solution=assignment)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    sheet = load_workbook(output).active
+    assert [_shown_conditional_style(sheet, sheet[cell])[-1] for cell in ("B3", "C3", "D3", "E3")] == [
+        ("thick", "FF2563EB"),
+        ("thick", "FFDC2626"),
+        ("thick", "FFDC2626"),
+        ("thick", "FF2563EB"),
+    ]
+    assert not sheet["F3"].font.b and not getattr(sheet["F3"].border.left, "style", None)
+    assert not any(
+        rule.dxf.font is not None and rule.dxf.font.color is not None
+        for entry in sheet.conditional_formatting
+        for rule in entry.rules
+    )
+    legend = [cell for cell in sheet["A"] if cell.value == "Unmet critical personal request"]
+    assert [(cell.border.left.style, cell.border.left.color.rgb) for cell in legend] == [("thick", "FFDC2626")]
 
 
 def test_nurse_ward_template_marks_each_cell_of_the_unmet_request_matrix():
@@ -2508,9 +2537,9 @@ def test_nurse_ward_template_marks_each_cell_of_the_unmet_request_matrix():
             assert cell.value == assigned
             assert cell.font.b
             if asked == assigned:
-                expected = ("solid", argb(fills[assigned]), argb(fills[assigned]), None)
+                expected = ("solid", argb(fills[assigned]), argb(fills[assigned]), ("thick", "FF2563EB"))
             else:
-                expected = ("lightGray", "FFFFFFFF", argb(request_fills[asked]), ("thick", "FFDC2626"))
+                expected = ("lightGray", "FFFFFFFF", argb(request_fills[asked]), ("thick", "FF2563EB"))
             assert _shown_conditional_style(sheet, cell) == expected, (asked, assigned)
 
 
@@ -2528,9 +2557,11 @@ def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
         assert [round(0.25 * 255 + 0.75 * value) for value in channels(request_fill)] == channels(fill)
 
 
-@pytest.mark.parametrize("name", ["borderColor", "patternColor"])
-def test_border_and_pattern_colors_need_a_shift_request_status(name):
-    with pytest.raises(ValidationError, match=f"{name} needs when.shiftRequest.status"):
+@pytest.mark.parametrize(
+    ("name", "condition"), [("borderColor", "shiftRequest"), ("patternColor", "shiftRequest.status")]
+)
+def test_border_and_pattern_colors_require_a_shift_request(name, condition):
+    with pytest.raises(ValidationError, match=f"{name} needs when.{condition}"):
         models.ExportCellFormattingRule(
             type="cell", people=["ALL"], dates=["ALL"], shiftTypes=["ALL"], **{name: "#dc2626"}
         )
@@ -3017,8 +3048,8 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
     # The key of shift request markings stays below the footer, outside the print area.
     assert [sheet.cell(row, 1).value for row in range(footer + 1, sheet.max_row + 1)] == [
         None,
-        "Shift request",
-        "Unmet shift request",
+        "Personal request",
+        "Unmet critical personal request",
         "Unmet shift request",
     ]
     assert sheet.print_title_rows == "$1:$2"

@@ -38,7 +38,9 @@ const SHIFT_REQUEST_FILL_COLORS = ['#fef7af', '#ffe7c7', '#d6dfff', '#efe0ff', '
 const K_REQUEST_FILL_COLOR = '#b4f0ee';
 const OFF_REQUEST_FILL_COLOR = '#f8f8f8';
 const REQUEST_PATTERN_COLOR = '#ffffff';
-const UNMET_REQUEST_BORDER_COLOR = '#dc2626';
+const PERSONAL_REQUEST_BORDER_COLOR = '#2563eb';
+const CRITICAL_REQUEST_BORDER_COLOR = '#dc2626';
+const CRITICAL_REQUEST_WEIGHT = 11_000_000_000;
 // Senior count rows count the people whose Role cell shows one of these values.
 const WARD_SENIOR_ROLES = ['Senior', 'Admin', 'Head Nurse'];
 
@@ -81,10 +83,13 @@ export function generateExportDefaults(
       type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [label], backgroundColor,
     })));
   }
-  formatting.push({ type: 'cell', bold: true, ...selector(), when: { shiftRequest: request() } });
+  formatting.push({
+    type: 'cell', description: 'Personal request', bold: true, borderColor: PERSONAL_REQUEST_BORDER_COLOR,
+    ...selector(), when: { shiftRequest: request() },
+  });
   const unmetRequest = () => ({ shiftRequest: { ...request(), status: 'unmet' as const } });
   if (template === 'nurse-ward-compact') {
-    // A red border marks an unmet personal request, and a dotted fill shows the requested shift.
+    // A dotted fill shows the requested shift when a personal request is unmet.
     const requestedFill = (label: string, backgroundColor: string, shiftTypes: string[]): ExportFormatting => ({
       type: 'cell', description: `Unmet request for ${label}`, backgroundColor, patternColor: REQUEST_PATTERN_COLOR,
       people: ['ALL'], dates: ['ALL'], shiftTypes, when: unmetRequest(),
@@ -96,18 +101,18 @@ export function generateExportDefaults(
         type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
         when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
       },
-      {
-        type: 'cell', description: 'Unmet personal request', borderColor: UNMET_REQUEST_BORDER_COLOR, ...selector(),
-        when: unmetRequest(),
-      },
       ...fillLabels.map((label, index) => requestedFill(
         label, label === 'K' ? K_REQUEST_FILL_COLOR : SHIFT_REQUEST_FILL_COLORS[index],
         shiftTypeIds.filter(id => (labelsById.get(id)?.[0] ?? id) === label),
       )),
       requestedFill(offValues[0] || 'OFF', OFF_REQUEST_FILL_COLOR, ['OFF']),
     );
-  } else {
-    formatting.push({ type: 'cell', fontColor: '#c00000', ...selector(), when: unmetRequest() });
+  }
+  for (const weightRange of [[-Infinity, -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, Infinity]] as const) {
+    formatting.push({
+      type: 'cell', description: 'Unmet critical personal request', borderColor: CRITICAL_REQUEST_BORDER_COLOR,
+      ...selector(), when: { shiftRequest: { ...request(), status: 'unmet', weightRange: [...weightRange] } },
+    });
   }
   formatting.push(
     { type: 'history header', backgroundColor: '#fefce8' },

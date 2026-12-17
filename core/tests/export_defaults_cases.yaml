@@ -25,7 +25,9 @@
   expected:
     formatting:
     - type: cell
+      description: Personal request
       bold: true
+      borderColor: '#2563eb'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -33,7 +35,8 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
     - type: cell
-      fontColor: '#c00000'
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -41,6 +44,18 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -73,7 +88,9 @@
   expected:
     formatting:
     - type: cell
+      description: Personal request
       bold: true
+      borderColor: '#2563eb'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -81,7 +98,8 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
     - type: cell
-      fontColor: '#c00000'
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -89,6 +107,18 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -139,7 +169,9 @@
   expected:
     formatting:
     - type: cell
+      description: Personal request
       bold: true
+      borderColor: '#2563eb'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -147,7 +179,8 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
     - type: cell
-      fontColor: '#c00000'
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -155,6 +188,18 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -299,7 +344,9 @@
       displayValues: [O]
       backgroundColor: '#fafafa'
     - type: cell
+      description: Personal request
       bold: true
+      borderColor: '#2563eb'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -315,16 +362,6 @@
       when:
         shiftRequest:
           labels: [primary shift]
-          status: unmet
-    - type: cell
-      description: Unmet personal request
-      borderColor: '#dc2626'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        shiftRequest:
-          requestShape: [person-item-to-date-item]
           status: unmet
     - type: cell
       description: Unmet request for D
@@ -381,6 +418,28 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -501,7 +560,9 @@
       displayValues: ['OFF']
       backgroundColor: '#fafafa'
     - type: cell
+      description: Personal request
       bold: true
+      borderColor: '#2563eb'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, 'OFF']
@@ -517,16 +578,6 @@
       when:
         shiftRequest:
           labels: [primary shift]
-          status: unmet
-    - type: cell
-      description: Unmet personal request
-      borderColor: '#dc2626'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        shiftRequest:
-          requestShape: [person-item-to-date-item]
           status: unmet
     - type: cell
       description: Unmet request for D
@@ -550,6 +601,28 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]

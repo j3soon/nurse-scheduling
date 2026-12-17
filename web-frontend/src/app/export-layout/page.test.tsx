@@ -210,7 +210,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(section('Style Rules').getByRole('button', { name: 'Expand' }));
     const expanded = updateExportFormatting.mock.lastCall![0];
     expect(expanded[0]).toBe(colorRule);
-    expect(expanded).toHaveLength(7);
+    expect(expanded).toHaveLength(8);
     expect(expanded).toContainEqual({ type: 'history header', backgroundColor: '#fefce8' });
     expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' });
     expect(expanded).toContainEqual({ type: 'column', dates: ['SATURDAY'], rightBorderColor: '#9ca3af' });
@@ -356,7 +356,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
-  it('adds a bold shift request rule and a status rule without borders', async () => {
+  it('adds a fixed request outline and a status rule without a border', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
@@ -364,11 +364,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Bold' }));
+    await user.type(screen.getByTitle('Enter border color in hex'), '#2563EB');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
-        type: 'cell', bold: true,
+        type: 'cell', borderColor: '#2563eb',
         people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], when: { shiftRequest: {} },
       }],
     }));
@@ -1211,7 +1211,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
-  it('draws borders and patterns only in style rules with a shift request status', async () => {
+  it('keeps the border field and hides the pattern field when a request rule has no status', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
       formatting: [{
@@ -1232,7 +1232,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     await user.click(style.getByRole('button', { name: 'Edit' }));
     await user.selectOptions(screen.getByLabelText('Status'), '');
-    expect(screen.queryByTitle('Enter border color in hex')).not.toBeInTheDocument();
+    expect(screen.getByTitle('Enter border color in hex')).toBeVisible();
     expect(screen.queryByTitle('Enter pattern color in hex')).not.toBeInTheDocument();
   });
 

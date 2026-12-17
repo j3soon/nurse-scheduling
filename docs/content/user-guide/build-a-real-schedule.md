@@ -769,9 +769,10 @@ The workbook shows the `Day`, `Evening`, and `Night` groups as `D`, `E`, and
 `N`, and days off as `O`. It adds **Role** and **Shift** columns from
 groups such as `Senior Nurses` and `Day People`, shows History in compact form,
 and gives each shift letter and `O` its own fill. An underlined cell shows a
-nurse who works outside the monthly primary shift. A red border marks an unmet
-personal request, and its dotted fill shows the shift that the request asked
-for. See
+nurse who works outside the monthly primary shift. A thick blue border marks a
+personal request. A thick red border marks an unmet personal request with an
+absolute weight of at least 11 billion. A dotted fill shows the requested
+shift when a personal request is unmet. See
 [Templates](export-layout.md#templates).
 
 ## 13. Validate the result
@@ -818,8 +819,8 @@ when the schedule is crowded. Review every staffing coverage warning.
 3. Review the downloaded workbook with the person preparing the schedule. Check
    daily ordinary and senior staffing, unmet requests, and each person's total and freeday
    `OFF` counts. With the nurse ward template, `O` marks a day off, each shift
-   letter has its own fill, bold text marks an individual person-date request,
-   and red text marks an unmet one. Open the **Request Review** worksheet to see each request, its
+   letter has its own fill, and a request's border shows whether it is an
+   unmet critical request. Open the **Request Review** worksheet to see each request, its
    weight, and whether the current cell text meets it.
 4. A feasible schedule should normally be found for this example. If none is
    found, check hard staffing counts, qualifications, mandatory requests,
