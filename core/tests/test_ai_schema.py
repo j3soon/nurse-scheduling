@@ -180,7 +180,15 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.leadingColumns.freeze": {"required": ("type",), "optional": ("description",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
-        "optional": ("description", "backgroundColor", "bottomBorderColor", "rightBorderColor", "fontColor", "bold")
+        "optional": (
+            "description",
+            "backgroundColor",
+            "bottomBorderColor",
+            "rightBorderColor",
+            "fontColor",
+            "bold",
+            "underline",
+        )
     },
     "export.formatting.row": {"required": ("type", "people")},
     "export.formatting.people header": {"required": ("type", "people")},

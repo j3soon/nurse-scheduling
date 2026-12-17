@@ -116,6 +116,7 @@ class ConditionalCellStyle:
     background_color: str | None = None
     font_color: str | None = None
     bold: bool = False
+    underline: bool = False
 
 
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
@@ -225,6 +226,7 @@ def _build_custom_export_style_info(
         right_border_color: str | None,
         font_color: str | None,
         bold: bool | None = None,
+        underline: bool | None = None,
     ):
         if row_idx < 0 or row_idx >= n_rows or col_idx < 0 or col_idx >= n_cols:
             return
@@ -237,11 +239,14 @@ def _build_custom_export_style_info(
             ("rightBorderColor", right_border_color),
             ("fontColor", font_color),
             ("bold", bold),
+            ("underline", underline),
         ):
             if value:
                 property_order[(key, name)] = rule_index
         if bold:
             style_map[key]["bold"] = True
+        if underline:
+            style_map[key]["underline"] = True
         if background_color:
             style_map[key]["backgroundColor"] = background_color
         if bottom_border_color:
@@ -344,16 +349,7 @@ def _build_custom_export_style_info(
 
         elif rule.type == "cell":
             if rule.when:
-                legend.append(
-                    {
-                        "label": _request_legend_label(rule),
-                        "backgroundColor": rule.backgroundColor,
-                        "fontColor": rule.fontColor,
-                        "bold": rule.bold,
-                        "bottomBorderColor": rule.bottomBorderColor,
-                        "rightBorderColor": rule.rightBorderColor,
-                    }
-                )
+                matched = False
                 status = rule.when.shiftRequest.status
                 requests_by_cell: dict[tuple[int, int], list[tuple[tuple[str, ...], bool]]] = {}
                 for d, p, pref, requested_shift_types, _requested_shift_type in _iter_matching_cell_preferences(
@@ -365,6 +361,7 @@ def _build_custom_export_style_info(
                 ):
                     row_idx = n_leading_rows + p
                     col_idx = first_date_col + d
+                    matched = True
                     if status is not None:
                         if row_idx < n_rows and col_idx < n_cols:
                             requests_by_cell.setdefault((row_idx + 1, col_idx + 1), []).append(
@@ -379,6 +376,7 @@ def _build_custom_export_style_info(
                         rule.rightBorderColor,
                         rule.fontColor,
                         rule.bold,
+                        rule.underline,
                     )
                 # Cells with the same requests share one conditional format.
                 groups: dict[ConditionalCellStyle, set[tuple[int, int]]] = {}
@@ -387,6 +385,19 @@ def _build_custom_export_style_info(
                     groups.setdefault(condition, set()).add(cell)
                 if groups:
                     conditional_rules.append((rule_index, rule, groups))
+                # The key lists only the rules that mark a cell.
+                if matched:
+                    legend.append(
+                        {
+                            "label": _request_legend_label(rule),
+                            "backgroundColor": rule.backgroundColor,
+                            "fontColor": rule.fontColor,
+                            "bold": rule.bold,
+                            "underline": rule.underline,
+                            "bottomBorderColor": rule.bottomBorderColor,
+                            "rightBorderColor": rule.rightBorderColor,
+                        }
+                    )
             else:
                 solver = ctx.solver
                 assert solver is not None
@@ -412,6 +423,7 @@ def _build_custom_export_style_info(
                             rule.rightBorderColor,
                             rule.fontColor,
                             rule.bold,
+                            rule.underline,
                         )
 
         elif rule.type == "history":
@@ -454,6 +466,10 @@ def _build_custom_export_style_info(
                 ranges = _cell_rectangles(unless_later(cells, rule_index, ("bold",)))
                 if ranges:
                     conditional_styles.append(replace(condition, ranges=ranges, bold=True))
+            if rule.underline:
+                ranges = _cell_rectangles(unless_later(cells, rule_index, ("underline",)))
+                if ranges:
+                    conditional_styles.append(replace(condition, ranges=ranges, underline=True))
     return style_map, conditional_styles, legend
 
 
@@ -1189,6 +1205,11 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 updated_font.bold = True
                 cell.font = updated_font
 
+            if styles.get("underline"):
+                updated_font = copy(cell.font)
+                updated_font.underline = "single"
+                cell.font = updated_font
+
             bottom_border_color = styles.get("bottomBorderColor")
             right_border_color = styles.get("rightBorderColor")
             if bottom_border_color or right_border_color:
@@ -1223,9 +1244,11 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         if style.background_color:
             argb = f"FF{style.background_color[1:].upper()}"
             fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
-        if style.font_color or style.bold:
+        if style.font_color or style.bold or style.underline:
             font = Font(
-                color=f"FF{style.font_color[1:].upper()}" if style.font_color else None, bold=style.bold or None
+                color=f"FF{style.font_color[1:].upper()}" if style.font_color else None,
+                bold=style.bold or None,
+                underline="single" if style.underline else None,
             )
         for min_row, min_col, max_row, max_col in style.ranges:
             anchor = f"{get_column_letter(min_col)}{min_row}"
@@ -1255,7 +1278,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 if background_color
                 else None
             )
-            cell.font = Font(bold=bool(entry["bold"]), color=color)
+            cell.font = Font(bold=bool(entry["bold"]), underline="single" if entry["underline"] else None, color=color)
             if entry["bottomBorderColor"] or entry["rightBorderColor"]:
                 cell.border = Border(
                     bottom=Side(style="thin", color=f"FF{entry['bottomBorderColor'][1:].upper()}")

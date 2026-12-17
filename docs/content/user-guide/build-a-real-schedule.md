@@ -614,7 +614,10 @@ and weight of each entry:
   the monthly primary shift and allow other assignments only when staffing
   or individual requests make them necessary. When a change is unavoidable,
   the lower penalties favor `Day People` working Evening or `Evening People`
-  working Day.
+  working Day. Add the label `primary shift` to these twelve requests. For
+  example, open the cell in the `Day People` row and the `Before 4` column. The
+  workbook then underlines a cell where a nurse works outside the monthly
+  primary shift.
 
 - Each `Prev Day People w/o A`, `Prev Evening People`, and `Prev Night People`
   group has two `-1k` requests against shift types outside the previous monthly primary shift on
@@ -765,7 +768,8 @@ Open **Export Layout (匯出版面)** and set **Template** to **Nurse ward
 The workbook shows the `Day`, `Evening`, and `Night` groups as `D`, `E`, and
 `N`, and days off as `O`. It adds **Role** and **Shift** columns from
 groups such as `Senior Nurses` and `Day People`, shows History in compact form,
-and gives each shift letter its own fill. See
+and gives each shift letter its own fill. An underlined cell shows a nurse who
+works outside the monthly primary shift. See
 [Templates](export-layout.md#templates).
 
 ## 13. Validate the result

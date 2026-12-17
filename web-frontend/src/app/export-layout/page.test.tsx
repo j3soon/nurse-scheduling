@@ -319,7 +319,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(screen.getByText('Enter at least one display value.')).toBeVisible();
-    expect(screen.getByText('Select a background color, a font color or bold')).toBeVisible();
+    expect(screen.getByText('Select a background color, a font color, bold or underline')).toBeVisible();
     await user.click(within(screen.getByRole('group', { name: 'Available display values' })).getByRole('button', { name: 'D' }));
     const input = screen.getByRole('textbox', { name: 'Display Values *' });
     expect(input).toHaveValue('D');
@@ -359,7 +359,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('Select a background color, a font color, bold or Alert')).toBeVisible();
+    expect(screen.getByText('Select a background color, a font color, bold, underline or Alert')).toBeVisible();
     await user.type(screen.getByTitle('Enter font color in hex'), '#C00000');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({

@@ -1189,7 +1189,7 @@ preferences: [{{type: at most one shift per day}}]
         ({"displayValues": [], "fontColor": "#000000"}, "at least 1 item"),
         ({"displayValues": [" "], "fontColor": "#000000"}, "nonblank, single-line"),
         ({"displayValues": ["D" * 256], "fontColor": "#000000"}, "at most 255 characters"),
-        ({"displayValues": ["D"]}, "needs backgroundColor, fontColor or bold"),
+        ({"displayValues": ["D"]}, "needs backgroundColor, fontColor, bold or underline"),
         ({"displayValues": ["D"], "fontColor": "#000000", "rightBorderColor": "#000000"}, "supports only"),
     ],
 )
@@ -1924,6 +1924,62 @@ export:
 def test_shift_request_labels_reject_values_the_web_app_cannot_edit(labels):
     with pytest.raises(ValidationError):
         models.ShiftRequestPreference(person="n1", date="01", shiftType="D", labels=labels)
+
+
+def _conditional_underlines(sheet):
+    return [
+        (str(entry.sqref), rule.formula)
+        for entry in sheet.conditional_formatting
+        for rule in entry.rules
+        if rule.dxf.font is not None and rule.dxf.font.u == "single"
+    ]
+
+
+def test_nurse_ward_template_underlines_unmet_primary_shift_requests():
+    yaml_content = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: n1}]
+  groups: [{id: Day People, members: [n1]}]
+shiftTypes:
+  items: [{id: D}, {id: E}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift type requirement, shiftType: E, date: "01", requiredNumPeople: 1}
+  - {type: shift type requirement, shiftType: D, date: "02", requiredNumPeople: 1}
+  - {type: shift request, person: Day People, date: ALL, shiftType: E, weight: -5, labels: [primary shift]}
+export:
+  template: nurse-ward-compact
+  formatting:
+    - {type: defaults}
+    - {type: cell, underline: true, people: [n1], dates: ["02"], shiftTypes: [D]}
+"""
+
+    def export(content):
+        df, _, _, _, info = schedule(content, prettify=True)
+        output = BytesIO()
+        exporter.export_to_excel(df, output, info)
+        return load_workbook(output).active
+
+    sheet = export(yaml_content)
+
+    # The Shift column comes before the dates.
+    assert [sheet.cell(3, col).value for col in (2, 3, 4)] == ["D", "E", "D"]
+    # The rule follows edits, so it underlines a cell when it shows the avoided shift.
+    # D3 is left out because the later fixed rule already underlines it.
+    assert _conditional_underlines(sheet) == [("C3", ['EXACT(C3,"E")'])]
+    # A fixed style underlines its cell without a condition.
+    assert sheet.cell(3, 4).font.u == "single"
+    assert not any(sheet.cell(3, col).font.b for col in (3, 4))
+    # The key lists only the request rules that mark a cell.
+    key = [row for row in sheet.iter_rows(min_row=sheet.max_row - 1) if row[0].value]
+    assert [(row[0].value, row[0].font.u) for row in key] == [("Unmet primary shift", "single")]
+
+    # The standard template does not underline primary shift requests.
+    standard = export(yaml_content.replace(b"  template: nurse-ward-compact\n", b""))
+    assert _conditional_underlines(standard) == []
 
 
 def test_export_defaults_expand_in_place_after_schedule_spec_entities_change():

@@ -103,6 +103,7 @@ interface DraftRule {
   rightBorderColor: string;
   fontColor: string;
   bold: boolean;
+  underline: boolean;
   header: string;
   countDisplayValuesText: string;
   countBlank: boolean;
@@ -216,6 +217,7 @@ const createEmptyDraft = (): DraftRule => ({
   rightBorderColor: '',
   fontColor: '',
   bold: false,
+  underline: false,
   header: '',
   countDisplayValuesText: '',
   countBlank: false,
@@ -488,6 +490,11 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Bold")}</span>
           </div>
         )}
+        {rule.underline && (
+          <div>
+            <span className="font-medium">{t("Underline")}</span>
+          </div>
+        )}
         {'alert' in rule && rule.alert && (
           <div>
             <span className="font-medium">{t("Alert")}</span>
@@ -753,6 +760,7 @@ export default function ExportFormattingPage() {
       rightBorderColor: rule.rightBorderColor || '',
       fontColor: rule.fontColor || '',
       bold: Boolean(rule.bold),
+      underline: Boolean(rule.underline),
       requestLabels: 'when' in rule && rule.when?.shiftRequest.labels ? rule.when.shiftRequest.labels : [],
       requestShape: 'when' in rule && rule.when?.shiftRequest.requestShape ? rule.when.shiftRequest.requestShape : [],
       requestStatus: 'when' in rule ? rule.when?.shiftRequest.status ?? '' : '',
@@ -1028,11 +1036,13 @@ export default function ExportFormattingPage() {
     if (fontColorError) {
       nextErrors.fontColor = fontColorError;
     }
-    if (usesConditionalFormat && !backgroundColor && !fontColor && !draft.bold && !usesAlert) {
+    if (usesConditionalFormat && !backgroundColor && !fontColor && !draft.bold && !draft.underline && !usesAlert) {
       nextErrors.styleFields = usesShiftRequests && draft.requestStatus === 'unmet'
-        ? t("Select a background color, a font color, bold or Alert")
-        : t("Select a background color, a font color or bold");
-    } else if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !draft.bold && !usesAlert) {
+        ? t("Select a background color, a font color, bold, underline or Alert")
+        : t("Select a background color, a font color, bold or underline");
+    } else if (
+      !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !draft.bold && !draft.underline && !usesAlert
+    ) {
       nextErrors.styleFields = t("At least one style field is required");
     }
 
@@ -1048,6 +1058,7 @@ export default function ExportFormattingPage() {
       ...(rightBorderColor ? { rightBorderColor } : {}),
       ...(fontColor ? { fontColor } : {}),
       ...(draft.bold ? { bold: true } : {}),
+      ...(draft.underline ? { underline: true } : {}),
     };
     let newRule: ExportFormatting;
     if (usesDisplayValues) {
@@ -1891,6 +1902,18 @@ export default function ExportFormattingPage() {
                           className="h-4 w-4"
                         />
                         {t("Bold")}
+                      </label>
+                      <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={draft.underline}
+                          onChange={(e) => {
+                            clearError('styleFields');
+                            setDraft(prev => ({ ...prev, underline: e.target.checked }));
+                          }}
+                          className="h-4 w-4"
+                        />
+                        {t("Underline")}
                       </label>
                     </div>
                     {renderErrorMessages(errors.styleFields)}

@@ -436,41 +436,49 @@ preferences:
     date: [Before 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [After 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [After 4]
     shiftType: [Night]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [Before 4]
     shiftType: [Night]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [Before 4]
     shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [After 4]
     shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [After 4]
     shiftType: [Night]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [Before 4]
     shiftType: [Night]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [ALL]
@@ -481,21 +489,25 @@ preferences:
     date: [After 4]
     shiftType: [Daytime Shifts]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [Before 4]
     shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [After 4]
     shiftType: [Evening]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [Before 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [ALL]

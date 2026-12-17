@@ -304,6 +304,16 @@
         shiftRequest:
           requestShape: [person-item-to-date-item]
           status: unmet
+    - type: cell
+      description: Unmet primary shift
+      underline: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          labels: [primary shift]
+          status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history
       people: [ALL]
@@ -434,6 +444,16 @@
       when:
         shiftRequest:
           requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet primary shift
+      underline: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        shiftRequest:
+          labels: [primary shift]
           status: unmet
     - {type: history header, backgroundColor: '#fefce8'}
     - type: history

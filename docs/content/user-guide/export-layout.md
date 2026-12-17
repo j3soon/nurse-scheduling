@@ -11,8 +11,8 @@ marks dates in `FREEDAY` and includes common counts.
 
 The anonymized ward uses the nurse ward compact template. The workbook shows
 shift letters with their own fills, adds Role and Shift columns, and
-highlights requested and unmet shifts. It also includes counts for its shift
-display values.
+highlights requested and unmet shifts. It underlines shifts outside a nurse's
+monthly primary shift and includes counts for its shift display values.
 
 ![The ward’s template and the columns that it generates](../assets/images/user-guide/18-real-export-layout.png)
 
@@ -120,6 +120,8 @@ earlier ones.
 ### Shift request markings
 
 The default layout makes each personal request bold and turns an unmet one red.
+The nurse ward compact template also underlines a cell where a request labeled
+`primary shift` is unmet.
 A personal request names one person and one date. To change the markings, add a
 **Style** rule with type **cell** and set **Match** to **Shift requests**.
 **Shift Types** selects the requested shift types. **Status** limits the rule
@@ -132,11 +134,11 @@ The workbook checks the status when someone edits a cell. It compares the cell
 text with the display values of the requested shift types. For example, if
 `D+`, `D` and `D~` all show `D`, a request for any of them is met by a cell
 that shows `D`. Give shifts separate display values if a request must tell
-them apart. A rule with a status supports background colors, font colors and
-bold.
+them apart. A rule with a status supports background colors, font colors,
+bold and underline.
 
-Below the roster, the workbook shows each shift request rule in its style with
-its description. The workbook has no Excel notes.
+Below the roster, the workbook shows each shift request rule that marks a cell,
+in its style with its description. The workbook has no Excel notes.
 
 The **Request Review** worksheet lists each personal request. A row shows the
 cell, person, date, description, requested shift, display values, hard or soft

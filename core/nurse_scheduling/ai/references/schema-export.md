@@ -231,7 +231,7 @@ Formatting rules selected by their `type`.
 Fields:
 - all custom variants optionally accept `description`: string
 - all custom variants optionally accept `backgroundColor`, `bottomBorderColor`, `rightBorderColor`, and `fontColor`
-- all custom variants optionally accept `bold`: boolean
+- all custom variants optionally accept `bold` and `underline`: boolean
 
 Rules:
 - Colors use six-digit #RRGGBB strings. `backgroundColor: none` removes a fill that an earlier rule set. Rules with `displayValues` or a shift request `status` cannot use `none`.
@@ -412,12 +412,12 @@ Fields:
 
 Rules:
 - Use exactly one of `shiftTypes` and `displayValues`.
-- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor` and `bold`, without `when`. It applies only to prettified workbooks.
+- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor`, `bold` and `underline`, without `when`. It applies only to prettified workbooks.
 - Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add right borders to Friday and Sunday columns.
 - Later rules override the properties that earlier rules set. Put `displayValues` rules that set `fontColor` or a dark `backgroundColor` before Defaults so the default request font stays visible. A rule after Defaults with only a light `backgroundColor` replaces a nurse ward template fill.
 - `when` has the exact shape `shiftRequest: {labels: [...], requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `labels`, `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
-- Defaults make each personal request, which names one person item and one date item, bold and turn an unmet one red.
-- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold` and `alert`.
+- Defaults make each personal request, which names one person item and one date item, bold and turn an unmet one red. Nurse ward template Defaults also underline a cell where a request labeled `primary shift` is unmet.
+- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold`, `underline` and `alert`.
 - `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
 - The workbook lists each `when` rule below the roster with its style and `description`.
 

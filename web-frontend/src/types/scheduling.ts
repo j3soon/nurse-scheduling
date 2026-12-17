@@ -56,6 +56,7 @@ interface BaseExportFormatting {
   rightBorderColor?: string;
   fontColor?: string;
   bold?: boolean;
+  underline?: boolean;
 }
 
 export interface ExportPersonFormatting extends BaseExportFormatting {
@@ -83,7 +84,7 @@ export interface ExportShiftCellFormatting extends BaseExportFormatting {
 }
 
 // Matches the displayed cell text, so the color follows edits in the workbook.
-// The backend accepts only backgroundColor, fontColor and bold here.
+// The backend accepts only backgroundColor, fontColor, bold and underline here.
 export interface ExportDisplayValueCellFormatting extends BaseExportFormatting {
   type: 'cell';
   people: string[];

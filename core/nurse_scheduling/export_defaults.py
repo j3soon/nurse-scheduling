@@ -117,6 +117,18 @@ def generate_export_defaults(
             **selector,
             "when": {"shiftRequest": {**request, "status": "unmet"}},
         },
+    ]
+    if template == NURSE_WARD_COMPACT:
+        formatting.append(
+            {
+                "type": "cell",
+                "description": "Unmet primary shift",
+                "underline": True,
+                **selector,
+                "when": {"shiftRequest": {"labels": ["primary shift"], "status": "unmet"}},
+            }
+        )
+    formatting += [
         {"type": "history header", "backgroundColor": "#fefce8"},
         {"type": "history", "people": ["ALL"], "backgroundColor": "#fefce8"},
     ]

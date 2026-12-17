@@ -415,7 +415,7 @@ def test_export_layout_drops_notes_and_keeps_the_other_rules():
     ("fields", "message"),
     [
         ({"bottomBorderColor": "#000000", "fontColor": "#c00000"}, "supports only"),
-        ({}, "needs backgroundColor, fontColor, bold or alert"),
+        ({}, "needs backgroundColor, fontColor, bold, underline or alert"),
     ],
 )
 def test_shift_request_status_rules_allow_only_conditional_styles(fields, message):

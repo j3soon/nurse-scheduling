@@ -145,6 +145,7 @@ class BaseExportFormattingRule(BaseModel):
     rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     fontColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     bold: bool | None = None
+    underline: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -238,21 +239,25 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
         if self.displayValues is not None:
             if self.when or self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(
-                    "Export cell formatting with 'displayValues' supports only backgroundColor, fontColor and bold"
+                    "Export cell formatting with 'displayValues' supports only backgroundColor, fontColor, bold and "
+                    "underline"
                 )
-            if not self.backgroundColor and not self.fontColor and not self.bold:
-                raise ValueError("Export cell formatting with 'displayValues' needs backgroundColor, fontColor or bold")
+            if not self.backgroundColor and not self.fontColor and not self.bold and not self.underline:
+                raise ValueError(
+                    "Export cell formatting with 'displayValues' needs backgroundColor, fontColor, bold or underline"
+                )
         if self.alert and (self.when is None or self.when.shiftRequest.status != "unmet"):
             raise ValueError("Export cell formatting alerts need when.shiftRequest.status 'unmet'")
         if self.when and self.when.shiftRequest.status is not None:
             if self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(
                     "Export cell formatting with a shift request status supports only backgroundColor, fontColor, "
-                    "bold and alert"
+                    "bold, underline and alert"
                 )
-            if not self.backgroundColor and not self.fontColor and not self.bold and not self.alert:
+            if not (self.backgroundColor or self.fontColor or self.bold or self.underline or self.alert):
                 raise ValueError(
-                    "Export cell formatting with a shift request status needs backgroundColor, fontColor, bold or alert"
+                    "Export cell formatting with a shift request status needs backgroundColor, fontColor, bold, "
+                    "underline or alert"
                 )
         return self
 

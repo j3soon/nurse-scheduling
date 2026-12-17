@@ -515,6 +515,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Day People
     shiftType:
@@ -522,6 +523,7 @@ shiftRequests:
     date:
       - After 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Day People
     shiftType:
@@ -529,6 +531,7 @@ shiftRequests:
     date:
       - After 4
     weight: -1000000000
+    labels: [primary shift]
   - person:
       - Day People
     shiftType:
@@ -536,6 +539,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Evening People
     shiftType:
@@ -543,6 +547,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Evening People
     shiftType:
@@ -550,6 +555,7 @@ shiftRequests:
     date:
       - After 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Evening People
     shiftType:
@@ -557,6 +563,7 @@ shiftRequests:
     date:
       - After 4
     weight: -1000000000
+    labels: [primary shift]
   - person:
       - Evening People
     shiftType:
@@ -564,6 +571,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Evening People
     shiftType:
@@ -578,6 +586,7 @@ shiftRequests:
     date:
       - After 4
     weight: -1000000000
+    labels: [primary shift]
   - person:
       - Night People
     shiftType:
@@ -585,6 +594,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Night People
     shiftType:
@@ -592,6 +602,7 @@ shiftRequests:
     date:
       - After 4
     weight: -1000000000
+    labels: [primary shift]
   - person:
       - Night People
     shiftType:
@@ -599,6 +610,7 @@ shiftRequests:
     date:
       - Before 4
     weight: -100000000
+    labels: [primary shift]
   - person:
       - Night People
     shiftType:

@@ -64,6 +64,14 @@ export function generateExportDefaults(
       when: { shiftRequest: request() },
     },
     { type: 'cell', fontColor: '#c00000', ...selector(), when: { shiftRequest: { ...request(), status: 'unmet' } } },
+  );
+  if (template === 'nurse-ward-compact') {
+    formatting.push({
+      type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
+      when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
+    });
+  }
+  formatting.push(
     { type: 'history header', backgroundColor: '#fefce8' },
     { type: 'history', people: ['ALL'], backgroundColor: '#fefce8' },
   );
