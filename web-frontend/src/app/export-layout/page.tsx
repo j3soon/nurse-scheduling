@@ -1371,9 +1371,10 @@ export default function ExportFormattingPage() {
     }
     let next = withExportColumns(exportData, entries);
     // Count rows that match a renamed People Display column follow the new header.
+    // An empty header cannot be matched, so those rows keep the old header and show a warning.
     const previous = editingTarget?.kind === 'column' ? editingTarget.rule : undefined;
     const oldHeader = previous && 'type' in previous && previous.type === 'people display' ? previous.header : undefined;
-    if (oldHeader !== undefined && column.type === 'people display' && column.header !== oldHeader
+    if (oldHeader !== undefined && column.type === 'people display' && column.header.trim() && column.header !== oldHeader
       && !peopleDisplayHeaders(expandColumnDefaults(entries, leadingDefaults)).includes(oldHeader)) {
       const renamed = rows.map(row => row.type === 'count' && row.countColumnValues?.header === oldHeader
         ? { ...row, countColumnValues: { ...row.countColumnValues, header: column.header } }

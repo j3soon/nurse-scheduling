@@ -790,6 +790,19 @@ describe('ExportLayoutPage extra column coefficients', () => {
       expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'header' }, { type: 'people' }, senior]);
     });
 
+    it('keeps the matched header when its column loses the header', async () => {
+      const user = userEvent.setup();
+      renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }, senior]));
+      const columns = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
+      await user.click(within(columns.getByText('Senior').closest<HTMLElement>('[draggable]')!).getByRole('button', { name: 'Edit' }));
+      await user.clear(screen.getByRole('textbox', { name: 'Column Header' }));
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      const saved = updateExportConfig.mock.lastCall![0];
+      expect(saved.columns[1]).toEqual({ ...role, header: '' });
+      // An empty match header cannot load again, so the count row keeps Role and the page warns about it.
+      expect(saved.rows[2]).toEqual(senior);
+    });
+
     it('renames the matched header with its column and warns when no column has it', async () => {
       const user = userEvent.setup();
       const { unmount } = renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }, senior]));
