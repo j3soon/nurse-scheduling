@@ -122,7 +122,8 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportFormattingCondition: ("export.formatting.condition",),
     models.ExportCellFormattingRule: ("export.formatting", "export.formatting.cell"),
     models.ExportExtraColumn: ("export.extraColumns",),
-    models.ExportExtraRow: ("export.extraRows",),
+    models.ExportExtraRow: ("export.rows",),
+    models.ExportRowBlock: ("export.rows",),
 }
 BACKEND_FIELD_REQUIREMENTS = {
     "schedule_spec": {
@@ -165,7 +166,16 @@ BACKEND_FIELD_REQUIREMENTS = {
         "optional": ("description", "weight"),
     },
     "export": {
-        "optional": ("template", "shiftDisplay", "columns", "leadingColumns", "formatting", "extraColumns", "extraRows")
+        "optional": (
+            "template",
+            "shiftDisplay",
+            "columns",
+            "leadingColumns",
+            "formatting",
+            "extraColumns",
+            "rows",
+            "extraRows",
+        )
     },
     "export.columns.dates": {"required": ("type",), "optional": ("weekdayLabels",)},
     "export.columns.history": {"required": ("type",), "optional": ("header", "description", "displayFormat")},
@@ -214,7 +224,7 @@ BACKEND_FIELD_REQUIREMENTS = {
             "countShiftTypeCoefficients",
         ),
     },
-    "export.extraRows": {
+    "export.rows": {
         "required": ("type", "header", "countPeople"),
         "optional": (
             "description",
@@ -245,7 +255,7 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.date header": ("dates",),
     "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
     "export.extraColumns": ("countShiftTypes", "countDisplayValues", "countDates"),
-    "export.extraRows": ("countShiftTypes", "countDisplayValues", "countPeople"),
+    "export.rows": ("countShiftTypes", "countDisplayValues", "countPeople"),
 }
 
 
@@ -326,7 +336,10 @@ def test_reference_topics_name_every_authoritative_pydantic_field(model: type[Ba
     }
 
     assert all(f"`{field}`" in guidance for field in model.model_fields)
-    assert classified_fields == model.model_fields.keys()
+    if model is models.ExportRowBlock:
+        assert model.model_fields.keys() <= classified_fields
+    else:
+        assert classified_fields == model.model_fields.keys()
 
 
 @pytest.mark.parametrize("path", BACKEND_FIELD_REQUIREMENTS)
@@ -456,6 +469,8 @@ def test_every_returned_yaml_example_is_frontend_compatible(path: str):
             payload["preferences"] = [{"type": "at most one shift per day"}, *preferences]
     else:
         section = next(iter(fragment))
+        if path == "export.rows":
+            payload["export"].pop("extraRows")
         payload[section].update(fragment[section])
 
     result = validate_frontend_schedule_spec_yaml(schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)

@@ -544,8 +544,9 @@ Use each block at most once, including blocks supplied by Defaults. Move a
 count before People to show it above the headers. Omit any optional block to
 hide it from the main worksheet.
 
-Count fields:
-- required `header`: string
+Fields:
+- required `type`: one of the entries above or `defaults`
+- required `header`: string for a count row
 - optional `countShiftTypes`: legacy flat list of shift-type or group IDs
 - optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
