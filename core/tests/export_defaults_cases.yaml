@@ -401,15 +401,6 @@
       countDates: [FREEDAY]
       rightBorderColor: '#000000'
     - type: count
-      header: OFF (Weekday)
-      countDisplayValues: [O]
-      countDates: [WEEKDAY]
-    - type: count
-      header: OFF (Weekend)
-      countDisplayValues: [O]
-      countDates: [WEEKEND]
-      rightBorderColor: '#000000'
-    - type: count
       header: D Count
       countDisplayValues: [D]
       countDates: [ALL]
@@ -426,18 +417,6 @@
       countDisplayValues: [A]
       countDates: [ALL]
       rightBorderColor: '#000000'
-    - type: count
-      header: Day Count
-      countDisplayValues: [Day]
-      countDates: [ALL]
-    - type: count
-      header: Evening Count
-      countDisplayValues: [Evening]
-      countDates: [ALL]
-    - type: count
-      header: Night Count
-      countDisplayValues: [Night]
-      countDates: [ALL]
     extraRows:
     - type: count
       header: D Count
@@ -456,18 +435,6 @@
       countDisplayValues: [A]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
-    - type: count
-      header: Day Count
-      countDisplayValues: [Day]
-      countPeople: [ALL]
-    - type: count
-      header: Evening Count
-      countDisplayValues: [Evening]
-      countPeople: [ALL]
-    - type: count
-      header: Night Count
-      countDisplayValues: [Night]
-      countPeople: [ALL]
 # Without any ward group, the nurse ward template adds no Role or Shift column
 # and no shift display letters. The group o makes days off show OFF instead of O.
 - template: nurse-ward-compact
@@ -558,30 +525,13 @@
       countDates: [ALL]
       rightBorderColor: '#000000'
     - type: count
-      header: OFF (Weekday)
-      countDisplayValues: ['OFF']
-      countDates: [WEEKDAY]
-    - type: count
-      header: OFF (Weekend)
-      countDisplayValues: ['OFF']
-      countDates: [WEEKEND]
-      rightBorderColor: '#000000'
-    - type: count
       header: D Count
       countDisplayValues: [D]
       countDates: [ALL]
       rightBorderColor: '#000000'
-    - type: count
-      header: o Count
-      countDisplayValues: [o]
-      countDates: [ALL]
     extraRows:
     - type: count
       header: D Count
       countDisplayValues: [D]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
-    - type: count
-      header: o Count
-      countDisplayValues: [o]
-      countPeople: [ALL]

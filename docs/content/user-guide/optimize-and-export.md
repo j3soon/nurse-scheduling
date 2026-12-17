@@ -59,8 +59,8 @@ Rows in the workbook are people. Date cells contain shift IDs, and a plain
 blank means `OFF`. The default layout makes each individual-person to
 individual-date request bold and turns an unmet request red. The **Request
 Review** sheet lists each of these requests with its weight and status.
-Count summaries appear at the edges. **Score** and **Status** appear below the
-schedule.
+Count summaries appear at the edges. In the Standard template, **Score** and
+**Status** appear below the schedule.
 
 The first sheet prints the schedule grid one page wide on landscape A4 with a
 black outline and 5 mm margins. Date headers repeat on later pages. The first

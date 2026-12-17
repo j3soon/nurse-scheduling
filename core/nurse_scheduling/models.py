@@ -1423,14 +1423,8 @@ def _compile_export(data, people_map, shift_map, date_map):
     freeze_layout = () if any(row.type == "freeze" for row in export.rows or ()) else (_FREEZE_ROWS,)
     roster_layout = (_HEADER_ROWS, *freeze_layout, _PEOPLE_ROWS)
     if export.template == NURSE_WARD_COMPACT:
-        default_row_layout = (
-            *roster_layout,
-            *default_count_layout,
-            *([_EMPTY_ROW] if default_count_layout else []),
-            _OPTIMIZATION_RESULTS_ROWS,
-            _EMPTY_ROW,
-            _LEGEND_ROWS,
-        )
+        # The Original Assignments worksheet keeps the score and status.
+        default_row_layout = (*roster_layout, *default_count_layout, _EMPTY_ROW, _LEGEND_ROWS)
     else:
         default_row_layout = (
             *roster_layout,

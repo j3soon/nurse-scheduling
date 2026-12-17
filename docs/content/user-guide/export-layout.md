@@ -181,7 +181,7 @@ Select **Add Row** and choose a **Row Type**: **Count**, **Empty**,
 directly after Header. The other rows go to the end.
 
 **Optimization Results** shows Score and Status together. The Standard template
-places them above the count rows. Nurse ward (compact) places them below.
+places them above the count rows. Nurse ward (compact) leaves them out.
 **Legends** explains any shift request markings in the workbook. Each sample
 looks like the cells it explains, including the styles of broader request
 rules. You can move either block or delete it from the main worksheet. The
@@ -252,6 +252,11 @@ The nurse ward template generates these entries:
   **Shift** column shows `D`, `E`, or `N` for the `Day People`,
   `Evening People`, and `Night People` groups. History uses the compact format.
   Freeze follows Person ID, so only the IDs stay visible while you scroll.
+- **Default Counts** count only the values that cells show. Columns count
+  days off in total and on `WORKDAY` and `FREEDAY` dates, then each working
+  display value. Rows count each working display value.
+- **Rows** leaves out Optimization Results. The Original Assignments worksheet
+  keeps the score and status.
 - **Style** gives each working display value its own light fill, up to six
   values, and days off a very light gray fill, instead of shading weekend
   columns. Gray right borders on Friday and Sunday columns frame the weekend.

@@ -130,17 +130,21 @@ export function generateExportDefaults(
   if (holidayColumns.length > 0) {
     holidayColumns[holidayColumns.length - 1].rightBorderColor = '#000000';
   }
-  columns.push(
-    ...holidayColumns,
-    { type: 'count', header: 'OFF (Weekday)', countDisplayValues: offValues, countDates: ['WEEKDAY'] },
-    {
-      type: 'count', header: 'OFF (Weekend)', countDisplayValues: offValues, countDates: ['WEEKEND'], rightBorderColor: '#000000',
-    },
-  );
+  columns.push(...holidayColumns);
+  // The compact template counts only the values that its cells show.
+  const compact = template === 'nurse-ward-compact';
+  if (!compact) {
+    columns.push(
+      { type: 'count', header: 'OFF (Weekday)', countDisplayValues: offValues, countDates: ['WEEKDAY'] },
+      {
+        type: 'count', header: 'OFF (Weekend)', countDisplayValues: offValues, countDates: ['WEEKEND'], rightBorderColor: '#000000',
+      },
+    );
+  }
   const rows: ExportExtraRow[] = [];
   const targets: [string, string[]][] = [
     ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
-    ...shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]]),
+    ...(compact ? [] : shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]])),
   ];
   targets.forEach(([label, values], index) => {
     if (!values.length) return;

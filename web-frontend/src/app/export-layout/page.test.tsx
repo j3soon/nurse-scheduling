@@ -670,22 +670,21 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig.mock.lastCall![0]).not.toHaveProperty('template');
   });
 
-  it('previews and expands the compact Rows with optimization results after the counts', async () => {
+  it('previews and expands the compact Rows without optimization results', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({ template: 'nurse-ward-compact' });
     const section = within(screen.getByRole('heading', { name: 'Rows', exact: true }).parentElement!.parentElement!);
-    await user.click(section.getByRole('button', { name: 'Show Entries (9)' }));
+    await user.click(section.getByRole('button', { name: 'Show Entries (7)' }));
     const previews = section.getAllByRole('listitem');
     expect(previews[0]).toHaveTextContent('Header');
     expect(previews[1]).toHaveTextContent('Freeze Rows');
     expect(previews[2]).toHaveTextContent('People');
     expect(previews[4]).toHaveTextContent('Default Counts');
-    expect(previews[6]).toHaveTextContent('Optimization Results');
-    expect(previews[8]).toHaveTextContent('Legends');
+    expect(previews[6]).toHaveTextContent('Legends');
     await user.click(section.getByRole('button', { name: 'Expand', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([
       { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'empty' }, { type: 'default counts' },
-      { type: 'empty' }, { type: 'optimization results' }, { type: 'empty' }, { type: 'legends' },
+      { type: 'empty' }, { type: 'legends' },
     ]);
   });
 

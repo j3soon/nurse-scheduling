@@ -543,8 +543,7 @@ Path: export.rows
 
 Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
 expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
-`empty` and `legends`. In Nurse ward (compact), `default counts` comes before
-`optimization results`, separated by an `empty` entry.
+`empty` and `legends`. Nurse ward (compact) leaves out `optimization results`.
 
 Entries:
 - `type: header`: the date and weekday header rows.

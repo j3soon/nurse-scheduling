@@ -1183,9 +1183,10 @@ export:
     ("template", "layout", "footer"),
     [
         ("standard", {}, ("Score", "Status", "D Count")),
-        ("nurse-ward-compact", {}, ("D Count", "Score", "Status")),
-        ("nurse-ward-compact", {"rows": [{"type": "defaults"}]}, ("D Count", "Score", "Status")),
-        ("nurse-ward-compact", {"extraRows": [{"type": "defaults"}]}, ("D Count", "Score", "Status")),
+        # The compact template leaves the score and status in Original Assignments.
+        ("nurse-ward-compact", {}, ("D Count",)),
+        ("nurse-ward-compact", {"rows": [{"type": "defaults"}]}, ("D Count",)),
+        ("nurse-ward-compact", {"extraRows": [{"type": "defaults"}]}, ("D Count",)),
         (
             "nurse-ward-compact",
             {
@@ -1208,11 +1209,12 @@ def test_xlsx_template_orders_counts_and_optimization_results(template, layout, 
     exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
     workbook = load_workbook(output, data_only=True)
     sheet = workbook.active
-    rows = {cell.value: cell.row for cell in sheet["A"] if cell.value in footer}
+    rows = {cell.value: cell.row for cell in sheet["A"] if cell.value in ("Score", "Status", "D Count")}
     assert tuple(rows) == footer
     assert sheet.cell(rows["D Count"], 2).value == 0
-    assert sheet.cell(rows["Score"], 2).value == result.score
-    assert sheet.cell(rows["Status"], 2).value == result.solver_status
+    if "Score" in rows:
+        assert sheet.cell(rows["Score"], 2).value == result.score
+        assert sheet.cell(rows["Status"], 2).value == result.solver_status
 
 
 @pytest.mark.parametrize("person_id_column", [True, False])

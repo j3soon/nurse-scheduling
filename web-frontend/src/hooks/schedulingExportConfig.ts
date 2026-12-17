@@ -278,7 +278,8 @@ export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>, templ
     { type: 'header' },
     ...(!rows.some(row => row.type === 'freeze') ? [{ type: 'freeze' } as const] : []),
     { type: 'people' },
-    ...(template === 'nurse-ward-compact' ? [empty, counts, empty, results] : [results, empty, counts]),
+    // The compact template leaves the score and status in the Original Assignments worksheet.
+    ...(template === 'nurse-ward-compact' ? [empty, counts] : [results, empty, counts]),
     empty,
     { type: 'legends' },
   ];

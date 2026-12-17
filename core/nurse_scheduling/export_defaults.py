@@ -196,21 +196,29 @@ def generate_export_defaults(
     if holiday_columns:
         holiday_columns[-1]["rightBorderColor"] = "#000000"
     columns.extend(holiday_columns)
-    columns.extend(
-        [
-            {"type": "count", "header": "OFF (Weekday)", "countDisplayValues": off_values, "countDates": ["WEEKDAY"]},
-            {
-                "type": "count",
-                "header": "OFF (Weekend)",
-                "countDisplayValues": off_values,
-                "countDates": ["WEEKEND"],
-                "rightBorderColor": "#000000",
-            },
-        ]
-    )
+    # The compact template counts only the values that its cells show.
+    if template != NURSE_WARD_COMPACT:
+        columns.extend(
+            [
+                {
+                    "type": "count",
+                    "header": "OFF (Weekday)",
+                    "countDisplayValues": off_values,
+                    "countDates": ["WEEKDAY"],
+                },
+                {
+                    "type": "count",
+                    "header": "OFF (Weekend)",
+                    "countDisplayValues": off_values,
+                    "countDates": ["WEEKEND"],
+                    "rightBorderColor": "#000000",
+                },
+            ]
+        )
     rows = []
     count_targets = [(label or "Blank", [label]) for label in item_labels]
-    count_targets.extend((group, values.get(group, [group])) for group in shift_group_ids)
+    if template != NURSE_WARD_COMPACT:
+        count_targets.extend((group, values.get(group, [group])) for group in shift_group_ids)
     for index, (label, selected) in enumerate(count_targets):
         if not selected:
             continue
