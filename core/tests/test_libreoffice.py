@@ -38,3 +38,12 @@ def test_conditional_styles_merge_only_without_an_overlapping_format_between():
     # A format for the same cells between them keeps its priority, so the styles stay separate.
     fill = replace(other, ranges=((3, 3, 3, 3),))
     assert libreoffice.merge_conditional_styles([red, fill, border]) == [red, fill, border]
+
+
+def test_conditional_styles_merge_the_fill_as_one_property():
+    style = ConditionalCellStyle
+    solid = style(ranges=((3, 2, 3, 2),), display_values=("D",), background_color="#ff0000")
+    dotted = style(ranges=((3, 2, 3, 2),), display_values=("D",), background_color="#fef7af", pattern_color="#ffffff")
+    # Excel shows the first fill alone, so the merge must not add the dots of the later fill.
+    assert libreoffice.merge_conditional_styles([solid, dotted]) == [solid]
+    assert libreoffice.merge_conditional_styles([dotted, solid]) == [dotted]

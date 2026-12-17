@@ -57,13 +57,15 @@ def merge_conditional_styles(styles: Sequence[ConditionalCellStyle]) -> list[Con
                 continue
             # The earlier style has the higher priority, so it keeps the properties that it sets.
             first = merged[index]
+            # A fill and its dots belong to one rule, as in Excel.
+            fill = first if first.background_color or first.pattern_color else part
             merged[index] = replace(
                 first,
-                background_color=first.background_color or part.background_color,
+                background_color=fill.background_color,
                 font_color=first.font_color or part.font_color,
                 bold=first.bold or part.bold,
                 underline=first.underline or part.underline,
                 border_color=first.border_color or part.border_color,
-                pattern_color=first.pattern_color or part.pattern_color,
+                pattern_color=fill.pattern_color,
             )
     return merged
