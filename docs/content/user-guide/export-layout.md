@@ -106,8 +106,8 @@ The default style of the standard template fills both History header rows and th
 pale yellow. It fills Saturday and Sunday columns in pale blue. When the
 Schedule Spec has these date groups, `FREEDAY` columns are pale green and
 `WORKDAY` columns have no fill, so a holiday looks like a day off and a make-up
-workday looks like a weekday. Friday and Sunday columns get a gray right
-border, regardless of the date groups.
+workday looks like a weekday. Saturday columns get a gray right border,
+regardless of the date groups.
 
 Use `#RRGGBB` color values. Select **No fill** for the background to remove a
 fill that an earlier rule set. In Schedule Spec YAML, this is
@@ -222,7 +222,8 @@ The nurse ward template generates these entries:
   Freeze follows Person ID, so only the IDs stay visible while you scroll.
 - **Style** gives each working display value its own light fill, up to six
   values, and days off a very light gray fill, instead of shading weekend
-  columns. The `FREEDAY` date headers are pale green. An unmet personal request
+  columns. Gray right borders on Friday and Sunday columns frame the weekend.
+  The `FREEDAY` date headers are pale green. An unmet personal request
   gets a thick red border. Its fill shows the requested shift with white dots.
   An `E` on dotted yellow, for example, means that the nurse asked for `D`. A
   `D` on dotted light gray means that the nurse asked for a day off. The dotted

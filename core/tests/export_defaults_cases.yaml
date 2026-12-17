@@ -49,7 +49,7 @@
       dates: [SATURDAY, SUNDAY]
       backgroundColor: '#dbeafe'
     - type: column
-      dates: [FRIDAY, SUNDAY]
+      dates: [SATURDAY]
       rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count
@@ -100,7 +100,7 @@
       dates: [FREEDAY]
       backgroundColor: '#dcfce7'
     - type: column
-      dates: [FRIDAY, SUNDAY]
+      dates: [SATURDAY]
       rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count
@@ -169,7 +169,7 @@
       dates: [WORKDAY]
       backgroundColor: none
     - type: column
-      dates: [FRIDAY, SUNDAY]
+      dates: [SATURDAY]
       rightBorderColor: '#9ca3af'
     extraColumns:
     - type: count

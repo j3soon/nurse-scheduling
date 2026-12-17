@@ -107,6 +107,8 @@ export function generateExportDefaults(
     if (dateGroups.has('FREEDAY')) {
       formatting.push({ type: 'date header', dates: ['FREEDAY'], backgroundColor: '#dcfce7' });
     }
+    // Without weekend fills, gray borders after Friday and Sunday frame the weekend.
+    formatting.push({ type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' });
   } else {
     // Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
     // so a holiday looks like a day off and a make-up workday looks like a weekday.
@@ -117,8 +119,8 @@ export function generateExportDefaults(
     if (dateGroups.has('WORKDAY')) {
       formatting.push({ type: 'column', dates: ['WORKDAY'], backgroundColor: 'none' });
     }
+    formatting.push({ type: 'column', dates: ['SATURDAY'], rightBorderColor: '#9ca3af' });
   }
-  formatting.push({ type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' });
   const columns: ExportExtraColumn[] = [{
     type: 'count', header: 'OFF (Total)', countDisplayValues: offValues, countDates: ['ALL'], rightBorderColor: '#000000',
   }];

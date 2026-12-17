@@ -88,7 +88,7 @@ describe('generateExportDefaults', () => {
     expect(defaults.formatting.slice(-3)).toEqual([
       { type: 'column', dates: ['SATURDAY', 'SUNDAY'], backgroundColor: '#dbeafe' },
       { type: 'column', dates: ['FREEDAY'], backgroundColor: '#dcfce7' },
-      { type: 'column', dates: ['FRIDAY', 'SUNDAY'], rightBorderColor: '#9ca3af' },
+      { type: 'column', dates: ['SATURDAY'], rightBorderColor: '#9ca3af' },
     ]);
     expect(defaults.extraRows).toEqual([
       { type: 'count', header: 'D Count', countDisplayValues: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },

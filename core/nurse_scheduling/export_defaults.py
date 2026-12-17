@@ -168,6 +168,8 @@ def generate_export_defaults(
         # Shift fills cover the roster, so only the FREEDAY headers are filled.
         if "FREEDAY" in date_groups:
             formatting.append({"type": "date header", "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
+        # Without weekend fills, gray borders after Friday and Sunday frame the weekend.
+        formatting.append({"type": "column", "dates": ["FRIDAY", "SUNDAY"], "rightBorderColor": "#9ca3af"})
     else:
         # Shade weekends. FREEDAY and WORKDAY, when present, override the weekend rule,
         # so a holiday looks like a day off and a make-up workday looks like a weekday.
@@ -176,7 +178,7 @@ def generate_export_defaults(
             formatting.append({"type": "column", "dates": ["FREEDAY"], "backgroundColor": "#dcfce7"})
         if "WORKDAY" in date_groups:
             formatting.append({"type": "column", "dates": ["WORKDAY"], "backgroundColor": "none"})
-    formatting.append({"type": "column", "dates": ["FRIDAY", "SUNDAY"], "rightBorderColor": "#9ca3af"})
+        formatting.append({"type": "column", "dates": ["SATURDAY"], "rightBorderColor": "#9ca3af"})
     columns = [
         {
             "type": "count",

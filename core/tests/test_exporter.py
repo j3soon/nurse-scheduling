@@ -1103,7 +1103,6 @@ def test_display_value_colors_follow_edits_and_keep_later_rules(tmp_path):
     assert sheet["B2"].fill.start_color.rgb == "FFDCFCE7"
     # FREEDAY and weekend fills cover the roster cells too.
     assert sheet["B3"].fill.start_color.rgb == "FFDCFCE7"
-    assert sheet["B3"].border.right.color.rgb == "FF9CA3AF"
     assert sheet["C3"].fill.start_color.rgb == "FFDBEAFE"
     assert sheet["C1"].fill.start_color.rgb == "FFDBEAFE"
     workbook.close()
@@ -1187,7 +1186,7 @@ preferences: [{{type: at most one shift per day}}]
     workbook = load_workbook(output)
     sheet = workbook.active
 
-    # The fills cover both header rows and the roster. The borders enclose the weekend independently of date groups.
+    # The fills cover both header rows and the roster. The border after Saturday ignores date groups.
     for row in (1, 2, 3):
         dates = sheet[row][1:5]
         assert [cell.fill.start_color.rgb if cell.fill.fill_type else None for cell in dates] == fills
@@ -1195,7 +1194,7 @@ preferences: [{{type: at most one shift per day}}]
             cell.column_letter
             for cell in dates
             if (right := cell.border.right) and right.color is not None and right.color.rgb == "FF9CA3AF"
-        ] == ["B", "D"]
+        ] == ["C"]
     workbook.close()
 
 
