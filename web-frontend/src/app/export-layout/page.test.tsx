@@ -663,6 +663,22 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig.mock.lastCall![0]).not.toHaveProperty('template');
   });
 
+  it('previews and expands the compact Rows with optimization results after the counts', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ template: 'nurse-ward-compact' });
+    const section = within(screen.getByRole('heading', { name: 'Rows', exact: true }).parentElement!.parentElement!);
+    await user.click(section.getByRole('button', { name: 'Show Entries (4)' }));
+    const previews = section.getAllByRole('listitem');
+    expect(previews[0]).toHaveTextContent('People');
+    expect(previews[1]).toHaveTextContent('Default Counts');
+    expect(previews[2]).toHaveTextContent('Optimization Results');
+    expect(previews[3]).toHaveTextContent('Legends');
+    await user.click(section.getByRole('button', { name: 'Expand', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([
+      { type: 'people' }, { type: 'default counts' }, { type: 'optimization results' }, { type: 'legends' },
+    ]);
+  });
+
   it('moves the People block and expands Row Default Counts in place', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({ rows: [{ type: 'people' }, { type: 'default counts' }, { type: 'legends' }] });

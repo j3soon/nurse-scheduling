@@ -1177,6 +1177,35 @@ export:
 """
 
 
+@pytest.mark.parametrize(
+    ("template", "layout", "footer"),
+    [
+        ("standard", {}, ("Score", "Status", "D Count")),
+        ("nurse-ward-compact", {}, ("D Count", "Score", "Status")),
+        ("nurse-ward-compact", {"rows": [{"type": "defaults"}]}, ("D Count", "Score", "Status")),
+        ("nurse-ward-compact", {"extraRows": [{"type": "defaults"}]}, ("D Count", "Score", "Status")),
+        (
+            "nurse-ward-compact",
+            {"rows": [{"type": "people"}, {"type": "optimization results"}, {"type": "default counts"}]},
+            ("Score", "Status", "D Count"),
+        ),
+    ],
+    ids=["standard", "compact", "compact-defaults", "compact-legacy-defaults", "compact-explicit-order"],
+)
+def test_xlsx_template_orders_counts_and_optimization_results(template, layout, footer):
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"template": template, **layout}}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output, data_only=True)
+    sheet = workbook.active
+    rows = {cell.value: cell.row for cell in sheet["A"] if cell.value in footer}
+    assert tuple(rows) == footer
+    assert sheet.cell(rows["D Count"], 2).value == 0
+    assert sheet.cell(rows["Score"], 2).value == result.score
+    assert sheet.cell(rows["Status"], 2).value == result.solver_status
+
+
 @pytest.mark.parametrize("person_id_column", [True, False])
 def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     payload = _display_count_spec()

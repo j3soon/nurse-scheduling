@@ -641,7 +641,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     shift_types = scenario.shiftTypes.items
     export = ctx.compiled_schedule_spec.export
 
-    row_rules = export.rows if prettify else models.DEFAULT_EXPORT_ROWS[:2]
+    row_rules = export.rows if prettify else models.PLAIN_EXPORT_ROWS
     request_matches = {
         index: list(
             _iter_matching_cell_preferences(

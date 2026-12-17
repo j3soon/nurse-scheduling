@@ -42,6 +42,7 @@ from . import utils
 from .compat import drop_legacy_export_layout, resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import (
+    NURSE_WARD_COMPACT,
     STANDARD,
     generate_default_leading_columns,
     generate_default_shift_display,
@@ -445,12 +446,11 @@ class ExportRowBlock(BaseModel):
 
 ExportRow = ExportExtraRow | ExportRowBlock | ExportDefaultCounts | ExportDefaults
 
-DEFAULT_EXPORT_ROWS = (
-    ExportRowBlock(type="people"),
-    ExportRowBlock(type="optimization results"),
-    ExportDefaultCounts(type="default counts"),
-    ExportRowBlock(type="legends"),
-)
+_PEOPLE_ROWS = ExportRowBlock(type="people")
+_OPTIMIZATION_RESULTS_ROWS = ExportRowBlock(type="optimization results")
+_DEFAULT_COUNT_ROWS = ExportDefaultCounts(type="default counts")
+_LEGEND_ROWS = ExportRowBlock(type="legends")
+PLAIN_EXPORT_ROWS = (_PEOPLE_ROWS, _OPTIMIZATION_RESULTS_ROWS)
 
 
 class ExportConfig(BaseModel):
@@ -1393,14 +1393,17 @@ def _compile_export(data, people_map, shift_map, date_map):
             else:
                 columns.append(entry)
     rows: list[CompiledExportExtraRow | ExportRowBlock] = []
-    if export.rows is None:
-        row_entries = [
-            *DEFAULT_EXPORT_ROWS[:2],
-            *_expand_export_entries(export.extraRows, defaults.extraRows),
-            DEFAULT_EXPORT_ROWS[-1],
-        ]
+    default_row_layout = (
+        (_PEOPLE_ROWS, _DEFAULT_COUNT_ROWS, _OPTIMIZATION_RESULTS_ROWS, _LEGEND_ROWS)
+        if export.template == NURSE_WARD_COMPACT
+        else (*PLAIN_EXPORT_ROWS, _DEFAULT_COUNT_ROWS, _LEGEND_ROWS)
+    )
+    if export.rows is not None:
+        row_entries = _expand_export_entries(export.rows, default_row_layout)
+    elif export.extraRows == [ExportDefaults(type="defaults")]:
+        row_entries = default_row_layout
     else:
-        row_entries = _expand_export_entries(export.rows, DEFAULT_EXPORT_ROWS)
+        row_entries = [*PLAIN_EXPORT_ROWS, *_expand_export_entries(export.extraRows, defaults.extraRows), _LEGEND_ROWS]
     for row_entry in row_entries:
         for entry in defaults.extraRows if isinstance(row_entry, ExportDefaultCounts) else [row_entry]:
             if isinstance(entry, ExportRowBlock):

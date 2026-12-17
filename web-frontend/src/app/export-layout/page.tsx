@@ -288,7 +288,7 @@ export default function ExportFormattingPage() {
   };
   const { columns, rows } = layoutEntries;
   const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
-  const defaultRows = expandRowDefaults([defaultExportEntry]);
+  const defaultRows = expandRowDefaults([defaultExportEntry], template);
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
     'leading column': columns,
@@ -2217,7 +2217,7 @@ export default function ExportFormattingPage() {
           onReorder={updateRows}
           renderContent={row => {
             if (row.type === 'defaults') {
-              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(expandRowDefaults(rows)));
+              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(expandRowDefaults(rows, template)));
             }
             if (row.type === 'default counts') {
               return renderDefaults(generatedDefaults.extraRows, renderExtraRowContent, () => updateRows(

@@ -171,8 +171,9 @@ Drag **Rows** entries to set their order in the prettified workbook.
 Keep one People block. If you put a count above it, the workbook freezes
 that count along with the headers.
 
-**Optimization Results** shows Score and Status together. **Legends** explains
-any shift request markings in the workbook. You can move either block or
+**Optimization Results** shows Score and Status together. The Standard template
+places them above the count rows. Nurse ward (compact) places them below.
+**Legends** explains any shift request markings in the workbook. You can move either block or
 delete it from the main worksheet. The Original Assignments worksheet retains
 the score and status.
 
@@ -285,8 +286,9 @@ block for its list. Set other lists to `[]` to disable them. Remove the
 
 Older `leadingColumns` and `extraColumns` lists retain their order around
 the Dates block. Editing Columns saves that layout as one `columns` list.
-Older `extraRows` lists convert to `rows`, keeping their count rows after
-Score and Status.
+Older custom `extraRows` lists convert to `rows`, keeping their count rows
+after Score and Status. A single Defaults entry uses the current template's
+row order.
 
 ```yaml
 export:

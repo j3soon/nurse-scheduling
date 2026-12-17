@@ -267,17 +267,17 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
   };
 }
 
-const DEFAULT_EXPORT_ROWS = [
-  { type: 'people' },
-  { type: 'optimization results' },
-  { type: 'default counts' },
-  { type: 'legends' },
-] as const;
-
 type ExpandedExportRow = Exclude<NonNullable<ExportConfig['rows']>[number], ExportDefaults>;
 
-export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>): ExpandedExportRow[] {
-  return rows.flatMap<ExpandedExportRow>(row => row.type === 'defaults' ? [...DEFAULT_EXPORT_ROWS] : [row]);
+export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>, template: ExportTemplate): ExpandedExportRow[] {
+  const counts = { type: 'default counts' } as const;
+  const results = { type: 'optimization results' } as const;
+  const defaults: ExpandedExportRow[] = [
+    { type: 'people' },
+    ...(template === 'nurse-ward-compact' ? [counts, results] : [results, counts]),
+    { type: 'legends' },
+  ];
+  return rows.flatMap(row => row.type === 'defaults' ? defaults : [row]);
 }
 
 export const defaultExportEntry: ExportDefaults = { type: 'defaults' };

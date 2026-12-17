@@ -530,8 +530,9 @@ Related paths:
 
 Path: export.rows
 
-Order the row blocks in a prettified workbook. `{type: defaults}` expands to
-`people`, `optimization results`, `default counts` and `legends`, in that order.
+Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
+expands to `people`, `optimization results`, `default counts` and `legends`.
+In Nurse ward (compact), `default counts` comes before `optimization results`.
 
 Entries:
 - `type: people`: the date and weekday headers followed by all assignment rows.
