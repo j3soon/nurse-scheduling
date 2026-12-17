@@ -171,17 +171,13 @@ def test_optimizer_workbook_restores_people_from_the_named_first_row() -> None:
     restored.close()
 
 
-@pytest.mark.parametrize("has_top_metadata", [False, True])
-def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_metadata) -> None:
+def test_optimizer_workbook_restores_ids_before_download_and_attachment() -> None:
     workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P2", "P3"))))
     workbook.active.sheet_properties.pageSetUpPr.fitToPage = True
     workbook.active.print_area = "A1:C4"
     workbook.active.column_dimensions["A"].width = 10
     workbook.active["A5"] = "A long summary label below the roster"
     snapshot = workbook.create_sheet("Original Assignments")
-    if has_top_metadata:
-        snapshot.append(["Original assignments at export time", 2, "Score", 0, "Status", "OPTIMAL"])
-    first_person_row = 3 if has_top_metadata else 2
     snapshot.append(["Person ID", "2026-05-01"])
     snapshot.append(["P2", "P3"])
     snapshot.append(["P3", "OFF"])
@@ -198,10 +194,10 @@ def test_optimizer_workbook_restores_ids_before_download_and_attachment(has_top_
         assert workbook.active.sheet_properties.pageSetUpPr.fitToPage
         assert workbook.active.print_area.endswith("!$A$1:$C$4")
         snapshot = workbook["Original Assignments"]
-        assert snapshot[f"A{first_person_row}"].value == "陳小華測試姓名"
-        assert snapshot[f"A{first_person_row + 1}"].value == "Bob"
-        assert snapshot[f"B{first_person_row}"].value == "P3"
-        assert snapshot[f"B{first_person_row + 1}"].value == "OFF"
+        assert snapshot["A2"].value == "陳小華測試姓名"
+        assert snapshot["A3"].value == "Bob"
+        assert snapshot["B2"].value == "P3"
+        assert snapshot["B3"].value == "OFF"
     finally:
         workbook.close()
 

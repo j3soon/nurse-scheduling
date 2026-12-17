@@ -111,10 +111,8 @@ function restorePersonColumns(
 ): Map<string, string> {
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
-  const firstCell = sheetData.firstElementChild?.firstElementChild;
-  const firstPersonRow = isSnapshot
-    ? firstCell?.getAttribute('r') === 'A1' && textCellValue(firstCell, sharedStrings) === 'Person ID' ? 2 : 3
-    : rosterStartRow;
+  // Original Assignments starts with a Person ID header row.
+  const firstPersonRow = isSnapshot ? 2 : rosterStartRow;
   const endRow = isSnapshot ? Infinity : firstPersonRow + peopleCount;
   const restoredNameWidths = new Map<number, number>();
   const restoredNames = new Map<string, string>();

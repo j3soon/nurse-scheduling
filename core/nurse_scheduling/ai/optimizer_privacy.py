@@ -157,10 +157,9 @@ def restore_people_ids(
                     name_column.width = max(name_column.width, _content_column_width(people_cells))
             if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
                 snapshot = workbook[ORIGINAL_ASSIGNMENTS_SHEET]
-                first_row = 2 if snapshot["A1"].value == "Person ID" else 3
-                _restore_person_column(snapshot, snapshot.max_row, original_id_by_anonymized_id, first_row=first_row)
+                _restore_person_column(snapshot, snapshot.max_row, original_id_by_anonymized_id, first_row=2)
                 person_column = snapshot.column_dimensions["A"]
-                person_cells = snapshot["A"][first_row - 1 :]
+                person_cells = snapshot["A"][1:]
                 person_column.width = max(person_column.width, _content_column_width(person_cells))
             output = BytesIO()
             _save_workbook(workbook, output, _formula_caches(workbook, content))
