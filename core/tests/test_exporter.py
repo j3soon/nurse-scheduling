@@ -30,6 +30,7 @@ import sys
 from dataclasses import replace
 from datetime import date
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -51,6 +52,8 @@ from nurse_scheduling.export_defaults import (
     SHIFT_FILL_COLORS,
     SHIFT_REQUEST_FILL_COLORS,
 )
+
+from .schedule_test_helper import IGNORE_TESTS, TESTCASES_DIR, get_regression_testcases
 
 
 def _display_count_spec():
@@ -154,20 +157,15 @@ def _soffice_env() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
 
 
-def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
-    soffice = shutil.which("soffice")
-    if not soffice:
+@pytest.fixture
+def soffice():
+    executable = shutil.which("soffice")
+    if not executable:
         pytest.skip("requires LibreOffice Calc")
+    return executable
 
-    original = tmp_path / "live.xlsx"
-    edited = tmp_path / "edited.xlsx"
-    _export_display_count_spec(_display_count_spec(), original)
-    workbook = load_workbook(original)
-    for cell, value in {"E3": "D", "C5": "d", "D3": "unexpected", "D5": 1, "E5": "D+"}.items():
-        workbook.active[cell] = value
-    workbook.save(edited)
-    workbook.close()
 
+def _recalculate_with_calc(soffice, tmp_path, paths):
     recalculated = tmp_path / "recalculated"
     recalculated.mkdir()
     profile = tmp_path / "calc-profile"
@@ -180,16 +178,72 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path):
             "xlsx",
             "--outdir",
             str(recalculated),
-            str(original),
-            str(edited),
+            *map(str, paths),
         ],
         check=False,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
         env=_soffice_env(),
     )
     assert conversion.returncode == 0, conversion.stderr
+    return recalculated
+
+
+def test_exported_formula_caches_match_calc(tmp_path, soffice):
+    workbooks = []
+    for filepath in sorted(get_regression_testcases()):
+        source = Path(filepath)
+        if source.stem in IGNORE_TESTS or source.with_suffix(".txt").is_file():
+            continue
+        result = schedule(source.read_bytes(), solver="ortools/cp-sat", prettify=True)
+        if result.dataframe is None:
+            continue
+        path = tmp_path / "-".join(source.relative_to(TESTCASES_DIR).with_suffix(".xlsx").parts)
+        with path.open("wb") as output:
+            exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+        workbooks.append(path)
+
+    recalculated = _recalculate_with_calc(soffice, tmp_path, workbooks)
+    differences = []
+    formula_count = 0
+    for path in workbooks:
+        formulas = load_workbook(path)
+        cached = load_workbook(path, data_only=True)
+        calculated = load_workbook(recalculated / path.name, data_only=True)
+        for sheet in formulas:
+            for row in sheet.iter_rows():
+                for cell in row:
+                    if cell.data_type != "f":
+                        continue
+                    formula_count += 1
+                    saved = cached[sheet.title][cell.coordinate].value
+                    computed = calculated[sheet.title][cell.coordinate]
+                    # Both empty text and an empty cached string can read back as None.
+                    if ("" if saved is None else saved) != ("" if computed.value is None else computed.value) or (
+                        computed.data_type == "e"
+                    ):
+                        differences.append(
+                            f"{path.stem} {sheet.title} {cell.coordinate}: {saved!r} != {computed.value!r}"
+                        )
+        formulas.close()
+        cached.close()
+        calculated.close()
+    assert formula_count > 0
+    assert not differences, "\n".join(differences)
+
+
+def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path, soffice):
+    original = tmp_path / "live.xlsx"
+    edited = tmp_path / "edited.xlsx"
+    _export_display_count_spec(_display_count_spec(), original)
+    workbook = load_workbook(original)
+    for cell, value in {"E3": "D", "C5": "d", "D3": "unexpected", "D5": 1, "E5": "D+"}.items():
+        workbook.active[cell] = value
+    workbook.save(edited)
+    workbook.close()
+
+    recalculated = _recalculate_with_calc(soffice, tmp_path, [original, edited])
 
     def totals(path):
         counted_workbook = load_workbook(recalculated / path.name, data_only=True)
@@ -252,11 +306,7 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
     exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
 
 
-def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path):
-    soffice = shutil.which("soffice")
-    if not soffice:
-        pytest.skip("requires LibreOffice Calc")
-
+def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path, soffice):
     payload = _display_count_spec()
     payload["preferences"] += [
         {"type": "shift request", "person": "P1", "date": "02", "shiftType": "Day", "weight": 5},
@@ -273,28 +323,7 @@ def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path):
     workbook.save(edited)
     workbook.close()
 
-    recalculated = tmp_path / "recalculated"
-    recalculated.mkdir()
-    profile = tmp_path / "calc-profile"
-    conversion = subprocess.run(
-        [
-            soffice,
-            f"-env:UserInstallation={profile.as_uri()}",
-            "--headless",
-            "--convert-to",
-            "xlsx",
-            "--outdir",
-            str(recalculated),
-            str(original),
-            str(edited),
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        env=_soffice_env(),
-    )
-    assert conversion.returncode == 0, conversion.stderr
+    recalculated = _recalculate_with_calc(soffice, tmp_path, [original, edited])
 
     def review(path):
         review_workbook = load_workbook(recalculated / path.name, data_only=True)

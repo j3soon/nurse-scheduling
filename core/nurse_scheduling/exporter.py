@@ -1177,7 +1177,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             else:
                 person_cell = ws.cell(row=row_idx, column=person_col)
                 person_ref = f"'{schedule_sheet_name}'!{person_cell.coordinate}"
-                person_name = str(person_cell.value or "")
+                person_name = "" if person_cell.value is None else str(person_cell.value)
             roster_ref = f"'{schedule_sheet_name}'!{roster_cell.coordinate}"
             text = "" if roster_cell.value is None else str(roster_cell.value)
             values = entry["display_values"]

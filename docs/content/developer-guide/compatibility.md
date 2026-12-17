@@ -65,6 +65,10 @@ fits in one cell. The workbook writer records `t="array"` and the count cell
 reference on the formula element. Check that person ID restoration preserves
 both attributes. [Excel array evaluation rules](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/c45b0396-bc38-4fd6-abf7-9782b7d6f926)
 
+The core Calc regression compares every cached formula result in fresh XLSX
+regression exports with the result after recalculation. It covers roster
+counts and Request Review formulas, including person ID `0`.
+
 Each live count also stores its export-time total in the cell's cached value.
 Read the fresh workbook with openpyxl in data-only mode to check those totals
 before recalculation, including zero. Check that the formula and cached value
