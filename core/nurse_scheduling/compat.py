@@ -72,6 +72,11 @@ def keep_page_setup_readable_by_exceljs(worksheet) -> None:
     worksheet.sheet_properties.outlinePr = None
 
 
+def minimum_restored_name_width(app_version: str | None) -> int:
+    """The v0.2.0 frontend restores names without widening their columns."""
+    return 10 if app_version == "v0.2.0" else 0
+
+
 def resolve_legacy_export_count(
     coefficients: dict[int, int], labels: dict[int, str], original_ids: dict[int, str]
 ) -> tuple[tuple[str, int], ...]:

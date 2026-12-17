@@ -188,6 +188,10 @@ looks like the cells it explains, including the styles of broader request
 rules. You can move either block or delete it from the **Schedule** worksheet. The
 Original Assignments worksheet retains the score and status.
 
+Both templates size the **Schedule** columns to their contents. All dates
+share a width that fits the longest date label, weekday, assignment, or daily
+count. Legend labels can extend into adjacent empty cells.
+
 ### Counts that update when you edit the workbook
 
 Add a column or row with the **Count** type. Select the labels to count or enter

@@ -102,6 +102,7 @@ class ScheduleSheetLayout:
     # Rows above the Freeze entry. Without one, no rows are frozen.
     frozen_rows: int = 0
     empty_columns: tuple[int, ...] = ()
+    min_person_id_width: int = 0
 
     @property
     def label_col(self) -> int:
@@ -788,6 +789,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         legend_row=legend_row,
         frozen_rows=frozen_rows,
         empty_columns=empty_columns,
+        min_person_id_width=compat.minimum_restored_name_width(scenario.appVersion),
     )
     people_end = people_row + len(people)
 
@@ -1067,9 +1069,9 @@ def _wide_character_placeholder(text: str) -> str:
     return "".join("XX" if ch in "MWmw" or east_asian_width(ch) in {"F", "W"} else ch for ch in text)
 
 
-def _content_column_width(cells) -> int:
+def _content_column_width(cells, *, padding: float = 2) -> float:
     lines = (line for cell in cells if cell.value is not None for line in str(cell.value).splitlines())
-    return min(255, 2 + max((len(_wide_character_placeholder(line)) for line in lines), default=0))
+    return min(255, padding + max((len(_wide_character_placeholder(line)) for line in lines), default=0))
 
 
 def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
@@ -1094,25 +1096,27 @@ def _set_schedule_print_layout(ws, layout: ScheduleSheetLayout) -> int:
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
 
-    # Use more of the available page width per date on shorter schedules.
-    date_width = min(8.5, 31 * 4.5 / min(layout.date_count, 31))
     footer_rows = () if layout.result_row is None else (layout.result_row + 1, layout.result_row + 2)
+    date_cells = (
+        cell
+        for row in ws.iter_rows(min_col=first_date_col, max_col=last_date_col)
+        for cell in row
+        if cell.row not in footer_rows
+    )
+    # Keep the usual width for day and weekday labels. Longer values widen the whole block.
+    date_width = max(4.5, _content_column_width(date_cells, padding=0.5))
     if footer_rows and layout.date_count == 1 and layout.footer_value_col == first_date_col:
         footer_cells = [ws.cell(row, first_date_col) for row in footer_rows]
         date_width = max(date_width, _content_column_width(footer_cells))
+    # The legend is written later so its labels never set a column width.
     for col, cells in enumerate(ws.iter_cols(), start=1):
         letter = get_column_letter(col)
-        if col - 1 in layout.person_id_cols:
-            # Allow four full-width characters even when the names are anonymized.
-            width = max(10, _content_column_width(cells[layout.people_row : layout.people_row + layout.people_count]))
-        elif first_date_col <= col <= last_date_col:
+        if first_date_col <= col <= last_date_col:
             width = date_width
-        elif col < first_date_col:
-            headers = cells[layout.header_row : layout.header_row + 2]
-            people = cells[layout.people_row : layout.people_row + layout.people_count]
-            width = _content_column_width((*headers, *people))
         else:
             width = _content_column_width(cells)
+            if col - 1 in layout.person_id_cols:
+                width = max(layout.min_person_id_width, width)
         ws.column_dimensions[letter].width = width
 
     # Keep long numbers and status text visible without widening the date grid.
@@ -1408,6 +1412,8 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         column = layout.label_col + 1 if layout else 1
         for entry in legend:
             cell = ws.cell(row=row, column=column, value=entry["label"])
+            if layout and row - 1 in layout.inline_legend:
+                cell.alignment = Alignment(horizontal="left")
             # The legend shows a removed fill as an unfilled cell.
             background_color = entry["backgroundColor"] if entry["backgroundColor"] != "none" else None
             fill = _request_fill(background_color, entry.get("patternColor"))

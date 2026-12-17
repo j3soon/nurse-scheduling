@@ -810,8 +810,10 @@ export:
 """
 
 
-def test_leading_columns_repeat_and_move_person_id_and_history_columns():
-    pretty = schedule(MOVED_PERSON_ID_SPEC.encode(), forced_solution={(0, 0, 0): 1, (0, 0, 1): 0}, prettify=True)
+@pytest.mark.parametrize(("app_version", "id_widths"), [(None, (7, 7)), ("v0.2.0", (10, 10))])
+def test_leading_columns_repeat_and_move_person_id_and_history_columns(app_version, id_widths):
+    content = MOVED_PERSON_ID_SPEC + (f"appVersion: {app_version}\n" if app_version else "")
+    pretty = schedule(content.encode(), forced_solution={(0, 0, 0): 1, (0, 0, 1): 0}, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
     sheet = load_workbook(output).active
@@ -827,7 +829,7 @@ def test_leading_columns_repeat_and_move_person_id_and_history_columns():
     assert filled_columns(1, "FF00FF00") == [3, 5]
     assert filled_columns(2, "FF00FF00") == [3, 5]
     assert filled_columns(3, "FF0000FF") == [3, 5]
-    assert sheet.column_dimensions["B"].width == sheet.column_dimensions["D"].width == 10
+    assert (sheet.column_dimensions["B"].width, sheet.column_dimensions["D"].width) == id_widths
 
 
 @pytest.mark.parametrize(
@@ -1323,6 +1325,10 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     assert sheet.freeze_panes in {"A5", "B5"}
     assert sheet.print_title_rows == "$3:$4"
     assert sheet["A9"].value == "Shift request"
+    assert sheet["A9"].alignment.horizontal == "left"
+    assert not sheet["A9"].alignment.shrink_to_fit
+    assert sheet.column_dimensions["A"].width == 12
+    assert {sheet.column_dimensions[col].width for col in "BCD"} == {4.5}
     labels = [cell.value for cell in sheet["A"]]
     assert labels.index("Unmet shift request") < labels.index("D Count") < labels.index("Score")
     assert labels[-2:] == ["Score", "Status"]
@@ -2872,6 +2878,7 @@ def test_dataframe_generation_supports_multiple_assigned_shift_types():
         strftime=lambda fmt: "Wed" if fmt == "%a" else "1",
     )
     scenario = SimpleNamespace(
+        appVersion=None,
         shiftTypes=SimpleNamespace(
             items=[SimpleNamespace(id="D"), SimpleNamespace(id="E")],
             groups=[],
@@ -3030,7 +3037,8 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
         assert sheet.cell(row, 33).border.right.color.rgb == "FF000000"
     assert getattr(sheet["AI1"].border.top, "style", None) is None
     assert sheet["B3"].value == "D,D,D,D,D"
-    assert sheet.column_dimensions["A"].width == 10
+    assert sheet.column_dimensions["A"].width == 42
+    assert {sheet.column_dimensions[get_column_letter(col)].width for col in range(3, 34)} == {4.5}
     assert sheet["A7"].value == "A long summary label below the roster"
     for row in sheet.iter_rows(max_row=footer, max_col=33):
         for cell in row:
@@ -3043,6 +3051,32 @@ def test_schedule_print_area_excludes_summary_columns(month_workbook):
     assert sheet["C4"].value == 123456789012
     assert sheet["C3"].hyperlink is None
     assert workbook["Request Review"]["A2"].hyperlink.target == "#'Schedule'!C3"
+
+
+def test_compact_date_width_fits_the_longest_date_across_a_year_boundary():
+    spec = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-12-31, endDate: 2026-01-01}
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}]
+preferences:
+  - {type: at most one shift per day}
+export:
+  template: nurse-ward-compact
+  columns: [{type: person id}, {type: empty}, {type: dates}]
+  rows: [{type: header}, {type: people}]
+"""
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    sheet = load_workbook(output).active
+    assert [sheet["C1"].value, sheet["D1"].value] == ["2025/12/31", "2026/1/1"]
+    assert sheet.column_dimensions["C"].width == sheet.column_dimensions["D"].width == 10.5
+    assert sheet.column_dimensions["A"].width == 4
+    assert sheet.column_dimensions["B"].width == 2
 
 
 def test_schedule_month_prints_on_one_a4_page_wide(month_workbook):

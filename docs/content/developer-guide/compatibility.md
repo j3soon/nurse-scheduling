@@ -39,7 +39,9 @@ requests under its authentication policy.
 
 Schedule workbooks omit unused outline properties on the first sheet. This
 allows the tagged frontend to restore people IDs while keeping the A4 print
-settings in valid worksheet XML.
+settings in valid worksheet XML. Schedule Specs submitted by v0.2.0 also keep
+the minimum width for person ID columns, since that release restores names
+without resizing the columns.
 
 Both optimizer routes require ASCII digits in dates and reject date-shaped
 group IDs such as `3~4`. When repairing an older Schedule Spec, use ASCII
