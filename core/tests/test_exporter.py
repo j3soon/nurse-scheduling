@@ -2116,21 +2116,6 @@ def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
         assert [round(0.25 * 255 + 0.75 * value) for value in channels(request_fill)] == channels(fill)
 
 
-def test_conditional_styles_merge_only_without_an_overlapping_format_between():
-    style = exporter.ConditionalCellStyle
-    red = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000")
-    border = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#000000", border_color="#ca8a04")
-    merged = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000", border_color="#ca8a04")
-    # The earlier style has the higher priority, so its red font wins.
-    assert exporter._merge_conditional_styles([red, border]) == [merged]
-    # A format for other cells between them does not change the result.
-    other = style(ranges=((5, 2, 5, 3),), display_values=("N",), background_color="#1f3864")
-    assert exporter._merge_conditional_styles([red, other, border]) == [merged, other]
-    # A format for the same cells between them keeps its priority, so the styles stay separate.
-    fill = replace(other, ranges=((3, 3, 3, 3),))
-    assert exporter._merge_conditional_styles([red, fill, border]) == [red, fill, border]
-
-
 @pytest.mark.parametrize("name", ["borderColor", "patternColor"])
 def test_border_and_pattern_colors_need_a_shift_request_status(name):
     with pytest.raises(ValidationError, match=f"{name} needs when.shiftRequest.status"):

@@ -44,7 +44,7 @@ from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.worksheet import Worksheet
 from openpyxl.xml.constants import SHEET_MAIN_NS
 
-from . import compat, constants, models
+from . import compat, constants, libreoffice, models
 from .context import Context
 from .errors import InputValidationError
 from .version import get_app_version
@@ -501,43 +501,8 @@ def _build_custom_export_style_info(
                 conditional_styles.append(
                     replace(condition, ranges=_cell_rectangles(cells), border_color=rule.borderColor)
                 )
-    return style_map, _merge_conditional_styles(conditional_styles), legend
-
-
-def _rectangles_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
-    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
-
-
-def _merge_conditional_styles(styles: Sequence[ConditionalCellStyle]) -> list[ConditionalCellStyle]:
-    """Combine styles with the same rectangle and condition into one format.
-
-    LibreOffice applies only the first true format of a cell, so separate formats would hide
-    the later properties. A style merges into an earlier one only when no format between them
-    covers the same cells, so Excel shows the same result.
-    """
-    merged: list[ConditionalCellStyle] = []
-    index_by_key: dict[tuple, int] = {}
-    for style in styles:
-        for rectangle in style.ranges:
-            part = replace(style, ranges=(rectangle,))
-            key = (rectangle, part.display_values, part.requests, part.status)
-            index = index_by_key.get(key)
-            if index is None or any(_rectangles_overlap(rectangle, other.ranges[0]) for other in merged[index + 1 :]):
-                index_by_key[key] = len(merged)
-                merged.append(part)
-                continue
-            # The earlier style has the higher priority, so it keeps the properties that it sets.
-            first = merged[index]
-            merged[index] = replace(
-                first,
-                background_color=first.background_color or part.background_color,
-                font_color=first.font_color or part.font_color,
-                bold=first.bold or part.bold,
-                underline=first.underline or part.underline,
-                border_color=first.border_color or part.border_color,
-                pattern_color=first.pattern_color or part.pattern_color,
-            )
-    return merged
+    # Excel combines separate formats on its own. LibreOffice needs them merged.
+    return style_map, libreoffice.merge_conditional_styles(conditional_styles), legend
 
 
 def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:

@@ -119,6 +119,8 @@ def generate_export_defaults(
     if template == NURSE_WARD_COMPACT:
         # A red border marks an unmet personal request, and a dotted fill shows the requested shift.
         formatting += [
+            # This rule comes before the request rules, so that its format does not separate their
+            # formats. LibreOffice needs them merged.
             {
                 "type": "cell",
                 "description": "Unmet primary shift",

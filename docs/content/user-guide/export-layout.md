@@ -227,6 +227,8 @@ The nurse ward template generates these entries:
   An `E` on dotted yellow, for example, means that the nurse asked for `D`. A
   `D` on dotted light gray means that the nurse asked for a day off. The dotted
   fill is a little darker, so from a distance it matches the plain fill.
+  LibreOffice Calc shows the red border and the darker fill of the requested
+  shift, but no dots.
 
 In the example below, each person asks for one shift on every date, and each
 date assigns one shift to everyone. Only the requests on the diagonal are met.

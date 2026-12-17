@@ -80,6 +80,8 @@ export function generateExportDefaults(
       people: ['ALL'], dates: ['ALL'], shiftTypes, when: unmetRequest(),
     });
     formatting.push(
+      // This rule comes before the request rules, so that its format does not separate their
+      // formats. LibreOffice needs them merged.
       {
         type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
         when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
