@@ -321,6 +321,29 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }]);
   });
 
+  it('keeps the shift types of a legacy count when an edit leaves its targets unchanged', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      shiftDisplay: [{ shiftTypes: ['D', 'N'], displayValue: 'W' }],
+      extraColumns: [{ type: 'count', header: 'Day count', countShiftTypes: ['D'], countDates: ['2026-01-01'] }],
+      extraRows: [{ type: 'count', header: 'Day total', countShiftTypes: ['D'], countPeople: ['P1'] }],
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Day count needs review');
+    for (const header of ['Day count', 'Day total']) {
+      const count = within(screen.getByText(header).closest<HTMLElement>('[draggable]')!);
+      await user.click(count.getByRole('button', { name: 'Edit' }));
+      await user.type(screen.getByPlaceholderText('Optional note for this export rule'), 'Note');
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+    }
+    const [{ columns }, { rows }] = updateExportConfig.mock.calls.map(([config]) => config);
+    expect(columns.at(-1)).toEqual({
+      description: 'Note', type: 'count', header: 'Day count', countShiftTypes: ['D'], countDates: ['2026-01-01'],
+    });
+    expect(rows.find((row: { header?: string }) => row.header === 'Day total')).toEqual({
+      description: 'Note', type: 'count', header: 'Day total', countShiftTypes: ['D'], countPeople: ['P1'],
+    });
+  });
+
   it('adds a display value cell rule with only fill and font fields', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();

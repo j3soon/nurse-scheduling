@@ -702,13 +702,13 @@ export default function ExportFormattingPage() {
       return [t("{header} cannot export. {error}", { header: rule.header, error: matchError })];
     }
     const { values, needsReview } = getCountTargets(rule, countMapping);
-    if (values.length && values.every(value => !possibleCountValues.has(value))) {
-      return [t("{header} will export as 0 because no shift displays these values: {values}.", {
-        header: rule.header, values: values.map(displayLabel).join(', '),
-      })];
+    if (needsReview) {
+      return [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })];
     }
-    return needsReview
-      ? [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })]
+    return values.length && values.every(value => !possibleCountValues.has(value))
+      ? [t("{header} will export as 0 because no shift displays these values: {values}.", {
+        header: rule.header, values: values.map(displayLabel).join(', '),
+      })]
       : [];
   });
   const generatedDefaults = generateCurrentExportDefaults(
@@ -1254,6 +1254,22 @@ export default function ExportFormattingPage() {
         nextErrors.countWeights = t("Enter positive whole-number weights.");
       } else if (weight !== 1) {
         weights.push([value, weight]);
+      }
+    }
+    // Keep the shift types of a legacy count whose targets the edit left unchanged. Its display values can be ambiguous.
+    const legacy = editingTarget?.rule;
+    if (legacy && 'countShiftTypes' in legacy && legacy.countShiftTypes) {
+      const original = getCountTargets(legacy, countMapping);
+      const sameValues = original.values.length === draftCountValues.length &&
+        original.values.every(value => draftCountValues.includes(value));
+      const sameWeights = original.weights.length === weights.length &&
+        original.weights.every(([value, weight]) => weights.some(entry => entry[0] === value && entry[1] === weight));
+      if (sameValues && sameWeights) {
+        return {
+          countShiftTypes: legacy.countShiftTypes,
+          ...('countShiftTypeCoefficients' in legacy && legacy.countShiftTypeCoefficients
+            ? { countShiftTypeCoefficients: legacy.countShiftTypeCoefficients } : {}),
+        };
       }
     }
     return { countDisplayValues: draftCountValues, ...(weights.length ? { countDisplayValueCoefficients: weights } : {}) };
