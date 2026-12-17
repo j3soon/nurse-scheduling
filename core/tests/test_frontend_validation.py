@@ -113,6 +113,28 @@ def test_frontend_model_rejects_backend_only_shapes(mutate, message):
         validate_frontend_data(model)
 
 
+@pytest.mark.parametrize(
+    ("dates", "valid"),
+    [
+        (["FIRST"], True),
+        (["ALL"], True),
+        (["2026-01-01", "2026-01-02"], True),
+        (["FIRST", "2026-01-02"], False),
+        (["ALL", "FIRST"], False),
+    ],
+)
+def test_frontend_model_accepts_only_shift_request_dates_that_the_matrix_shows(dates, valid):
+    payload = deepcopy(_base_payload())
+    payload["preferences"][1]["date"] = dates
+    model = _model(payload)
+
+    if valid:
+        validate_frontend_data(model)
+    else:
+        with pytest.raises(ValidationError, match="must contain one date group or only dates"):
+            validate_frontend_data(model)
+
+
 def test_frontend_model_rejects_numeric_ids_and_scalar_references():
     payload = _base_payload()
     payload["people"]["items"][0]["id"] = 1

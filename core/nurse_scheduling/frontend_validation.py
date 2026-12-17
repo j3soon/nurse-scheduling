@@ -30,6 +30,7 @@ from typing_extensions import Self
 
 from .loader import _load_yaml
 from .models import (
+    CompiledShiftRequest,
     ExportDefaults,
     Person,
     ScheduleSpec,
@@ -138,6 +139,16 @@ class _FrontendScheduleSpec(ScheduleSpec):
                         f"{path}.shiftType",
                         f"{path}.shiftType must contain exactly one shift type for the web frontend",
                     )
+                # The matrix shows a request in one date group column or in the columns of its dates.
+                compiled = self.compiled_schedule_spec.preferences[preference_index]
+                assert isinstance(compiled, CompiledShiftRequest)
+                date_targets = compiled.date_targets
+                require(
+                    len(date_targets) == 1
+                    or not any(target.request_shape.endswith("date-group") for target in date_targets),
+                    f"{path}.date",
+                    f"{path}.date must contain one date group or only dates for the web frontend",
+                )
             elif isinstance(preference, ShiftTypeSuccessionsPreference):
                 strings(preference.person, f"{path}.person")
                 strings(preference.pattern, f"{path}.pattern")

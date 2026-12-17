@@ -27,7 +27,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
 import { isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
-import { isReservedKeyword, API_VERSION, ALL, OFF } from '@/utils/keywords';
+import { isReservedKeyword, API_VERSION, ALL, OFF, AUTO_GENERATED_GROUPS } from '@/utils/keywords';
 import { hasNonAsciiDateDigits, isDateSelectorShape } from '@/utils/calendar';
 import { setLatestScheduleSpecStateForSentry } from '@/utils/sentryScheduleSpecState';
 import { buildTaiwanHolidayGroups, isTaiwanHolidayRangeSupported } from '@/utils/taiwanHolidays';
@@ -843,6 +843,10 @@ export function useScheduleSpecInternal() {
         `${path} uses backend-compatible syntax that is outside the web UI editing subset. It was preserved and may be replaced if edited in the web UI.`
       );
     };
+    const dateGroupIds = new Set([
+      ...newState.dates.groups.map(group => String(group.id)),
+      ...AUTO_GENERATED_GROUPS[DataType.DATES].map(group => group.id),
+    ]);
     newState.preferences.forEach((pref, preferenceIndex) => {
       if (pref.type === SHIFT_REQUEST && pref.labels !== undefined && !isShiftRequestLabelList(pref.labels)) {
         throw new Error(t("preferences[{value0}].labels must list unique labels without commas or surrounding spaces.", {
@@ -907,6 +911,10 @@ export function useScheduleSpecInternal() {
         }
         if (Array.isArray(pref.shiftType) && pref.shiftType.length !== 1) {
           addUnsupportedFrontendShapeWarning(`preferences[${preferenceIndex}].shiftType`);
+        }
+        // The matrix shows a request in one date group column or in the columns of its dates.
+        if (Array.isArray(pref.date) && pref.date.length > 1 && pref.date.some(id => dateGroupIds.has(String(id)))) {
+          addUnsupportedFrontendShapeWarning(`preferences[${preferenceIndex}].date`);
         }
       } else if (pref.type === SHIFT_COUNT) {
         if (Array.isArray(pref.expression)) {

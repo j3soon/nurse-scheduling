@@ -69,7 +69,7 @@ Request one shift type for one person over one or more dates.
 Fields:
 - write `type`: shift request
 - required `person`: flat list containing exactly one person or people-group ID
-- required `date`: flat list of date or date-group IDs
+- required `date`: flat list containing one date-group ID or only date IDs
 - required `shiftType`: flat list containing exactly one shift-type ID
 - optional `weight`: integer or infinity, default 1
 - optional `description`: string

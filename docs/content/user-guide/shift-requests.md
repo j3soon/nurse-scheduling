@@ -31,8 +31,9 @@ the description or **Add description...** to edit it for all dates on the entry.
 On a touchscreen, tap once. Press **Enter** or leave the field to save, or press
 **Esc** to cancel. Use **Shift+Enter** to add a line. Separate
 requests for overlapping date groups keep their own descriptions and weights.
-Use the list to edit descriptions on imported entries that target multiple people
-or shift types, or that combine date groups with other dates.
+An imported entry that targets several people or shift types, or that combines
+a date group with other dates, has no matrix cell. The import keeps it and shows
+a warning. Edit its description in the list.
 
 To add labels, open a matrix cell and type them under **Labels**, separated
 by commas. Select a suggested label to reuse a label that another request has.

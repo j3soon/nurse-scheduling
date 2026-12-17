@@ -4271,6 +4271,9 @@ describe('useScheduleSpec', () => {
             shiftType: ['D', 'N'],
             weight: 1,
           },
+          // One date group, or only dates, has a matrix column. A date group with other dates does not.
+          { type: SHIFT_REQUEST, person: ['P1'], date: [ALL], shiftType: ['D'], weight: 1 },
+          { type: SHIFT_REQUEST, person: ['P1'], date: [ALL, '01'], shiftType: ['N'], weight: 1 },
         ],
         export: { formatting: [] },
       });
@@ -4288,6 +4291,7 @@ describe('useScheduleSpec', () => {
       expect(result.current.yamlImportWarnings).toEqual([
         expect.stringContaining('preferences[0].person'),
         expect.stringContaining('preferences[0].shiftType'),
+        expect.stringContaining('preferences[2].date'),
       ]);
     });
   });
