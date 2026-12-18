@@ -1249,9 +1249,9 @@ export default function ExportFormattingPage() {
         weights.push([value, weight]);
       }
     }
-    // Keep the shift types of a legacy count whose targets the edit left unchanged. Its display values can be ambiguous.
+    // A same-kind edit can keep legacy selectors and weights when the targets stay the same.
     const legacy = editingTarget?.rule;
-    if (legacy && 'countShiftTypes' in legacy && legacy.countShiftTypes) {
+    if (editingTarget?.kind === draft.kind && legacy && 'countShiftTypes' in legacy && legacy.countShiftTypes) {
       const original = getCountTargets(legacy, countMapping);
       const sameValues = original.values.length === draftCountValues.length &&
         original.values.every(value => draftCountValues.includes(value));

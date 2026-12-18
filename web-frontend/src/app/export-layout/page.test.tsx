@@ -344,6 +344,31 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
+  it('saves supported display weights when moving a legacy count column to Rows', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'Day' }],
+      extraColumns: [{ type: 'count', header: 'Day score', countShiftTypes: ['D'],
+        countShiftTypeCoefficients: [['D', 2]], countDates: ['2026-01-01'] }],
+      extraRows: [],
+    });
+    const column = within(screen.getByText('Day score').closest<HTMLElement>('[draggable]')!);
+    await user.click(column.getByRole('button', { name: 'Edit' }));
+    const form = within(screen.getByRole('heading', { name: 'Edit Export Rule' }).parentElement!);
+    await user.selectOptions(form.getAllByRole('combobox')[0], 'row');
+    await user.click(form.getByRole('checkbox', { name: 'P1' }));
+    await user.type(form.getByRole('textbox', { name: 'Display Values *' }), 'Day');
+    await user.type(form.getByRole('spinbutton', { name: 'Day' }), '2');
+    await user.click(form.getByRole('button', { name: 'Update' }));
+
+    const { columns, rows } = updateExportConfig.mock.lastCall![0];
+    expect(columns).not.toContainEqual(expect.objectContaining({ type: 'count' }));
+    expect(rows.at(-1)).toEqual({
+      type: 'count', header: 'Day score', countPeople: ['P1'],
+      countDisplayValues: ['Day'], countDisplayValueCoefficients: [['Day', 2]],
+    });
+  });
+
   it('adds a display value cell rule with only fill and font fields', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
