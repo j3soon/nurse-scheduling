@@ -1102,7 +1102,8 @@ def test_workbook_without_leading_columns_keeps_footer_and_request_review():
     assert workbook["Original Assignments"]["A2"].value == "P1"
     review = workbook["Request Review"]
     assert review["A2"].hyperlink.target == "#'Schedule'!A3"
-    assert review["B2"].value == "='Original Assignments'!A2&" + '""'
+    assert review["B2"].value == "P1"
+    assert review["B2"].data_type == "s"
     assert load_workbook(output, data_only=True)["Request Review"]["B2"].value == "P1"
 
 
@@ -1358,9 +1359,7 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     assert labels[-2:] == ["Score", "Status"]
     review = workbook["Request Review"]
     assert review["A2"].hyperlink.target == "#'Schedule'!C5"
-    assert review["B2"].value == (
-        "='Schedule'!A5&" + '""' if person_id_column else "='Original Assignments'!A2&" + '""'
-    )
+    assert review["B2"].value == ("='Schedule'!A5&\"\"" if person_id_column else "P1")
     assert review["H2"].value == "='Schedule'!C5&" + '""'
     assert sheet["C5"].border.left.color.rgb == "FF2563EB"
     cached = load_workbook(output, data_only=True)

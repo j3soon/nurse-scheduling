@@ -110,6 +110,24 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputReview.getCell('H2').value).toEqual({ formula: "'Schedule'!B3&\"\"", result: 'D' });
   });
 
+  it('restores literal Request Review names when Schedule has no person ID column', async () => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet('Schedule').getCell('A3').value = 'P1';
+    workbook.addWorksheet('Original Assignments').addRows([['Person ID', 1], ['P1', 'D']]);
+    const review = workbook.addWorksheet('Request Review');
+    review.addRows([['Cell', 'Person', 'Date', 'Description'], ['A3', 'P1', '2026-05-01', 'P1']]);
+    const inputBytes = Uint8Array.from(await workbook.xlsx.writeBuffer() as unknown as ArrayLike<number>);
+
+    const outputBlob = await restorePeopleIdsInXlsx(new Blob([inputBytes.buffer]), new Map([['P1', 'Alice']]), 1, []);
+    const output = new ExcelJS.Workbook();
+    await output.xlsx.load(await outputBlob.arrayBuffer() as unknown as Parameters<typeof output.xlsx.load>[0]);
+
+    expect(output.getWorksheet('Schedule')!.getCell('A3').value).toBe('P1');
+    expect(output.getWorksheet('Original Assignments')!.getCell('A2').value).toBe('Alice');
+    expect(output.getWorksheet('Request Review')!.getCell('B2').value).toBe('Alice');
+    expect(output.getWorksheet('Request Review')!.getCell('D2').value).toBe('P1');
+  });
+
   it('restores the People block at its named first row and leaves other rows unchanged', async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Schedule', {

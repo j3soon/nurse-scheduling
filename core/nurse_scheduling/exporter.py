@@ -909,6 +909,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             {
                 "cell": cell,
                 "person_col": person_id_cols[0] + 1 if person_id_cols else None,
+                "person_id": str(people[p].id),
                 "date": dates[d].isoformat(),
                 "description": pref.description or "",
                 "wanted": pref.weight > 0,
@@ -1280,8 +1281,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     ws.freeze_panes = ws.cell(layout.frozen_rows + 1, layout.frozen_cols + 1).coordinate if layout is not None else "B3"
     compat.write_tagged_notes_sheet(wb, ws, (cell_export_info or {}).get("tagged_request_notes"))
 
-    # The Request Review worksheet lists each request with formulas that read the roster,
-    # so names restored there and later edits appear in it too.
+    # Request Review reads live roster values and any visible Person ID column.
     request_review = (cell_export_info or {}).get("request_review") or []
     review_formulas: dict[str, tuple[str, str]] = {}
     review_ws = None
@@ -1298,10 +1298,9 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             roster_cell = ws.cell(row=row_idx, column=col_idx)
             person_col = entry["person_col"]
             if person_col is None:
-                assert original_assignments is not None
-                person_index = row_idx - (layout.people_row if layout else 2) - 1
-                person_ref = f"'{constants.ORIGINAL_ASSIGNMENTS_SHEET}'!A{person_index + 2}"
-                person_name = str(original_assignments[0][person_index])
+                # Original Assignments can be sorted independently of the roster.
+                person_ref = None
+                person_name = entry["person_id"]
             else:
                 person_cell = ws.cell(row=row_idx, column=person_col)
                 person_ref = f"'{schedule_sheet_name}'!{person_cell.coordinate}"
@@ -1315,7 +1314,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             review_ws.append(
                 [
                     roster_cell.coordinate,
-                    None,
+                    person_name if person_ref is None else None,
                     _sanitize_excel_text(entry["date"]),
                     _sanitize_excel_text(entry["description"]),
                     "Want" if entry["wanted"] else "Avoid",
@@ -1331,7 +1330,8 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             link = review_ws.cell(row=review_row, column=1)
             link.hyperlink = f"#{roster_ref}"
             link.style = "Hyperlink"
-            review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person_name)
+            if person_ref is not None:
+                review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person_name)
             review_formulas[f"H{review_row}"] = (f'{roster_ref}&""', text)
             review_formulas[f"I{review_row}"] = (
                 f'IF({unmet},"Unmet","Met")',

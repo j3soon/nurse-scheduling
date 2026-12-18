@@ -103,17 +103,14 @@ function restorePersonColumns(
   namespace: string | null,
   sharedStrings: HTMLCollectionOf<Element> | Element[],
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
-  peopleCount: number,
-  isSnapshot: boolean,
-  rosterStartRow: number,
+  firstPersonRow: number,
+  endRow: number,
   // 1-based columns that hold person IDs.
-  personIdColumns: ReadonlySet<number>
+  personIdColumns: ReadonlySet<number>,
+  widenColumns = false,
 ): Map<string, string> {
   const sheetData = worksheet.getElementsByTagNameNS(namespace, 'sheetData')[0];
 
-  // Original Assignments starts with a Person ID header row.
-  const firstPersonRow = isSnapshot ? 2 : rosterStartRow;
-  const endRow = isSnapshot ? Infinity : firstPersonRow + peopleCount;
   const restoredNameWidths = new Map<number, number>();
   const restoredNames = new Map<string, string>();
   for (const row of sheetData.children) {
@@ -159,7 +156,7 @@ function restorePersonColumns(
     return restoredNames;
   }
   const fitToPage = worksheet.getElementsByTagNameNS(namespace, 'pageSetUpPr')[0]?.getAttribute('fitToPage');
-  if (isSnapshot || fitToPage === '1' || fitToPage === 'true') {
+  if (widenColumns || fitToPage === '1' || fitToPage === 'true') {
     const columns = Array.from(worksheet.getElementsByTagNameNS(namespace, 'col'));
     for (const [column, restoredNameWidth] of restoredNameWidths) {
       const names = columns.find(element =>
@@ -248,7 +245,9 @@ export async function restorePeopleIdsInXlsx(
     const isSnapshot = sheet === snapshot;
     // The Original Assignments worksheet keeps the person IDs in column A.
     const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
-    const names = restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, peopleCount, isSnapshot, rosterStartRow, columns);
+    const firstRow = isSnapshot ? 2 : rosterStartRow;
+    const endRow = isSnapshot ? Infinity : firstRow + peopleCount;
+    const names = restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, firstRow, endRow, columns, isSnapshot);
     if (names.size > 0) {
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
       for (const [address, name] of names) {
@@ -256,16 +255,19 @@ export async function restorePeopleIdsInXlsx(
       }
     }
   }
-  if (restoredNames.size === 0) {
-    return xlsxBlob;
-  }
+  let changed = restoredNames.size > 0;
   const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === REQUEST_REVIEW_SHEET));
   if (reviewPath) {
     const review = await readXmlPart(zip, reviewPath);
-    if (refreshCellTextCaches(review, namespace, restoredNames)) {
+    // Request Review can store a literal person ID in column B when Schedule omits the person ID column.
+    const names = restorePersonColumns(review, namespace, sharedStrings, originalIdByAnonymizedId, 2, Infinity, new Set([2]));
+    const refreshed = refreshCellTextCaches(review, namespace, restoredNames);
+    if (names.size > 0 || refreshed) {
       zip.file(reviewPath, new XMLSerializer().serializeToString(review), { createFolders: false });
+      changed = true;
     }
   }
+  if (!changed) return xlsxBlob;
   const output = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
   return new Blob([output], { type: XLSX_MIME_TYPE });
 }

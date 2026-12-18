@@ -153,9 +153,9 @@ in its style with its description. The workbook has no Excel notes.
 The **Request Review** worksheet lists each personal request. A row shows the
 cell, person, date, description, requested shift, display values, hard or soft
 and weight. The roster value and status update when someone edits the roster.
-The person name comes from the first Person ID column or from **Original
-Assignments** when the roster has no Person ID column. Select the cell
-address to open the roster cell.
+The person ID follows the first Person ID column when the roster shows one.
+When that column is absent, each request keeps the person ID from export time.
+Select the cell address to open the roster cell.
 
 Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`.
 The app shows a warning and uses the default layout instead. It removes the

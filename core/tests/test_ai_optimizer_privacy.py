@@ -259,11 +259,14 @@ def test_formula_cache_restore_keeps_sparse_worksheets_sparse() -> None:
         workbook.close()
 
 
-def test_optimizer_workbook_without_roster_ids_restores_only_the_snapshot() -> None:
+def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_names() -> None:
     workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
     snapshot = workbook.create_sheet("Original Assignments")
     snapshot.append(["Person ID", "2026-05-01"])
     snapshot.append(["P1", "OFF"])
+    review = workbook.create_sheet("Request Review")
+    review.append(["Cell", "Person", "Date", "Description"])
+    review.append(["A3", "P1", "2026-05-01", "P1"])
     before = BytesIO()
     workbook.save(before)
     workbook.close()
@@ -273,6 +276,8 @@ def test_optimizer_workbook_without_roster_ids_restores_only_the_snapshot() -> N
     try:
         assert workbook.active["A3"].value == "P1"
         assert workbook["Original Assignments"]["A2"].value == "Alice"
+        assert workbook["Request Review"]["B2"].value == "Alice"
+        assert workbook["Request Review"]["D2"].value == "P1"
     finally:
         workbook.close()
 

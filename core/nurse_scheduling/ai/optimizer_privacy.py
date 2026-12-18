@@ -35,7 +35,7 @@ from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
-from ..exporter import _content_column_width, _save_workbook, position_export_columns
+from ..exporter import REQUEST_REVIEW_SHEET, _content_column_width, _save_workbook, position_export_columns
 from ..loader import _load_yaml
 from ..models import (
     SHIFT_AFFINITY,
@@ -161,6 +161,9 @@ def restore_people_ids(
                 person_column = snapshot.column_dimensions["A"]
                 person_cells = snapshot["A"][1:]
                 person_column.width = max(person_column.width, _content_column_width(person_cells))
+            if REQUEST_REVIEW_SHEET in workbook.sheetnames:
+                review = workbook[REQUEST_REVIEW_SHEET]
+                _restore_person_column(review, review.max_row, original_id_by_anonymized_id, first_row=2, column=2)
             output = BytesIO()
             _save_workbook(workbook, output, _formula_caches(workbook, content))
             return output.getvalue()
@@ -216,8 +219,8 @@ def _restore_person_column(
     sheet, last_row: int, identities: dict[str, str], *, first_row: int = 3, column: int = 1
 ) -> None:
     for row_number in range(first_row, last_row + 1):
-        cell = sheet.cell(row_number, column)
-        if isinstance(cell.value, str) and cell.value in identities:
+        cell = sheet._cells.get((row_number, column))
+        if cell is not None and cell.data_type != "f" and isinstance(cell.value, str) and cell.value in identities:
             cell.value = identities[cell.value]
             # Assignment infers formulas and error cells, so restore IDs as literal text.
             cell.data_type = "s"
