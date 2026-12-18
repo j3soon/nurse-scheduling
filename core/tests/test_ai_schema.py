@@ -106,14 +106,14 @@ MODEL_TOPIC_COVERAGE = {
     models.ShiftAffinityPreference: ("preferences.shift affinity",),
     models.ExportConfig: ("export",),
     models.ExportShiftDisplayRule: ("export.shiftDisplay",),
-    models.ExportPersonIdColumn: ("export.leadingColumns",),
-    models.ExportPeopleDisplayColumn: ("export.leadingColumns", "export.leadingColumns.people display"),
-    models.ExportHistoryColumn: ("export.leadingColumns", "export.columns.history"),
-    models.ExportFreezeColumn: ("export.leadingColumns.freeze",),
+    models.ExportPersonIdColumn: ("export.columns.person id",),
+    models.ExportPeopleDisplayColumn: ("export.columns.people display",),
+    models.ExportHistoryColumn: ("export.columns.history",),
+    models.ExportFreezeColumn: ("export.columns.freeze",),
     models.ExportDatesColumn: ("export.columns.dates",),
     models.ExportEmptyColumn: ("export.columns.empty",),
     models.ExportDefaultCounts: ("export.columns.default counts",),
-    models.ExportPeopleDisplayRule: ("export.leadingColumns.peopleDisplay",),
+    models.ExportPeopleDisplayRule: ("export.columns.peopleDisplay",),
     models.ExportDefaults: ("export.defaults",),
     models.BaseExportFormattingRule: ("export.formatting",),
     models.ExportPersonFormattingRule: ("export.formatting", "export.formatting.row"),
@@ -122,7 +122,7 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportShiftRequestCondition: ("export.formatting.condition.shiftRequest",),
     models.ExportFormattingCondition: ("export.formatting.condition",),
     models.ExportCellFormattingRule: ("export.formatting", "export.formatting.cell"),
-    models.ExportExtraColumn: ("export.extraColumns",),
+    models.ExportExtraColumn: ("export.columns.count",),
     models.ExportExtraRow: ("export.rows",),
     models.ExportCountColumnValues: ("export.rows.countColumnValues",),
     models.ExportRowBlock: ("export.rows",),
@@ -184,13 +184,13 @@ BACKEND_FIELD_REQUIREMENTS = {
     "export.columns.history": {"required": ("type",), "optional": ("header", "description", "displayFormat")},
     "export.columns.default counts": {"required": ("type",)},
     "export.shiftDisplay": {"required": ("shiftTypes", "displayValue"), "optional": ("description",)},
-    "export.leadingColumns": {"required": ("type",), "optional": ("header", "description")},
-    "export.leadingColumns.people display": {
+    "export.columns.person id": {"required": ("type",), "optional": ("header", "description")},
+    "export.columns.people display": {
         "required": ("type", "header", "peopleDisplay"),
         "optional": ("description",),
     },
-    "export.leadingColumns.peopleDisplay": {"required": ("people", "displayValue"), "optional": ("description",)},
-    "export.leadingColumns.freeze": {"required": ("type",)},
+    "export.columns.peopleDisplay": {"required": ("people", "displayValue"), "optional": ("description",)},
+    "export.columns.freeze": {"required": ("type",)},
     "export.defaults": {"required": ("type",)},
     "export.formatting": {
         "optional": (
@@ -215,7 +215,7 @@ BACKEND_FIELD_REQUIREMENTS = {
     },
     "export.formatting.condition": {"required": ("shiftRequest",)},
     "export.formatting.condition.shiftRequest": {"optional": ("labels", "requestShape", "status", "weightRange")},
-    "export.extraColumns": {
+    "export.columns.count": {
         "required": ("type", "header", "countDates"),
         "optional": (
             "description",
@@ -243,7 +243,7 @@ BACKEND_FIELD_REQUIREMENTS = {
 }
 FRONTEND_FLAT_LIST_FIELDS = {
     "export.shiftDisplay": ("shiftTypes",),
-    "export.leadingColumns.peopleDisplay": ("people",),
+    "export.columns.peopleDisplay": ("people",),
     "dates.groups": ("members",),
     "people.items": ("history",),
     "people.groups": ("members",),
@@ -259,7 +259,7 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.column": ("dates",),
     "export.formatting.date header": ("dates",),
     "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
-    "export.extraColumns": ("countShiftTypes", "countDisplayValues", "countDates"),
+    "export.columns.count": ("countShiftTypes", "countDisplayValues", "countDates"),
     "export.rows": ("countShiftTypes", "countDisplayValues", "countPeople"),
     "export.rows.countColumnValues": ("values",),
 }
@@ -452,7 +452,7 @@ def test_range_shrink_guidance_covers_date_scopes_in_one_search():
         "`dates.groups[].members`",
         "preference `date` or `countDates`",
         "export formatting `dates`",
-        "export extra-column `countDates`",
+        "export count column `countDates`",
     ):
         assert field in reference
     assert "Search once with `rg`" in reference
@@ -475,8 +475,11 @@ def test_every_returned_yaml_example_is_frontend_compatible(path: str):
             payload["preferences"] = [{"type": "at most one shift per day"}, *preferences]
     else:
         section = next(iter(fragment))
-        if path == "export.rows":
-            payload["export"].pop("extraRows")
+        if section == "export":
+            if "columns" in fragment[section]:
+                payload[section].pop("extraColumns", None)
+            if "rows" in fragment[section]:
+                payload[section].pop("extraRows", None)
         payload[section].update(fragment[section])
 
     result = validate_frontend_schedule_spec_yaml(schedule_spec_yaml(payload), SCHEDULE_BYTE_LIMIT)

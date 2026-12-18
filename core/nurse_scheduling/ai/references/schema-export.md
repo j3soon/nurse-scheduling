@@ -29,28 +29,29 @@ Fields:
 - optional `template`: `standard` (default) or `nurse-ward-compact`. It chooses what each `{type: defaults}` entry stands for. Custom entries stay unchanged.
 - optional `shiftDisplay`: ordered list of shift display rules. Omit it to use the template defaults. The standard template shows days off as blank cells.
 - optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: empty}` for a spacer column and `{type: default counts}` for the generated count columns. Do not combine this field with `leadingColumns` or `extraColumns`.
-- legacy `leadingColumns`: ordered list of columns before the dates. Omit it to show frozen person IDs and, when any person has history, the History columns.
 - optional `formatting`: ordered list of style rules. Omit it to use the template defaults. An empty list adds no styles.
-- legacy `extraColumns`: count columns after the dates. Omit it to show the default counts.
 - optional `rows`: ordered workbook rows. Include one `{type: header}` and one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
-- legacy `extraRows`: count rows after Score and Status.
+- optional legacy `leadingColumns`: person information columns before the dates in older layouts.
+- optional legacy `extraColumns`: count columns after the dates in older layouts.
+- optional legacy `extraRows`: count rows after Score and Status in older layouts.
 
 Rules:
 - Omit `export` to use the current defaults in all sections.
 - `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value and days off instead of weekend columns, add right borders to Friday and Sunday columns, and fill only the `FREEDAY` date headers.
 - Omit a list to use its defaults. Use `[]` to disable a section other than `columns` and `rows`. Columns needs Dates. Rows needs Header and People.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
+- Write `columns` and `rows` for new layouts.
 
 Related paths:
 - export.shiftDisplay
+- export.columns
 - export.columns.dates
 - export.columns.empty
 - export.columns.history
 - export.columns.default counts
-- export.leadingColumns
+- export.columns.count
 - export.defaults
 - export.formatting
-- export.extraColumns
 - export.rows
 
 ---
@@ -81,7 +82,7 @@ export:
     - shiftTypes: ["OFF"]
       displayValue: "O"
   formatting: [{type: defaults}]
-  extraColumns: [{type: defaults}]
+  columns: [{type: defaults}]
   rows: [{type: defaults}]
 ```
 
@@ -127,31 +128,38 @@ Fields:
 
 ---
 
-Path: export.leadingColumns
+Path: export.columns
 
-Choose the columns before the dates in a prettified workbook that uses the legacy layout.
+Order the person information, date block, spacers and count columns in a prettified workbook.
 
-Fields:
-- required `type`: `person id`, `people display`, `history`, `freeze` or `defaults`
-- optional `header`: text in the first header row. `person id` defaults to empty and `history` defaults to `History`. `freeze` has no header.
-- optional `description`: string
+Entries:
+- `type: person id`: show person IDs. Optional `header` defaults to empty. Optional `description` describes the rule in the editor.
+- `type: people display`: show another value for each person, such as a role or team.
+- `type: history`: show previous shifts when anyone has history.
+- `type: dates`: place the contiguous date block.
+- `type: freeze`: freeze the columns before this entry.
+- `type: empty`: insert a blank column.
+- `type: default counts`: insert the generated count columns.
+- `type: count`: count selected display values per person.
+- `type: defaults`: insert the template layout, including Dates and Default Counts.
 
 Rules:
 - Person ID columns are optional. Person ID, People Display and History can repeat and appear in any order.
-- `{type: defaults}` inserts Person ID, Freeze, and History at its position. An empty list puts the dates first.
-- A listed `history` column appears only when a person has history. Leave out every `history` column to hide history.
-- Without a `freeze` entry, no column stays visible while scrolling the dates.
+- Include exactly one Dates entry or one Defaults entry. Use at most one Default Counts entry, including the one in Defaults.
+- An explicit Freeze entry replaces the Freeze in Defaults. Without either entry, no columns are frozen.
 
 Related paths:
-- export.leadingColumns.people display
-- export.leadingColumns.peopleDisplay
-- export.leadingColumns.freeze
+- export.columns.person id
+- export.columns.people display
+- export.columns.peopleDisplay
+- export.columns.freeze
+- export.columns.count
 
 Example:
 
 ```yaml
 export:
-  leadingColumns:
+  columns:
     - type: person id
       header: "人員"
     - type: people display
@@ -163,14 +171,25 @@ export:
           displayValue: "資深"
     - type: freeze
     - type: history
-  formatting: [{type: defaults}]
-  extraColumns: [{type: defaults}]
-  rows: [{type: defaults}]
+    - type: dates
+    - type: empty
+    - type: default counts
 ```
 
 ---
 
-Path: export.leadingColumns.people display
+Path: export.columns.person id
+
+Show person IDs in a column on the Schedule worksheet.
+
+Fields:
+- required `type`: `person id`
+- optional `header`: text in the first header row. Defaults to empty.
+- optional `description`: string
+
+---
+
+Path: export.columns.people display
 
 Show a value for each person, such as a role or team.
 
@@ -182,7 +201,7 @@ Fields:
 
 ---
 
-Path: export.leadingColumns.peopleDisplay
+Path: export.columns.peopleDisplay
 
 Fields:
 - required `people`: flat list of person IDs, people group IDs or `ALL`
@@ -194,9 +213,9 @@ Rules:
 
 ---
 
-Path: export.leadingColumns.freeze
+Path: export.columns.freeze
 
-Keep the leading columns listed before this entry visible while scrolling the dates.
+Keep the columns before this entry visible while scrolling.
 
 Fields:
 - required `type`: `freeze`
@@ -227,7 +246,7 @@ export:
     - type: column
       dates: [WEEKEND]
       backgroundColor: "#ede9fe"
-  extraColumns:
+  columns:
     - type: defaults
   rows:
     - {type: header}
@@ -502,9 +521,9 @@ Related paths:
 
 ---
 
-Path: export.extraColumns
+Path: export.columns.count
 
-Add per-person columns that count selected shifts over selected dates.
+Add a per-person column that counts selected display values over selected dates.
 
 Fields:
 - required `type`: count
@@ -518,7 +537,7 @@ Fields:
 - optional `description`: string and `rightBorderColor`: #RRGGBB string
 
 Rules:
-- If `export` is absent, add this `export` mapping at the top level. Other export lists may be omitted.
+- Include one Dates or Defaults entry in `export.columns`.
 - Write `countDisplayValues` for all new counts. Each count recalculates from the edited roster, including empty cells if selected.
 - Compare complete cell values as exact, case-sensitive text. Each selected value can have one weight, which defaults to 1.
 - A `countShiftTypes` rule keeps its selectors and weights when the browser loads it. The workbook counts matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout. Editing the targets in Export Layout saves a list of display values.
@@ -526,7 +545,8 @@ Rules:
 Minimal frontend-compatible YAML:
 
 export:
-  extraColumns:
+  columns:
+    - type: defaults
     - type: count
       header: Nights
       countDisplayValues: [N]
@@ -558,9 +578,9 @@ Entries:
 - `type: legends`: legends for the styles used in the workbook.
 - `type: count`: a per-date count across selected people.
 
-Use each named block at most once, including blocks supplied by Defaults.
-Empty and Count entries can repeat. Move a count before Header to show it above the headers. Omit any optional block to
-hide it from the `Schedule` worksheet.
+Use each named block at most once after applying the Freeze and Optimization Results overrides.
+Empty and Count entries can repeat. Move a count before Header to show it above the headers.
+To hide an optional block supplied by Defaults, expand Defaults into individual entries and leave out that block.
 
 Fields:
 - required `type`: one of the entries above or `defaults`
@@ -574,7 +594,7 @@ Fields:
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string
 
 Rules:
-- Write `countDisplayValues` for all new counts. The same live count and weight rules as `export.extraColumns` apply. People selectors use Schedule Spec IDs and groups.
+- Write `countDisplayValues` for all new counts. The same live count and weight rules as `export.columns.count` apply. People selectors use Schedule Spec IDs and groups.
 
 Minimal frontend-compatible YAML:
 
@@ -595,7 +615,7 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export
-- export.extraColumns
+- export.columns.count
 - export.rows.countColumnValues
 
 ---
