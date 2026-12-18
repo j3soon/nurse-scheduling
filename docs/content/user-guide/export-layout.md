@@ -176,8 +176,10 @@ example, set the weight range to the weight of your most important requests.
 Each unmet request that the rule matches counts as one alert, and the progress
 chart shows the number of alerts for each solution. A request that several
 alert rules match counts once. Alerts compare the exact assigned shifts, so a
-request for `D+` is unmet when the person works `D`, even if both show `D`. The
-default layout has no alert rules.
+request for `D+` is unmet when the person works `D`, even if both show `D`.
+**Nurse ward (compact)** enables alerts by default for unmet requests that
+name one person and one date and have a weight of at least 11 billion in
+absolute value. In **Standard**, turn on **Alert** for the rules you want to track.
 
 ### Workbook rows
 

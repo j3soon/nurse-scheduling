@@ -111,6 +111,7 @@ export function generateExportDefaults(
   for (const weightRange of [[-Infinity, -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, Infinity]] as const) {
     formatting.push({
       type: 'cell', description: 'Unmet critical personal request', borderColor: CRITICAL_REQUEST_BORDER_COLOR,
+      ...(template === 'nurse-ward-compact' ? { alert: true } : {}),
       ...selector(), when: { shiftRequest: { ...request(), status: 'unmet', weightRange: [...weightRange] } },
     });
   }

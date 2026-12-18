@@ -179,6 +179,7 @@ def generate_export_defaults(
             "type": "cell",
             "description": "Unmet critical personal request",
             "borderColor": CRITICAL_REQUEST_BORDER_COLOR,
+            **({"alert": True} if template == NURSE_WARD_COMPACT else {}),
             **selector,
             "when": {"shiftRequest": {**request, "status": "unmet", "weightRange": bounds}},
         }

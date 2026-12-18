@@ -420,6 +420,7 @@
           status: unmet
     - type: cell
       description: Unmet critical personal request
+      alert: true
       borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
@@ -431,6 +432,7 @@
           weightRange: [-.inf, -11000000000]
     - type: cell
       description: Unmet critical personal request
+      alert: true
       borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
@@ -603,6 +605,7 @@
           status: unmet
     - type: cell
       description: Unmet critical personal request
+      alert: true
       borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
@@ -614,6 +617,7 @@
           weightRange: [-.inf, -11000000000]
     - type: cell
       description: Unmet critical personal request
+      alert: true
       borderColor: '#dc2626'
       people: [ALL]
       dates: [ALL]
