@@ -31,8 +31,8 @@ test('edits request labels in the cell editor and merges dates only within the s
     people: { items: [{ id: 'P1', description: '', history: [] }], groups: [], history: [] },
     shiftTypes: { items: [{ id: 'D', description: 'Day shift' }], groups: [] },
     preferences: [
-      { type: 'shift request', person: ['P1'], date: ['01'], shiftType: ['D'], weight: 2 },
-      { type: 'shift request', person: ['P1'], date: ['02'], shiftType: ['D'], weight: 2, labels: ['vacation'] },
+      { type: 'shift request', person: ['P1'], date: ['01'], shiftType: ['D'], weight: 2, labels: ['sick leave'] },
+      { type: 'shift request', person: ['P1'], date: ['02'], shiftType: ['D'], weight: 2, labels: ['sick leave', 'sick  leave'] },
     ],
     export: { formatting: [] },
   });
@@ -40,27 +40,27 @@ test('edits request labels in the cell editor and merges dates only within the s
   await page.goto('/shift-requests');
   const requests = page.getByRole('article');
   await expect(requests).toHaveCount(2);
-  await expect(requests.filter({ hasText: 'Date: 02' })).toContainText('Labels:vacation');
 
   // Saving the cell editor keeps the labels of the request that it rewrites.
   const editor = page.getByRole('dialog', { name: 'Shift Preference Matrix' });
   await page.getByTitle('Click to update preferences for P1 on date 02', { exact: true }).click();
-  await expect(editor.getByRole('textbox', { name: 'Request labels for D' })).toHaveValue('vacation');
+  const labels = editor.getByRole('textbox', { name: 'Request labels for D' });
+  await expect(labels).toHaveValue('sick leave, sick  leave');
   await editor.getByRole('button', { name: 'Save Preferences' }).click();
-  await expect(requests.filter({ hasText: 'Date: 02' })).toContainText('Labels:vacation');
+  await expect(requests).toHaveCount(2);
 
   // Adding the same label to the other date merges both dates into one request.
   await page.getByTitle('Click to update preferences for P1 on date 01', { exact: true }).click();
-  await editor.getByRole('button', { name: 'Add label vacation to D' }).press('Enter');
-  await expect(editor.getByRole('textbox', { name: 'Request labels for D' })).toHaveValue('vacation');
+  await editor.getByRole('button', { name: 'Add label sick leave to D' }).press('Enter');
+  await expect(labels).toHaveValue('sick leave, sick  leave');
   await editor.getByRole('button', { name: 'Save Preferences' }).click();
   await expect(requests).toHaveCount(1);
   await expect(requests).toContainText('Date: 01, 02');
 
   await page.goto('/save-and-load');
   const preview = page.locator('pre');
-  await expect(preview).toContainText('vacation');
+  await expect(preview).toContainText('sick  leave');
   expect(yaml.load(await preview.innerText())).toMatchObject({
-    preferences: [{ person: ['P1'], date: ['01', '02'], shiftType: ['D'], weight: 2, labels: ['vacation'] }],
+    preferences: [{ person: ['P1'], date: ['01', '02'], shiftType: ['D'], weight: 2, labels: ['sick leave', 'sick  leave'] }],
   });
 });

@@ -430,11 +430,11 @@ describe('ShiftPreferenceEditor', () => {
     expect(screen.queryByRole('button', { name: 'Add label vacation to D' })).not.toBeInTheDocument();
     fireEvent.change(labels, { target: { value: 'vacation,  sick   leave , ,vacation' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add label primary shift to D' }));
-    expect(labels).toHaveValue('vacation, sick leave, primary shift');
+    expect(labels).toHaveValue('vacation, sick   leave, primary shift');
     fireEvent.click(screen.getByRole('button', { name: /save preferences/i }));
 
     expect(onSave).toHaveBeenCalledWith([
-      { shiftTypeId: 'D', weight: 1, labels: ['vacation', 'sick leave', 'primary shift'] },
+      { shiftTypeId: 'D', weight: 1, labels: ['vacation', 'sick   leave', 'primary shift'] },
     ]);
   });
 });

@@ -37,6 +37,7 @@ a warning. Edit its description in the list.
 
 To add labels, open a matrix cell and type them under **Labels**, separated
 by commas. Select a suggested label to reuse a label that another request has.
+The editor trims spaces around each label and keeps spaces inside it.
 Labels are free text, such as `vacation` or `primary shift`. They do not
 change the schedule. [Export Layout](export-layout.md#shift-request-markings)
 style rules can select requests by label. **Current Shift Requests** shows the

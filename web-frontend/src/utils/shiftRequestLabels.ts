@@ -30,7 +30,7 @@ export function isShiftRequestLabelList(value: unknown): value is string[] {
 }
 
 export function parseShiftRequestLabels(text: string): string[] {
-  return [...new Set(text.split(',').map(label => label.trim().replace(/\s+/g, ' ')).filter(Boolean))];
+  return [...new Set(text.split(',').map(label => label.trim()).filter(Boolean))];
 }
 
 export function formatShiftRequestLabels(labels: readonly string[] | undefined): string {
