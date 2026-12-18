@@ -332,8 +332,10 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 ## Cross-Module Requirements
 - Allow one ordered `type: defaults` marker per export list. Add keeps the
   marker in place. Expand replaces it with editable entries. Delete removes
-  it. In every list, omission uses defaults and an explicit empty list stays
-  empty. Columns still need Dates, and Rows still need Header and People.
+  the marker when the remaining layout is valid. Columns require Dates, and
+  Rows require Header and People. When Defaults supplies required blocks,
+  expand it before removing individual entries. An omitted list uses defaults.
+  Validate an explicit empty list as empty.
   Person ID columns are optional in the prettified roster.
   Original Assignments retains the IDs for workbook review and name restoration.
 - When renaming or deleting frontend people, dates, or shift types, sync all references, including preferences and export layout entries.
