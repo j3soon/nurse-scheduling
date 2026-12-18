@@ -19,31 +19,40 @@
 
 # This test is mostly AI generated.
 
-from dataclasses import replace
-
 from nurse_scheduling import libreoffice
 from nurse_scheduling.exporter import ConditionalCellStyle
 
 
 def test_conditional_styles_merge_only_without_an_overlapping_format_between():
     style = ConditionalCellStyle
-    red = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000")
-    border = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#000000", border_color="#ca8a04")
-    merged = style(ranges=((3, 2, 3, 3),), display_values=("D",), font_color="#ff0000", border_color="#ca8a04")
+    cells = {(3, 2), (3, 3)}
+    red = style(ranges=(), display_values=("D",), font_color="#ff0000")
+    border = style(ranges=(), display_values=("D",), font_color="#000000", border_color="#ca8a04")
+    merged = style(ranges=(), display_values=("D",), font_color="#ff0000", border_color="#ca8a04")
     # The earlier style has the higher priority, so its red font wins.
-    assert libreoffice.merge_conditional_styles([red, border]) == [merged]
+    assert libreoffice.merge_conditional_styles([(red, cells), (border, cells)]) == [(merged, cells)]
     # A format for other cells between them does not change the result.
-    other = style(ranges=((5, 2, 5, 3),), display_values=("N",), background_color="#1f3864")
-    assert libreoffice.merge_conditional_styles([red, other, border]) == [merged, other]
-    # A format for the same cells between them keeps its priority, so the styles stay separate.
-    fill = replace(other, ranges=((3, 3, 3, 3),))
-    assert libreoffice.merge_conditional_styles([red, fill, border]) == [red, fill, border]
+    other = style(ranges=(), display_values=("N",), background_color="#1f3864")
+    separate = (other, {(5, 2), (5, 3)})
+    assert libreoffice.merge_conditional_styles([(red, cells), separate, (border, cells)]) == [
+        (merged, cells),
+        separate,
+    ]
+    # An intervening format keeps its priority wherever it also covers the cell.
+    overlap = {(3, 3)}
+    assert libreoffice.merge_conditional_styles([(red, cells), (other, overlap), (border, cells)]) == [
+        (merged, {(3, 2)}),
+        (red, overlap),
+        (other, overlap),
+        (border, overlap),
+    ]
 
 
 def test_conditional_styles_merge_the_fill_as_one_property():
     style = ConditionalCellStyle
-    solid = style(ranges=((3, 2, 3, 2),), display_values=("D",), background_color="#ff0000")
-    dotted = style(ranges=((3, 2, 3, 2),), display_values=("D",), background_color="#fef7af", pattern_color="#ffffff")
+    cells = {(3, 2)}
+    solid = (style(ranges=(), display_values=("D",), background_color="#ff0000"), cells)
+    dotted = (style(ranges=(), display_values=("D",), background_color="#fef7af", pattern_color="#ffffff"), cells)
     # Excel shows the first fill alone, so the merge must not add the dots of the later fill.
     assert libreoffice.merge_conditional_styles([solid, dotted]) == [solid]
     assert libreoffice.merge_conditional_styles([dotted, solid]) == [dotted]

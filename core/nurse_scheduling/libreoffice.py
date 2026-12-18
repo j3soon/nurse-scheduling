@@ -34,38 +34,41 @@ if TYPE_CHECKING:
     from .exporter import ConditionalCellStyle
 
 
-def _rectangles_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
-    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+def merge_conditional_styles(
+    styles: Sequence[tuple[ConditionalCellStyle, set[tuple[int, int]]]],
+) -> list[tuple[ConditionalCellStyle, set[tuple[int, int]]]]:
+    """Combine consecutive formats with the same condition for each cell."""
+    styles_by_cell: dict[tuple[int, int], list[tuple[int, ConditionalCellStyle]]] = {}
+    for priority, (style, cells) in enumerate(styles):
+        for cell in cells:
+            layers = styles_by_cell.setdefault(cell, [])
+            if layers:
+                first_priority, first = layers[-1]
+                if (
+                    first.display_values == style.display_values
+                    and first.requests == style.requests
+                    and first.status == style.status
+                ):
+                    # The higher-priority format keeps each property it sets, including the fill and its dots.
+                    fill = first if first.background_color or first.pattern_color else style
+                    layers[-1] = (
+                        first_priority,
+                        replace(
+                            first,
+                            background_color=fill.background_color,
+                            font_color=first.font_color or style.font_color,
+                            bold=first.bold or style.bold,
+                            underline=first.underline or style.underline,
+                            border_color=first.border_color or style.border_color,
+                            pattern_color=fill.pattern_color,
+                        ),
+                    )
+                    continue
+            layers.append((priority, style))
 
-
-def merge_conditional_styles(styles: Sequence[ConditionalCellStyle]) -> list[ConditionalCellStyle]:
-    """Combine styles with the same rectangle and condition into one format.
-
-    A style merges into an earlier one only when no format between them covers the same cells,
-    so Excel shows the same result.
-    """
-    merged: list[ConditionalCellStyle] = []
-    index_by_key: dict[tuple, int] = {}
-    for style in styles:
-        for rectangle in style.ranges:
-            part = replace(style, ranges=(rectangle,))
-            key = (rectangle, part.display_values, part.requests, part.status)
-            index = index_by_key.get(key)
-            if index is None or any(_rectangles_overlap(rectangle, other.ranges[0]) for other in merged[index + 1 :]):
-                index_by_key[key] = len(merged)
-                merged.append(part)
-                continue
-            # The earlier style has the higher priority, so it keeps the properties that it sets.
-            first = merged[index]
-            # A fill and its dots belong to one rule, as in Excel.
-            fill = first if first.background_color or first.pattern_color else part
-            merged[index] = replace(
-                first,
-                background_color=fill.background_color,
-                font_color=first.font_color or part.font_color,
-                bold=first.bold or part.bold,
-                underline=first.underline or part.underline,
-                border_color=first.border_color or part.border_color,
-                pattern_color=fill.pattern_color,
-            )
-    return merged
+    cells_by_style: dict[tuple[int, ConditionalCellStyle], set[tuple[int, int]]] = {}
+    for cell, layers in styles_by_cell.items():
+        for layer in layers:
+            cells_by_style.setdefault(layer, set()).add(cell)
+    ordered = sorted(cells_by_style.items(), key=lambda entry: (entry[0][0], min(entry[1])))
+    return [(style, cells) for (_, style), cells in ordered]

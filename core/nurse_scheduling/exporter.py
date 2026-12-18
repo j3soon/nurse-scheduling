@@ -483,34 +483,22 @@ def _build_custom_export_style_info(
     for rule_index, rule, groups in reversed(conditional_rules):
         for condition, cells in groups.items():
             if rule.backgroundColor or rule.patternColor:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, "backgroundColor"))
-                if ranges:
-                    conditional_styles.append(
-                        replace(
-                            condition,
-                            ranges=ranges,
-                            background_color=rule.backgroundColor,
-                            pattern_color=rule.patternColor,
-                        )
-                    )
+                style = replace(condition, background_color=rule.backgroundColor, pattern_color=rule.patternColor)
+                conditional_styles.append((style, unless_later(cells, rule_index, "backgroundColor")))
             if rule.fontColor:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, "fontColor"))
-                if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, font_color=rule.fontColor))
+                style = replace(condition, font_color=rule.fontColor)
+                conditional_styles.append((style, unless_later(cells, rule_index, "fontColor")))
             if rule.bold:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, "bold"))
-                if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, bold=True))
+                conditional_styles.append((replace(condition, bold=True), unless_later(cells, rule_index, "bold")))
             if rule.underline:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, "underline"))
-                if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, underline=True))
+                style = replace(condition, underline=True)
+                conditional_styles.append((style, unless_later(cells, rule_index, "underline")))
             if rule.borderColor:
-                ranges = _cell_rectangles(unless_later(cells, rule_index, "borderColor"))
-                if ranges:
-                    conditional_styles.append(replace(condition, ranges=ranges, border_color=rule.borderColor))
+                style = replace(condition, border_color=rule.borderColor)
+                conditional_styles.append((style, unless_later(cells, rule_index, "borderColor")))
     # Excel combines separate formats on its own. LibreOffice needs them merged.
-    return style_map, libreoffice.merge_conditional_styles(conditional_styles)
+    merged = libreoffice.merge_conditional_styles(conditional_styles)
+    return style_map, [replace(style, ranges=_cell_rectangles(cells)) for style, cells in merged]
 
 
 def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:

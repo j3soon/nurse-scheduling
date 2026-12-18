@@ -2475,6 +2475,31 @@ export: {{template: {template}}}
             assert pixels.count(bytes.fromhex(fill[1:])) > 100
 
 
+def test_critical_request_format_keeps_the_fill_it_shares_with_a_routine_request():
+    content = b"""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-04, endDate: 2025-01-04}
+people:
+  items: [{id: Critical}, {id: Routine}]
+shiftTypes:
+  items: [{id: D}, {id: E}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: Critical, date: "04", shiftType: D, weight: 11000000000}
+  - {type: shift request, person: Routine, date: "04", shiftType: D, weight: 5}
+export: {template: nurse-ward-compact}
+"""
+    # Both people work E, so both cells show the requested D fill.
+    assignments = {(0, shift, person): int(shift == 1) for shift in range(2) for person in range(2)}
+    result = schedule(content, prettify=True, forced_solution=assignments)
+    unmet = [style for style in result.cell_export_info["conditional_styles"] if style.status == "unmet"]
+    assert [(style.ranges, style.background_color, style.border_color) for style in unmet] == [
+        (((3, 2, 3, 2),), SHIFT_REQUEST_FILL_COLORS[0], "#dc2626"),
+        (((4, 2, 4, 2),), SHIFT_REQUEST_FILL_COLORS[0], None),
+    ]
+
+
 @pytest.mark.parametrize("primary_shift", [False, True])
 def test_nurse_ward_template_marks_requests_with_a_blue_border_and_unmet_fills(primary_shift):
     yaml_content = b"""
