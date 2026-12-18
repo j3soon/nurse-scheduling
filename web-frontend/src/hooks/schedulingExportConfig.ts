@@ -65,8 +65,6 @@ export function getShiftDisplayValues(
 ) {
   const expanded = getExpandedShiftTypeIdsById(shiftTypeData);
   const workingIds = shiftTypeData.items.map(item => item.id).filter(id => id !== OFF);
-  expanded.set(ALL, workingIds);
-  expanded.set(OFF, [OFF]);
   const labels = new Map([...workingIds, OFF].map(id => [id, id]));
   const defaults = getDefaultShiftDisplay(template, shiftTypeData);
   for (const rule of (rules ?? defaults).flatMap(rule => 'type' in rule ? defaults : [rule])) {
