@@ -185,6 +185,7 @@ directly after Header. The other rows go to the end.
 
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) leaves them out.
+An explicit Optimization Results block keeps its position when you switch templates.
 **Legends** explains any shift request markings in the workbook. Each sample
 looks like the cells it explains, including the styles of broader request
 rules. You can move either block or delete it from the **Schedule** worksheet. The

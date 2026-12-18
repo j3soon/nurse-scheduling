@@ -44,6 +44,23 @@ test('only shows the indicator after customizing the compact template', async ({
   await expect(template).toHaveValue('nurse-ward-compact');
 });
 
+test('keeps an explicit Optimization Results row when switching to Standard', async ({ page }) => {
+  await page.goto('/export-layout');
+  const template = page.getByRole('combobox', { name: 'Template' });
+  await template.selectOption('nurse-ward-compact');
+  const rows = page.getByRole('heading', { name: 'Rows', exact: true }).locator('xpath=../..');
+  await rows.getByRole('button', { name: 'Add Row', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Row Type' }).selectOption('optimization results');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const cards = rows.locator('[draggable="true"]');
+  await expect(cards.last()).toContainText('Optimization Results');
+
+  await template.selectOption('standard');
+  await rows.getByRole('button', { name: /^Show Entries/ }).click();
+  await expect(rows.getByText('Optimization Results', { exact: true })).toHaveCount(1);
+  await expect(cards.last()).toContainText('Optimization Results');
+});
+
 test('shows the custom export layout indicator on the navigation tab only when a layout is stored', async ({ page }) => {
   /*
    * Steps:

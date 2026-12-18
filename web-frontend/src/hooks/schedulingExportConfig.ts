@@ -272,20 +272,21 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
 
 type ExpandedExportRow = Exclude<NonNullable<ExportConfig['rows']>[number], ExportDefaults>;
 
-export function expandRowDefaults(rows: NonNullable<ExportConfig['rows']>, template: ExportTemplate): ExpandedExportRow[] {
+export function getDefaultRowBlocks(rows: NonNullable<ExportConfig['rows']>, template: ExportTemplate): ExpandedExportRow[] {
   const empty = { type: 'empty' } as const;
   const counts = { type: 'default counts' } as const;
   const results = { type: 'optimization results' } as const;
-  const defaults: ExpandedExportRow[] = [
+  const showResults = template === 'standard' && !rows.some(row => row.type === 'optimization results');
+  return [
     { type: 'header' },
     ...(!rows.some(row => row.type === 'freeze') ? [{ type: 'freeze' } as const] : []),
     { type: 'people' },
-    // The compact template leaves the score and status in the Original Assignments worksheet.
-    ...(template === 'nurse-ward-compact' ? [empty, counts] : [results, empty, counts]),
+    ...(showResults ? [results] : []),
+    empty,
+    counts,
     empty,
     { type: 'legends' },
   ];
-  return rows.flatMap(row => row.type === 'defaults' ? defaults : [row]);
 }
 
 export const defaultExportEntry: ExportDefaults = { type: 'defaults' };

@@ -552,7 +552,7 @@ Entries:
 - `type: freeze`: freeze the rows above this entry. An explicit Freeze replaces the one in Defaults.
   Without a Freeze entry, no rows are frozen.
 - `type: empty`: add one blank row at this position. Use as many as needed.
-- `type: optimization results`: Score and Status together.
+- `type: optimization results`: Score and Status together. An explicit block sets the position and replaces the one in Defaults.
 - `type: default counts`: template-generated count rows expanded at this position.
 - `type: legends`: legends for the styles used in the workbook.
 - `type: count`: a per-date count across selected people.

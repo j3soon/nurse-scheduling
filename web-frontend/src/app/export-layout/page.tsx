@@ -27,7 +27,7 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, expandRowDefaults, getBlankShiftTypeIds, getDefaultShiftDisplay, getShiftDisplayValues,
+  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay, getShiftDisplayValues,
   getTemplateLeadingColumns, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
@@ -305,9 +305,7 @@ export default function ExportFormattingPage() {
   const { columns, rows } = layoutEntries;
   const expandedColumns = expandColumnDefaults(columns, leadingDefaults);
   const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
-  const explicitRowFreeze = rows.find(row => row.type === 'freeze');
-  const defaultRows = expandRowDefaults([defaultExportEntry, ...(explicitRowFreeze ? [explicitRowFreeze] : [])], template)
-    .filter(row => row !== explicitRowFreeze);
+  const defaultRows = getDefaultRowBlocks(rows, template);
   const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
   const entriesByKind = {
     column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
@@ -2422,7 +2420,9 @@ export default function ExportFormattingPage() {
           onReorder={updateRows}
           renderContent={row => {
             if (row.type === 'defaults') {
-              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(expandRowDefaults(rows, template)));
+              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(
+                rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry]),
+              ));
             }
             if (row.type === 'default counts') {
               return renderDefaults(generatedDefaults.extraRows, renderRowSummary, () => updateRows(

@@ -536,12 +536,10 @@ class ExportConfig(BaseModel):
             raise ValueError("rows must contain exactly one Header block, either directly or in Defaults")
         if types.count("freeze") > 1:
             raise ValueError("rows can contain only one 'freeze' entry")
-        # Nurse ward (compact) Defaults leave out the optimization results.
-        default_blocks = {"default counts", "legends"}
-        if self.template != "nurse-ward-compact":
-            default_blocks.add("optimization results")
-        for entry in ("optimization results", "default counts", "legends"):
-            if types.count(entry) + (types.count("defaults") if entry in default_blocks else 0) > 1:
+        if types.count("optimization results") > 1:
+            raise ValueError("rows can contain only one 'optimization results' block")
+        for entry in ("default counts", "legends"):
+            if types.count(entry) + types.count("defaults") > 1:
                 raise ValueError(f"rows can contain only one '{entry}' block")
         return self
 
@@ -1470,18 +1468,19 @@ def _compile_export(data, people_map, shift_map, date_map):
     rows: list[CompiledExportExtraRow | ExportRowBlock] = []
     default_count_layout = (_EMPTY_ROW, _DEFAULT_COUNT_ROWS) if default_rows else ()
     freeze_layout = () if any(row.type == "freeze" for row in export.rows or ()) else (_FREEZE_ROWS,)
-    roster_layout = (_HEADER_ROWS, *freeze_layout, _PEOPLE_ROWS)
-    if export.template == NURSE_WARD_COMPACT:
-        # The Original Assignments worksheet keeps the score and status.
-        default_row_layout = (*roster_layout, *default_count_layout, _EMPTY_ROW, _LEGEND_ROWS)
-    else:
-        default_row_layout = (
-            *roster_layout,
-            _OPTIMIZATION_RESULTS_ROWS,
-            *default_count_layout,
-            _EMPTY_ROW,
-            _LEGEND_ROWS,
-        )
+    has_explicit_results = any(row.type == "optimization results" for row in export.rows or ())
+    results_layout = (
+        () if export.template == NURSE_WARD_COMPACT or has_explicit_results else (_OPTIMIZATION_RESULTS_ROWS,)
+    )
+    default_row_layout = (
+        _HEADER_ROWS,
+        *freeze_layout,
+        _PEOPLE_ROWS,
+        *results_layout,
+        *default_count_layout,
+        _EMPTY_ROW,
+        _LEGEND_ROWS,
+    )
     if export.rows is not None:
         row_entries = _expand_export_entries(export.rows, default_row_layout)
     elif export.extraRows == [ExportDefaults(type="defaults")]:

@@ -1264,6 +1264,11 @@ export:
     ("template", "layout", "footer"),
     [
         ("standard", {}, ("Score", "Status", "D Count")),
+        (
+            "standard",
+            {"rows": [{"type": "defaults"}, {"type": "optimization results"}]},
+            ("D Count", "Score", "Status"),
+        ),
         # The compact template leaves the score and status in Original Assignments.
         ("nurse-ward-compact", {}, ("D Count",)),
         ("nurse-ward-compact", {"rows": [{"type": "defaults"}]}, ("D Count",)),
@@ -1281,7 +1286,14 @@ export:
             ("Score", "Status", "D Count"),
         ),
     ],
-    ids=["standard", "compact", "compact-defaults", "compact-legacy-defaults", "compact-explicit-order"],
+    ids=[
+        "standard",
+        "standard-explicit-results",
+        "compact",
+        "compact-defaults",
+        "compact-legacy-defaults",
+        "compact-explicit-order",
+    ],
 )
 def test_xlsx_template_orders_counts_and_optimization_results(template, layout, footer):
     spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"template": template, **layout}}).encode()

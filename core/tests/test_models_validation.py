@@ -143,7 +143,7 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
         {"rows": [{"type": "defaults"}, {"type": "header"}]},
         {"rows": [{"type": "header"}, {"type": "people"}, {"type": "legends"}, {"type": "legends"}]},
         {"rows": [{"type": "defaults"}, {"type": "default counts"}]},
-        {"rows": [{"type": "defaults"}, {"type": "optimization results"}]},
+        {"rows": [{"type": "defaults"}, {"type": "optimization results"}, {"type": "optimization results"}]},
         {"rows": [{"type": "header"}, {"type": "people"}, {"type": "freeze"}, {"type": "freeze"}]},
         {"rows": [{"type": "header"}, {"type": "people"}], "extraRows": []},
     ],
@@ -153,13 +153,11 @@ def test_export_rejects_ambiguous_row_layouts(layout):
         ScheduleSpec.model_validate({**_base_payload(), "export": layout})
 
 
-def test_compact_rows_accept_optimization_results_beside_defaults():
+@pytest.mark.parametrize("template", ["standard", "nurse-ward-compact"])
+def test_explicit_optimization_results_replaces_the_default_block(template):
     rows = [{"type": "defaults"}, {"type": "optimization results"}]
-    result = ScheduleSpec.model_validate(
-        {**_base_payload(), "export": {"template": "nurse-ward-compact", "rows": rows}}
-    )
+    result = ScheduleSpec.model_validate({**_base_payload(), "export": {"template": template, "rows": rows}})
     types = [getattr(row, "type", None) for row in result.compiled_schedule_spec.export.rows]
-    # Compact Defaults leave out the results, so the explicit block adds the only one.
     assert types.count("optimization results") == 1
     assert types[-1] == "optimization results"
 
