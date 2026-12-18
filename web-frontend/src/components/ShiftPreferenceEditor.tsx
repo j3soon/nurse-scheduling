@@ -186,7 +186,8 @@ export default function ShiftPreferenceEditor({
     if (!isOpen) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement) && !isImeCompositionKeyEvent(e)) {
+      const handlesEnter = e.target instanceof Element && e.target.closest('button, a, select, textarea');
+      if (e.key === 'Enter' && !handlesEnter && !isImeCompositionKeyEvent(e)) {
         e.preventDefault();
         handleSave();
       } else if (e.key === 'Escape') {

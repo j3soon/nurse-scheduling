@@ -51,7 +51,8 @@ test('edits request labels in the cell editor and merges dates only within the s
 
   // Adding the same label to the other date merges both dates into one request.
   await page.getByTitle('Click to update preferences for P1 on date 01', { exact: true }).click();
-  await editor.getByRole('button', { name: 'Add label vacation to D' }).click();
+  await editor.getByRole('button', { name: 'Add label vacation to D' }).press('Enter');
+  await expect(editor.getByRole('textbox', { name: 'Request labels for D' })).toHaveValue('vacation');
   await editor.getByRole('button', { name: 'Save Preferences' }).click();
   await expect(requests).toHaveCount(1);
   await expect(requests).toContainText('Date: 01, 02');
