@@ -49,13 +49,13 @@ def merge_conditional_styles(
                     and first.requests == style.requests
                     and first.status == style.status
                 ):
-                    # The higher-priority format keeps each property it sets, including the fill and its dots.
+                    # A solid fill replaces earlier dots. A pattern without a background keeps the earlier fill.
                     fill = first if first.background_color or first.pattern_color else style
                     layers[-1] = (
                         first_priority,
                         replace(
                             first,
-                            background_color=fill.background_color,
+                            background_color=first.background_color or style.background_color,
                             font_color=first.font_color or style.font_color,
                             bold=first.bold or style.bold,
                             underline=first.underline or style.underline,

@@ -56,3 +56,14 @@ def test_conditional_styles_merge_the_fill_as_one_property():
     # Excel shows the first fill alone, so the merge must not add the dots of the later fill.
     assert libreoffice.merge_conditional_styles([solid, dotted]) == [solid]
     assert libreoffice.merge_conditional_styles([dotted, solid]) == [dotted]
+
+
+def test_pattern_only_format_inherits_the_lower_priority_background():
+    style = ConditionalCellStyle
+    cells = {(3, 2)}
+    condition = {"requests": ((("D",), True),), "status": "unmet"}
+    solid = (style(ranges=(), **condition, background_color="#fef7af"), cells)
+    dots = (style(ranges=(), **condition, pattern_color="#ffffff"), cells)
+    combined = (style(ranges=(), **condition, background_color="#fef7af", pattern_color="#ffffff"), cells)
+    assert libreoffice.merge_conditional_styles([dots, solid]) == [combined]
+    assert libreoffice.merge_conditional_styles([solid, dots]) == [solid]
