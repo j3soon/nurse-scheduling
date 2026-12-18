@@ -877,7 +877,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
       await user.click(screen.getByRole('button', { name: 'Update' }));
       expect(updateExportConfig).not.toHaveBeenCalled();
       expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
-      expect(screen.getByRole('alert')).toHaveTextContent('Update Senior D before changing the column it matches.');
+      expect(screen.getByRole('alert')).toHaveTextContent('This change would prevent Senior D from exporting.');
     });
 
     it.each(['Delete', 'Reset Columns'])('keeps a matched column when using %s', async (action) => {
@@ -899,6 +899,34 @@ describe('ExportLayoutPage extra column coefficients', () => {
       expect(template).toHaveValue('nurse-ward-compact');
       expect(updateExportConfig).not.toHaveBeenCalled();
       expect(screen.getByRole('alert')).toHaveTextContent('No People Display column has the header Role.');
+    });
+
+    it('gives the copy of a matched column a unique header', async () => {
+      const user = userEvent.setup();
+      const rows = [{ type: 'defaults' } as const, senior];
+      renderExportLayoutPage({ columns: [{ type: 'dates' }, role, { ...role, header: 'Role copy', peopleDisplay: [] }], rows });
+      const original = within(screen.getByText('Senior', { exact: true }).closest<HTMLElement>('[draggable]')!);
+      await user.click(original.getByRole('button', { name: 'Duplicate' }));
+      const saved = updateExportConfig.mock.lastCall![0];
+      expect(saved.columns[2]).toEqual({ ...role, header: 'Role copy 2', description: 'Copy' });
+      expect(saved.rows).toEqual(rows);
+    });
+
+    it('keeps the draft open when a rename would make a count match ambiguous', async () => {
+      const user = userEvent.setup();
+      renderExportLayoutPage({
+        columns: [{ type: 'dates' }, role, { ...role, header: 'Grade', description: 'Second People Display column' }],
+        rows: [{ type: 'defaults' }, senior],
+      });
+      const second = within(screen.getByText('Second People Display column').closest<HTMLElement>('[draggable]')!);
+      await user.click(second.getByRole('button', { name: 'Edit' }));
+      const header = screen.getByRole('textbox', { name: 'Column Header' });
+      await user.clear(header);
+      await user.type(header, 'Role');
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      expect(updateExportConfig).not.toHaveBeenCalled();
+      expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent('2 People Display columns have the header Role.');
     });
 
     it('renames the matched header with its column and warns when no column has it', async () => {

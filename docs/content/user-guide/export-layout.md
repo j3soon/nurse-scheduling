@@ -216,6 +216,7 @@ column such as Role. The row then counts only the people whose cell in that
 column shows one of the **Match Values**. When you change a Role cell in the
 workbook, the count follows. The column header must be unique. Renaming the
 column updates the count rows that match it.
+Duplicating a matched column gives the copy a distinct header.
 To remove a matched column or choose a template without it, first edit the
 count rows to select a different column or clear **Match Column**.
 

@@ -73,6 +73,7 @@ import { saveScrollPosition, restoreScrollPosition } from '@/utils/scrolling';
 import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
+import { getUniqueCopyLabel } from '@/utils/duplicateLabels';
 type RuleKind = 'column' | 'row' | 'shift display' | 'style';
 // Header and People are required, so the form adds only the other row types.
 type RowFormType = 'count' | 'optimization results' | 'legends' | 'empty' | 'freeze';
@@ -311,6 +312,13 @@ export default function ExportFormattingPage() {
   const entriesByKind = {
     column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
   };
+  // A count row can match only one People Display column, so its header must be unique.
+  const getMatchColumnError = (header: string, matches = peopleDisplayHeaders(expandedColumns).filter(value => value === header).length) => {
+    if (matches === 1) return undefined;
+    return matches === 0
+      ? t("No People Display column has the header {header}.", { header })
+      : t("{count} People Display columns have the header {header}. Give them distinct headers.", { count: matches, header });
+  };
   const updateExportConfig = (config: ExportConfig) => {
     const nextLeading = getTemplateLeadingColumns(config.template, peopleData.groups);
     const nextColumns = expandColumnDefaults(readExportColumns(config, nextLeading), nextLeading);
@@ -319,9 +327,11 @@ export default function ExportFormattingPage() {
     for (const row of readExportRows(config)) {
       if (row.type !== 'count' || !row.countColumnValues) continue;
       const { header } = row.countColumnValues;
-      if (currentHeaders.includes(header) && !nextHeaders.includes(header)) {
-        const error = t("No People Display column has the header {header}.", { header });
-        setColumnChangeError(t("Update {header} before changing the column it matches. {error}", { header: row.header, error }));
+      const currentMatches = currentHeaders.filter(value => value === header).length;
+      const nextMatches = nextHeaders.filter(value => value === header).length;
+      const error = getMatchColumnError(header, nextMatches);
+      if (error && (nextMatches === 0 ? currentMatches > 0 : nextMatches > currentMatches)) {
+        setColumnChangeError(t("This change would prevent {header} from exporting. {error}", { header: row.header, error }));
         return false;
       }
     }
@@ -376,7 +386,12 @@ export default function ExportFormattingPage() {
     const column = columns[index];
     if (!canDuplicateColumn(column)) return;
     const next = duplicateEntryWithCopiedDescription(columns, index, 'export column');
-    if (next) updateColumns(next);
+    if (!next) return;
+    const copy = next[index + 1];
+    if (copy.type === 'people display' && rows.some(row => row.type === 'count' && row.countColumnValues?.header === copy.header)) {
+      next[index + 1] = { ...copy, header: getUniqueCopyLabel(copy.header, peopleDisplayHeaders(expandedColumns)) };
+    }
+    updateColumns(next);
   };
 
   const handleDuplicateShiftDisplayRule = (index: number) => {
@@ -702,14 +717,6 @@ export default function ExportFormattingPage() {
     : [];
   const possibleCountValues = new Set(countMapping.labels.values());
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
-  // A count row can match only one People Display column, so its header must be unique.
-  const getMatchColumnError = (header: string) => {
-    const matches = peopleDisplayHeaders(expandedColumns).filter(value => value === header).length;
-    if (matches === 1) return undefined;
-    return matches === 0
-      ? t("No People Display column has the header {header}.", { header })
-      : t("{count} People Display columns have the header {header}. Give them distinct headers.", { count: matches, header });
-  };
   const countWarnings = [...columns.filter(column => column.type === 'count'), ...rows].flatMap(rule => {
     if (rule.type !== 'count') return [];
     const matchError = 'countPeople' in rule && rule.countColumnValues && getMatchColumnError(rule.countColumnValues.header);
