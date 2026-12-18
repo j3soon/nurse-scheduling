@@ -469,7 +469,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
-  it('adds a people display column before the unexpanded Defaults card', async () => {
+  it('adds a people display column before Defaults using keyboard selection', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({});
     expect(screen.getByRole('heading', { name: 'Columns' })).toBeVisible();
@@ -481,8 +481,10 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.type(screen.getByRole('textbox', { name: 'Column Header' }), 'Role');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(screen.getByText('Select at least one person or group.')).toBeVisible();
-    // The people list of the new empty rule starts open.
-    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    const person = screen.getByRole('checkbox', { name: 'P1' });
+    person.focus();
+    await user.keyboard(' ');
+    expect(person).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(screen.getByText('Enter a nonblank, single-line display value.')).toBeVisible();
     await user.type(screen.getByRole('textbox', { name: 'Display Value' }), 'Lead');
