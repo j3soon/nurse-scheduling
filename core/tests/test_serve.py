@@ -1213,6 +1213,28 @@ def test_server_executes_real_runner_in_child_process():
         assert completed["links"]["schedule"].endswith("/xlsx")
 
 
+def test_optimizer_reports_an_oversized_request_review_formula_as_invalid_input():
+    yaml_content = (
+        _INVALID_INPUT_SCENARIO
+        + f"""
+  - {{type: shift request, person: Person 1, date: '14', shiftType: D, weight: 5}}
+export:
+  columns: [{{type: person id}}, {{type: dates}}]
+  rows: [{{type: header}}, {{type: people}}]
+  shiftDisplay: [{{shiftTypes: [D], displayValue: {"D" * 10000}}}]
+"""
+    )
+    with _client(OptimizationRunner()) as client:
+        response = _create(client, schedule_spec_yaml=yaml_content, solver="ortools/cp-sat", prettify="true")
+        assert response.status_code == 202
+        completed = _wait_for_terminal(client, response.json()["id"])
+
+    assert completed["state"] == "failed"
+    assert completed["error"]["code"] == "invalid_input"
+    assert "Request Review I2" in completed["error"]["message"]
+    assert "Excel formula length limit" in completed["error"]["message"]
+
+
 def test_infeasible_is_completed_without_artifact():
     with _client(InfeasibleRunner()) as client:
         created = _create(client).json()

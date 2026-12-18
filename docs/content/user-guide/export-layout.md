@@ -156,6 +156,8 @@ and weight. The roster value and status update when someone edits the roster.
 The person ID follows the first Person ID column when the roster shows one.
 When that column is absent, each request keeps the person ID from export time.
 Select the cell address to open the roster cell.
+If the app reports that a Request Review or conditional formatting formula
+exceeds Excel's length limit, shorten the display values or match fewer values.
 
 Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`.
 The app uses Defaults for those rules and keeps the other layout entries,

@@ -142,6 +142,7 @@ class ConditionalCellStyle:
 
 # A 25% gray pattern draws dots in the pattern color over the background color.
 REQUEST_PATTERN = "lightGray"
+_MAX_EXCEL_FORMULA_LENGTH = 8192
 
 
 def _request_fill(background_color: str | None, pattern_color: str | None) -> PatternFill | None:
@@ -599,6 +600,15 @@ def _text_literal(value: str) -> str:
     return "&".join('"' + part.replace('"', '""') + '"' for part in parts)
 
 
+def _check_formula_length(formula: str, location: str) -> str:
+    # Count UTF-16 units in the complete expression, including Excel's leading equals sign.
+    if 1 + len(formula.encode("utf-16-le")) // 2 > _MAX_EXCEL_FORMULA_LENGTH:
+        raise InputValidationError(
+            f"{location} exceeds the Excel formula length limit. Use shorter display values or match fewer values."
+        )
+    return formula
+
+
 def _display_count_formula(
     cells: set[tuple[int, int]],
     counts: tuple[tuple[str, int], ...],
@@ -626,7 +636,7 @@ def _display_count_formula(
             if weight != 1:
                 term = f"{weight}*{term}"
             formula_length += len(term.encode("utf-16-le")) // 2 + bool(terms)
-            if formula_length > 8192:
+            if formula_length > _MAX_EXCEL_FORMULA_LENGTH:
                 return None
             terms.append(term)
     return "=" + ("+".join(terms) or "0")
@@ -1334,7 +1344,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person_name)
             review_formulas[f"H{review_row}"] = (f'{roster_ref}&""', text)
             review_formulas[f"I{review_row}"] = (
-                f'IF({unmet},"Unmet","Met")',
+                _check_formula_length(f'IF({unmet},"Unmet","Met")', f"Request Review I{review_row}"),
                 _request_status(text, values, entry["wanted"]),
             )
         review_ws.auto_filter.ref = f"A1:K{review_ws.max_row}"
@@ -1412,9 +1422,12 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             )
         for min_row, min_col, max_row, max_col in style.ranges:
             anchor = f"{get_column_letter(min_col)}{min_row}"
+            formula = _check_formula_length(
+                _conditional_formula(style, anchor), f"Schedule {anchor} conditional format"
+            )
             ws.conditional_formatting.add(
                 f"{anchor}:{get_column_letter(max_col)}{max_row}",
-                FormulaRule(formula=[_conditional_formula(style, anchor)], fill=fill, font=font, border=border),
+                FormulaRule(formula=[formula], fill=fill, font=font, border=border),
             )
 
     if last_date_col is not None:

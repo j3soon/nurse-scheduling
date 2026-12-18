@@ -47,6 +47,7 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling import exporter, models, schedule
+from nurse_scheduling.errors import InputValidationError
 from nurse_scheduling.export_defaults import (
     K_FILL_COLOR,
     K_REQUEST_FILL_COLOR,
@@ -1607,6 +1608,20 @@ export:
     # Excel rejects a text constant longer than 255 characters.
     assert max(len(text) for formula in formulas for text in re.findall(r'"((?:[^"]|"")*)"', formula)) <= 255
     workbook.close()
+
+
+def test_request_conditional_format_checks_the_complete_formula_length():
+    # Each comparison fits on its own. The combined formula exceeds 8,192 UTF-16 units.
+    style = exporter.ConditionalCellStyle(
+        ranges=((1, 1, 1, 1),),
+        requests=((("D" * 4200,), True), (("🩺" * 2000,), True)),
+        status="unmet",
+        font_color="#c00000",
+    )
+    output = BytesIO()
+    with pytest.raises(InputValidationError, match="Schedule A1 conditional format.*Excel formula length limit"):
+        exporter.export_to_excel(pd.DataFrame([["D"]]), output, {"conditional_styles": [style]})
+    assert output.getvalue() == b""
 
 
 @pytest.mark.parametrize(
