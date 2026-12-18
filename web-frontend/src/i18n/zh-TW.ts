@@ -79,7 +79,7 @@ export const zhTW: Catalog = {
   "Count warnings": "計數警告",
   "{header} will export as 0 because no shift displays these values: {values}.": "{header} 匯出時為 0，因為沒有班別使用這些顯示值：{values}。",
   "{header} needs review because its original shift count cannot be expressed by the current display values.": "請檢查 {header}，目前的顯示值無法表示原本的班別計數。",
-  "{value0} has an invalid legacy count mode.": "{value0} 使用了無效的舊版計數模式。",
+  "{path} has an unknown field {field}.": "{path} 含有未知的欄位 {field}。",
   "{value0} needs one positive whole-number weight per selected display value.": "{value0} 的每個選取顯示值最多只能指定一個正整數權重。",
   "Display Values *": "顯示值 *",
   "Display Values:": "顯示值：",

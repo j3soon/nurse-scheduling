@@ -76,7 +76,7 @@ export const en = {
   "Count warnings": "Count warnings",
   "{header} will export as 0 because no shift displays these values: {values}.": "{header} will export as 0 because no shift displays these values: {values}.",
   "{header} needs review because its original shift count cannot be expressed by the current display values.": "{header} needs review because its original shift count cannot be expressed by the current display values.",
-  "{value0} has an invalid legacy count mode.": "{value0} has an invalid legacy count mode.",
+  "{path} has an unknown field {field}.": "{path} has an unknown field {field}.",
   "{value0} needs one positive whole-number weight per selected display value.": "{value0} needs one positive whole-number weight per selected display value.",
   "Display Values *": "Display Values *",
   "Display Values:": "Display Values:",

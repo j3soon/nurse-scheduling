@@ -531,7 +531,6 @@ Fields:
 - optional `countShiftTypes`: legacy flat list of shift-type or group IDs
 - optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
-- optional `mode`: legacy field accepted from older Schedule Specs
 - required `countDates`: flat list of date or group IDs. Use ALL for the entire schedule range
 - optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs covered by `countShiftTypes`
 - optional `description`: string and `rightBorderColor`: #RRGGBB string
@@ -588,7 +587,6 @@ Fields:
 - optional `countShiftTypes`: legacy flat list of shift-type or group IDs
 - optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
-- optional `mode`: legacy field accepted from older Schedule Specs
 - required `countPeople`: flat list of person or group IDs. Use ALL to count every person
 - optional `countColumnValues`: count only the selected people whose People Display cell shows a listed value. See export.rows.countColumnValues
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string

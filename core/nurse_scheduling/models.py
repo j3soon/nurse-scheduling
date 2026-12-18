@@ -298,8 +298,6 @@ class BaseExportCount(BaseModel):
     countShiftTypes: list[int | str] | None = None
     countDisplayValues: Annotated[list[str], Field(min_length=1)] | None = None
     countDisplayValueCoefficients: list[tuple[str, Annotated[int, Field(ge=1)]]] | None = None
-    # Accepted on input from Schedule Specs saved before counts became live.
-    mode: Literal["live", "snapshot"] | None = Field(default=None, exclude=True)
 
     @field_validator("countDisplayValues")
     @classmethod

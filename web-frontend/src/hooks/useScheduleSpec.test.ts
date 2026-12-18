@@ -2210,7 +2210,7 @@ describe('useScheduleSpec', () => {
       result.current.loadFromYaml({
         people: { items: [{ id: 'P1' }], groups: [{ id: 'Team', members: ['P1'] }] },
         shiftTypes: { items: [{ id: 'D' }], groups: [] },
-        export: { extraColumns: [{ ...column, mode: 'live' }], extraRows: [{ ...row, mode: 'snapshot' }] },
+        export: { extraColumns: [column], extraRows: [row] },
       });
     });
     act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
@@ -2226,10 +2226,12 @@ describe('useScheduleSpec', () => {
     for (const badColumn of [
       { ...column, countShiftTypes: ['ALL'] },
       { ...column, countDisplayValues: [1] },
-      { ...column, mode: 'invalid' },
+      { ...column, countPeople: ['Team'] },
     ]) {
       expect(() => result.current.loadFromYaml({ export: { extraColumns: [badColumn] } })).toThrow('export.extraColumns[0]');
     }
+    expect(() => result.current.loadFromYaml({ export: { extraRows: [{ ...row, countDates: ['ALL'] }] } }))
+      .toThrow('export.extraRows[0] has an unknown field countDates.');
     expect(result.current.exportData).toEqual(previous);
   });
 

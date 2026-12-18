@@ -19,7 +19,7 @@
 
 // This code is mostly AI generated.
 
-import type { ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
+import type { ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
 import type { getShiftDisplayValues } from '@/hooks/schedulingExportConfig';
 
 type Count = ExportExtraColumn | ExportExtraRow;
@@ -76,22 +76,5 @@ export function getCountTargets(rule: Count, { labels, expanded }: DisplayMappin
     values: [...targets.keys()],
     weights: [...targets].filter(([, coefficient]) => coefficient !== 1),
     needsReview: needsReview || targets.size === 0,
-  };
-}
-
-/** Drop the obsolete count mode while keeping the targets that the user saved. */
-export function dropLegacyExportCountModes(config: ExportConfig | undefined): ExportConfig | undefined {
-  if (!config) return undefined;
-  function dropMode<T extends Count>(rule: T): T {
-    const count: T & { mode?: unknown } = { ...rule };
-    delete count.mode;
-    return count;
-  }
-  return {
-    ...config,
-    ...(config.columns && { columns: config.columns.map(rule => rule.type === 'count' ? dropMode(rule) : rule) }),
-    extraColumns: config.extraColumns?.map(rule => rule.type === 'defaults' ? rule : dropMode(rule)),
-    ...(config.rows && { rows: config.rows.map(rule => rule.type === 'count' ? dropMode(rule) : rule) }),
-    extraRows: config.extraRows?.map(rule => rule.type === 'defaults' ? rule : dropMode(rule)),
   };
 }
