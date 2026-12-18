@@ -1708,6 +1708,55 @@ def test_request_conditional_format_checks_the_complete_formula_length():
     assert output.getvalue() == b""
 
 
+def test_request_review_and_conditional_format_accept_a_group_of_256_shifts():
+    shift_ids = [f"S{i:03}" for i in range(256)]
+    payload = {
+        "apiVersion": "alpha",
+        "dates": {"range": {"startDate": "2025-01-01", "endDate": "2025-01-01"}},
+        "people": {"items": [{"id": "P1"}]},
+        "shiftTypes": {
+            "items": [{"id": shift_id} for shift_id in shift_ids],
+            "groups": [{"id": "Working", "members": shift_ids}],
+        },
+        "preferences": [
+            {"type": "at most one shift per day"},
+            {"type": "shift request", "person": "P1", "date": "01", "shiftType": "Working", "weight": 11_000_000_000},
+        ],
+        "export": {
+            "columns": [{"type": "person id"}, {"type": "dates"}],
+            "rows": [{"type": "header"}, {"type": "people"}],
+        },
+    }
+    solution = {(0, shift, 0): int(shift == 255) for shift in range(len(shift_ids))}
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=True, forced_solution=solution)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+
+    workbook = load_workbook(output)
+    try:
+        review_formula = workbook["Request Review"]["I2"].value
+        [entry] = workbook["Schedule"].conditional_formatting
+        [rule] = entry.rules
+        for formula, cell in ((review_formula, "'Schedule'!B3"), (rule.formula[0], "B3")):
+            assert formula.count("EXACT(") == 256
+            assert "NOT(OR(OR(" in formula
+            assert f'),EXACT({cell},"S255"))' in formula
+    finally:
+        workbook.close()
+
+
+def test_conditional_format_accepts_256_request_conditions():
+    style = exporter.ConditionalCellStyle(
+        ranges=((3, 2, 3, 2),),
+        requests=tuple(((f"S{i:03}",), False) for i in range(256)),
+        status="unmet",
+    )
+    formula = exporter._conditional_formula(style, "B3")
+    assert formula.startswith("OR(OR(")
+    assert formula.count("EXACT(") == 256
+    assert formula.endswith('),EXACT(B3,"S255"))')
+
+
 @pytest.mark.parametrize(
     ("rule", "message"),
     [

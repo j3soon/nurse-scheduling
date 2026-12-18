@@ -24,7 +24,7 @@ from copy import copy
 from dataclasses import dataclass, replace
 from datetime import date
 from io import BytesIO, StringIO
-from itertools import groupby
+from itertools import batched, groupby
 from math import ceil
 from typing import Any
 from unicodedata import east_asian_width
@@ -156,6 +156,7 @@ class ConditionalFont(Font):
 # A 25% gray pattern draws dots in the pattern color over the background color.
 REQUEST_PATTERN = "lightGray"
 _MAX_EXCEL_FORMULA_LENGTH = 8192
+_MAX_EXCEL_OR_ARGUMENTS = 255
 
 
 def _request_fill(background_color: str | None, pattern_color: str | None) -> PatternFill | None:
@@ -186,10 +187,20 @@ def _style_border(
     return border
 
 
+def _or_formula(conditions: Sequence[str]) -> str:
+    if not conditions:
+        return "FALSE"
+    if len(conditions) == 1:
+        return conditions[0]
+    if len(conditions) > _MAX_EXCEL_OR_ARGUMENTS:
+        conditions = [_or_formula(group) for group in batched(conditions, _MAX_EXCEL_OR_ARGUMENTS)]
+        return _or_formula(conditions)
+    return f"OR({','.join(conditions)})"
+
+
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
     # EXACT compares text case-sensitively. A value typed as a number still matches its text.
-    tests = [f"EXACT({anchor},{_text_literal(value)})" for value in values]
-    return tests[0] if len(tests) == 1 else f"OR({','.join(tests)})"
+    return _or_formula([f"EXACT({anchor},{_text_literal(value)})" for value in values])
 
 
 def _conditional_formula(style: ConditionalCellStyle, anchor: str) -> str:
@@ -199,7 +210,7 @@ def _conditional_formula(style: ConditionalCellStyle, anchor: str) -> str:
     for values, wanted in style.requests:
         matches = _text_matches_formula(anchor, values)
         unmet.append(f"NOT({matches})" if wanted else matches)
-    any_unmet = unmet[0] if len(unmet) == 1 else f"OR({','.join(unmet)})"
+    any_unmet = _or_formula(unmet)
     return any_unmet if style.status == "unmet" else f"NOT({any_unmet})"
 
 
