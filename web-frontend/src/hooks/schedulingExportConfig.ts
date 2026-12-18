@@ -19,7 +19,7 @@
 
 import type { Translator } from '@/i18n/messages';
 import {
-  ExportColumn, ExportConfig, ExportDefaults, ExportExtraColumn, ExportHistoryFormat, ExportLeadingColumn, ExportPeopleDisplayRule, ExportShiftDisplayRule, ExportTemplate, Group, Item,
+  ExportColumn, ExportConfig, ExportDefaults, ExportExtraColumn, ExportHistoryFormat, ExportLeadingColumn, ExportPeopleDisplayRule, ExportRow, ExportShiftDisplayRule, ExportTemplate, Group, Item,
 } from '@/types/scheduling';
 import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
 import { ALL, OFF } from '@/utils/keywords';
@@ -295,6 +295,34 @@ export function expandColumnDefaults(
   return columns.flatMap(column => column.type === 'defaults'
     ? [...getDefaultLeadingColumns(columns, leadingDefaults), { type: 'dates' }, { type: 'empty' }, { type: 'default counts' }]
     : [column]);
+}
+
+export const peopleDisplayHeaders = (columns: readonly ExportColumn[]) =>
+  columns.flatMap(column => column.type === 'people display' ? [column.header] : []);
+
+export function getMatchColumnError(t: Translator, header: string, matches: number) {
+  if (matches === 1) return undefined;
+  return matches === 0
+    ? t("No People Display column has the header {header}.", { header })
+    : t("{count} People Display columns have the header {header}. Give them distinct headers.", { count: matches, header });
+}
+
+/** Report a lost or newly ambiguous count-row match. */
+export function getExportColumnChangeError(
+  t: Translator, currentColumns: readonly ExportColumn[], nextColumns: readonly ExportColumn[], rows: readonly ExportRow[],
+) {
+  const currentHeaders = peopleDisplayHeaders(currentColumns);
+  const nextHeaders = peopleDisplayHeaders(nextColumns);
+  for (const row of rows) {
+    if (row.type !== 'count' || !row.countColumnValues) continue;
+    const { header } = row.countColumnValues;
+    const currentMatches = currentHeaders.filter(value => value === header).length;
+    const nextMatches = nextHeaders.filter(value => value === header).length;
+    const error = getMatchColumnError(t, header, nextMatches);
+    if (error && (nextMatches === 0 ? currentMatches > 0 : nextMatches > currentMatches)) {
+      return t("This change would prevent {header} from exporting. {error}", { header: row.header, error });
+    }
+  }
 }
 
 /** Return the 0-based workbook columns that hold person IDs, as the backend lays them out. */

@@ -2176,6 +2176,32 @@ describe('useScheduleSpec', () => {
     ]);
   });
 
+  it('keeps an explicit Role column unambiguous when adding a ward people group', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      people: { items: [{ id: 'P1' }], groups: [] },
+      export: {
+        template: 'nurse-ward-compact',
+        columns: [
+          { type: 'defaults' },
+          { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }] },
+        ],
+        rows: [
+          { type: 'header' }, { type: 'people' },
+          { type: 'count', header: 'Day nurses', countDisplayValues: ['D'], countPeople: ['ALL'],
+            countColumnValues: { header: 'Role', values: ['Nurse'] } },
+        ],
+      },
+    }));
+    const previous = result.current.savedState;
+    act(() => {
+      const { addGroup, peopleData } = result.current;
+      expect(addGroup(DataType.PEOPLE, peopleData, 'Senior Nurses', ['P1']))
+        .toBe('This change would prevent Day nurses from exporting. 2 People Display columns have the header Role. Give them distinct headers.');
+    });
+    expect(result.current.savedState).toEqual(previous);
+  });
+
   it('preserves literal display-count values across YAML round trips and reference changes', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const column = { type: 'count', header: 'Day labels', countDisplayValues: ['01', 'D'], countDates: ['ALL'] };

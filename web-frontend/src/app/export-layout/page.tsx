@@ -27,8 +27,9 @@ import Link from 'next/link';
 import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
-  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay, getShiftDisplayValues,
-  getTemplateLeadingColumns, isCountDisplayValue, isShiftDisplayRuleValue, isShiftDisplayValue, usesExportSectionDefaults,
+  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay,
+  getExportColumnChangeError, getMatchColumnError, getShiftDisplayValues, getTemplateLeadingColumns, isCountDisplayValue,
+  isShiftDisplayRuleValue, isShiftDisplayValue, peopleDisplayHeaders, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
@@ -83,8 +84,6 @@ const hasEntryType = (entries: { type: string }[], generated: { type: string }[]
 const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
   column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
 const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
-const peopleDisplayHeaders = (columns: readonly ExportColumn[]) =>
-  columns.flatMap(column => column.type === 'people display' ? [column.header] : []);
 // Person ID columns are optional because Original Assignments keeps the person IDs.
 const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column)
   || ['person id', 'history', 'default counts', 'empty'].includes(column.type);
@@ -311,29 +310,16 @@ export default function ExportFormattingPage() {
     column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
   };
   // A count row can match only one People Display column, so its header must be unique.
-  const getMatchColumnError = (header: string, matches = peopleDisplayHeaders(expandedColumns).filter(value => value === header).length) => {
-    if (matches === 1) return undefined;
-    return matches === 0
-      ? t("No People Display column has the header {header}.", { header })
-      : t("{count} People Display columns have the header {header}. Give them distinct headers.", { count: matches, header });
-  };
+  const getCurrentMatchColumnError = (header: string) =>
+    getMatchColumnError(t, header, peopleDisplayHeaders(expandedColumns).filter(value => value === header).length);
   const updateExportConfig = (config: ExportConfig) => {
     const nextLeading = getTemplateLeadingColumns(config.template, peopleData.groups);
     const nextColumns = expandColumnDefaults(readExportColumns(config, nextLeading), nextLeading);
-    const currentHeaders = peopleDisplayHeaders(expandedColumns);
-    const nextHeaders = peopleDisplayHeaders(nextColumns);
-    for (const row of readExportRows(config)) {
-      if (row.type !== 'count' || !row.countColumnValues) continue;
-      const { header } = row.countColumnValues;
-      const currentMatches = currentHeaders.filter(value => value === header).length;
-      const nextMatches = nextHeaders.filter(value => value === header).length;
-      const error = getMatchColumnError(header, nextMatches);
-      if (error && (nextMatches === 0 ? currentMatches > 0 : nextMatches > currentMatches)) {
-        setColumnChangeError(t("This change would prevent {header} from exporting. {error}", { header: row.header, error }));
-        return false;
-      }
+    const error = getExportColumnChangeError(t, expandedColumns, nextColumns, readExportRows(config));
+    setColumnChangeError(error);
+    if (error) {
+      return false;
     }
-    setColumnChangeError(undefined);
     storeExportConfig(config);
     return true;
   };
@@ -717,7 +703,7 @@ export default function ExportFormattingPage() {
   const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
   const countWarnings = [...columns.filter(column => column.type === 'count'), ...rows].flatMap(rule => {
     if (rule.type !== 'count') return [];
-    const matchError = 'countPeople' in rule && rule.countColumnValues && getMatchColumnError(rule.countColumnValues.header);
+    const matchError = 'countPeople' in rule && rule.countColumnValues && getCurrentMatchColumnError(rule.countColumnValues.header);
     if (matchError) {
       return [t("{header} cannot export. {error}", { header: rule.header, error: matchError })];
     }
@@ -1362,7 +1348,7 @@ export default function ExportFormattingPage() {
 
     const matchValues = [...new Set(parseDisplayValues(draft.countMatchValuesText))];
     if (draft.countMatchHeader) {
-      const matchError = getMatchColumnError(draft.countMatchHeader);
+      const matchError = getCurrentMatchColumnError(draft.countMatchHeader);
       if (matchError) nextErrors.countMatchHeader = matchError;
       if (!matchValues.length) {
         nextErrors.countMatchValues = t("Enter at least one value to match.");

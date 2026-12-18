@@ -226,6 +226,8 @@ column updates the count rows that match it.
 Duplicating a matched column gives the copy a distinct header.
 To remove a matched column or choose a template without it, first edit the
 count rows to select a different column or clear **Match Column**.
+The same check applies to changes in People groups that add or remove a
+generated column.
 
 ```yaml
 export:
