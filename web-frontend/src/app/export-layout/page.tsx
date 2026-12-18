@@ -273,7 +273,7 @@ export default function ExportFormattingPage() {
   const {
     effectiveExportData,
     updateExportFormatting,
-    updateExportConfig,
+    updateExportConfig: storeExportConfig,
     duplicateExportFormatting,
     duplicateExportShiftDisplayRule,
     peopleData,
@@ -289,6 +289,7 @@ export default function ExportFormattingPage() {
   // The form opened from a section header returns to that section when it closes, like Edit.
   const [isAddingFromSection, setIsAddingFromSection] = useState(false);
   const [errors, setErrors] = useState<ExportLayoutErrors>({});
+  const [columnChangeError, setColumnChangeError] = useState<string>();
   const [draft, setDraft] = useState<DraftRule>(createEmptyDraft);
   useTabSwitchWarning(isFormVisible);
 
@@ -310,6 +311,24 @@ export default function ExportFormattingPage() {
   const entriesByKind = {
     column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
   };
+  const updateExportConfig = (config: ExportConfig) => {
+    const nextLeading = getTemplateLeadingColumns(config.template, peopleData.groups);
+    const nextColumns = expandColumnDefaults(readExportColumns(config, nextLeading), nextLeading);
+    const currentHeaders = peopleDisplayHeaders(expandedColumns);
+    const nextHeaders = peopleDisplayHeaders(nextColumns);
+    for (const row of readExportRows(config)) {
+      if (row.type !== 'count' || !row.countColumnValues) continue;
+      const { header } = row.countColumnValues;
+      if (currentHeaders.includes(header) && !nextHeaders.includes(header)) {
+        const error = t("No People Display column has the header {header}.", { header });
+        setColumnChangeError(t("Update {header} before changing the column it matches. {error}", { header: row.header, error }));
+        return false;
+      }
+    }
+    setColumnChangeError(undefined);
+    storeExportConfig(config);
+    return true;
+  };
   const isEditingDates = editingTarget?.kind === 'dates';
   const editedColumn = isEditingDates ? columns[editingTarget.index] : undefined;
   const editingTargetChanged = editingTarget !== null && (editingTarget.kind === 'dates'
@@ -330,8 +349,7 @@ export default function ExportFormattingPage() {
   };
 
   const updateColumns = (entries: ExportColumn[]) => {
-    dismissEditingDraft();
-    updateExportConfig(withExportColumns(effectiveExportData, entries));
+    if (updateExportConfig(withExportColumns(effectiveExportData, entries))) dismissEditingDraft();
   };
 
   const deleteColumn = (index: number) => {
@@ -403,11 +421,10 @@ export default function ExportFormattingPage() {
   } satisfies Partial<Record<keyof ExportConfig, Partial<ExportConfig>>>;
 
   const updateTemplate = (value: ExportTemplate) => {
-    dismissEditingDraft();
     const config: ExportConfig = { ...effectiveExportData, template: value };
     // The standard template is the default, so the Schedule Spec leaves it out.
     if (value === 'standard') delete config.template;
-    updateExportConfig(config);
+    if (updateExportConfig(config)) dismissEditingDraft();
   };
 
   const resetSection = (section: keyof typeof sectionDefaults) => {
@@ -1072,8 +1089,7 @@ export default function ExportFormattingPage() {
     };
     const exportData = exportDataWithoutEditedEntry();
     const rules = exportData.shiftDisplay ?? [defaultExportEntry];
-    updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
-    return true;
+    return updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
   };
 
   const parseOptionalWeightRange = (nextErrors: ExportLayoutErrors): [number, number] | undefined | null => {
@@ -1228,8 +1244,7 @@ export default function ExportFormattingPage() {
     }
 
     const exportData = exportDataWithoutEditedEntry();
-    updateExportConfig({ ...exportData, formatting: withSavedEntry(exportData.formatting, newRule, 'style') });
-    return true;
+    return updateExportConfig({ ...exportData, formatting: withSavedEntry(exportData.formatting, newRule, 'style') });
   };
 
   const draftCountValues = [...new Set([
@@ -1312,8 +1327,7 @@ export default function ExportFormattingPage() {
       ...(rightBorderColor ? { rightBorderColor } : {})
     };
 
-    saveColumnEntry(newRule);
-    return true;
+    return saveColumnEntry(newRule);
   };
 
   const saveExtraRow = () => {
@@ -1367,8 +1381,7 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
 
-    saveRow(newRule);
-    return true;
+    return saveRow(newRule);
   };
 
   const saveColumnEntry = (column: ExportColumn) => {
@@ -1385,7 +1398,7 @@ export default function ExportFormattingPage() {
     }
     let next = withExportColumns(exportData, entries);
     // Count rows that match a renamed People Display column follow the new header.
-    // An empty header cannot be matched, so those rows keep the old header and show a warning.
+    // A blank header cannot replace a count's match.
     const previous = editingTarget?.kind === 'column' ? editingTarget.rule : undefined;
     const oldHeader = previous && 'type' in previous && previous.type === 'people display' ? previous.header : undefined;
     if (oldHeader !== undefined && column.type === 'people display' && column.header.trim() && column.header !== oldHeader
@@ -1395,7 +1408,7 @@ export default function ExportFormattingPage() {
         : row);
       if (renamed.some((row, index) => row !== rows[index])) next = withExportRows(next, renamed);
     }
-    updateExportConfig(next);
+    return updateExportConfig(next);
   };
 
   const saveRow = (row: ExportRow) => {
@@ -1409,13 +1422,12 @@ export default function ExportFormattingPage() {
     } else {
       entries.push(row);
     }
-    updateExportConfig(withExportRows(exportData, entries));
+    return updateExportConfig(withExportRows(exportData, entries));
   };
 
   const saveRowRule = () => {
     if (draft.rowType === 'count') return saveExtraRow();
-    saveRow({ type: draft.rowType });
-    return true;
+    return saveRow({ type: draft.rowType });
   };
 
   const saveLeadingColumnEntry = () => {
@@ -1424,8 +1436,7 @@ export default function ExportFormattingPage() {
       setErrors({ leadingColumn: leadingColumnErrors });
       return false;
     }
-    saveColumnEntry(buildLeadingColumn(draft.leadingColumn, draft.description));
-    return true;
+    return saveColumnEntry(buildLeadingColumn(draft.leadingColumn, draft.description));
   };
 
   const saveColumnRule = () => draft.leadingColumn.type === 'count' ? saveExtraColumn() : saveLeadingColumnEntry();
@@ -1934,12 +1945,13 @@ export default function ExportFormattingPage() {
         </div>
       )}
 
-      {countWarnings.length > 0 && (
+      {(columnChangeError || countWarnings.length > 0) && (
         <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <h2 className="flex items-center gap-2 font-semibold">
             <FiAlertCircle className="h-4 w-4" />{t("Count warnings")}
           </h2>
           <ul className="mt-2 list-disc pl-5">
+            {columnChangeError && <li>{columnChangeError}</li>}
             {countWarnings.map((message, index) => <li key={index}>{message}</li>)}
           </ul>
         </div>

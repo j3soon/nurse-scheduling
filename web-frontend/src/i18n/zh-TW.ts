@@ -395,6 +395,7 @@ export const zhTW: Catalog = {
   "No People Display column has the header {header}.": "沒有人員顯示欄的標題是 {header}。",
   "{count} People Display columns have the header {header}. Give them distinct headers.": "有 {count} 個人員顯示欄的標題是 {header}。請使用不同的標題。",
   "{header} cannot export. {error}": "{header} 無法匯出。{error}",
+  "Update {header} before changing the column it matches. {error}": "變更比對的欄位前，請先更新 {header}。{error}",
   "{value0} needs a column header and a list of single-line values to match.": "{value0} 必須指定欄標題及要比對的單行值清單。",
   "Count Shift Types *": "計數班別 *",
   "Count Shift Types:": "計數班別：",

@@ -420,6 +420,7 @@ export const en = {
   "No People Display column has the header {header}.": "No People Display column has the header {header}.",
   "{count} People Display columns have the header {header}. Give them distinct headers.": "{count} People Display columns have the header {header}. Give them distinct headers.",
   "{header} cannot export. {error}": "{header} cannot export. {error}",
+  "Update {header} before changing the column it matches. {error}": "Update {header} before changing the column it matches. {error}",
   "{value0} needs a column header and a list of single-line values to match.": "{value0} needs a column header and a list of single-line values to match.",
   "Count Shift Types *": "Count Shift Types *",
   "Count Shift Types:": "Count Shift Types:",

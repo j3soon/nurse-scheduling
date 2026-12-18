@@ -864,17 +864,41 @@ describe('ExportLayoutPage extra column coefficients', () => {
       expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'header' }, { type: 'people' }, senior]);
     });
 
-    it('keeps the matched header when its column loses the header', async () => {
+    it.each(['clear the header', 'change the column type'])('keeps the draft open when trying to %s of a matched column', async (change) => {
       const user = userEvent.setup();
       renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }, senior]));
       const columns = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
       await user.click(within(columns.getByText('Senior').closest<HTMLElement>('[draggable]')!).getByRole('button', { name: 'Edit' }));
-      await user.clear(screen.getByRole('textbox', { name: 'Column Header' }));
+      if (change === 'clear the header') {
+        await user.clear(screen.getByRole('textbox', { name: 'Column Header' }));
+      } else {
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Column Type' }), 'person id');
+      }
       await user.click(screen.getByRole('button', { name: 'Update' }));
-      const saved = updateExportConfig.mock.lastCall![0];
-      expect(saved.columns[1]).toEqual({ ...role, header: '' });
-      // An empty match header cannot load again, so the count row keeps Role and the page warns about it.
-      expect(saved.rows[2]).toEqual(senior);
+      expect(updateExportConfig).not.toHaveBeenCalled();
+      expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent('Update Senior D before changing the column it matches.');
+    });
+
+    it.each(['Delete', 'Reset Columns'])('keeps a matched column when using %s', async (action) => {
+      const user = userEvent.setup();
+      renderExportLayoutPage(layout([{ type: 'header' }, { type: 'people' }, senior]));
+      const columns = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
+      const controls = action === 'Delete' ? within(columns.getByText('Senior').closest<HTMLElement>('[draggable]')!) : columns;
+      await user.click(controls.getByRole('button', { name: action, exact: true }));
+      expect(updateExportConfig).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent('No People Display column has the header Role.');
+    });
+
+    it('keeps the current template when switching would remove a matched column', async () => {
+      const user = userEvent.setup();
+      renderExportLayoutPage({ template: 'nurse-ward-compact', rows: [{ type: 'defaults' }, senior] },
+        [], [{ id: 'Senior Nurses', members: ['P1'] }]);
+      const template = screen.getByRole('combobox', { name: 'Template' });
+      await user.selectOptions(template, 'standard');
+      expect(template).toHaveValue('nurse-ward-compact');
+      expect(updateExportConfig).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent('No People Display column has the header Role.');
     });
 
     it('renames the matched header with its column and warns when no column has it', async () => {
