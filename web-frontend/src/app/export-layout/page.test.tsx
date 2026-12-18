@@ -395,6 +395,23 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
+  it('preserves imported font overrides and saves an explicit off value', async () => {
+    const user = userEvent.setup();
+    const target = { type: 'cell' as const, people: ['P1'], dates: ['2026-01-01'], displayValues: ['D'] };
+    renderExportLayoutPage({ formatting: [{ ...target, bold: false }] });
+    const styles = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    await user.click(styles.getByRole('button', { name: 'Edit' }));
+    const bold = screen.getByRole('combobox', { name: 'Bold' });
+    const underline = screen.getByRole('combobox', { name: 'Underline' });
+    expect(bold).toHaveValue('false');
+    expect(underline).toHaveValue('');
+    await user.selectOptions(bold, '');
+    await user.selectOptions(underline, 'false');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+
+    expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([{ ...target, underline: false }]);
+  });
+
   it('adds a fixed request outline and a status rule without a border', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();

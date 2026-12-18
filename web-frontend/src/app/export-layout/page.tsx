@@ -109,8 +109,8 @@ interface DraftRule {
   fontColor: string;
   borderColor: string;
   patternColor: string;
-  bold: boolean;
-  underline: boolean;
+  bold?: boolean;
+  underline?: boolean;
   header: string;
   countDisplayValuesText: string;
   countBlank: boolean;
@@ -233,8 +233,6 @@ const createEmptyDraft = (): DraftRule => ({
   fontColor: '',
   borderColor: '',
   patternColor: '',
-  bold: false,
-  underline: false,
   header: '',
   countDisplayValuesText: '',
   countBlank: false,
@@ -541,14 +539,14 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Pattern Color:")}</span> {renderColorValue(rule.patternColor)}
           </div>
         )}
-        {rule.bold && (
+        {typeof rule.bold === 'boolean' && (
           <div>
-            <span className="font-medium">{t("Bold")}</span>
+            <span className="font-medium">{t("Bold")}</span> {rule.bold ? null : t("Off")}
           </div>
         )}
-        {rule.underline && (
+        {typeof rule.underline === 'boolean' && (
           <div>
-            <span className="font-medium">{t("Underline")}</span>
+            <span className="font-medium">{t("Underline")}</span> {rule.underline ? null : t("Off")}
           </div>
         )}
         {'alert' in rule && rule.alert && (
@@ -882,8 +880,8 @@ export default function ExportFormattingPage() {
       fontColor: rule.fontColor || '',
       borderColor: ('borderColor' in rule && rule.borderColor) || '',
       patternColor: ('patternColor' in rule && rule.patternColor) || '',
-      bold: Boolean(rule.bold),
-      underline: Boolean(rule.underline),
+      bold: rule.bold ?? undefined,
+      underline: rule.underline ?? undefined,
       requestLabels: 'when' in rule && rule.when?.shiftRequest.labels ? rule.when.shiftRequest.labels : [],
       requestShape: 'when' in rule && rule.when?.shiftRequest.requestShape ? rule.when.shiftRequest.requestShape : [],
       requestStatus: 'when' in rule ? rule.when?.shiftRequest.status ?? '' : '',
@@ -1171,9 +1169,10 @@ export default function ExportFormattingPage() {
     if (patternColorError) {
       nextErrors.patternColor = patternColorError;
     }
+    const hasFontOverride = draft.bold !== undefined || draft.underline !== undefined;
     if (
-      usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !draft.bold
-      && !draft.underline && !usesAlert
+      usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !hasFontOverride
+      && !usesAlert
     ) {
       nextErrors.styleFields = !usesRequestStatus
         ? t("Select a background color, a font color, bold or underline")
@@ -1182,7 +1181,7 @@ export default function ExportFormattingPage() {
           : t("Select a background color, a font color, a border color, a pattern color, bold or underline");
     } else if (
       !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !borderColor && !patternColor
-      && !draft.bold && !draft.underline && !usesAlert
+      && !hasFontOverride && !usesAlert
     ) {
       nextErrors.styleFields = t("At least one style field is required");
     }
@@ -1198,8 +1197,8 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {}),
       ...(rightBorderColor ? { rightBorderColor } : {}),
       ...(fontColor ? { fontColor } : {}),
-      ...(draft.bold ? { bold: true } : {}),
-      ...(draft.underline ? { underline: true } : {}),
+      ...(draft.bold === undefined ? {} : { bold: draft.bold }),
+      ...(draft.underline === undefined ? {} : { underline: draft.underline }),
     };
     let newRule: ExportFormatting;
     if (usesDisplayValues) {
@@ -2195,30 +2194,24 @@ export default function ExportFormattingPage() {
                           {renderColorField('patternColor', t("Pattern Color"))}
                         </div>
                       )}
-                      <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
-                        <input
-                          type="checkbox"
-                          checked={draft.bold}
-                          onChange={(e) => {
-                            clearError('styleFields');
-                            setDraft(prev => ({ ...prev, bold: e.target.checked }));
-                          }}
-                          className="h-4 w-4"
-                        />
-                        {t("Bold")}
-                      </label>
-                      <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-gray-700">
-                        <input
-                          type="checkbox"
-                          checked={draft.underline}
-                          onChange={(e) => {
-                            clearError('styleFields');
-                            setDraft(prev => ({ ...prev, underline: e.target.checked }));
-                          }}
-                          className="h-4 w-4"
-                        />
-                        {t("Underline")}
-                      </label>
+                      {(['bold', 'underline'] as const).map(field => (
+                        <label key={field} className="space-y-1 text-sm font-medium text-gray-700">
+                          <span className="block">{field === 'bold' ? t("Bold") : t("Underline")}</span>
+                          <select
+                            className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+                            value={draft[field]?.toString() ?? ''}
+                            onChange={event => {
+                              const value = event.target.value;
+                              clearError('styleFields');
+                              setDraft(prev => ({ ...prev, [field]: value === '' ? undefined : value === 'true' }));
+                            }}
+                          >
+                            <option value="">{t("Inherit")}</option>
+                            <option value="true">{t("On")}</option>
+                            <option value="false">{t("Off")}</option>
+                          </select>
+                        </label>
+                      ))}
                     </div>
                     {renderErrorMessages(errors.styleFields)}
                     <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>

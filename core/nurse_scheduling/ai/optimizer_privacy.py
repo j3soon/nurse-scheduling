@@ -25,17 +25,23 @@ from io import BytesIO
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
-from defusedxml.ElementTree import DefusedXMLParser
+from defusedxml.ElementTree import DefusedXMLParser, fromstring
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 from openpyxl.worksheet.cell_range import CellRange
-from openpyxl.xml.constants import SHEET_MAIN_NS
+from openpyxl.xml.constants import ARC_STYLE, SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
-from ..exporter import REQUEST_REVIEW_SHEET, _content_column_width, _save_workbook, position_export_columns
+from ..exporter import (
+    REQUEST_REVIEW_SHEET,
+    ConditionalFont,
+    _content_column_width,
+    _save_workbook,
+    position_export_columns,
+)
 from ..loader import _load_yaml
 from ..models import (
     SHIFT_AFFINITY,
@@ -90,6 +96,15 @@ class _MergedCellBudget:
 
 class _OptimizerWorkbookReader(ExcelReader):
     def read_worksheets(self) -> None:
+        differential_styles = self.wb._differential_styles.styles
+        if not self.data_only and differential_styles:
+            # Preserve explicit font clears before openpyxl binds conditional rules to these styles.
+            stylesheet = fromstring(self.archive.read(ARC_STYLE), forbid_dtd=True)
+            dxf_nodes = stylesheet.findall(f"{{{SHEET_MAIN_NS}}}dxfs/{{{SHEET_MAIN_NS}}}dxf")
+            for style, element in zip(differential_styles, dxf_nodes, strict=True):
+                font = element.find(f"{{{SHEET_MAIN_NS}}}font")
+                if font is not None:
+                    style.font = ConditionalFont.from_tree(font)
         # Use the same worksheet targets as openpyxl. It expands merged ranges
         # while binding cells, so check the total area before binding any sheet.
         budget = _MergedCellBudget()

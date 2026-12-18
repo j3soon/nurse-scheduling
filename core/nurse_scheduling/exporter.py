@@ -34,6 +34,7 @@ from zipfile import ZipFile
 import pandas as pd
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.descriptors.nested import NestedBool, NestedSet
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill
 from openpyxl.styles.borders import Side
@@ -134,10 +135,19 @@ class ConditionalCellStyle:
     status: str | None = None
     background_color: str | None = None
     font_color: str | None = None
-    bold: bool = False
-    underline: bool = False
+    bold: bool | None = None
+    underline: bool | None = None
     border_color: str | None = None
     pattern_color: str | None = None
+
+
+class ConditionalFont(Font):
+    """Keep explicit font clears in a differential style, where omission inherits the font."""
+
+    __elements__ = Font.__elements__
+    __nested__ = Font.__nested__
+    b = NestedBool(allow_none=True)
+    u = NestedSet(values=("single", "double", "singleAccounting", "doubleAccounting", "none", None))
 
 
 # A 25% gray pattern draws dots in the pattern color over the background color.
@@ -198,7 +208,7 @@ def _request_legend_label(rule) -> str:
     return {"met": "Met shift request", "unmet": "Unmet shift request"}.get(status, "Shift request")
 
 
-LEGEND_STYLE_FIELDS = (
+FORMATTING_STYLE_FIELDS = (
     "backgroundColor",
     "patternColor",
     "fontColor",
@@ -221,7 +231,8 @@ def _combined_legend_style(rules) -> dict[str, Any]:
             style.update(backgroundColor=rule.backgroundColor, patternColor=rule.patternColor)
         for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
             style[name] = getattr(rule, name) or style[name]
-        style["bold"] = style["bold"] or bool(rule.bold)
+        if rule.bold is not None:
+            style["bold"] = rule.bold
     return style
 
 
@@ -274,47 +285,16 @@ def _build_custom_export_style_info(
     property_order = {}
     rule_index = 0
 
-    def set_style(
-        row_idx: int,
-        col_idx: int,
-        background_color: str | None,
-        bottom_border_color: str | None,
-        right_border_color: str | None,
-        font_color: str | None,
-        bold: bool | None = None,
-        underline: bool | None = None,
-        border_color: str | None = None,
-    ):
+    def set_style(row_idx: int, col_idx: int, rule: models.BaseExportFormattingRule):
         if row_idx < 0 or row_idx >= n_rows or col_idx < 0 or col_idx >= n_cols:
             return
         key = (row_idx + 1, col_idx + 1)  # Store in 1-based Excel coordinates
-        if key not in style_map:
-            style_map[key] = {}
-        for name, value in (
-            ("backgroundColor", background_color),
-            ("bottomBorderColor", bottom_border_color),
-            ("rightBorderColor", right_border_color),
-            ("fontColor", font_color),
-            ("bold", bold),
-            ("underline", underline),
-            ("borderColor", border_color),
-        ):
-            if value:
+        styles = style_map.setdefault(key, {})
+        for name in FORMATTING_STYLE_FIELDS:
+            value = getattr(rule, name, None)
+            if value is not None:
                 property_order[(key, name)] = rule_index
-        if bold:
-            style_map[key]["bold"] = True
-        if underline:
-            style_map[key]["underline"] = True
-        if background_color:
-            style_map[key]["backgroundColor"] = background_color
-        if bottom_border_color:
-            style_map[key]["bottomBorderColor"] = bottom_border_color
-        if right_border_color:
-            style_map[key]["rightBorderColor"] = right_border_color
-        if font_color:
-            style_map[key]["fontColor"] = font_color
-        if border_color:
-            style_map[key]["borderColor"] = border_color
+                styles[name] = value
 
     def displayed(shift_types: Sequence[int]) -> tuple[str, ...]:
         return _requested_display_values(ctx, shift_display, shift_types)
@@ -341,27 +321,13 @@ def _build_custom_export_style_info(
             for p in target_people:
                 row_idx = people_row + p
                 for col_idx in range(n_cols):
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
         elif rule.type == "people header":
             for p in target_people:
                 row_idx = people_row + p
                 for col_idx in person_id_cols:
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
         elif rule.type == "column":
             status_row = layout.result_row + 1 if layout.result_row is not None else None
@@ -370,39 +336,18 @@ def _build_custom_export_style_info(
                 for row_idx in range(n_rows):
                     if row_idx in layout.inline_legend or row_idx in (layout.result_row, status_row):
                         continue
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
         elif rule.type == "date header":
             for d in target_dates:
                 col_idx = first_date_col + d
                 for row_idx in range(layout.header_row, layout.header_row + 2):
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
         elif rule.type == "history header":
             for col_idx in history_cols:
                 for row_idx in range(layout.header_row, layout.header_row + 2):
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
         elif rule.type == "cell":
             if rule.when:
@@ -417,17 +362,7 @@ def _build_custom_export_style_info(
                                 (displayed(requested_shift_types), pref.weight > 0)
                             )
                         continue
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                        rule.bold,
-                        rule.underline,
-                        rule.borderColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
                 # Cells with the same requests share one conditional format.
                 groups: dict[ConditionalCellStyle, set[tuple[int, int]]] = {}
                 for cell, requests in requests_by_cell.items():
@@ -452,29 +387,13 @@ def _build_custom_export_style_info(
                             continue
                         row_idx = people_row + p
                         col_idx = first_date_col + d
-                        set_style(
-                            row_idx,
-                            col_idx,
-                            rule.backgroundColor,
-                            rule.bottomBorderColor,
-                            rule.rightBorderColor,
-                            rule.fontColor,
-                            rule.bold,
-                            rule.underline,
-                        )
+                        set_style(row_idx, col_idx, rule)
 
         elif rule.type == "history":
             for p in target_people:
                 row_idx = people_row + p
                 for col_idx in history_cols:
-                    set_style(
-                        row_idx,
-                        col_idx,
-                        rule.backgroundColor,
-                        rule.bottomBorderColor,
-                        rule.rightBorderColor,
-                        rule.fontColor,
-                    )
+                    set_style(row_idx, col_idx, rule)
 
     def unless_later(cells, rule_index, property_name):
         # Only a later fixed rule for the same property takes priority.
@@ -489,10 +408,11 @@ def _build_custom_export_style_info(
             if rule.fontColor:
                 style = replace(condition, font_color=rule.fontColor)
                 conditional_styles.append((style, unless_later(cells, rule_index, "fontColor")))
-            if rule.bold:
-                conditional_styles.append((replace(condition, bold=True), unless_later(cells, rule_index, "bold")))
-            if rule.underline:
-                style = replace(condition, underline=True)
+            if rule.bold is not None:
+                style = replace(condition, bold=rule.bold)
+                conditional_styles.append((style, unless_later(cells, rule_index, "bold")))
+            if rule.underline is not None:
+                style = replace(condition, underline=rule.underline)
                 conditional_styles.append((style, unless_later(cells, rule_index, "underline")))
             if rule.borderColor:
                 style = replace(condition, border_color=rule.borderColor)
@@ -723,7 +643,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             request_rules.append((rule, rule.when.shiftRequest, {(d, p) for d, p, *_ in matches}))
         for rule, condition, cells in request_rules:
             # A rule that only counts alerts changes no cell, so the legend has nothing to show for it.
-            if cells and any(getattr(rule, name, None) for name in LEGEND_STYLE_FIELDS):
+            if cells and any(getattr(rule, name, None) is not None for name in FORMATTING_STYLE_FIELDS):
                 # An unweighted sample shows the general marking even if some cells also match a weight tier.
                 styles = [
                     other
@@ -1362,19 +1282,16 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 cell.fill = PatternFill(fill_type="solid", start_color=argb, end_color=argb)
 
             font_color = styles.get("fontColor")
-            if font_color:
+            bold = styles.get("bold")
+            underline = styles.get("underline")
+            if font_color or bold is not None or underline is not None:
                 updated_font = copy(cell.font)
-                updated_font.color = f"FF{font_color[1:].upper()}"
-                cell.font = updated_font
-
-            if styles.get("bold"):
-                updated_font = copy(cell.font)
-                updated_font.bold = True
-                cell.font = updated_font
-
-            if styles.get("underline"):
-                updated_font = copy(cell.font)
-                updated_font.underline = "single"
+                if font_color:
+                    updated_font.color = f"FF{font_color[1:].upper()}"
+                if bold is not None:
+                    updated_font.bold = bold
+                if underline is not None:
+                    updated_font.underline = "single" if underline else None
                 cell.font = updated_font
 
             bottom_border_color = styles.get("bottomBorderColor")
@@ -1414,11 +1331,14 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             # Excel's dialog offers only thin conditional borders, but Excel and LibreOffice both draw a thick one.
             border = _request_border(style.border_color)
         fill = _request_fill(style.background_color, style.pattern_color)
-        if style.font_color or style.bold or style.underline:
-            font = Font(
+        if style.font_color or style.bold is not None or style.underline is not None:
+            underline_style = None
+            if style.underline is not None:
+                underline_style = "single" if style.underline else "none"
+            font = ConditionalFont(
                 color=f"FF{style.font_color[1:].upper()}" if style.font_color else None,
-                bold=style.bold or None,
-                underline="single" if style.underline else None,
+                bold=style.bold,
+                underline=underline_style,
             )
         for min_row, min_col, max_row, max_col in style.ranges:
             anchor = f"{get_column_letter(min_col)}{min_row}"

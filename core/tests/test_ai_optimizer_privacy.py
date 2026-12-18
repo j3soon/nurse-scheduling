@@ -20,6 +20,7 @@
 # This test is mostly AI generated.
 
 from io import BytesIO
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
@@ -211,6 +212,10 @@ shiftTypes: {items: [{id: D}, {id: N}]}
 preferences:
   - {type: at most one shift per day}
   - {type: shift request, person: P1, date: '01', shiftType: N, weight: 5}
+export:
+  formatting:
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], fontColor: '#c00000', bold: false, underline: false}
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [N], fontColor: '#c00000'}
 """
     result = schedule(
         spec,
@@ -221,6 +226,19 @@ preferences:
     export_to_excel(result.dataframe, before, result.cell_export_info)
 
     restored = restore_people_ids(before.getvalue(), {"P1": "Alice", "P2": "Bob"}, 2)
+    with ZipFile(BytesIO(restored)) as archive:
+        styles = ElementTree.fromstring(archive.read("xl/styles.xml"))
+        sheet = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+    fonts = styles.findall("./{*}dxfs/{*}dxf/{*}font")
+    by_formula = {
+        rule.findtext("{*}formula"): fonts[int(rule.attrib["dxfId"])]
+        for rule in sheet.findall("./{*}conditionalFormatting/{*}cfRule")
+    }
+    cleared = by_formula['EXACT(B3,"D")']
+    assert cleared.find("{*}b").attrib == {"val": "0"}
+    assert cleared.find("{*}u").attrib == {"val": "none"}
+    assert by_formula['EXACT(B3,"N")'].find("{*}b") is None
+    assert by_formula['EXACT(B3,"N")'].find("{*}u") is None
     expected = load_workbook(BytesIO(before.getvalue()), data_only=True)
     cached = load_workbook(BytesIO(restored), data_only=True)
     formulas = load_workbook(BytesIO(restored))

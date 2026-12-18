@@ -104,6 +104,8 @@ colors, bold and underline, and apply only to prettified workbooks. The last
 matching rule that sets a style property wins for that property. A background
 color changes the fill only, even on a dark background. Set **Font Color**
 explicitly when a cell needs light text.
+For **Bold** and **Underline**, choose **Inherit** to keep earlier formatting
+or **Off** to clear it. **Off** saves `false` in the Schedule Spec YAML.
 LibreOffice Calc can show only the first matching conditional format when
 separate conditional formats overlap.
 

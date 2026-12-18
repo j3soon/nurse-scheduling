@@ -250,6 +250,7 @@ Fields:
 
 Rules:
 - Colors use six-digit #RRGGBB strings. `backgroundColor: none` removes a fill that an earlier rule set. Rules with `displayValues` or a shift request `status` cannot use `none`.
+- `bold: false` and `underline: false` clear the corresponding font property. Omit a property to keep the earlier style.
 - `when` conditions and `alert` are supported only by type `cell`.
 
 Related paths:

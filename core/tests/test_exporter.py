@@ -1580,6 +1580,47 @@ def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
     assert sample.border.bottom.style != "thin"
 
 
+def test_later_fixed_font_override_clears_bold_and_keeps_omitted_underline():
+    formatting = [
+        {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["OFF"], "bold": True, "underline": True},
+        {"type": "row", "people": ["P1"], "bold": False},
+    ]
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"formatting": formatting}}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    try:
+        assert (workbook.active["B3"].font.bold, workbook.active["B3"].font.underline) == (False, "single")
+    finally:
+        workbook.close()
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        {"displayValues": ["OFF"]},
+        {"shiftTypes": ["D"], "when": {"shiftRequest": {"status": "unmet"}}},
+    ],
+)
+def test_conditional_font_override_writes_explicit_clears(condition):
+    rule = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], **condition}
+    formatting = [
+        {**rule, "bold": True, "underline": True, "fontColor": "#c00000"},
+        {**rule, "bold": False, "underline": False},
+    ]
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"formatting": formatting}}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    with ZipFile(output) as archive:
+        styles = ElementTree.fromstring(archive.read("xl/styles.xml"))
+    [font] = styles.findall("./{*}dxfs/{*}dxf/{*}font")
+    assert font.find("{*}b").attrib == {"val": "0"}
+    assert font.find("{*}u").attrib == {"val": "none"}
+    assert font.find("{*}color").attrib == {"rgb": "FFC00000"}
+
+
 def test_request_formulas_split_long_display_values_into_short_text_constants():
     spec = b"""
 apiVersion: alpha

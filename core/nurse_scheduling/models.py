@@ -249,7 +249,7 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
                     "Export cell formatting with 'displayValues' supports only backgroundColor, fontColor, bold and "
                     "underline"
                 )
-            if not self.backgroundColor and not self.fontColor and not self.bold and not self.underline:
+            if not self.backgroundColor and not self.fontColor and self.bold is None and self.underline is None:
                 raise ValueError(
                     "Export cell formatting with 'displayValues' needs backgroundColor, fontColor, bold or underline"
                 )
@@ -268,8 +268,8 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
             if not (
                 self.backgroundColor
                 or self.fontColor
-                or self.bold
-                or self.underline
+                or self.bold is not None
+                or self.underline is not None
                 or self.borderColor
                 or self.patternColor
                 or self.alert
