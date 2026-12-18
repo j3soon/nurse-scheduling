@@ -158,8 +158,9 @@ When that column is absent, each request keeps the person ID from export time.
 Select the cell address to open the roster cell.
 
 Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`.
-The app shows a warning and uses the default layout instead. It removes the
-`note` of other rules and keeps the rest of each rule.
+The app uses Defaults for those rules and keeps the other layout entries,
+including in Undo and Redo history. It shows a warning when it loads these
+rules. It removes the `note` field of other rules and keeps the rest of each rule.
 
 ### Alerts during optimization
 

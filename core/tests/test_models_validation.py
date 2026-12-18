@@ -509,13 +509,20 @@ def _request_rule(**fields) -> dict:
     ],
     ids=["appendText", "when.preference"],
 )
-def test_legacy_export_layout_falls_back_to_the_defaults(legacy_rule):
+def test_legacy_request_annotation_migrates_without_replacing_other_layout_entries(legacy_rule):
     # Tagged frontends send these rules with every export, so the backend must still accept them.
     payload = _base_payload()
-    payload["export"] = {"formatting": [legacy_rule, {"type": "history header", "backgroundColor": "#ffffff"}]}
+    early_rule = {"type": "history header", "backgroundColor": "#ffffff"}
+    late_rule = {"type": "history header", "fontColor": "#112233"}
+    count = {"type": "count", "header": "Days", "countDates": ["ALL"], "countShiftTypes": ["D"]}
+    payload["export"] = {"formatting": [early_rule, legacy_rule, late_rule], "extraColumns": [count], "extraRows": []}
     spec = ScheduleSpec.model_validate(payload)
-    assert spec.export == ScheduleSpec.model_validate(_base_payload()).export
-    assert "export" in payload
+    assert spec.model_dump(exclude_unset=True)["export"] == {
+        "formatting": [early_rule, {"type": "defaults"}, late_rule],
+        "extraColumns": [count],
+        "extraRows": [],
+    }
+    assert payload["export"]["formatting"][1] == legacy_rule
 
 
 def test_export_layout_drops_notes_and_keeps_the_other_rules():

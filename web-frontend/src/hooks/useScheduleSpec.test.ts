@@ -5505,23 +5505,31 @@ describe('useScheduleSpec', () => {
     });
   });
 
-  describe('legacy Export Layout fallback', () => {
+  describe('legacy request annotation migration', () => {
+    const style = { type: 'history header', backgroundColor: '#fefce8' };
+    const count = { type: 'count', header: 'Day count', countDates: ['ALL'], countShiftTypes: ['D'] };
     const legacyExport = {
       formatting: [
         { type: 'cell', appendText: ' [{shiftType}]', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
-        { type: 'history header', backgroundColor: '#fefce8' },
+        style,
       ],
-      extraColumns: [],
+      extraColumns: [count],
       extraRows: [],
     };
+    const migrated = {
+      formatting: [{ type: 'defaults' }, style],
+      extraColumns: [count],
+      rows: [{ type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' }, { type: 'legends' }],
+    };
 
-    it('replaces a saved legacy layout and each Undo entry with the defaults and warns', async () => {
+    it('keeps the layout of the saved Schedule Spec and Undo states when retiring annotations', async () => {
       const { state } = createPopulatedHistoryState();
       const current = { ...state, description: 'current', export: legacyExport };
       const earlier = {
         ...state,
         description: 'earlier',
         export: {
+          shiftDisplay: [],
           formatting: [{
             type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], fontColor: '#c00000',
             when: { preference: { types: ['shift request'], satisfied: false } },
@@ -5533,19 +5541,32 @@ describe('useScheduleSpec', () => {
       const warnings: string[] = [];
       const loaded = loadStateFromStorage(warnings);
       expect(loaded.state.description).toBe('current');
-      expect(loaded.state.export).toBeUndefined();
-      expect(loaded.history.map(entry => entry.export)).toEqual([undefined, undefined]);
+      expect(loaded.state.export).toEqual(migrated);
+      expect(loaded.history.map(entry => entry.export)).toEqual([
+        { formatting: [{ type: 'defaults' }], shiftDisplay: [] }, migrated,
+      ]);
       expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
 
       const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
       await waitFor(() => expect(result.current.descriptionData).toBe('current'));
-      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.exportData).toEqual(migrated);
       expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
       expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
       expect(screen.getByText(LEGACY_EXPORT_LAYOUT_WARNING)).toBeInTheDocument();
     });
 
-    it('imports YAML with a legacy layout using the default layout and keeps the other content', async () => {
+    it('warns when retired annotations occur only in Undo history', () => {
+      const { state } = createPopulatedHistoryState();
+      const earlier = { ...state, export: legacyExport };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, history: [earlier, state], currentHistoryIndex: 1 }));
+      const warnings: string[] = [];
+
+      const loaded = loadStateFromStorage(warnings);
+      expect(loaded.history[0].export).toEqual(migrated);
+      expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+    });
+
+    it('keeps supported layout rules when importing retired annotations from YAML', async () => {
       const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
       act(() => {
@@ -5562,7 +5583,7 @@ describe('useScheduleSpec', () => {
 
       await waitFor(() => expect(result.current.descriptionData).toBe('legacy layout'));
       expect(result.current.peopleData.items.map(item => item.id)).toEqual(['P1']);
-      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.exportData).toEqual(migrated);
       expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
     });
   });

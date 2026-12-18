@@ -33,27 +33,29 @@ logger = logging.getLogger(__name__)
 _TAGGED_APP_VERSION = "v0.2.0"
 
 
-def _uses_removed_request_annotations(export) -> bool:
-    formatting = export.get("formatting") if isinstance(export, dict) else None
-    if not isinstance(formatting, list):
-        return False
-    return any(
-        isinstance(rule, dict)
-        and ("appendText" in rule or (isinstance(rule.get("when"), dict) and "preference" in rule["when"]))
-        for rule in formatting
+def _uses_removed_request_annotations(rule) -> bool:
+    return isinstance(rule, dict) and (
+        "appendText" in rule or (isinstance(rule.get("when"), dict) and "preference" in rule["when"])
     )
 
 
-def drop_legacy_export_layout(data):
-    """Replace an Export Layout that uses removed request annotations with the defaults.
-
-    Tagged frontends send `appendText` and `when.preference` rules with every export.
-    The workbook now marks requests with rules that follow edits, so their layout
-    cannot be kept as written. Other layouts keep their rules without notes.
-    """
-    if isinstance(data, dict) and _uses_removed_request_annotations(data.get("export")):
-        logger.info("Replaced an Export Layout that uses appendText or when.preference with the defaults")
-        data = {key: value for key, value in data.items() if key != "export"}
+def migrate_legacy_export_layout(data):
+    """Use Defaults for retired request annotations and keep supported Export Layout entries."""
+    export = data.get("export") if isinstance(data, dict) else None
+    if not isinstance(export, dict):
+        return data
+    formatting = export.get("formatting")
+    if isinstance(formatting, list) and any(_uses_removed_request_annotations(rule) for rule in formatting):
+        has_defaults = any(isinstance(rule, dict) and rule.get("type") == "defaults" for rule in formatting)
+        rules = []
+        for rule in formatting:
+            if not _uses_removed_request_annotations(rule):
+                rules.append(rule)
+            elif not has_defaults:
+                rules.append({"type": "defaults"})
+                has_defaults = True
+        data = {**data, "export": {**export, "formatting": rules}}
+        logger.info("Migrated retired request annotation rules in an Export Layout")
     return _drop_export_notes(data)
 
 

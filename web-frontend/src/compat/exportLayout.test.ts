@@ -19,8 +19,7 @@
 
 // This test is mostly AI generated.
 
-import { dropExportNotes, dropLegacyExportLayout, hasLegacyExportLayout } from '@/compat/exportLayout';
-import type { ScheduleSpecState } from '@/hooks/scheduleSpecState';
+import { hasLegacyExportLayout, migrateLegacyExportLayout } from '@/compat/exportLayout';
 
 describe('legacy Export Layout detection', () => {
   it('detects appendText and when.preference rules', () => {
@@ -36,29 +35,28 @@ describe('legacy Export Layout detection', () => {
     expect(hasLegacyExportLayout(undefined)).toBe(false);
   });
 
-  it('removes only the Export Layout and keeps the other user content', () => {
-    const state = {
-      description: 'ward',
-      preferences: [{ type: 'at most one shift per day' }],
-      export: { formatting: [{ type: 'cell', appendText: ' [X]' }] },
-    } as unknown as ScheduleSpecState;
-    expect(dropLegacyExportLayout(state)).toEqual({ description: 'ward', preferences: state.preferences });
-    const current = { ...state, export: { formatting: [] } } as unknown as ScheduleSpecState;
-    expect(dropLegacyExportLayout(current)).toBe(current);
+  it('replaces retired annotations in place and keeps the supported layout', () => {
+    const early = { type: 'history header', backgroundColor: '#ffffff' };
+    const late = { type: 'history header', fontColor: '#112233' };
+    const annotation = { type: 'cell', appendText: ' [X]' };
+    const config = { formatting: [early, annotation, late, annotation], extraColumns: [] };
+    expect(migrateLegacyExportLayout(config)).toEqual({
+      formatting: [early, { type: 'defaults' }, late], extraColumns: [],
+    });
+    const current = { formatting: [] };
+    expect(migrateLegacyExportLayout(current)).toBe(current);
+  });
+
+  it('keeps an existing Defaults marker in its saved position', () => {
+    const rule = { type: 'history header', backgroundColor: '#ffffff' };
+    const config = { formatting: [{ type: 'cell', when: { preference: {} } }, rule, { type: 'defaults' }] };
+    expect(migrateLegacyExportLayout(config).formatting).toEqual([rule, { type: 'defaults' }]);
   });
 
   it('drops only the notes of current rules', () => {
     const rule = { type: 'cell', fontColor: '#c00000', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] };
-    const state = {
-      description: 'ward',
-      export: { shiftDisplay: [], formatting: [{ ...rule, note: { text: 'Requested shift: {shiftType}' } }, null] },
-    } as unknown as ScheduleSpecState;
-    expect(dropLegacyExportLayout(state)).toEqual({
-      description: 'ward',
-      export: { shiftDisplay: [], formatting: [rule, null] },
-    });
-    const config = { formatting: [rule] };
-    expect(dropExportNotes(config)).toBe(config);
-    expect(dropExportNotes(undefined)).toBeUndefined();
+    const config = { shiftDisplay: [], formatting: [{ ...rule, note: { text: 'Requested shift: {shiftType}' } }, null] };
+    expect(migrateLegacyExportLayout(config)).toEqual({ shiftDisplay: [], formatting: [rule, null] });
+    expect(migrateLegacyExportLayout(undefined)).toBeUndefined();
   });
 });

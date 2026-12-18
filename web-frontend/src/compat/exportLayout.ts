@@ -19,7 +19,6 @@
 
 // This code is mostly AI generated.
 
-import type { ScheduleSpecState } from '@/hooks/scheduleSpecState';
 import type { ExportColumn, ExportConfig, ExportLeadingColumn, ExportRow } from '@/types/scheduling';
 
 export const DEFAULT_LEADING_COLUMNS: ExportLeadingColumn[] = [
@@ -83,21 +82,22 @@ export function withExportRows(config: ExportConfig, rows: ExportRow[]): ExportC
 }
 
 export const LEGACY_EXPORT_LAYOUT_WARNING =
-  'The Export Layout used appendText or when.preference, which the workbook no longer supports. ' +
-  'The default Export Layout replaces it.';
+  'The app uses Defaults for retired request annotations and keeps the other Export Layout entries.';
+
+function isRetiredRequestAnnotation(rule: unknown): boolean {
+  if (!rule || typeof rule !== 'object') return false;
+  const when = (rule as { when?: unknown }).when;
+  return 'appendText' in rule || (when !== null && typeof when === 'object' && 'preference' in when);
+}
 
 /** Detect request annotations that the workbook no longer supports. */
 export function hasLegacyExportLayout(config: unknown): boolean {
   const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  return Array.isArray(formatting) && formatting.some(rule => {
-    if (!rule || typeof rule !== 'object') return false;
-    const when = (rule as { when?: unknown }).when;
-    return 'appendText' in rule || (when !== null && typeof when === 'object' && 'preference' in when);
-  });
+  return Array.isArray(formatting) && formatting.some(isRetiredRequestAnnotation);
 }
 
 /** Remove the Excel note of each rule, because workbooks no longer contain notes. */
-export function dropExportNotes<T>(config: T): T {
+function dropExportNotes<T>(config: T): T {
   const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
   if (!Array.isArray(formatting) || !formatting.some(rule => rule && typeof rule === 'object' && 'note' in rule)) {
     return config;
@@ -113,13 +113,18 @@ export function dropExportNotes<T>(config: T): T {
   };
 }
 
-/** Replace a legacy Export Layout with the defaults and drop notes, including in each Undo entry. */
-export function dropLegacyExportLayout(state: ScheduleSpecState): ScheduleSpecState {
-  if (!hasLegacyExportLayout(state.export)) {
-    const exportConfig = dropExportNotes(state.export);
-    return exportConfig === state.export ? state : { ...state, export: exportConfig };
+/** Keep supported layout entries and put Defaults in the place of retired annotations. */
+export function migrateLegacyExportLayout<T>(config: T): T {
+  const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
+  if (!Array.isArray(formatting) || !formatting.some(isRetiredRequestAnnotation)) {
+    return dropExportNotes(config);
   }
-  const { export: _export, ...rest } = state;
-  void _export;
-  return rest;
+  let hasDefaults = formatting.some((rule: unknown) => (rule as { type?: string } | null)?.type === 'defaults');
+  const entries = formatting.flatMap((rule: unknown) => {
+    if (!isRetiredRequestAnnotation(rule)) return [rule];
+    if (hasDefaults) return [];
+    hasDefaults = true;
+    return [{ type: 'defaults' }];
+  });
+  return dropExportNotes({ ...config, formatting: entries });
 }

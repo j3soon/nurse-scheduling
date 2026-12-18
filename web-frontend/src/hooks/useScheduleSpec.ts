@@ -21,7 +21,7 @@
 'use client';
 
 import { dropLegacyExportCountModes } from '@/compat/exportCounts';
-import { dropExportNotes, hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
+import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING, migrateLegacyExportLayout } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
 import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
@@ -764,7 +764,7 @@ export function useScheduleSpecInternal() {
       },
       shiftTypes: data.shiftTypes || { items: [], groups: [] },
       preferences: data.preferences || [],
-      ...(data.export && !hasLegacyExportLayout(data.export) ? { export: dropExportNotes(data.export) } : {})
+      ...(data.export ? { export: migrateLegacyExportLayout(data.export) } : {})
     });
 
     if (hasLegacyExportLayout(data.export)) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
@@ -1210,6 +1210,7 @@ function YamlImportWarningsBanner({
   warnings: string[];
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   return createElement(
     'div',
     { className: 'border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900' },
@@ -1219,11 +1220,11 @@ function YamlImportWarningsBanner({
       createElement(
         'div',
         null,
-        createElement('p', { className: 'font-medium' }, 'Check these Schedule Spec warnings.'),
+        createElement('p', { className: 'font-medium' }, t('Check these Schedule Spec warnings.')),
         createElement(
           'ul',
           { className: 'mt-1 list-disc space-y-1 pl-5' },
-          warnings.map(warning => createElement('li', { key: warning }, warning))
+          warnings.map(warning => createElement('li', { key: warning }, t(warning)))
         )
       ),
       createElement(
@@ -1233,7 +1234,7 @@ function YamlImportWarningsBanner({
           onClick: onDismiss,
           className: 'rounded px-3 py-1 font-medium text-amber-800 hover:bg-amber-100',
         },
-        'Dismiss'
+        t('Dismiss')
       )
     )
   );

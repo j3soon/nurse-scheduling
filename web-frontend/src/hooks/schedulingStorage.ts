@@ -88,12 +88,13 @@ function decodeHistoryState(stored: string, warnings?: string[]): HistoryState {
     currentHistoryIndex?: unknown;
   };
 
-  for (const state of [...parsedHistoryState.history, parsedHistoryState.state]) {
+  const states = [...parsedHistoryState.history, parsedHistoryState.state];
+  for (const state of states) {
     state.dates.range.startDate = state.dates.range.startDate ? new Date(state.dates.range.startDate) : undefined;
     state.dates.range.endDate = state.dates.range.endDate ? new Date(state.dates.range.endDate) : undefined;
   }
 
-  if (hasLegacyExportLayout(parsedHistoryState.state.export)) warnings?.push(LEGACY_EXPORT_LAYOUT_WARNING);
+  if (states.some(state => hasLegacyExportLayout(state.export))) warnings?.push(LEGACY_EXPORT_LAYOUT_WARNING);
   const currentState = normalizeStateForFrontend(parsedHistoryState.state);
   const lastIndex = Math.max(0, parsedHistoryState.history.length - 1);
   const storedIndex = parsedHistoryState.currentHistoryIndex;
