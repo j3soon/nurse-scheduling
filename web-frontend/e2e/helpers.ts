@@ -52,6 +52,7 @@ type StoredState = {
     extraColumns?: Array<Record<string, unknown>>;
     rows?: Array<Record<string, unknown>>;
     extraRows?: Array<Record<string, unknown>>;
+    shiftDisplay?: Array<Record<string, unknown>>;
   };
 };
 

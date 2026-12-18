@@ -117,3 +117,34 @@ test('extra column coefficients persist through Save and Load YAML and page navi
   await page.getByRole('button', { name: 'Reset Columns', exact: true }).click();
   await expect(resetButtons).toHaveCount(0);
 });
+
+test('a legacy count with no distinct display value keeps its shift selector on edit', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'legacy count seed',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, groups: [] },
+    people: { items: [{ id: 'P1', description: '', history: [] }], groups: [], history: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }, { id: 'D2', description: 'Second day shift' }], groups: [] },
+    preferences: [{ type: 'at most one shift per day' }],
+    export: {
+      shiftDisplay: [{ shiftTypes: ['D2'], displayValue: 'D' }],
+      extraColumns: [{ type: 'count', header: 'Day count', countShiftTypes: ['D'], countDates: ['2026-05-01'] }],
+    },
+  });
+
+  await page.goto('/export-layout');
+  await expect(page.getByRole('alert').filter({ hasText: 'Day count needs review' })).toBeVisible();
+  const count = page.locator('[draggable="true"]').filter({ hasText: 'Header: Day count' });
+  await count.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Display Values *' })).toHaveValue('');
+  await page.getByPlaceholder('Optional note for this export rule').fill('Review day count');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(count).toContainText('Review day count');
+
+  await page.goto('/save-and-load');
+  const yamlPreview = page.locator('pre');
+  await expect(yamlPreview).toContainText('description: Review day count');
+  await expect(yamlPreview).toContainText('countShiftTypes:');
+  await expect(yamlPreview).not.toContainText('countDisplayValues:');
+});

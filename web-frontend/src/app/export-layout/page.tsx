@@ -1240,11 +1240,6 @@ export default function ExportFormattingPage() {
   ])];
 
   const displayCountTarget = (nextErrors: ExportLayoutErrors) => {
-    if (!draftCountValues.length) {
-      nextErrors.countDisplayValues = t("Enter a display value or select Blank.");
-    } else if (!draftCountValues.every(isCountDisplayValue)) {
-      nextErrors.countDisplayValues = t("Enter a single-line display value, or leave it empty for a blank cell.");
-    }
     const weights: [string, number][] = [];
     for (const value of draftCountValues) {
       const input = draft.countWeights.get(value);
@@ -1271,6 +1266,11 @@ export default function ExportFormattingPage() {
             ? { countShiftTypeCoefficients: legacy.countShiftTypeCoefficients } : {}),
         };
       }
+    }
+    if (!draftCountValues.length) {
+      nextErrors.countDisplayValues = t("Enter a display value or select Blank.");
+    } else if (!draftCountValues.every(isCountDisplayValue)) {
+      nextErrors.countDisplayValues = t("Enter a single-line display value, or leave it empty for a blank cell.");
     }
     return { countDisplayValues: draftCountValues, ...(weights.length ? { countDisplayValueCoefficients: weights } : {}) };
   };
