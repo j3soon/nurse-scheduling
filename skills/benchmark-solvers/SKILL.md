@@ -11,8 +11,8 @@ description: Compare solver versions, model formulations, or settings from small
 
 Use the [real-case fixtures and benchmark documentation](../../core/tests/real/README.md).
 For the 87-person ward, the existing score target is `4_470_000_000_000`.
-Use the real-case wrapper when counting critical request notes. It adds export
-formatting without changing the optimization problem.
+Use the real-case wrapper to record alerts for unmet critical requests. It adds
+alert rules without changing the optimization problem.
 
 ## Increase the case size in stages
 
@@ -109,8 +109,8 @@ distinguish a correctness check from a performance comparison.
 ## Lessons from the 87-person ward
 
 The original cuOpt 26.8.0 run solved the root LP in 5.45 seconds and found a
-bound close to CP-SAT's best score. Its incumbent still had 89 critical
-request notes and 22 preferred staffing shortfalls at the 600-second limit.
+bound close to CP-SAT's best score. At the 600-second limit, the incumbent
+had 89 roster cells marked for unmet critical requests and 22 preferred staffing shortfalls.
 When diagnosing a plateau, distinguish that case from a slow root LP or a
 missing progress event. In cuOpt logs, the root LP objective is a bound and
 `S` rows report incumbents from subproblems.
