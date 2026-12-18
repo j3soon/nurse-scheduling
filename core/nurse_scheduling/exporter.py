@@ -80,6 +80,7 @@ REQUEST_REVIEW_HEADERS = [
     "Hardness",
     "Weight",
 ]
+_SIDE_BORDER_FIELDS = ("rightBorderColor", "bottomBorderColor")
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,8 @@ class ConditionalCellStyle:
     underline: bool | None = None
     border_color: str | None = None
     pattern_color: str | None = None
+    right_border_color: str | None = None
+    bottom_border_color: str | None = None
 
 
 class ConditionalFont(Font):
@@ -166,9 +169,21 @@ def _request_fill(background_color: str | None, pattern_color: str | None) -> Pa
     return None
 
 
-def _request_border(color: str) -> Border:
-    side = Side(style="thick", color=f"FF{color[1:].upper()}")
-    return Border(left=side, right=side, top=side, bottom=side)
+def _style_border(
+    outline: str | None, right_color: str | None, bottom_color: str | None, current: Border | None = None
+) -> Border | None:
+    if not (outline or right_color or bottom_color):
+        return None
+    if outline:
+        side = Side(style="thick", color=f"FF{outline[1:].upper()}")
+        border = Border(left=side, right=side, top=side, bottom=side)
+    else:
+        border = copy(current) if current is not None else Border()
+    for side, color in (("right", right_color), ("bottom", bottom_color)):
+        if color:
+            weight = getattr(getattr(border, side), "style", None) or "medium"
+            setattr(border, side, Side(style=weight, color=f"FF{color[1:].upper()}"))
+    return border
 
 
 def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
@@ -229,6 +244,8 @@ def _combined_legend_style(rules) -> dict[str, Any]:
     for rule in rules:
         if rule.backgroundColor or rule.patternColor:
             style.update(backgroundColor=rule.backgroundColor, patternColor=rule.patternColor)
+        if rule.borderColor:
+            style.update(bottomBorderColor=None, rightBorderColor=None)
         for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
             style[name] = getattr(rule, name) or style[name]
         if rule.bold is not None:
@@ -290,6 +307,9 @@ def _build_custom_export_style_info(
             return
         key = (row_idx + 1, col_idx + 1)  # Store in 1-based Excel coordinates
         styles = style_map.setdefault(key, {})
+        if getattr(rule, "borderColor", None):
+            for field in _SIDE_BORDER_FIELDS:
+                styles.pop(field, None)
         for name in FORMATTING_STYLE_FIELDS:
             value = getattr(rule, name, None)
             if value is not None:
@@ -415,8 +435,22 @@ def _build_custom_export_style_info(
                 style = replace(condition, underline=rule.underline)
                 conditional_styles.append((style, unless_later(cells, rule_index, "underline")))
             if rule.borderColor:
-                style = replace(condition, border_color=rule.borderColor)
-                conditional_styles.append((style, unless_later(cells, rule_index, "borderColor")))
+                # Calc applies the full conditional border. Include the colors of later fixed side rules.
+                cells_by_sides: dict[tuple[str | None, str | None], set[tuple[int, int]]] = {}
+                for cell in unless_later(cells, rule_index, "borderColor"):
+                    right_color, bottom_color = (
+                        style_map[cell].get(field) if property_order.get((cell, field), -1) > rule_index else None
+                        for field in _SIDE_BORDER_FIELDS
+                    )
+                    cells_by_sides.setdefault((right_color, bottom_color), set()).add(cell)
+                for (right_color, bottom_color), border_cells in cells_by_sides.items():
+                    style = replace(
+                        condition,
+                        border_color=rule.borderColor,
+                        right_border_color=right_color,
+                        bottom_border_color=bottom_color,
+                    )
+                    conditional_styles.append((style, border_cells))
     # Excel combines separate formats on its own. LibreOffice needs them merged.
     merged = libreoffice.merge_conditional_styles(conditional_styles)
     return style_map, [replace(style, ranges=_cell_rectangles(cells)) for style, cells in merged]
@@ -1092,7 +1126,8 @@ def _set_schedule_print_frame(ws, last_date_col: int, style_info):
     black = Side(style="medium", color="FF000000")
 
     def set_edge(cell, edge):
-        if style_info.get((cell.row, cell.column), {}).get("borderColor"):
+        styles = style_info.get((cell.row, cell.column), {})
+        if styles.get("borderColor") or styles.get(f"{edge}BorderColor"):
             return
         border = copy(cell.border)
         setattr(border, edge, black)
@@ -1294,42 +1329,17 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                     updated_font.underline = "single" if underline else None
                 cell.font = updated_font
 
-            bottom_border_color = styles.get("bottomBorderColor")
-            right_border_color = styles.get("rightBorderColor")
-            if bottom_border_color or right_border_color:
-                existing_border = copy(cell.border)
-                existing_bottom = copy(existing_border.bottom)
-                existing_right = copy(existing_border.right)
-                bottom_style = existing_bottom.style if existing_bottom is not None else None
-                right_style = existing_right.style if existing_right is not None else None
-                cell.border = Border(
-                    left=existing_border.left,
-                    right=(
-                        Side(style=right_style or "medium", color=f"FF{right_border_color[1:].upper()}")
-                        if right_border_color
-                        else existing_border.right
-                    ),
-                    top=existing_border.top,
-                    bottom=(
-                        Side(style=bottom_style or "medium", color=f"FF{bottom_border_color[1:].upper()}")
-                        if bottom_border_color
-                        else existing_border.bottom
-                    ),
-                    diagonal=existing_border.diagonal,
-                    diagonal_direction=existing_border.diagonal_direction,
-                    outline=existing_border.outline,
-                    vertical=existing_border.vertical,
-                    horizontal=existing_border.horizontal,
-                )
-            if styles.get("borderColor"):
-                cell.border = _request_border(styles["borderColor"])
+            border = _style_border(
+                styles.get("borderColor"), styles.get("rightBorderColor"), styles.get("bottomBorderColor"), cell.border
+            )
+            if border is not None:
+                cell.border = border
 
     # openpyxl gives each added rule a lower priority, so add the highest-priority style first.
     for style in (cell_export_info or {}).get("conditional_styles", ()):
-        font = border = None
-        if style.border_color:
-            # Excel's dialog offers only thin conditional borders, but Excel and LibreOffice both draw a thick one.
-            border = _request_border(style.border_color)
+        font = None
+        # Excel's dialog offers only thin conditional borders. Excel and LibreOffice both draw thick ones.
+        border = _style_border(style.border_color, style.right_border_color, style.bottom_border_color)
         fill = _request_fill(style.background_color, style.pattern_color)
         if style.font_color or style.bold is not None or style.underline is not None:
             underline_style = None
@@ -1369,17 +1379,9 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 cell.fill = fill
             color = f"FF{entry['fontColor'][1:].upper()}" if entry["fontColor"] else None
             cell.font = Font(bold=bool(entry["bold"]), underline="single" if entry["underline"] else None, color=color)
-            if entry.get("borderColor"):
-                cell.border = _request_border(entry["borderColor"])
-            elif entry["bottomBorderColor"] or entry["rightBorderColor"]:
-                cell.border = Border(
-                    bottom=Side(style="medium", color=f"FF{entry['bottomBorderColor'][1:].upper()}")
-                    if entry["bottomBorderColor"]
-                    else Side(),
-                    right=Side(style="medium", color=f"FF{entry['rightBorderColor'][1:].upper()}")
-                    if entry["rightBorderColor"]
-                    else Side(),
-                )
+            border = _style_border(entry.get("borderColor"), entry["rightBorderColor"], entry["bottomBorderColor"])
+            if border is not None:
+                cell.border = border
             row += 1
 
     if original_assignments is not None:

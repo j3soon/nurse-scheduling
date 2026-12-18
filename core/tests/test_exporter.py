@@ -1580,6 +1580,49 @@ def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
     assert sample.border.bottom.style != "thin"
 
 
+@pytest.mark.parametrize("status", [None, "unmet"], ids=["fixed", "conditional"])
+@pytest.mark.parametrize("outline_last", [False, True], ids=["side-colors-last", "outline-last"])
+def test_request_outline_and_side_colors_follow_rule_order(status, outline_last):
+    outline = {
+        "type": "cell",
+        "people": ["ALL"],
+        "dates": ["ALL"],
+        "shiftTypes": ["D"],
+        "when": {"shiftRequest": {"status": status}},
+        "borderColor": "#2563eb",
+    }
+    sides = {"type": "column", "dates": ["ALL"], "rightBorderColor": "#9ca3af", "bottomBorderColor": "#008000"}
+    layout = {
+        "columns": [{"type": "person id"}, {"type": "dates"}],
+        "rows": [{"type": "header"}, {"type": "people"}],
+        "formatting": [sides, outline] if outline_last else [outline, sides],
+    }
+    spec = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": layout}).encode()
+    result = schedule(spec, prettify=True)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    workbook = load_workbook(output)
+    try:
+        sheet = workbook.active
+        cell_border = sheet["B3"].border
+        border = cell_border
+        if status:
+            [entry] = sheet.conditional_formatting
+            border = entry.rules[0].dxf.border
+        for side in (border.left, border.top):
+            assert (side.style, side.color.rgb) == ("thick", "FF2563EB")
+        if outline_last:
+            for side in (border.right, border.bottom):
+                assert (side.style, side.color.rgb) == ("thick", "FF2563EB")
+        else:
+            assert (border.right.style, border.right.color.rgb) == ("thick", "FF9CA3AF")
+            assert (border.bottom.style, border.bottom.color.rgb) == ("thick", "FF008000")
+            assert (cell_border.right.color.rgb, cell_border.bottom.color.rgb) == ("FF9CA3AF", "FF008000")
+            assert "thin" not in (cell_border.right.style, cell_border.bottom.style)
+    finally:
+        workbook.close()
+
+
 def test_later_fixed_font_override_clears_bold_and_keeps_omitted_underline():
     formatting = [
         {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["OFF"], "bold": True, "underline": True},

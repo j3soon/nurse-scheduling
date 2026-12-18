@@ -146,8 +146,9 @@ that shows `D`. Give shifts separate display values if a request must tell
 them apart. A rule with a status supports background colors, font colors,
 bold, underline, a **Border Color** and a **Pattern Color**. **Border Color**
 draws a thick outline for matching requests. With a status, the outline
-follows edits. The pattern covers a quarter of the cell with dots,
-over the background color or over the fill of an earlier rule.
+follows edits. A later bottom or right border rule replaces that edge.
+A later outline replaces all four edges. The pattern covers a quarter of the
+cell with dots over the background color or the fill of an earlier rule.
 
 Below the roster, the workbook shows each shift request rule that marks a cell,
 in its style with its description. The workbook has no Excel notes.
