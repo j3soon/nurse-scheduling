@@ -20,8 +20,7 @@
 // This code is mostly AI generated.
 
 import type { ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
-import { getShiftDisplayValues } from '@/hooks/schedulingExportConfig';
-import type { ScheduleSpecState } from '@/hooks/scheduleSpecState';
+import type { getShiftDisplayValues } from '@/hooks/schedulingExportConfig';
 
 type Count = ExportExtraColumn | ExportExtraRow;
 type DisplayMapping = ReturnType<typeof getShiftDisplayValues>;
@@ -80,32 +79,19 @@ export function getCountTargets(rule: Count, { labels, expanded }: DisplayMappin
   };
 }
 
-/** Migrate counts with a faithful display-value equivalent, including each Undo entry. */
-export function migrateExportCounts(state: ScheduleSpecState): ExportConfig | undefined {
-  const config = state.export;
-  if (!config) return config;
-  const mapping = getShiftDisplayValues(config.shiftDisplay, state.shiftTypes, config.template);
-  function migrate<T extends Count>(rule: T): T {
+/** Drop the obsolete count mode while keeping the targets that the user saved. */
+export function dropLegacyExportCountModes(config: ExportConfig | undefined): ExportConfig | undefined {
+  if (!config) return undefined;
+  function dropMode<T extends Count>(rule: T): T {
     const count: T & { mode?: unknown } = { ...rule };
     delete count.mode;
-    if (rule.countDisplayValues) return count;
-    const { values, weights, needsReview } = getCountTargets(rule, mapping);
-    if (needsReview) return count;
-    const { countShiftTypes: _shifts, countShiftTypeCoefficients: _coefficients, ...fields } =
-      count as T & { countShiftTypeCoefficients?: unknown };
-    void _shifts;
-    void _coefficients;
-    return {
-      ...fields,
-      countDisplayValues: values,
-      ...(weights.length ? { countDisplayValueCoefficients: weights } : {}),
-    } as T;
+    return count;
   }
   return {
     ...config,
-    ...(config.columns && { columns: config.columns.map(rule => rule.type === 'count' ? migrate(rule) : rule) }),
-    extraColumns: config.extraColumns?.map(rule => rule.type === 'defaults' ? rule : migrate(rule)),
-    ...(config.rows && { rows: config.rows.map(rule => rule.type === 'count' ? migrate(rule) : rule) }),
-    extraRows: config.extraRows?.map(rule => rule.type === 'defaults' ? rule : migrate(rule)),
+    ...(config.columns && { columns: config.columns.map(rule => rule.type === 'count' ? dropMode(rule) : rule) }),
+    extraColumns: config.extraColumns?.map(rule => rule.type === 'defaults' ? rule : dropMode(rule)),
+    ...(config.rows && { rows: config.rows.map(rule => rule.type === 'count' ? dropMode(rule) : rule) }),
+    extraRows: config.extraRows?.map(rule => rule.type === 'defaults' ? rule : dropMode(rule)),
   };
 }

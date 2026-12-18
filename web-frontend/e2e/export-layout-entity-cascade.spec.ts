@@ -83,6 +83,7 @@ test('export layout references cascade through entity rename, delete, undo, and 
   await page.goto('/save-and-load');
   await expect(page.locator('pre')).toContainText('P1X');
   await expect(page.locator('pre')).toContainText('DX');
+  await expect(page.locator('pre')).toContainText('countShiftTypes: [DX]');
   await expect(page.locator('pre')).not.toContainText('countPeople: [P1]');
   await expect(page.locator('pre')).not.toContainText('countShiftTypes: [D]');
 
@@ -105,13 +106,7 @@ test('export layout references cascade through entity rename, delete, undo, and 
   await expect(page.locator('pre')).not.toContainText('P1 day count');
 });
 
-test('export layout extra rows and columns cascade through entity deletion', async ({ page }) => {
-  /*
-   * Steps:
-   * 1. Seed export extra rows/columns with mixed people and shift-type references.
-   * 2. Delete one person and one shift type.
-   * 3. Confirm partially affected rules are narrowed and fully stale rules are removed.
-   */
+test('display-value counts keep their literal targets when a shift type is deleted', async ({ page }) => {
   await disableModalDialogs(page);
   await seedScheduleSpecState(page, {
     apiVersion: 'test',
@@ -140,14 +135,14 @@ test('export layout extra rows and columns cascade through entity deletion', asy
           type: 'count',
           header: 'All shifts',
           countDates: ['01'],
-          countShiftTypes: ['D', 'N'],
-          countShiftTypeCoefficients: [['D', 2], ['N', 3]],
+          countDisplayValues: ['D', 'N'],
+          countDisplayValueCoefficients: [['D', 2], ['N', 3]],
         },
-        { type: 'count', header: 'Night only', countDates: ['01'], countShiftTypes: ['N'] },
+        { type: 'count', header: 'Night only', countDates: ['01'], countDisplayValues: ['N'] },
       ],
       extraRows: [
-        { type: 'count', header: 'All people', countPeople: ['P1', 'P2'], countShiftTypes: ['D'] },
-        { type: 'count', header: 'P1 only', countPeople: ['P1'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'All people', countPeople: ['P1', 'P2'], countDisplayValues: ['D'] },
+        { type: 'count', header: 'P1 only', countPeople: ['P1'], countDisplayValues: ['D'] },
       ],
     },
   });

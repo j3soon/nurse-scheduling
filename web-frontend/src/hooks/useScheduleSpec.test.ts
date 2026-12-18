@@ -2155,7 +2155,7 @@ describe('useScheduleSpec', () => {
     expect(result.current.exportData?.shiftDisplay).toEqual([{ shiftTypes: ['ALL'], displayValue: 'W' }]);
   });
 
-  it('migrates equivalent weighted counts and retains ambiguous entries for review', () => {
+  it('retains legacy shift selectors and weights across YAML import', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const legacy = { type: 'count', countDates: ['ALL'], header: 'Designated day', countShiftTypes: ['D+'] };
     act(() => {
@@ -2172,8 +2172,7 @@ describe('useScheduleSpec', () => {
     });
     expect(result.current.exportData?.extraColumns).toEqual([
       legacy,
-      { type: 'count', header: 'All days', countDates: ['ALL'],
-        countDisplayValues: ['D'], countDisplayValueCoefficients: [['D', 2]] },
+      { ...legacy, header: 'All days', countShiftTypes: ['ALL'], countShiftTypeCoefficients: [['ALL', 2]] },
     ]);
   });
 
@@ -2569,9 +2568,7 @@ describe('useScheduleSpec', () => {
         { type: 'column', dates: ['01', '02'], backgroundColor: '#222222' },
         { type: 'history header', backgroundColor: '#444444' },
       ]);
-      expect(result.current.exportData?.extraColumns).toEqual([
-        { type: 'count', header: 'N on second day', countDates: ['02'], countDisplayValues: ['N'], countDisplayValueCoefficients: [['N', 2]] },
-      ]);
+      expect(result.current.exportData?.extraColumns).toEqual([]);
       expect(result.current.exportData?.rows).toEqual(rowsWithCounts([]));
     });
 
@@ -2661,12 +2658,12 @@ describe('useScheduleSpec', () => {
           type: 'count',
           header: 'Day group count',
           countDates: ['Weekend Crew'],
-          countDisplayValues: ['D'],
-          countDisplayValueCoefficients: [['D', 2]],
+          countShiftTypes: ['DX'],
+          countShiftTypeCoefficients: [['DX', 2]],
         },
       ]);
       expect(result.current.exportData?.rows).toEqual(rowsWithCounts([
-        { type: 'count', header: 'Person day count', countPeople: ['P1X'], countDisplayValues: ['D'] },
+        { type: 'count', header: 'Person day count', countPeople: ['P1X'], countShiftTypes: ['DX'] },
       ]));
     });
   });
@@ -5175,9 +5172,9 @@ describe('useScheduleSpec', () => {
     await waitFor(() => {
       expect(result.current.peopleData.items.find(item => item.id === 'P1')?.history).toEqual(['DX', 'N', 'DX']);
       expect(result.current.exportData?.formatting?.[0]).toMatchObject({ shiftTypes: ['DX'] });
-      expect(result.current.exportData?.extraColumns?.[0].countDisplayValues).toEqual(['D']);
-      expect(result.current.exportData?.extraColumns?.[0].countDisplayValueCoefficients).toEqual([['D', 2]]);
-      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countDisplayValues).toEqual(['D']);
+      expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['DX']);
+      expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['DX', 2]]);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['DX']);
     });
   });
 

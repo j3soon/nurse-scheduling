@@ -520,7 +520,7 @@ Rules:
 - If `export` is absent, add this `export` mapping at the top level. Other export lists may be omitted.
 - Write `countDisplayValues` for all new counts. Each count recalculates from the edited roster, including empty cells if selected.
 - Compare complete cell values as exact, case-sensitive text. Each selected value can have one weight, which defaults to 1.
-- Earlier `countShiftTypes` rules use their matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout.
+- A `countShiftTypes` rule keeps its selectors and weights when the browser loads it. The workbook counts matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout. Editing the targets in Export Layout saves a list of display values.
 
 Minimal frontend-compatible YAML:
 
