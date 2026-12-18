@@ -28,7 +28,7 @@ from zipfile import BadZipFile, ZipFile
 from defusedxml.ElementTree import DefusedXMLParser
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.utils import get_column_letter
-from openpyxl.utils.cell import range_boundaries
+from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 from openpyxl.worksheet.cell_range import CellRange
 from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
@@ -189,21 +189,22 @@ def _formula_caches(workbook, content: bytes) -> dict:
         for sheet in workbook.worksheets:
             cached_sheet = reader.wb[sheet.title]
             cached = {}
-            for row in sheet.iter_rows():
-                for cell in row:
-                    if cell.data_type != "f":
-                        continue
-                    value = cached_sheet[cell.coordinate].value
-                    # Show the restored name in a cell that repeats a person ID, such as in Request Review.
-                    match = _CELL_TEXT_FORMULA.match(cell.value) if isinstance(cell.value, str) else None
-                    if match:
-                        title = match[1].replace("''", "'") if match[1] else match[2]
-                        if title in workbook.sheetnames:
-                            source = workbook[title][f"{match[3]}{match[4]}"]
-                            if source.data_type == "s" and isinstance(source.value, str):
-                                value = source.value
-                    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
-                        cached[cell.coordinate] = value
+            # The sparse cell map avoids allocating blank cells in the worksheet's used rectangle.
+            for position, cell in sheet._cells.items():
+                if cell.data_type != "f":
+                    continue
+                cached_cell = cached_sheet._cells.get(position)
+                value = cached_cell.value if cached_cell is not None else None
+                # Show the restored name in a cell that repeats a person ID, such as in Request Review.
+                match = _CELL_TEXT_FORMULA.match(cell.value) if isinstance(cell.value, str) else None
+                if match:
+                    title = match[1].replace("''", "'") if match[1] else match[2]
+                    if title in workbook.sheetnames:
+                        source = workbook[title]._cells.get(coordinate_to_tuple(f"{match[3]}{match[4]}"))
+                        if source is not None and source.data_type == "s" and isinstance(source.value, str):
+                            value = source.value
+                if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+                    cached[cell.coordinate] = value
             if cached:
                 caches[sheet] = cached
         return caches

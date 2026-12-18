@@ -23,14 +23,14 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.workbook.defined_name import DefinedName
 
 from nurse_scheduling import schedule
 from nurse_scheduling.ai import optimizer_privacy
 from nurse_scheduling.ai.optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
-from nurse_scheduling.exporter import export_to_excel
+from nurse_scheduling.exporter import _save_workbook, export_to_excel
 
 from .ai_test_helper import base_schedule_payload, optimizer_workbook_bytes, parse_schedule, schedule_spec_yaml
 
@@ -242,6 +242,21 @@ preferences:
     finally:
         for workbook in (expected, cached, formulas):
             workbook.close()
+
+
+def test_formula_cache_restore_keeps_sparse_worksheets_sparse() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = 2
+    sheet["J10"] = "=A1*2"
+    populated = set(sheet._cells)
+    output = BytesIO()
+    _save_workbook(workbook, output, {sheet: {"J10": 4}})
+    try:
+        assert optimizer_privacy._formula_caches(workbook, output.getvalue()) == {sheet: {"J10": 4}}
+        assert set(sheet._cells) == populated
+    finally:
+        workbook.close()
 
 
 def test_optimizer_workbook_without_roster_ids_restores_only_the_snapshot() -> None:
