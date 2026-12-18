@@ -32,6 +32,7 @@ const execFileAsync = promisify(execFile);
 
 const scheduleSpec = `
 apiVersion: alpha
+appVersion: v0.2.0
 dates:
   range: {startDate: 2026-12-01, endDate: 2026-12-31}
 people:
@@ -41,26 +42,28 @@ shiftTypes:
 preferences:
   - {type: at most one shift per day}
   - {type: shift type requirement, shiftType: D, date: ["01", "02", "31"], requiredNumPeople: 1}
-  - {type: shift request, person: P1, date: "01", shiftType: OFF, weight: 5}
+  - {type: shift request, person: P1, date: "01", shiftType: OFF, weight: 11000000000}
 export:
   formatting:
     - type: cell
+      appendText: ' [{shiftType}]'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, OFF]
-      bold: true
       when:
-        shiftRequest: {requestShape: [person-item-to-date-item]}
+        preference: {types: [shift request], requestShape: [person-item-to-date-item]}
     - type: cell
+      appendText: ' [X]'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, OFF]
       fontColor: '#c00000'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
       when:
-        shiftRequest: {requestShape: [person-item-to-date-item], status: unmet}
+        preference: {types: [shift request], requestShape: [person-item-to-date-item], satisfied: false}
 `;
 
-test('the v0.2.0 exporter restores names in a printable schedule with request review', async () => {
+test('the v0.2.0 exporter restores names in a printable schedule with notes', async () => {
   test.setTimeout(60_000);
   const inputPath = test.info().outputPath('schedule-spec.yaml');
   const xlsxPath = test.info().outputPath('schedule.xlsx');
@@ -87,6 +90,7 @@ test('the v0.2.0 exporter restores names in a printable schedule with request re
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+  expect(workbook.worksheets.map(worksheet => worksheet.name)).toEqual(['Schedule', 'Notes']);
   const sheet = workbook.worksheets[0];
   expect(sheet.getCell('A3').value).toBe(name);
   expect(sheet.getCell('B2').value).toBe('H-5');
@@ -103,12 +107,10 @@ test('the v0.2.0 exporter restores names in a printable schedule with request re
   expect(sheet.pageSetup.printArea).toMatch(/^A1:AK\d+$/);
   expect(sheet.getCell('G3').note).toBeUndefined();
   expect(sheet.getCell('G3').font?.bold).toBe(true);
-  const review = workbook.getWorksheet('Request Review');
-  expect(sheet.getCell('G3').hyperlink).toBeUndefined();
-  expect(review?.getCell('A2').hyperlink).toBe("#'Schedule'!G3");
-  // Formulas read the restored roster, so Excel shows the name and the current status.
-  expect(review?.getCell('B2').value).toMatchObject({ formula: `'Schedule'!A3&""` });
-  expect(review?.getCell('I2').value).toMatchObject({ formula: `IF(NOT(EXACT('Schedule'!G3,"")),"Unmet","Met")` });
+  const notes = workbook.getWorksheet('Notes');
+  expect(notes?.getCell('A2').hyperlink).toBe("#'Schedule'!G3");
+  expect(notes?.getCell('B2').value).toBe('D');
+  expect(notes?.getCell('C2').value).toBe('Weight of unmet single-style request: 11000000000');
 
   // The v0.2.0 restorer rewrites the workbook with ExcelJS. Keep the rules that follow edits.
   expect(sheetXml).toContain('NOT(EXACT(G3,&quot;&quot;))');

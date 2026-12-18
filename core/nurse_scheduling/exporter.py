@@ -1054,7 +1054,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 objective_value,
                 ctx.solver_status,
             )
-        return styled_df, info
+        return styled_df, compat.adapt_tagged_workbook_info(info, df, scenario.appVersion)
 
     # Plain output shows the original shift IDs, so display value colors do not apply.
     style_info, conditional_styles = _build_custom_export_style_info(
@@ -1260,6 +1260,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             "display_count_formulas",
             "legend",
             "request_review",
+            "tagged_request_notes",
             # Alerts describe the solve. The workbook marks requests with styles instead.
             "alerts",
         }
@@ -1267,7 +1268,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             raise ValueError(
                 "cell_export_info must be a dictionary with optional 'styles', 'layout', "
                 "'original_assignments', 'conditional_styles', 'display_count_formulas', 'legend', "
-                "'request_review' and 'alerts' keys"
+                "'request_review', 'tagged_request_notes' and 'alerts' keys"
             )
         style_info = cell_export_info.get("styles") or {}
         original_assignments = cell_export_info.get("original_assignments")
@@ -1277,6 +1278,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     # Set the panes once. openpyxl adds selections on each assignment, and Excel allows four.
     # Without a layout, freeze the two header rows and the person ID column.
     ws.freeze_panes = ws.cell(layout.frozen_rows + 1, layout.frozen_cols + 1).coordinate if layout is not None else "B3"
+    compat.write_tagged_notes_sheet(wb, ws, (cell_export_info or {}).get("tagged_request_notes"))
 
     # The Request Review worksheet lists each request with formulas that read the roster,
     # so names restored there and later edits appear in it too.

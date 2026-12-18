@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from .compat import tagged_progress_fields
 from .constants import Operator
 
 # TODO: The current interface is based on ortools, can change it to be more general
@@ -83,6 +84,7 @@ def serialize_solver_progress(payload: SolverProgress) -> dict[str, Any]:
         "elapsedSeconds": payload.elapsedSeconds,
         "solutionIndex": payload.solutionIndex,
         "alertCount": payload.alertCount,
+        **tagged_progress_fields(payload.cell_export_info),
     }
 
 

@@ -706,6 +706,39 @@ def test_scheduler_prettify_forwards_pulp_log_score_before_assignment(
     assert event.cell_export_info is None
 
 
+def test_tagged_prettified_progress_reports_one_note_per_unmet_request_cell():
+    events = []
+    content = b"""
+apiVersion: alpha
+appVersion: v0.2.0
+dates:
+  range: {startDate: 2026-12-01, endDate: 2026-12-01}
+people:
+  items: [{id: P1}]
+shiftTypes:
+  items: [{id: D}]
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift type requirement, shiftType: D, requiredNumPeople: 1}
+  - {type: shift request, person: P1, date: "01", shiftType: OFF, weight: 5}
+  - {type: shift request, person: P1, date: "01", shiftType: D, weight: -10}
+export:
+  formatting:
+    - type: cell
+      appendText: ' [X]'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, OFF]
+      when:
+        preference: {types: [shift request], requestShape: [person-item-to-date-item], satisfied: false}
+"""
+    scheduler.schedule(content, prettify=True, progress_callback=events.append)
+    progress = [event.to_dict() for event in events if isinstance(event, SolverProgress)]
+    assert progress
+    assert all(event.get("commentCount") == 1 for event in progress)
+
+
 @pytest.mark.parametrize("prettify", [True, False], ids=["styled", "plain"])
 def test_scheduler_ortools_progress_includes_export_info_and_alerts(prettify):
     events = []

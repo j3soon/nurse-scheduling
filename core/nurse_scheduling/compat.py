@@ -1,4 +1,4 @@
-"""Compatibility for earlier Schedule Spec export rules."""
+"""Compatibility for earlier Schedule Spec export rules and tagged frontends."""
 
 # This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
 #
@@ -20,8 +20,17 @@
 # This file is mostly AI generated.
 
 import logging
+from typing import TYPE_CHECKING, Any
+
+from openpyxl.utils.cell import quote_sheetname
+
+if TYPE_CHECKING:
+    from openpyxl import Workbook
+    from openpyxl.worksheet.worksheet import Worksheet
+    from pandas import DataFrame
 
 logger = logging.getLogger(__name__)
+_TAGGED_APP_VERSION = "v0.2.0"
 
 
 def _uses_removed_request_annotations(export) -> bool:
@@ -74,7 +83,49 @@ def keep_page_setup_readable_by_exceljs(worksheet) -> None:
 
 def minimum_restored_name_width(app_version: str | None) -> int:
     """The v0.2.0 frontend restores names without widening their columns."""
-    return 10 if app_version == "v0.2.0" else 0
+    return 10 if app_version == _TAGGED_APP_VERSION else 0
+
+
+def adapt_tagged_workbook_info(info: dict[str, Any], roster: "DataFrame", app_version: str | None) -> dict[str, Any]:
+    """Use the tagged release's Notes sheet shape with one entry per unmet request cell."""
+    if app_version != _TAGGED_APP_VERSION:
+        return info
+
+    # The tagged name restorer only replaces IDs on the first worksheet.
+    weights: dict[tuple[int, int], int | float] = {}
+    for request in info.pop("request_review", ()):
+        row, col = request["cell"]
+        matches = roster.iat[row - 1, col - 1] in request["display_values"]
+        if matches != request["wanted"]:
+            cell = (row, col)
+            weights[cell] = weights.get(cell, 0) + abs(request["weight"])
+    info.pop("original_assignments", None)
+    info["tagged_request_notes"] = weights
+    return info
+
+
+def write_tagged_notes_sheet(
+    workbook: "Workbook", roster: "Worksheet", weights: dict[tuple[int, int], int | float] | None
+) -> None:
+    if not weights:
+        return
+    notes = workbook.create_sheet("Notes")
+    notes.append(["Cell", "Schedule Value", "Note"])
+    notes.freeze_panes = "A2"
+    notes.column_dimensions["A"].width = 14
+    notes.column_dimensions["B"].width = 24
+    notes.column_dimensions["C"].width = 80
+    roster_name = quote_sheetname(roster.title)
+    for (row, col), weight in weights.items():
+        cell = roster.cell(row, col)
+        notes.append([cell.coordinate, cell.value, f"Weight of unmet single-style request: {weight}"])
+        notes.cell(notes.max_row, 1).hyperlink = f"#{roster_name}!{cell.coordinate}"
+    notes.auto_filter.ref = notes.dimensions
+
+
+def tagged_progress_fields(cell_export_info: Any) -> dict[str, int]:
+    weights = cell_export_info.get("tagged_request_notes") if isinstance(cell_export_info, dict) else None
+    return {"commentCount": len(weights)} if isinstance(weights, dict) else {}
 
 
 def resolve_legacy_export_count(

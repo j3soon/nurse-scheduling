@@ -43,6 +43,11 @@ settings in valid worksheet XML. Schedule Specs submitted by v0.2.0 also keep
 the minimum width for person ID columns, since that release restores names
 without resizing the columns.
 
+Prettified exports for v0.2.0 use a Schedule worksheet and a Notes worksheet
+when requests are unmet. This keeps person IDs in the worksheet that the
+tagged frontend can restore. Its progress events include `commentCount`, the
+number of Notes entries.
+
 Both optimizer routes require ASCII digits in dates and reject date-shaped
 group IDs such as `3~4`. When repairing an older Schedule Spec, use ASCII
 digits for dates and rename any date-shaped groups along with their references.
