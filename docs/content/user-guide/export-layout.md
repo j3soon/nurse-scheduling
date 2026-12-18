@@ -2,10 +2,11 @@
 
 [Open Export Layout](https://nursescheduling.org/export-layout){ .md-button .md-button--primary }
 
-Export Layout controls workbook styles and count summaries. Style rules apply
-with **Prettify XLSX** on or off. When enabled, **Prettify XLSX** also adds
-history, shift request annotations, and count summaries. The default layout
-marks dates in `FREEDAY` and includes common counts.
+Export Layout controls workbook styles, shift display, columns, rows, and
+count summaries. Style rules for selected cells apply with **Prettify XLSX**
+on or off. **Prettify XLSX** enables the custom layout and adds **Original
+Assignments**. When there are personal requests, it also adds **Request
+Review**. The default layout marks dates in `FREEDAY` and includes common counts.
 
 ## Real scenario example
 

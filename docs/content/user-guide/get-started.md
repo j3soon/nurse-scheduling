@@ -120,8 +120,8 @@ Open the XLSX and confirm:
 ![Optimized XLSX with the schedule, counts, score, and status](../assets/images/user-guide/09-workbook.png)
 
 Adjust the rules and optimize again when the result needs improvement. See
-[Interpret the result](optimize-and-export.md#interpret-the-result) for cell
-annotations and summaries.
+[Interpret the result](optimize-and-export.md#interpret-the-result) for request
+markings and count summaries.
 
 Next, open the guide for the page you want to refine:
 
