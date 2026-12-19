@@ -788,6 +788,12 @@ Label the existing `D+`, `E+`, and `N+` staffing requirements
 `day senior staffing`, `evening senior staffing`, and `night senior staffing`.
 Compact then checks the existing Senior count rows against those targets.
 It uses the required staffing count when there is no preferred count.
+Label both `D` requirements `day regular staffing`, and label the `E` and `N`
+requirements `evening regular staffing` and `night regular staffing`. Senior
+shifts also show as `D`, `E`, and `N`, so Compact compares **D Count**,
+**E Count**, and **N Count** with the sum of the regular and senior targets.
+For example, **N Count** needs 13 + 3 = 16 nurses. These rows leave out
+students. A count below its target is bold red.
 
 ## 13. Validate the result
 

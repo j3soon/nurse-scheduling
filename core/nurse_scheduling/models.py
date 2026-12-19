@@ -1405,24 +1405,30 @@ def _compile_shift_display(rules, shift_map):
 def _default_count_styles(preferences, columns, rows):
     """Tie generated Compact totals to the example's labeled preferences when present."""
     styles = []
-    for axis, header, label in (
-        ("column", "OFF (Total)", "total off target"),
-        ("column", "OFF (FREEDAY)", "freeday off target"),
-        ("row", "Senior D", "day senior staffing"),
-        ("row", "Senior E", "evening senior staffing"),
-        ("row", "Senior N", "night senior staffing"),
+    # D Count also shows senior shifts, so it compares with the sum of the regular and senior targets.
+    # A style appears when its count exists and a preference has its first label.
+    for axis, header, labels in (
+        ("column", "OFF (Total)", ["total off target"]),
+        ("column", "OFF (FREEDAY)", ["freeday off target"]),
+        ("row", "Senior D", ["day senior staffing"]),
+        ("row", "Senior E", ["evening senior staffing"]),
+        ("row", "Senior N", ["night senior staffing"]),
+        ("row", "D Count", ["day regular staffing", "day senior staffing"]),
+        ("row", "E Count", ["evening regular staffing", "evening senior staffing"]),
+        ("row", "N Count", ["night regular staffing", "night senior staffing"]),
     ):
         entries = columns if axis == "column" else rows
         preference_type = ShiftCountPreference if axis == "column" else ShiftTypeRequirementsPreference
         if sum(entry.rule.header == header for entry in entries) != 1 or not any(
-            isinstance(pref, preference_type) and label in (pref.labels or ()) for pref in preferences
+            isinstance(pref, preference_type) and labels[0] in (pref.labels or ()) for pref in preferences
         ):
             continue
         condition = ExportCountCondition(
             type="shiftCount" if axis == "column" else "shiftTypeRequirement",
-            labels=[label],
+            labels=labels,
             compare="below",
             compareTo=None if axis == "column" else "preferred",
+            reduction="sum" if len(labels) > 1 else None,
         )
         cls = ExportDateFormattingRule if axis == "column" else ExportPersonFormattingRule
         styles.append(

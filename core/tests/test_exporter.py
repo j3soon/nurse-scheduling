@@ -564,7 +564,7 @@ export: {template: nurse-ward-compact}
 """)
 
 
-def _export_compact_count_spec(payload):
+def _export_compact_count_spec(payload, *, data_only=False):
     # P1 works D+ and P2 works D on both dates. The student P3 works D~ on the FREEDAY only.
     assignments = {(0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 2, 2)}
     solution = {
@@ -576,7 +576,7 @@ def _export_compact_count_spec(payload):
     result = schedule(yaml.safe_dump(payload).encode(), prettify=True, forced_solution=solution)
     output = BytesIO()
     exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
-    return load_workbook(output)
+    return load_workbook(output, data_only=data_only)
 
 
 def _count_formats(sheet):
@@ -647,6 +647,36 @@ def test_count_style_sums_targets_and_reports_each_shortfall_once():
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
     with pytest.raises(ValidationError, match="Set 'reduction: sum' to add them"):
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))
+
+
+def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targets():
+    payload = _compact_count_spec()
+    payload["preferences"].append(
+        {
+            "type": "shift type requirement",
+            "shiftType": ["D"],
+            "requiredNumPeople": 1,
+            "preferredNumPeople": 2,
+            "weight": -1,
+            "labels": ["day regular staffing"],
+        }
+    )
+    values = _export_compact_count_spec(payload, data_only=True)
+    book = _export_compact_count_spec(payload)
+    sheet = book["Schedule"]
+    d_count = next(row for row in sheet.iter_rows() if row[0].value == "D Count")
+    # The student P3 also shows D on the FREEDAY, but the count leaves P3 out.
+    assert [values["Schedule"][cell.coordinate].value for cell in d_count[2:4]] == [2, 2]
+    assert '"Student"' not in d_count[2].value.text and '"Nurse"' in d_count[2].value.text
+    # The day needs 2 regular nurses and 1 senior nurse.
+    assert (f"{d_count[2].coordinate}:{d_count[3].coordinate}", f"{d_count[2].coordinate}<3") in _count_formats(sheet)
+    review = [(row[3], row[2], row[4], row[5]) for row in list(book["Count Review"].values)[1:]]
+    assert review == [
+        ("OFF (Total)", None, 0, 1),
+        ("OFF (Total)", None, 0, 1),
+        ("D Count", "2025-01-01", 1, 2),
+        ("D Count", "2025-01-02", 1, 2),
+    ]
 
 
 def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):

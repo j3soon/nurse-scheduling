@@ -102,11 +102,14 @@ describe('generateExportDefaults', () => {
 });
 
 describe('compactCountStyles', () => {
-  it('styles each labeled Compact count in bold red text with one shared description', () => {
-    const styles = compactCountStyles(['OFF (Total)', 'OFF (FREEDAY)'], ['Senior D', 'Senior N'], [
+  it('styles each labeled Compact count in bold red text and sums the D, E, and N targets', () => {
+    // N Count gets no style, because no preference has the night regular staffing label.
+    const styles = compactCountStyles(['OFF (Total)', 'OFF (FREEDAY)'], ['D Count', 'N Count', 'Senior D', 'Senior N'], [
       { type: 'shift count', labels: ['total off target'], person: ['ALL'], countDates: ['ALL'], countShiftTypes: ['OFF'],
         expression: 'x >= T', target: 1, weight: 1 },
       { type: 'shift type requirement', labels: ['day senior staffing'], shiftType: ['D+'], requiredNumPeople: 1,
+        date: ['ALL'], weight: -1 },
+      { type: 'shift type requirement', labels: ['day regular staffing'], shiftType: ['D'], requiredNumPeople: 1,
         date: ['ALL'], weight: -1 },
     ]);
     expect(styles).toEqual([
@@ -118,6 +121,14 @@ describe('compactCountStyles', () => {
         type: 'row', description: 'Count below target', matchHeader: 'Senior D', fontColor: '#dc2626', bold: true,
         alert: true,
         when: [{ type: 'shiftTypeRequirement', labels: ['day senior staffing'], compare: 'below', compareTo: 'preferred' }],
+      },
+      {
+        type: 'row', description: 'Count below target', matchHeader: 'D Count', fontColor: '#dc2626', bold: true,
+        alert: true,
+        when: [{
+          type: 'shiftTypeRequirement', labels: ['day regular staffing', 'day senior staffing'], compare: 'below',
+          compareTo: 'preferred', reduction: 'sum',
+        }],
       },
     ]);
   });

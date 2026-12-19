@@ -26,6 +26,7 @@ export const EXPORT_TEMPLATES: ExportTemplate[] = ['standard', 'nurse-ward-compa
 
 // The nurse ward template reads these groups when the Schedule Spec has them.
 const WARD_SHIFT_GROUPS: [string, string][] = [['Day', 'D'], ['Evening', 'E'], ['Night', 'N']];
+export const WARD_SHIFT_VALUES = WARD_SHIFT_GROUPS.map(([, value]) => value);
 const WARD_ROLE_GROUPS: [string, string][] = [
   ['Senior Nurses', 'Senior'], ['Admin People', 'Admin'], ['Head Nurses', 'Head Nurse'], ['Students', 'Student'],
 ];

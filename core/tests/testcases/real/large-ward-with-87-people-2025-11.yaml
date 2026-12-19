@@ -382,6 +382,7 @@ preferences:
     preferredNumPeople: 13
     date: [ALL]
     weight: -1000000000000
+    labels: [night regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [E+]
@@ -398,6 +399,7 @@ preferences:
     preferredNumPeople: 13
     date: [ALL]
     weight: -1000000000000
+    labels: [evening regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D+]
@@ -414,6 +416,7 @@ preferences:
     preferredNumPeople: 13
     date: [FREEDAY]
     weight: -1000000000000
+    labels: [day regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D]
@@ -422,6 +425,7 @@ preferences:
     preferredNumPeople: 14
     date: [WORKDAY]
     weight: -1000000000000
+    labels: [day regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [A]

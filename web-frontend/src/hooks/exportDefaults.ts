@@ -28,7 +28,7 @@ import type {
   Preference, ExportShiftRequestCondition,
 } from '@/types/scheduling';
 
-import { generateDefaultShiftDisplay, WARD_ROLE_HEADER } from './exportTemplates';
+import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
 import { getShiftDisplayValues } from './schedulingExportConfig';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
@@ -48,6 +48,8 @@ const COUNT_ALERT_FONT_COLOR = '#dc2626';
 const COUNT_ALERT_DESCRIPTION = 'Count below target';
 // Senior count rows count the people whose Role cell shows one of these values.
 const WARD_SENIOR_ROLES = ['Senior', 'Admin', 'Head Nurse'];
+// Student shifts share the D, E, and N display values but do not count toward staffing.
+const WARD_STUDENT_ROLE = 'Student';
 
 export interface GeneratedExportDefaults {
   formatting: ExportFormatting[];
@@ -168,6 +170,8 @@ export function generateExportDefaults(
     );
   }
   const rows: ExportDefaultCountRow[] = [];
+  const staffRoles = [...new Set(roleValues)].filter(role => role !== WARD_STUDENT_ROLE);
+  const excludeStudents = compact && roleValues.includes(WARD_STUDENT_ROLE);
   const targets: [string, string[]][] = [
     ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
     ...(compact ? [] : shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]])),
@@ -180,6 +184,10 @@ export function generateExportDefaults(
     const row: ExportExtraRow = {
       type: 'count', header: `${label} Count`, countDisplayValues: values, countPeople: ['ALL'],
     };
+    if (excludeStudents && WARD_SHIFT_VALUES.includes(label)) {
+      row.description = `Excludes ${WARD_STUDENT_ROLE}.`;
+      row.countColumnValues = { header: WARD_ROLE_HEADER, values: staffRoles };
+    }
     // A border separates the shift type counts from the shift type group counts.
     if (index === itemLabels.length - 1) {
       column.rightBorderColor = '#000000';
@@ -212,26 +220,32 @@ export function compactCountStyles(
   rowHeaders: readonly string[],
   preferences: readonly Preference[],
 ): ExportCountTargetFormatting[] {
-  const entries = [
-    ['column', 'OFF (Total)', 'total off target'],
-    ['column', 'OFF (FREEDAY)', 'freeday off target'],
-    ['row', 'Senior D', 'day senior staffing'],
-    ['row', 'Senior E', 'evening senior staffing'],
-    ['row', 'Senior N', 'night senior staffing'],
-  ] as const;
-  return entries.flatMap(([type, matchHeader, label]) => {
+  // D Count also shows senior shifts, so it compares with the sum of the regular and senior targets.
+  // A style appears when its count exists and a preference has its first label.
+  const entries: ['column' | 'row', string, string[]][] = [
+    ['column', 'OFF (Total)', ['total off target']],
+    ['column', 'OFF (FREEDAY)', ['freeday off target']],
+    ['row', 'Senior D', ['day senior staffing']],
+    ['row', 'Senior E', ['evening senior staffing']],
+    ['row', 'Senior N', ['night senior staffing']],
+    ['row', 'D Count', ['day regular staffing', 'day senior staffing']],
+    ['row', 'E Count', ['evening regular staffing', 'evening senior staffing']],
+    ['row', 'N Count', ['night regular staffing', 'night senior staffing']],
+  ];
+  return entries.flatMap(([type, matchHeader, labels]) => {
     const column = type === 'column';
     const countHeaders = column ? columnHeaders : rowHeaders;
     const preferenceType = column ? 'shift count' : 'shift type requirement';
     if (countHeaders.filter(header => header === matchHeader).length !== 1
-        || !preferences.some(preference => preference.type === preferenceType && preference.labels?.includes(label))) {
+        || !preferences.some(preference => preference.type === preferenceType && preference.labels?.includes(labels[0]))) {
       return [];
     }
     return [{
       type, description: COUNT_ALERT_DESCRIPTION, matchHeader, fontColor: COUNT_ALERT_FONT_COLOR, bold: true, alert: true,
       when: [{
         type: column ? 'shiftCount' : 'shiftTypeRequirement',
-        labels: [label], compare: 'below', ...(column ? {} : { compareTo: 'preferred' as const }),
+        labels, compare: 'below', ...(column ? {} : { compareTo: 'preferred' as const }),
+        ...(labels.length > 1 ? { reduction: 'sum' as const } : {}),
       }],
     }];
   });

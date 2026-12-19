@@ -277,6 +277,7 @@
       countPeople: [ALL]
 # The nurse ward template reads ward groups and fills each working display value.
 # roleValues lists the values of the Role column, from which the Senior rows count three.
+# The D, E, and N rows leave out Student, because student shifts share their display values.
 - template: nurse-ward-compact
   shiftTypeIds: [D, E, N, A]
   shiftGroupIds: [Day, Evening, Night]
@@ -494,16 +495,28 @@
     extraRows:
     - type: count
       header: D Count
+      description: Excludes Student.
       countDisplayValues: [D]
       countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
     - type: count
       header: E Count
+      description: Excludes Student.
       countDisplayValues: [E]
       countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
     - type: count
       header: N Count
+      description: Excludes Student.
       countDisplayValues: [N]
       countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
     - type: count
       header: A Count
       countDisplayValues: [A]

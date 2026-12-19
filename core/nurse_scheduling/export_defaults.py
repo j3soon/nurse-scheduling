@@ -30,6 +30,7 @@ NURSE_WARD_COMPACT = "nurse-ward-compact"
 
 # The nurse ward template reads these groups when the Schedule Spec has them.
 WARD_SHIFT_GROUPS = (("Day", "D"), ("Evening", "E"), ("Night", "N"))
+WARD_SHIFT_VALUES = tuple(value for _, value in WARD_SHIFT_GROUPS)
 WARD_ROLE_GROUPS = (
     ("Senior Nurses", "Senior"),
     ("Admin People", "Admin"),
@@ -40,6 +41,8 @@ WARD_PRIMARY_SHIFT_GROUPS = (("Day People", "D"), ("Evening People", "E"), ("Nig
 WARD_ROLE_HEADER = "Role"
 # Senior count rows count the people whose Role cell shows one of these values.
 WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
+# Student shifts share the D, E, and N display values but do not count toward staffing.
+WARD_STUDENT_ROLE = "Student"
 
 # Light fills for working shift display values, in shift type order. FREEDAY
 # headers use green and History uses pale yellow, so the list avoids green.
@@ -253,6 +256,9 @@ def generate_export_defaults(
             ]
         )
     rows = []
+    role_values = list(dict.fromkeys(role_values))
+    staff_roles = [role for role in role_values if role != WARD_STUDENT_ROLE]
+    exclude_students = template == NURSE_WARD_COMPACT and WARD_STUDENT_ROLE in role_values
     count_targets = [(label or "Blank", [label]) for label in item_labels]
     if template != NURSE_WARD_COMPACT:
         count_targets.extend((group, values.get(group, [group])) for group in shift_group_ids)
@@ -271,12 +277,15 @@ def generate_export_defaults(
             "countDisplayValues": selected,
             "countPeople": ["ALL"],
         }
+        if exclude_students and label in WARD_SHIFT_VALUES:
+            row["description"] = f"Excludes {WARD_STUDENT_ROLE}."
+            row["countColumnValues"] = {"header": WARD_ROLE_HEADER, "values": staff_roles}
         if index == len(item_labels) - 1:
             column["rightBorderColor"] = "#000000"
             row["bottomBorderColor"] = "#000000"
         columns.append(column)
         rows.append(row)
-    senior_roles = [role for role in WARD_SENIOR_ROLES if role in set(role_values)]
+    senior_roles = [role for role in WARD_SENIOR_ROLES if role in role_values]
     if template == NURSE_WARD_COMPACT and senior_roles:
         rows.append({"type": "empty"})
         rows.extend(
