@@ -555,6 +555,25 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenCalledOnce();
   });
 
+  it('renames a styled count whose dates already differ from its style target', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      formatting: [{ type: 'column', matchHeader: 'Days off', alert: true, when: [{ type: 'shiftCount', labels: ['off minimum'], compare: 'below' }] }],
+      columns: [{ type: 'dates' }, { type: 'count', header: 'Days off', countDates: ['2026-01-01'], countDisplayValues: [''] }],
+    }, [], [], [{
+      type: 'shift count', labels: ['off minimum'], person: ['P1'],
+      countDates: ['ALL'], countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+    }], ['2026-01-02']);
+    const count = within(screen.getAllByText('Days off').find(element => element.closest('[draggable]'))!.closest<HTMLElement>('[draggable]')!);
+    await user.click(count.getByRole('button', { name: 'Edit' }));
+    await user.clear(screen.getByPlaceholderText('OFF (Weekend)'));
+    await user.type(screen.getByPlaceholderText('OFF (Weekend)'), 'Leave');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [expect.objectContaining({ matchHeader: 'Leave' })],
+    }));
+  });
+
   it('adds a Style Rule that sums the staffing targets of an existing count row', async () => {
     const user = userEvent.setup();
     const rows: NonNullable<ExportConfig['rows']> = [

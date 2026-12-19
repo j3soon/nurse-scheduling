@@ -342,6 +342,8 @@ export default function ExportFormattingPage() {
     const brokenStyle = findBrokenCountStyle(
       config.formatting, { column: countColumnHeaders, row: countRowHeaders }, { column: nextCountColumnHeaders, row: nextCountRows },
     );
+    const previous = editingTarget?.kind === 'column' ? editingTarget.rule : undefined;
+    const previousCountColumn = previous && 'countDates' in previous ? previous : undefined;
     const getDateScopeError = () => {
       const generated = config.template === 'nurse-ward-compact'
         ? compactCountStyles(nextCountColumnHeaders, nextCountRows, preferences)
@@ -350,9 +352,9 @@ export default function ExportFormattingPage() {
         rule.type === 'defaults' ? generated : 'matchHeader' in rule ? [rule] : []);
       for (const rule of rules) {
         if (rule.type !== 'column') continue;
-        const before = countColumns.find(column => column.header === rule.matchHeader);
         const after = nextCountColumns.find(column => column.header === rule.matchHeader);
-        // A count that is new to the style, such as a renamed count, has no earlier dates to compare.
+        // A new count header during a count column edit comes from a rename, so compare the earlier dates of that count.
+        const before = countColumns.find(column => column.header === rule.matchHeader) ?? previousCountColumn;
         if (!after || before === after) continue;
         const { labels } = rule.when[0];
         for (const preference of preferences) {
