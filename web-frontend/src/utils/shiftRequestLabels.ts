@@ -23,10 +23,13 @@
 // comma-separated list, so a label has no comma and no surrounding whitespace.
 const LABEL_PATTERN = /^[^,\s](?:[^,\r\n]*[^,\s])?$/;
 
+// Shift counts and staffing requirements accept repeated labels, as the backend does.
+export function isLabelList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(label => typeof label === 'string' && LABEL_PATTERN.test(label));
+}
+
 export function isShiftRequestLabelList(value: unknown): value is string[] {
-  return Array.isArray(value) &&
-    value.every(label => typeof label === 'string' && LABEL_PATTERN.test(label)) &&
-    new Set(value).size === value.length;
+  return isLabelList(value) && new Set(value).size === value.length;
 }
 
 export function parseShiftRequestLabels(text: string): string[] {

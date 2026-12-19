@@ -2101,6 +2101,24 @@ describe('useScheduleSpec', () => {
     }
   });
 
+  it('rejects shift count and staffing labels that their forms cannot edit', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const base = { people: { items: [{ id: 'P1' }] }, shiftTypes: { items: [{ id: 'D' }] } };
+    const preferences = [
+      { type: 'shift count', person: 'ALL', countDates: 'ALL', countShiftTypes: 'OFF', expression: 'x >= T', target: 1, weight: 1 },
+      { type: 'shift type requirement', shiftType: 'D', requiredNumPeople: 1, weight: -1 },
+    ];
+    for (const preference of preferences) {
+      act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...preference, labels: ['total off target'] }] }));
+      expect(result.current.savedState.preferences).toEqual([expect.objectContaining({ labels: ['total off target'] })]);
+      // A single string would break the Labels field of the edit form.
+      for (const labels of ['total off target', ['a,b'], [' target']]) {
+        expect(() => result.current.loadFromYaml({ ...base, preferences: [{ ...preference, labels }] }))
+          .toThrow('preferences[0].labels must list labels without commas or surrounding spaces.');
+      }
+    }
+  });
+
   it('round-trips the export template and rejects an unknown one', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));

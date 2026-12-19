@@ -50,6 +50,7 @@ export const zhTW: Catalog = {
   "Defaults entries follow the standard roster. Days off show a blank cell, History shows one column per day, and weekend columns are shaded.": "預設項目採用標準班表。休假顯示空白儲存格，歷史紀錄每天一欄，週末欄位加上底色。",
   "The Day, Evening, and Night groups show D, E, and N. Days off show {value0}. Other shifts show their shift IDs.": "Day、Evening 與 Night 群組顯示 D、E 與 N。休假顯示 {value0}。其他班別顯示其班別代碼。",
   "Unknown export template {value0}. Use one of: {value1}.": "未知的匯出範本 {value0}。請使用下列其中之一：{value1}。",
+  "preferences[{value0}].labels must list labels without commas or surrounding spaces.": "preferences[{value0}].labels 必須列出標籤，標籤不可包含逗號，前後也不可有空格。",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels 必須列出不重複的標籤，標籤不可包含逗號，前後也不可有空格。",
   "Labels (optional, comma-separated)": "標籤（選填，以逗號分隔）",
   "Request labels for {value0}": "{value0} 的請求標籤",

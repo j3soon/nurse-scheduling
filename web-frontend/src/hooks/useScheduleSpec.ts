@@ -25,7 +25,7 @@ import { createContext, createElement, useContext, useMemo, useState, useEffect,
 import { useI18n } from '@/i18n/I18nProvider';
 import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
-import { isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
+import { isLabelList, isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
 import { isReservedKeyword, API_VERSION, ALL, OFF, AUTO_GENERATED_GROUPS } from '@/utils/keywords';
 import { hasNonAsciiDateDigits, isDateSelectorShape } from '@/utils/calendar';
 import { setLatestScheduleSpecStateForSentry } from '@/utils/sentryScheduleSpecState';
@@ -855,6 +855,12 @@ export function useScheduleSpecInternal() {
     newState.preferences.forEach((pref, preferenceIndex) => {
       if (pref.type === SHIFT_REQUEST && pref.labels !== undefined && !isShiftRequestLabelList(pref.labels)) {
         throw new Error(t("preferences[{value0}].labels must list unique labels without commas or surrounding spaces.", {
+          value0: preferenceIndex,
+        }));
+      }
+      if ((pref.type === SHIFT_COUNT || pref.type === SHIFT_TYPE_REQUIREMENT) && pref.labels !== undefined
+        && !isLabelList(pref.labels)) {
+        throw new Error(t("preferences[{value0}].labels must list labels without commas or surrounding spaces.", {
           value0: preferenceIndex,
         }));
       }

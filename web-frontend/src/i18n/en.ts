@@ -47,6 +47,7 @@ export const en = {
   "Defaults entries follow the standard roster. Days off show a blank cell, History shows one column per day, and weekend columns are shaded.": "Defaults entries follow the standard roster. Days off show a blank cell, History shows one column per day, and weekend columns are shaded.",
   "The Day, Evening, and Night groups show D, E, and N. Days off show {value0}. Other shifts show their shift IDs.": "The Day, Evening, and Night groups show D, E, and N. Days off show {value0}. Other shifts show their shift IDs.",
   "Unknown export template {value0}. Use one of: {value1}.": "Unknown export template {value0}. Use one of: {value1}.",
+  "preferences[{value0}].labels must list labels without commas or surrounding spaces.": "preferences[{value0}].labels must list labels without commas or surrounding spaces.",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.",
   "Labels (optional, comma-separated)": "Labels (optional, comma-separated)",
   "Request labels for {value0}": "Request labels for {value0}",
