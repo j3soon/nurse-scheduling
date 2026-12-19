@@ -395,9 +395,11 @@ dates for each person.
 Counts and style rules that match display values follow a shift when its
 display value changes. This happens when you rename a shift whose cells show
 its ID, edit a **Shift Display** rule, or change the template. If another shift
-still shows the old value, the rule keeps it and adds the new one. A change to
-a blank cell or to a value that another shift already shows leaves the rules
-unchanged, because they would then match more shifts.
+still shows the old value, the rule keeps it and adds the new one. A rule
+stays unchanged when the update would make it match another shift or count a
+shift with a different weight. For example, if D and E both start to show `W`,
+a count of `D` and `E` becomes a count of `W`, but a count of only `D` stays
+the same. The rules also ignore a change to a blank cell.
 
 Omit `export` or a list to use its defaults. A custom list can contain one
 `type: defaults` entry. The `columns` and `rows` lists require one Dates and

@@ -487,50 +487,61 @@ const shiftDisplayLabels = (state: ScheduleSpecState) =>
 
 /**
  * Keep counts and style rules on the same cells when shift types change the text they show.
- * Each pair names a shift type before and after the change. A value that a shift type still shows
- * stays next to the new one. A change to a blank or to text that another shift type already showed
- * is skipped, because the rule would then match more shift types.
+ * `previousId` maps each current shift type ID to its ID before the change, and `follow` selects the
+ * shift types whose new text the rules follow. A value that a shift type still shows stays next to the
+ * new one. A rule stays unchanged when the update would make it match another shift type or count a
+ * shift type with a different weight, and no rule follows a change to a blank cell.
  */
 const applyShiftDisplayValueChanges = (
   next: ScheduleSpecState,
   before: Map<string, string>,
   after: Map<string, string>,
-  shiftTypePairs: [string, string][]
+  previousId: (id: string) => string,
+  follow: (id: string) => boolean
 ): ScheduleSpecState => {
   if (!next.export) return next;
-  const shownBefore = new Set(before.values());
-  const shownAfter = new Set(after.values());
+  const shiftTypes = [...after].flatMap(([id, to]) => {
+    const from = before.get(previousId(id));
+    return from === undefined ? [] : [{ id, from, to }];
+  });
   const changes = new Map<string, string[]>();
-  for (const [previousId, nextId] of shiftTypePairs) {
-    const from = before.get(previousId);
-    const to = after.get(nextId);
-    if (from === undefined || to === undefined || from === to || to === '' || shownBefore.has(to)) continue;
+  for (const { id, from, to } of shiftTypes) {
+    if (from === to || to === '' || !follow(id)) continue;
     changes.set(from, [...new Set([...(changes.get(from) ?? []), to])]);
   }
   if (!changes.size) return next;
-  const replace = (value: string) => {
-    const added = changes.get(value);
-    return !added ? [value] : shownAfter.has(value) ? [value, ...added] : added;
+  const shownBefore = new Set(before.values());
+  const shownAfter = new Set(after.values());
+
+  // Return the values and weights that follow the changes, or nothing when the rule would change its cells.
+  const update = (values: string[], weights: Map<string, number>) => {
+    if (!values.some(value => changes.has(value))) return undefined;
+    const weightOf = (value: string) => weights.get(value) ?? 1;
+    const nextWeights = new Map<string, number>();
+    for (const value of values) {
+      const added = changes.get(value) ?? [];
+      if (!added.length || shownAfter.has(value)) nextWeights.set(value, nextWeights.get(value) ?? weightOf(value));
+      for (const target of added) {
+        // A selected value that no cell showed had no effect, so the moved cells keep their weight.
+        const kept = values.includes(target) && shownBefore.has(target);
+        if (!nextWeights.has(target) || !kept) nextWeights.set(target, kept ? weightOf(target) : weightOf(value));
+      }
+    }
+    const unchangedCells = shiftTypes.every(({ from, to }) => {
+      const weight = nextWeights.get(to);
+      return weight === undefined || (values.includes(from) && weight === weightOf(from));
+    });
+    return unchangedCells ? nextWeights : undefined;
   };
-  const replaceValues = (values: string[]) => [...new Set(values.flatMap(replace))];
-  const matches = (values: string[]) => values.some(value => changes.has(value));
 
   type DisplayValueCount = { countDisplayValues?: string[]; countDisplayValueCoefficients?: [string, number][] };
   const updateCount = <T extends DisplayValueCount>(rule: T): T => {
-    const selected = rule.countDisplayValues;
-    if (!selected || !matches(selected)) return rule;
-    const weights = new Map<string, number>();
-    for (const [value, weight] of rule.countDisplayValueCoefficients ?? []) {
-      // A new value that the count already selects keeps its own weight.
-      for (const target of replace(value)) {
-        if (target === value || !selected.includes(target)) weights.set(target, weights.get(target) ?? weight);
-      }
-    }
-    return {
-      ...rule,
-      countDisplayValues: replaceValues(selected),
-      ...(rule.countDisplayValueCoefficients && { countDisplayValueCoefficients: [...weights] }),
-    };
+    const nextWeights = rule.countDisplayValues && update(rule.countDisplayValues, new Map(rule.countDisplayValueCoefficients));
+    if (!nextWeights) return rule;
+    const coefficients = [...nextWeights].filter(([, weight]) => weight !== 1);
+    const updated: T = { ...rule, countDisplayValues: [...nextWeights.keys()], countDisplayValueCoefficients: coefficients };
+    if (!coefficients.length) delete updated.countDisplayValueCoefficients;
+    return updated;
   };
   const updateColumn = <T extends ExportColumn>(column: T): T => (column.type === 'count' ? updateCount(column) as T : column);
   const updateRow = <T extends ExportRow>(row: T): T => (row.type === 'count' ? updateCount(row) as T : row);
@@ -543,11 +554,11 @@ const applyShiftDisplayValueChanges = (
       ...(next.export.rows && { rows: next.export.rows.map(updateRow) }),
       ...(next.export.extraRows && { extraRows: next.export.extraRows.map(updateRow) }),
       ...(next.export.formatting && {
-        formatting: next.export.formatting.map(rule => (
-          'displayValues' in rule && matches(rule.displayValues)
-            ? { ...rule, displayValues: replaceValues(rule.displayValues) }
-            : rule
-        )),
+        formatting: next.export.formatting.map(rule => {
+          if (!('displayValues' in rule)) return rule;
+          const nextWeights = update(rule.displayValues, new Map());
+          return nextWeights ? { ...rule, displayValues: [...nextWeights.keys()] } : rule;
+        }),
       }),
     },
   };
@@ -561,19 +572,19 @@ export const applyDisplayValuesForShiftTypeRename = (
   newId: string
 ): ScheduleSpecState => {
   const before = shiftDisplayLabels(previous);
-  if (before.get(oldId) !== oldId) return next;
-  return applyShiftDisplayValueChanges(next, before, shiftDisplayLabels(next), [[oldId, newId]]);
+  if (oldId === newId || before.get(oldId) !== oldId) return next;
+  return applyShiftDisplayValueChanges(
+    next, before, shiftDisplayLabels(next), id => (id === newId ? oldId : id), id => id === newId,
+  );
 };
 
 /** Follow the text changes that Shift Display rules or the template make. */
 export const applyDisplayValuesForShiftDisplayChange = (
   previous: ScheduleSpecState,
   next: ScheduleSpecState
-): ScheduleSpecState => {
-  const before = shiftDisplayLabels(previous);
-  const after = shiftDisplayLabels(next);
-  return applyShiftDisplayValueChanges(next, before, after, [...after.keys()].map(id => [id, id]));
-};
+): ScheduleSpecState => applyShiftDisplayValueChanges(
+  next, shiftDisplayLabels(previous), shiftDisplayLabels(next), id => id, () => true,
+);
 
 export const applyReferencesForIdDeletion = (
   state: ScheduleSpecState,

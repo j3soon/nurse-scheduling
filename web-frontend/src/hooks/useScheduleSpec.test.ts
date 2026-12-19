@@ -2057,6 +2057,7 @@ describe('useScheduleSpec', () => {
         columns: [
           { type: 'defaults' },
           { type: 'count', header: 'Day', countDisplayValues: ['D', 'D+'], countDates: ['ALL'] },
+          { type: 'count', header: 'Plus', countDisplayValues: ['D+'], countDates: ['ALL'] },
           { type: 'count', header: 'Off', countDisplayValues: [''], countDates: ['ALL'] },
         ],
         rows: [
@@ -2076,17 +2077,55 @@ describe('useScheduleSpec', () => {
     });
     expect(result.current.exportData?.formatting?.[0]).toMatchObject({ displayValues: ['夜'] });
 
-    // D already shows D, so following D+ would make the rules match more shift types.
+    // D+ now shows D like D. The Day count still covers the same shift types, but Plus would also cover D.
     setShiftDisplay({ shiftTypes: ['N'], displayValue: '夜' }, { shiftTypes: ['D+'], displayValue: 'D' });
-    expect(result.current.exportData?.columns?.[1]).toMatchObject({ countDisplayValues: ['D', 'D+'] });
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({ countDisplayValues: ['D'] });
+    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['D+'] });
 
     // The nurse ward template shows days off as O instead of a blank cell.
     act(() => result.current.updateExportConfig({ ...result.current.exportData, template: 'nurse-ward-compact' }));
-    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['O'] });
+    expect(result.current.exportData?.columns?.[3]).toMatchObject({ countDisplayValues: ['O'] });
 
     // A blank cell can also be another shift type, so a change to a blank is skipped.
     setShiftDisplay({ shiftTypes: ['N'], displayValue: '' });
     expect(result.current.exportData?.rows?.[1]).toMatchObject({ countDisplayValues: ['夜'] });
+  });
+
+  it('follows a display change only when each count keeps its shift types and their weights', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D' }, { id: 'E' }, { id: 'N' }] },
+      export: {
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'D only', countDisplayValues: ['D'], countDates: ['ALL'] },
+          { type: 'count', header: 'D and E', countDisplayValues: ['D', 'E'], countDates: ['ALL'] },
+          {
+            type: 'count', header: 'Weighted', countDisplayValues: ['D', 'E'],
+            countDisplayValueCoefficients: [['D', 2], ['E', 3]], countDates: ['ALL'],
+          },
+          {
+            type: 'count', header: 'Night', countDisplayValues: ['N', 'NIGHT'],
+            countDisplayValueCoefficients: [['N', 2]], countDates: ['ALL'],
+          },
+        ],
+      },
+    }));
+    const columns = () => result.current.exportData?.columns;
+
+    // One edit makes D and E show W, so only the count that covered both can follow it.
+    act(() => result.current.updateExportConfig({
+      ...result.current.exportData, shiftDisplay: [{ type: 'defaults' }, { shiftTypes: ['D', 'E'], displayValue: 'W' }],
+    }));
+    expect(columns()?.[1]).toMatchObject({ countDisplayValues: ['D'] });
+    expect(columns()?.[2]).toEqual(expect.objectContaining({ countDisplayValues: ['W'] }));
+    expect(columns()?.[2]).not.toHaveProperty('countDisplayValueCoefficients');
+    // D and E count with different weights, and one value cannot keep both.
+    expect(columns()?.[3]).toMatchObject({ countDisplayValues: ['D', 'E'], countDisplayValueCoefficients: [['D', 2], ['E', 3]] });
+
+    // No cell showed NIGHT before the rename, so N's cells keep their weight.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'N', 'NIGHT'));
+    expect(columns()?.[4]).toMatchObject({ countDisplayValues: ['NIGHT'], countDisplayValueCoefficients: [['NIGHT', 2]] });
   });
 
   it('keeps shift request labels and rejects labels the cell editor cannot edit', () => {
