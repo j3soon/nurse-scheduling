@@ -633,10 +633,18 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
     assert solver is not None
     alerts = {}
     alert_styles = []
+    single_target_styles: dict[tuple[int, int, int, str], tuple[str, str | None]] = {}
     for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
         rule = compiled_rule.rule
-        if isinstance(rule, models.ExportCountTargetFormattingRule) and rule.alert and rule.when:
-            alert_styles.append((compiled_rule, rule, rule.when[0]))
+        if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.when:
+            continue
+        condition = rule.when[0]
+        if rule.alert:
+            alert_styles.append((compiled_rule, rule, condition))
+        if condition.reduction is None:
+            for check in compiled_rule.count_checks:
+                key = (check.preference_index, check.index, check.target, condition.compare)
+                single_target_styles.setdefault(key, (rule.type, rule.matchHeader))
     # A target that several styles select counts once. A style that sums targets reports it last,
     # so Count Review lists a target under the count that compares with it alone, when one exists.
     for compiled_rule, rule, condition in sorted(alert_styles, key=lambda style: style[2].reduction is not None):
@@ -669,10 +677,13 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
                 day = ctx.compiled_schedule_spec.dates[check.index].isoformat()
             below = condition.compare == "below"
             if (below and actual < check.target) or (not below and actual > check.target):
+                axis, header = single_target_styles.get(
+                    (*key, check.target, condition.compare), (rule.type, rule.matchHeader)
+                )
                 alerts[key] = {
                     "type": condition.type,
-                    "axis": rule.type,
-                    "header": rule.matchHeader,
+                    "axis": axis,
+                    "header": header,
                     "index": check.index,
                     "person": person,
                     "date": day,

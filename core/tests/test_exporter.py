@@ -645,6 +645,33 @@ def test_count_style_sums_targets_and_reports_each_shortfall_once():
     ]
 
 
+def test_count_review_links_to_one_target_even_without_its_own_alert():
+    payload = _summed_day_staffing_spec()
+    payload["export"]["formatting"] = [
+        payload["export"]["formatting"][0],
+        {
+            "type": "row",
+            "matchHeader": "Senior D",
+            "fontColor": "#dc2626",
+            "when": [
+                {
+                    "type": "shiftTypeRequirement",
+                    "labels": ["day senior staffing"],
+                    "compareTo": "preferred",
+                    "compare": "below",
+                }
+            ],
+        },
+    ]
+    book = _export_compact_count_spec(payload)
+    sheet = book["Schedule"]
+    senior_row = next(row for row in sheet.iter_rows() if row[0].value == "Senior D")
+    review = book["Count Review"]
+    hits = [row for row in review.iter_rows(min_row=2) if row[3].value == "Senior D"]
+    assert len(hits) == 2
+    assert hits[0][0].hyperlink.target == f"#'Schedule'!{senior_row[2].coordinate}"
+
+
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
     with pytest.raises(ValidationError) as error:
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))

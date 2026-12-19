@@ -304,7 +304,7 @@ The style follows live count formulas, including any Role filter. **Count
 Review** lists alerts from the exact optimizer assignments and links to the
 corresponding cells. Both reviews contribute to **Alert Total**. Each alert
 checks one target. A target that several styles select gives one alert, which
-Count Review lists under a style that does not sum targets when there is one.
+Count Review links to a count that checks the same threshold on its own when one exists.
 
 In **Nurse ward (compact)**, label a shift count `total off target` or
 `freeday off target` to connect it to the corresponding OFF column. Use
