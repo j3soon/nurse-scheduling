@@ -1708,6 +1708,7 @@ export default function ExportFormattingPage() {
                 clearError('styleFields');
                 setDraft(prev => ({ ...prev, [field]: e.target.checked ? NO_FILL : '' }));
               }}
+              className="h-4 w-4"
             />
             {t("No fill")}
           </label>
@@ -1867,9 +1868,10 @@ export default function ExportFormattingPage() {
   const renderStyleTargetRows = () => (
     <div className="space-y-6">
       {canMatchCount && (
-        <label className="block max-w-xs text-sm">
-          <span className="block font-medium">{t("Match Header")}</span>
+        <div className="w-full min-w-0 sm:max-w-xs">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="style-match-header">{t("Match Header")}</label>
           <select
+            id="style-match-header"
             className={inputClassName(Boolean(errors.header))}
             value={draft.matchHeader}
             onChange={event => {
@@ -1884,7 +1886,7 @@ export default function ExportFormattingPage() {
             ))}
           </select>
           {renderErrorMessages(errors.header)}
-        </label>
+        </div>
       )}
       {usesCountTarget && (
         <div className="space-y-4">
@@ -1901,40 +1903,52 @@ export default function ExportFormattingPage() {
             draft.type === 'row' ? '/shift-type-requirements' : '/shift-counts',
             draft.type === 'row' ? t("Shift Type Requirements") : t("Shift Counts"),
           )}
-          <label className="block text-sm">
-            <span className="block font-medium">{t("Compare")}</span>
-            <select value={draft.countCompare} onChange={event => {
-              const countCompare = event.target.value === 'above' ? 'above' : 'below';
-              setDraft(prev => ({ ...prev, countCompare }));
-            }}>
-              <option value="below">{t("Below target")}</option>
-              <option value="above">{t("Above target")}</option>
-            </select>
-          </label>
-          {draft.type === 'row' && (
-            <label className="block text-sm">
-              <span className="block font-medium">{t("Staffing target")}</span>
-              <select value={draft.countCompareTo} onChange={event => {
-                const countCompareTo = event.target.value as DraftRule['countCompareTo'];
-                setDraft(prev => ({ ...prev, countCompareTo }));
-              }}>
-                <option value="preferred">{t("Preferred, or required when unset")}</option>
-                <option value="required">{t("Required")}</option>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
+              <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="count-compare">{t("Compare")}</label>
+              <select
+                id="count-compare"
+                value={draft.countCompare}
+                onChange={event => {
+                  const countCompare = event.target.value === 'above' ? 'above' : 'below';
+                  setDraft(prev => ({ ...prev, countCompare }));
+                }}
+                className={inputClassName()}
+              >
+                <option value="below">{t("Below target")}</option>
+                <option value="above">{t("Above target")}</option>
               </select>
-            </label>
-          )}
-          <label className="flex items-center gap-2 text-sm font-medium">
+            </div>
+            {draft.type === 'row' && (
+              <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
+                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="count-compare-to">{t("Staffing target")}</label>
+                <select
+                  id="count-compare-to"
+                  value={draft.countCompareTo}
+                  onChange={event => {
+                    const countCompareTo = event.target.value as DraftRule['countCompareTo'];
+                    setDraft(prev => ({ ...prev, countCompareTo }));
+                  }}
+                  className={inputClassName()}
+                >
+                  <option value="preferred">{t("Preferred, or required when unset")}</option>
+                  <option value="required">{t("Required")}</option>
+                </select>
+              </div>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
             <input type="checkbox" checked={draft.countSum} onChange={event => {
               const countSum = event.target.checked;
               setDraft(prev => ({ ...prev, countSum }));
-            }} />
+            }} className="h-4 w-4" />
             {t("Sum targets for each count")}
           </label>
-          <label className="flex items-center gap-2 text-sm font-medium">
+          <label className="flex items-center gap-2 text-sm text-gray-700">
             <input type="checkbox" checked={draft.alert} onChange={event => {
               const alert = event.target.checked;
               setDraft(prev => ({ ...prev, alert }));
-            }} />
+            }} className="h-4 w-4" />
             {t("Alert")}
           </label>
         </div>
@@ -2059,7 +2073,7 @@ export default function ExportFormattingPage() {
           </p>
           {draft.requestStatus === 'unmet' && (
             <>
-              <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
                   checked={draft.alert}
@@ -2079,7 +2093,7 @@ export default function ExportFormattingPage() {
         </div>
 
         {(draft.requestStatus === 'unmet' || draft.requestExceptions.length > 0) && (
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+          <label className="flex items-center gap-2 text-sm text-gray-700">
             <input
               type="checkbox"
               checked={draft.requestExceptions.length > 0}
@@ -2090,6 +2104,7 @@ export default function ExportFormattingPage() {
                 }] : [];
                 setDraft(prev => ({ ...prev, requestExceptions }));
               }}
+              className="h-4 w-4"
             />
             {t("Skip when the person requested the assigned shift")}
           </label>
@@ -2464,10 +2479,13 @@ export default function ExportFormattingPage() {
                         </div>
                       )}
                       {(['bold', 'underline'] as const).map(field => (
-                        <label key={field} className="space-y-1 text-sm font-medium text-gray-700">
-                          <span className="block">{field === 'bold' ? t("Bold") : t("Underline")}</span>
+                        <div key={field} className="space-y-1">
+                          <label className="block text-sm font-medium text-gray-700" htmlFor={`style-${field}`}>
+                            {field === 'bold' ? t("Bold") : t("Underline")}
+                          </label>
                           <select
-                            className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+                            id={`style-${field}`}
+                            className="h-9 w-28 rounded-md border border-gray-300 bg-white px-2 text-sm"
                             value={draft[field]?.toString() ?? ''}
                             onChange={event => {
                               const value = event.target.value;
@@ -2479,7 +2497,7 @@ export default function ExportFormattingPage() {
                             <option value="true">{t("On")}</option>
                             <option value="false">{t("Off")}</option>
                           </select>
-                        </label>
+                        </div>
                       ))}
                     </div>
                     {renderErrorMessages(errors.styleFields)}
