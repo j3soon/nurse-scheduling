@@ -504,6 +504,8 @@ export const zhTW: Catalog = {
   "Expression *": "運算式 *",
   "Expression:": "運算式：",
   "Rows": "列",
+  "Alert Total": "警示總數",
+  "Number of alerts when the workbook was exported.": "匯出活頁簿時的警示數量。",
   "Optimization Results": "最佳化結果",
   "Legends": "圖例",
   "Score and Status.": "分數與狀態。",

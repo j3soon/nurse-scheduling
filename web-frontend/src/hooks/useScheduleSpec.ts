@@ -1076,12 +1076,12 @@ export function useScheduleSpecInternal() {
       const types = rows.map(row => row?.type);
       const countType = (type: string) => types.filter(value => value === type).length;
       if (countType('people') + countType('defaults') !== 1 || countType('header') + countType('defaults') !== 1
-        || countType('freeze') > 1 || countType('optimization results') > 1
+        || countType('freeze') > 1 || countType('optimization results') > 1 || countType('alert total') > 1
         || ['default counts', 'legends'].some(type => countType(type) + countType('defaults') > 1)) {
         throw new Error(t("Rows needs one Header block, one People block, and at most one of each other block."));
       }
       if (rows.some(row => row?.type !== 'count'
-        && (!row || !['defaults', 'header', 'people', 'optimization results', 'default counts', 'legends', 'empty', 'freeze'].includes(row.type)
+        && (!row || !['defaults', 'header', 'people', 'optimization results', 'alert total', 'default counts', 'legends', 'empty', 'freeze'].includes(row.type)
           || Object.keys(row).length !== 1))) {
         throw new Error(t("Invalid Rows entry."));
       }

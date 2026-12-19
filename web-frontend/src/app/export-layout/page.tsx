@@ -77,7 +77,7 @@ import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
 import { getUniqueCopyLabel } from '@/utils/duplicateLabels';
 type RuleKind = 'column' | 'row' | 'shift display' | 'style';
 // Header and People are required, so the form adds only the other row types.
-type RowFormType = 'count' | 'optimization results' | 'legends' | 'empty' | 'freeze';
+type RowFormType = 'count' | 'optimization results' | 'alert total' | 'legends' | 'empty' | 'freeze';
 // An unexpanded Defaults entry stands for the entries that it generates.
 const hasEntryType = (entries: { type: string }[], generated: { type: string }[], type: string) =>
   entries.some(entry => entry.type === type || (entry.type === 'defaults' && generated.some(item => item.type === type)));
@@ -680,6 +680,7 @@ export default function ExportFormattingPage() {
   const rowFormTypes = ([
     ['count', t("Count")],
     ['optimization results', t("Optimization Results")],
+    ['alert total', t("Alert Total")],
     ['legends', t("Legends")],
     ['empty', t("Empty")],
     ['freeze', t("Freeze")],
@@ -763,6 +764,7 @@ export default function ExportFormattingPage() {
       header: [t("Header"), t("Date and weekday header rows.")],
       people: [t("People"), t("Assignment rows for all people.")],
       'optimization results': [t("Optimization Results"), t("Score and Status.")],
+      'alert total': [t("Alert Total"), t("Number of alerts when the workbook was exported.")],
       legends: [t("Legends"), t("Explains shift request markings.")],
       empty: [t("Empty Row"), ""],
       freeze: [t("Freeze Rows"), t("Rows above stay visible while you scroll.")],

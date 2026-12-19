@@ -349,6 +349,11 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         {"type": "shift request", "person": "P3", "date": "02", "shiftType": "E", "weight": -20},
         {"type": "shift request", "person": "P3", "date": "03", "shiftType": "N", "weight": -15},
     ]
+    payload["preferences"].append(
+        {"type": "shift request", "person": "ALL", "date": "ALL", "shiftType": "D+", "weight": -17}
+    )
+    payload["export"].pop("extraRows")
+    payload["export"]["rows"] = [{"type": "defaults"}, {"type": "alert total"}]
     alert = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"], "alert": True}
     payload["export"]["formatting"] = [
         {
@@ -379,11 +384,23 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
     # A request that two alert rules match counts once. P3 on 03 is outside every weight range.
     assert result.cell_export_info["alerts"] == [
         {"person": "P1", "date": "2025-01-02", "requested": "D", "weight": 10, "rule": "Critical"},
+        {"person": "P1", "date": "2025-01-02", "requested": "D+", "weight": -17, "rule": "Avoided"},
         {"person": "P2", "date": "2025-01-02", "requested": "E", "weight": 5, "rule": "Any"},
+        {"person": "P2", "date": "2025-01-03", "requested": "D+", "weight": -17, "rule": "Avoided"},
+        {"person": "P3", "date": "2025-01-01", "requested": "D+", "weight": -17, "rule": "Avoided"},
         {"person": "P3", "date": "2025-01-02", "requested": "E", "weight": -20, "rule": "Avoided"},
     ]
     output = BytesIO()
     exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    if prettify:
+        workbook = load_workbook(output, data_only=True)
+        review = workbook["Request Review"]
+        assert review["L1"].value == "Alert at export"
+        assert review["I2"].value == "Met"
+        assert review["L2"].value == "Yes"
+        assert review.auto_filter.ref == review.dimensions
+        assert sum(row[-1] == "Yes" for row in review.values) == 6
+        assert any(row[0] == "Alerts at export" and 6 in row for row in workbook["Schedule"].values)
 
 
 def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path, soffice):

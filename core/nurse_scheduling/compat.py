@@ -96,6 +96,8 @@ def adapt_tagged_workbook_info(info: dict[str, Any], roster: "DataFrame", app_ve
     # The tagged name restorer only replaces IDs on the first worksheet.
     weights: dict[tuple[int, int], int | float] = {}
     for request in info.pop("request_review", ()):
+        if request.get("alert_only"):
+            continue
         row, col = request["cell"]
         matches = roster.iat[row - 1, col - 1] in request["display_values"]
         if matches != request["wanted"]:

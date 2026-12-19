@@ -181,6 +181,13 @@ request for `D+` is unmet when the person works `D`, even if both show `D`.
 name one person and one date and have a weight of at least 11 billion in
 absolute value. In **Standard**, turn on **Alert** for the rules you want to track.
 
+In a prettified workbook, filter **Request Review** by **Alert at export** to find
+the requests that triggered alerts. The flag records the solver's assignments at
+export time. The **Status** column continues to update with roster edits.
+Add an **Alert Total** row to show the number on the Schedule sheet. It shows
+zero when alert rules exist and none triggered. Without alert rules, the row is
+omitted.
+
 ### Workbook rows
 
 Drag **Rows** entries to set their order in the prettified workbook.
@@ -189,7 +196,7 @@ Both templates start with **Header**, **Freeze Rows**, then **People**.
 assignments. Keep one of each. **Freeze Rows** keeps the rows above it
 visible while you scroll. Without a Freeze Rows entry, no rows are frozen.
 Select **Add Row** and choose a **Row Type**: **Count**, **Empty**,
-**Freeze**, or a deleted Optimization Results or Legends block. Freeze goes
+**Freeze**, or a deleted Optimization Results, Alert Total, or Legends block. Freeze goes
 directly after Header. The other rows go to the end.
 
 **Optimization Results** shows Score and Status together. The Standard template

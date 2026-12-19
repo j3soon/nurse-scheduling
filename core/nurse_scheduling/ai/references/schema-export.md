@@ -573,6 +573,7 @@ Entries:
   Without a Freeze entry, no rows are frozen.
 - `type: empty`: add one blank row at this position. Use as many as needed.
 - `type: optimization results`: Score and Status together. An explicit block sets the position and replaces the one in Defaults.
+- `type: alert total`: optional export-time alert count. Omit the row when no alert rules apply to the layout.
 - `type: default counts`: template-generated count rows expanded at this position.
 - `type: legends`: legends for the styles used in the workbook.
 - `type: count`: a per-date count across selected people.

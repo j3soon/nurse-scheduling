@@ -547,6 +547,8 @@ export const en = {
   "Expression *": "Expression *",
   "Expression:": "Expression:",
   "Rows": "Rows",
+  "Alert Total": "Alert Total",
+  "Number of alerts when the workbook was exported.": "Number of alerts when the workbook was exported.",
   "Optimization Results": "Optimization Results",
   "Legends": "Legends",
   "Score and Status.": "Score and Status.",

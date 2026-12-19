@@ -801,7 +801,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const rowType = screen.getByRole('combobox', { name: 'Row Type' });
     expect(rowType).toHaveValue('count');
     expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Count', 'Optimization Results', 'Legends', 'Empty', 'Freeze',
+      'Count', 'Optimization Results', 'Alert Total', 'Legends', 'Empty', 'Freeze',
     ]);
     expect(screen.getByPlaceholderText('Day Count')).toBeVisible();
     expect(description()).toBeVisible();
@@ -820,6 +820,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Row Type' }), 'legends');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([...rows, { type: 'legends' }]);
+
+    await user.click(screen.getByRole('button', { name: 'Add Row' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Row Type' }), 'alert total');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].rows).toEqual([...rows, { type: 'alert total' }]);
   });
 
   it('adds a Freeze column without a description', async () => {
@@ -849,7 +854,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.getAllByRole('combobox')[0]).toHaveValue('row');
     const rowType = screen.getByRole('combobox', { name: 'Row Type' });
     expect(rowType).toHaveValue('count');
-    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual(['Count', 'Empty']);
+    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual(['Count', 'Alert Total', 'Empty']);
     await user.selectOptions(rowType, 'empty');
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'defaults' }, { type: 'empty' }, { type: 'empty' }]);

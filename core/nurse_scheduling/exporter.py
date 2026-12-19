@@ -513,7 +513,7 @@ def _iter_matching_cell_preferences(
                         yield d, p, pref, compiled_pref.shift_types, compiled_pref.requested_shift_type
 
 
-def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+def _find_request_alerts(ctx: Context) -> dict[tuple[int, int, int], dict[str, Any]] | None:
     """List the unmet requests that alert rules match in the current solver assignments.
 
     Return None when the Export Layout has no alert rules.
@@ -553,7 +553,14 @@ def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
                     "weight": pref.weight,
                     "rule": rule.description or "",
                 }
-    return [alerts[key] for key in sorted(alerts, key=lambda key: (key[1], key[0]))]
+    return dict(sorted(alerts.items(), key=lambda item: (item[0][1], item[0][0])))
+
+
+def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+    alerts = _find_request_alerts(ctx)
+    if alerts is None:
+        return None
+    return list(alerts.values())
 
 
 def _text_literal(value: str) -> str:
@@ -665,6 +672,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     shift_types = scenario.shiftTypes.items
     export = ctx.compiled_schedule_spec.export
 
+    alerts = _find_request_alerts(ctx)
     row_rules = export.rows if prettify else models.PLAIN_EXPORT_ROWS
     request_matches = {
         index: list(
@@ -707,7 +715,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                     legend.append(sample)
 
     header_row = people_row = 0
-    result_row = legend_row = None
+    result_row = legend_row = alert_total_row = None
     frozen_rows = 0
     inline_legend = range(0)
     count_rows = []
@@ -725,6 +733,10 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         elif entry.type == "optimization results":
             result_row = row_count
             row_count += 2
+        elif entry.type == "alert total":
+            if alerts is not None:
+                alert_total_row = row_count
+                row_count += 1
         elif entry.type == "empty":
             row_count += 1
         elif entry.type == "freeze":
@@ -841,6 +853,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     # Request Review rows: each individual request.
     review_requests: dict[tuple[int, int, int], tuple] = {}
+    alert_only_requests = set()
     if prettify:
         individual = models.ExportFormattingCondition(
             shiftRequest=models.ExportShiftRequestCondition(requestShape=["person-item-to-date-item"])
@@ -853,6 +866,13 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             condition=individual,
         ):
             review_requests.setdefault((d, p, id(pref)), (pref, requested_shift_types, requested_shift_type))
+        if alerts:
+            for matches in request_matches.values():
+                for d, p, pref, requested_shift_types, requested_shift_type in matches:
+                    key = (d, p, id(pref))
+                    if key in alerts and key not in review_requests:
+                        review_requests[key] = (pref, requested_shift_types, requested_shift_type)
+                        alert_only_requests.add(key)
 
     # Set cell values based on solver results
     solver = ctx.solver
@@ -876,7 +896,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             df.iloc[people_row + p, col_idx] = cell_value
 
     request_review = []
-    for (d, p, _pref_id), (pref, requested_shift_types, requested_shift_type) in sorted(
+    for (d, p, pref_id), (pref, requested_shift_types, requested_shift_type) in sorted(
         review_requests.items(), key=lambda item: (item[0][1], item[0][0])
     ):
         cell = (people_row + p + 1, first_date_col + d + 1)
@@ -891,6 +911,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 "requested": requested_shift_type,
                 "display_values": _requested_display_values(ctx, display, requested_shift_types),
                 "weight": pref.weight,
+                **({"alert": (d, p, pref_id) in alerts} if alerts is not None else {}),
+                **({"alert_only": True} if (d, p, pref_id) in alert_only_requests else {}),
             }
         )
 
@@ -900,6 +922,10 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         df.iloc[result_row, layout.footer_value_col - 1] = objective_value
         df.iloc[result_row + 1, layout.label_col] = "Status"
         df.iloc[result_row + 1, layout.footer_value_col - 1] = ctx.solver_status
+
+    if alert_total_row is not None and alerts is not None:
+        df.iloc[alert_total_row, layout.label_col] = "Alerts at export"
+        df.iloc[alert_total_row, layout.footer_value_col - 1] = len(alerts)
 
     # Sanity check with offs variables
     if not prettify:
@@ -1020,8 +1046,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             info["legend"] = legend
         if request_review:
             info["request_review"] = request_review
-        if (alerts := find_alerts(ctx)) is not None:
-            info["alerts"] = alerts
+        if alerts is not None:
+            info["alerts"] = list(alerts.values())
         if original_assignments is not None:
             info["original_assignments"] = (
                 [str(person.id) for person in people],
@@ -1047,8 +1073,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     info = {"styles": style_info, "layout": layout}
     if conditional_styles:
         info["conditional_styles"] = conditional_styles
-    if (alerts := find_alerts(ctx)) is not None:
-        info["alerts"] = alerts
+    if alerts is not None:
+        info["alerts"] = list(alerts.values())
     return df, info
 
 
@@ -1263,9 +1289,13 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
     review_ws = None
     if request_review:
         review_ws = wb.create_sheet(REQUEST_REVIEW_SHEET)
-        review_ws.append(REQUEST_REVIEW_HEADERS)
+        show_alerts = "alert" in request_review[0]
+        headers = [*REQUEST_REVIEW_HEADERS, *(["Alert at export"] if show_alerts else [])]
+        review_ws.append(headers)
         review_ws.freeze_panes = "B2"
-        for letter, width in zip("ABCDEFGHIJK", (10, 14, 12, 24, 8, 14, 14, 14, 10, 8, 14), strict=True):
+        widths = (10, 14, 12, 24, 8, 14, 14, 14, 10, 8, 14, *((18,) if show_alerts else ()))
+        for index, width in enumerate(widths, 1):
+            letter = get_column_letter(index)
             review_ws.column_dimensions[letter].width = width
 
         schedule_sheet_name = ws.title.replace("'", "''")
@@ -1300,6 +1330,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                     None,
                     "Hard" if math.isinf(weight) else "Soft",
                     ("Infinity" if weight > 0 else "-Infinity") if math.isinf(weight) else weight,
+                    *(["Yes" if entry["alert"] else "No"] if show_alerts else []),
                 ]
             )
             review_row = review_ws.max_row
@@ -1313,7 +1344,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 _check_formula_length(f'IF({unmet},"Unmet","Met")', f"Request Review I{review_row}"),
                 _request_status(text, values, entry["wanted"]),
             )
-        review_ws.auto_filter.ref = f"A1:K{review_ws.max_row}"
+        review_ws.auto_filter.ref = review_ws.dimensions
 
     # Apply custom export formatting styles.
     if style_info:

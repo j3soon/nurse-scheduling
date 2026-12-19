@@ -173,7 +173,7 @@ export type ExportLeadingColumn =
 
 export type ExportWeekdayLabels = 'en' | 'zh-TW';
 export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
-export type ExportRowBlockType = 'header' | 'people' | 'optimization results' | 'legends' | 'empty' | 'freeze';
+export type ExportRowBlockType = 'header' | 'people' | 'optimization results' | 'alert total' | 'legends' | 'empty' | 'freeze';
 export type ExportRow = ExportExtraRow | ExportDefaults | {
   type: ExportRowBlockType | 'default counts';
   description?: never;

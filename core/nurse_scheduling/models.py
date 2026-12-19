@@ -476,7 +476,7 @@ ExportColumn = (
 
 class ExportRowBlock(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["header", "people", "optimization results", "legends", "empty", "freeze"]
+    type: Literal["header", "people", "optimization results", "alert total", "legends", "empty", "freeze"]
 
 
 ExportRow = ExportExtraRow | ExportRowBlock | ExportDefaultCounts | ExportDefaults
@@ -534,8 +534,9 @@ class ExportConfig(BaseModel):
             raise ValueError("rows must contain exactly one Header block, either directly or in Defaults")
         if types.count("freeze") > 1:
             raise ValueError("rows can contain only one 'freeze' entry")
-        if types.count("optimization results") > 1:
-            raise ValueError("rows can contain only one 'optimization results' block")
+        for entry in ("optimization results", "alert total"):
+            if types.count(entry) > 1:
+                raise ValueError(f"rows can contain only one '{entry}' block")
         for entry in ("default counts", "legends"):
             if types.count(entry) + types.count("defaults") > 1:
                 raise ValueError(f"rows can contain only one '{entry}' block")
