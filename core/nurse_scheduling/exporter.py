@@ -503,7 +503,25 @@ def _build_custom_export_style_info(
                     conditional_styles.append((style, border_cells))
     # Excel combines separate formats on its own. LibreOffice needs them merged.
     merged = libreoffice.merge_conditional_styles(conditional_styles)
-    return style_map, [replace(style, ranges=_cell_rectangles(cells)) for style, cells in merged]
+    right_cells = set().union(*(cells for style, cells in merged if style.border_color or style.right_border_color))
+    bottom_cells = set().union(*(cells for style, cells in merged if style.border_color or style.bottom_border_color))
+    positioned = []
+    for style, cells in merged:
+        if style.border_color or not (style.right_border_color or style.bottom_border_color):
+            positioned.append(replace(style, ranges=_cell_rectangles(cells)))
+            continue
+        # Calc replaces the border. Keep a fixed side when no conditional rule sets that side.
+        cells_by_sides = {}
+        for cell in cells:
+            fixed = style_map.get(cell, {})
+            right = style.right_border_color or (fixed.get("rightBorderColor") if cell not in right_cells else None)
+            bottom = style.bottom_border_color or (fixed.get("bottomBorderColor") if cell not in bottom_cells else None)
+            cells_by_sides.setdefault((right, bottom), set()).add(cell)
+        positioned.extend(
+            replace(style, right_border_color=right, bottom_border_color=bottom, ranges=_cell_rectangles(border_cells))
+            for (right, bottom), border_cells in cells_by_sides.items()
+        )
+    return style_map, positioned
 
 
 def _shift_request_condition_matches(request_condition, pref, *, request_shape: str) -> bool:

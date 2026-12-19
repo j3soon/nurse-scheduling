@@ -737,6 +737,25 @@ def test_later_date_style_overrides_only_its_properties_on_a_conditional_count()
         assert (color.rgb if color is not None else None) == expected_color
 
 
+@pytest.mark.parametrize("fixed_first", [True, False], ids=["fixed-first", "fixed-last"])
+def test_count_bottom_border_keeps_fixed_date_right_border(fixed_first):
+    payload = _summed_day_staffing_spec()
+    count_style = payload["export"]["formatting"][0]
+    count_style["bottomBorderColor"] = "#00cc00"
+    fixed_style = {"type": "column", "dates": ["01"], "rightBorderColor": "#cc0000"}
+    payload["export"]["formatting"] = [fixed_style, count_style] if fixed_first else [count_style, fixed_style]
+    sheet = _export_compact_count_spec(payload)["Schedule"]
+    first, second = next(row for row in sheet.iter_rows() if row[0].value == "D Count")[2:4]
+    assert first.border.right.color.rgb == "FFCC0000"
+    for cell, expected_color in [(first, "FFCC0000"), (second, None)]:
+        [rule] = [
+            rule for entry in sheet.conditional_formatting if cell.coordinate in entry.sqref for rule in entry.rules
+        ]
+        assert rule.dxf.border.bottom.color.rgb == "FF00CC00"
+        right = rule.dxf.border.right
+        assert (right.color.rgb if right and right.color else None) == expected_color
+
+
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
     with pytest.raises(ValidationError) as error:
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))
