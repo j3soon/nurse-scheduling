@@ -470,7 +470,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
-  it('adds a Style Rule to an existing count column without changing the column', async () => {
+  it.each([{ target: 1 }, { target: [1] }])('adds a Style Rule to an existing count column with target $target', async ({ target }) => {
     const user = userEvent.setup();
     const columns: NonNullable<ExportConfig['columns']> = [
       { type: 'dates' },
@@ -478,7 +478,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     ];
     renderExportLayoutPage({ columns, formatting: [] }, [], [], [{
       type: 'shift count', labels: ['off minimum'], person: ['P1'],
-      countDates: ['ALL'], countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+      countDates: ['ALL'], countShiftTypes: ['OFF'], expression: 'x >= T', target: target as number, weight: 1,
     }]);
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'column');
@@ -495,14 +495,17 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
-  it('keeps the style draft open when its shift count covers different dates', async () => {
+  it.each([
+    { countDates: ['2026-01-01'], target: 1, message: 'Select a shift count that covers the same dates as this count column.' },
+    { countDates: ['ALL'], target: [1, 3], message: 'Select shift counts that each have one target.' },
+  ])('keeps the style draft open when its shift count is incompatible: $message', async ({ countDates, target, message }) => {
     const user = userEvent.setup();
     renderExportLayoutPage({
       formatting: [],
       columns: [{ type: 'dates' }, { type: 'count', header: 'Days off', countDates: ['ALL'], countDisplayValues: [''] }],
     }, [], [], [{
-      type: 'shift count', labels: ['off minimum'], person: ['P1'], countDates: ['2026-01-01'],
-      countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+      type: 'shift count', labels: ['off minimum'], person: ['P1'], countDates,
+      countShiftTypes: ['OFF'], expression: 'x >= T', target: target as number, weight: 1,
     }], ['2026-01-02']);
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'column');
@@ -510,7 +513,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: 'off minimum' }));
     await user.click(screen.getByRole('checkbox', { name: 'Alert' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('Select a shift count that covers the same dates as this count column.')).toBeVisible();
+    expect(screen.getByText(message)).toBeVisible();
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 

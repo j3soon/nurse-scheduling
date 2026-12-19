@@ -289,7 +289,7 @@ export function getCountStyleWarnings(
   });
 }
 
-type CountTargetIssue = 'missing target' | 'different dates' | 'several targets' | 'several shift types';
+type CountTargetIssue = 'missing target' | 'different dates' | 'several targets' | 'several shift types' | 'multiple count targets';
 
 function countScope(selectors: readonly string[], data: { items: Item[]; groups: Group[] }): Set<string> | undefined {
   const items = new Set(data.items.map(item => item.id));
@@ -325,6 +325,7 @@ export function getCountTargetIssue(
   for (const pref of targets) {
     let scope: Set<string> | undefined;
     if (pref.type === 'shift count') {
+      if (Array.isArray(pref.target) && pref.target.length !== 1) return 'multiple count targets';
       const preferenceDates = countScope(pref.countDates, dates);
       if (countDates && preferenceDates && (
         preferenceDates.size !== countDates.size || [...preferenceDates].some(date => !countDates.has(date))
