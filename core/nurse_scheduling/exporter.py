@@ -1480,7 +1480,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
 
     # Request Review reads live roster values and any visible Person ID column.
     request_review = (cell_export_info or {}).get("request_review") or []
-    review_formulas: dict[str, tuple[str, str]] = {}
+    review_formulas: dict[str, tuple[str | ArrayFormula, str]] = {}
     review_ws = None
     if request_review:
         review_ws = wb.create_sheet(REQUEST_REVIEW_SHEET)
@@ -1494,6 +1494,8 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             review_ws.column_dimensions[letter].width = width
 
         schedule_sheet_name = ws.title.replace("'", "''")
+        comparison_sheet = None
+        comparison_ranges: dict[tuple[str, ...], str] = {}
         for entry in request_review:
             row_idx, col_idx = entry["cell"]
             roster_cell = ws.cell(row=row_idx, column=col_idx)
@@ -1535,10 +1537,30 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             if person_ref is not None:
                 review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person_name)
             review_formulas[f"H{review_row}"] = (f'{roster_ref}&""', text)
-            review_formulas[f"I{review_row}"] = (
-                _check_formula_length(f'IF({unmet},"Unmet","Met")', f"Request Review I{review_row}"),
-                _request_status(text, values, entry["wanted"]),
-            )
+            address = f"I{review_row}"
+            status = f'IF({unmet},"Unmet","Met")'
+            try:
+                formula: str | ArrayFormula = _check_formula_length(status, f"Request Review {address}")
+            except InputValidationError:
+                if not entry.get("alert_only"):
+                    raise
+                # Keep the additional alert row live even when its values cannot fit in a formula.
+                if comparison_sheet is None:
+                    comparison_sheet = wb.create_sheet("Request Display Values")
+                    comparison_sheet.sheet_state = "hidden"
+                    comparison_sheet.append(["Requested display values"])
+                key = tuple(values)
+                if key not in comparison_ranges:
+                    start = comparison_sheet.max_row + 1
+                    for value in values:
+                        comparison_sheet.append([value])
+                    comparison_ranges[key] = (
+                        f"{quote_sheetname(comparison_sheet.title)}!$A${start}:$A${comparison_sheet.max_row}"
+                    )
+                matches = f'SUMPRODUCT(--EXACT({roster_ref}&"",{comparison_ranges[key]}&""))>0'
+                unmet = f"NOT({matches})" if entry["wanted"] else matches
+                formula = ArrayFormula(ref=address, text=f'=IF({unmet},"Unmet","Met")')
+            review_formulas[address] = (formula, _request_status(text, values, entry["wanted"]))
         review_ws.auto_filter.ref = review_ws.dimensions
 
     count_review = (cell_export_info or {}).get("count_review") or []
@@ -1716,7 +1738,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         assert review_ws is not None
         cached_texts = caches.setdefault(review_ws, {})
         for address, (formula, cached) in review_formulas.items():
-            review_ws[address] = f"={formula}"
+            review_ws[address] = f"={formula}" if isinstance(formula, str) else formula
             cached_texts[address] = cached
     if caches:
         wb.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)

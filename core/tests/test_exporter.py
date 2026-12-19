@@ -486,6 +486,53 @@ def _count_alert_spec():
     return payload
 
 
+def test_alert_only_group_request_with_long_text_still_has_live_status(tmp_path, soffice):
+    payload = _display_count_spec()
+    label = "D" * 9000
+    payload["export"].update(
+        extraColumns=[],
+        extraRows=[],
+        formatting=[
+            {
+                "type": "cell",
+                "people": ["ALL"],
+                "dates": ["ALL"],
+                "shiftTypes": ["ALL"],
+                "alert": True,
+                "when": [{"type": "shiftRequest", "status": "unmet"}],
+            }
+        ],
+    )
+    payload["export"]["shiftDisplay"][0]["displayValue"] = label
+    payload["preferences"].append(
+        {
+            "type": "shift request",
+            "person": "Seniors",
+            "date": "02",
+            "shiftType": "Day",
+            "weight": 2,
+        }
+    )
+    original = tmp_path / "long alert.xlsx"
+    _export_display_count_spec(payload, original)
+    cached = load_workbook(original, data_only=True)
+    assert cached["Request Review"]["I2"].value == "Unmet"
+    assert cached["Request Review"]["L2"].value == "Yes"
+    cached.close()
+    workbook = load_workbook(original)
+    assert workbook["Request Display Values"].sheet_state == "hidden"
+    assert "$A$2:$A$2" in workbook["Request Review"]["I2"].value.text
+    workbook["Schedule"][workbook["Request Review"]["A2"].value] = label
+    edited = tmp_path / "edited long alert.xlsx"
+    workbook.save(edited)
+    workbook.close()
+    recalculated = _convert_with_calc(soffice, tmp_path, [edited])
+    workbook = load_workbook(recalculated / edited.name, data_only=True)
+    assert workbook["Request Review"]["I2"].value == "Met"
+    assert workbook["Request Review"]["L2"].value == "Yes"
+    workbook.close()
+
+
 @pytest.fixture
 def count_alert_workbook(tmp_path):
     output = tmp_path / "count alerts.xlsx"
