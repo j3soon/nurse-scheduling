@@ -756,6 +756,50 @@ def test_count_bottom_border_keeps_fixed_date_right_border(fixed_first):
         assert (right.color.rgb if right and right.color else None) == expected_color
 
 
+def test_count_border_keeps_fixed_side_only_when_competing_comparison_is_inactive():
+    payload = _summed_day_staffing_spec()
+    bottom_style = payload["export"]["formatting"][0]
+    bottom_style["bottomBorderColor"] = "#00cc00"
+    right_style = {
+        "type": "row",
+        "matchHeader": "D Count",
+        "rightBorderColor": "#0000cc",
+        "when": [
+            {
+                "type": "shiftTypeRequirement",
+                "labels": ["day regular staffing"],
+                "compareTo": "preferred",
+                "compare": "above",
+            }
+        ],
+    }
+    fixed_style = {"type": "column", "dates": ["01"], "rightBorderColor": "#cc0000"}
+    payload["export"]["formatting"] = [fixed_style, right_style, bottom_style]
+    sheet = _export_compact_count_spec(payload)["Schedule"]
+    first, second = next(row for row in sheet.iter_rows() if row[0].value == "D Count")[2:4]
+    anchor = first.coordinate
+    rules = sorted(
+        (rule for entry in sheet.conditional_formatting if first.coordinate in entry.sqref for rule in entry.rules),
+        key=lambda rule: rule.priority,
+    )
+    assert [rule.formula for rule in rules] == [
+        [f"AND({anchor}<4,{anchor}<=2)"],
+        [f"AND({anchor}<4,{anchor}>2)"],
+        [f"{anchor}>2"],
+    ]
+    fallback, bottom_only, right_only = [rule.dxf.border for rule in rules]
+    assert fallback.right.color.rgb == "FFCC0000"
+    assert fallback.bottom.color.rgb == bottom_only.bottom.color.rgb == "FF00CC00"
+    assert bottom_only.right is None
+    assert right_only.right.color.rgb == "FF0000CC"
+    assert not any(
+        rule.formula[0].startswith("AND(")
+        for entry in sheet.conditional_formatting
+        if second.coordinate in entry.sqref
+        for rule in entry.rules
+    )
+
+
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
     with pytest.raises(ValidationError) as error:
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))

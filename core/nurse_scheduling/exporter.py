@@ -137,6 +137,9 @@ class ConditionalCellStyle:
     requests: tuple[tuple[tuple[str, ...], bool], ...] = ()
     status: str | None = None
     count_comparison: tuple[str, int] | None = None
+    # Inclusive bounds where competing conditional border sides are inactive.
+    count_border_bounds: tuple[int | None, int | None] = (None, None)
+    count_border_outside_bounds: bool = False
     background_color: str | None = None
     font_color: str | None = None
     bold: bool | None = None
@@ -209,7 +212,13 @@ def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
 def _conditional_formula(style: ConditionalCellStyle, anchor: str) -> str:
     if style.count_comparison is not None:
         operator, target = style.count_comparison
-        return f"{anchor}{operator}{target}"
+        comparison = f"{anchor}{operator}{target}"
+        lower, upper = style.count_border_bounds
+        if style.count_border_outside_bounds:
+            guards = [f"{anchor}{op}{bound}" for op, bound in (("<", lower), (">", upper)) if bound is not None]
+            return f"AND({comparison},{_or_formula(guards)})"
+        guards = [f"{anchor}{op}{bound}" for op, bound in ((">=", lower), ("<=", upper)) if bound is not None]
+        return f"AND({','.join([comparison, *guards])})" if guards else comparison
     if not style.requests:
         return _text_matches_formula(anchor, style.display_values)
     unmet = []
@@ -505,21 +514,51 @@ def _build_custom_export_style_info(
     merged = libreoffice.merge_conditional_styles(conditional_styles)
     right_cells = set().union(*(cells for style, cells in merged if style.border_color or style.right_border_color))
     bottom_cells = set().union(*(cells for style, cells in merged if style.border_color or style.bottom_border_color))
+    count_side_conditions: dict[tuple[tuple[int, int], str], set[tuple[str, int]]] = {}
+    for style, cells in merged:
+        if style.count_comparison is None:
+            continue
+        for field, color in zip(
+            _SIDE_BORDER_FIELDS, (style.right_border_color, style.bottom_border_color), strict=True
+        ):
+            if style.border_color or color:
+                for cell in cells:
+                    if style_map.get(cell, {}).get(field):
+                        count_side_conditions.setdefault((cell, field), set()).add(style.count_comparison)
     positioned = []
     for style, cells in merged:
         if style.border_color or not (style.right_border_color or style.bottom_border_color):
             positioned.append(replace(style, ranges=_cell_rectangles(cells)))
             continue
         # Calc replaces the border. Keep a fixed side when no conditional rule sets that side.
-        cells_by_sides = {}
+        cells_by_variant: dict[tuple[str | None, str | None, int | None, int | None, bool], set[tuple[int, int]]] = {}
         for cell in cells:
             fixed = style_map.get(cell, {})
             right = style.right_border_color or (fixed.get("rightBorderColor") if cell not in right_cells else None)
             bottom = style.bottom_border_color or (fixed.get("bottomBorderColor") if cell not in bottom_cells else None)
-            cells_by_sides.setdefault((right, bottom), set()).add(cell)
+            missing_side = "rightBorderColor" if right is None else "bottomBorderColor"
+            competing = count_side_conditions.get((cell, missing_side))
+            if style.count_comparison is None or (right is not None and bottom is not None) or not competing:
+                cells_by_variant.setdefault((right, bottom, None, None, False), set()).add(cell)
+                continue
+            # Calc can reorder overlapping ranges. Make the two versions of this rule disjoint.
+            lower = max((target for comparison, target in competing if comparison == "<"), default=None)
+            upper = min((target for comparison, target in competing if comparison == ">"), default=None)
+            cells_by_variant.setdefault(
+                (right or fixed.get("rightBorderColor"), bottom or fixed.get("bottomBorderColor"), lower, upper, False),
+                set(),
+            ).add(cell)
+            cells_by_variant.setdefault((right, bottom, lower, upper, True), set()).add(cell)
         positioned.extend(
-            replace(style, right_border_color=right, bottom_border_color=bottom, ranges=_cell_rectangles(border_cells))
-            for (right, bottom), border_cells in cells_by_sides.items()
+            replace(
+                style,
+                right_border_color=right,
+                bottom_border_color=bottom,
+                count_border_bounds=(lower, upper),
+                count_border_outside_bounds=outside,
+                ranges=_cell_rectangles(border_cells),
+            )
+            for (right, bottom, lower, upper, outside), border_cells in cells_by_variant.items()
         )
     return style_map, positioned
 
