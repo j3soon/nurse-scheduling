@@ -487,8 +487,8 @@ const shiftDisplayLabels = (state: ScheduleSpecState) =>
 
 /**
  * Keep counts and style rules on the same cells when shift types change the text they show.
- * `previousId` maps each current shift type ID to its ID before the change, and `follow` selects the
- * shift types whose new text the rules follow. A value that a shift type still shows stays next to the
+ * `previousId` maps each current shift type ID to its ID before the change.
+ * A value that a shift type still shows stays next to the
  * new one. A rule stays unchanged when the update would make it match another shift type or count a
  * shift type with a different weight, and no rule follows a change to a blank cell.
  */
@@ -497,16 +497,15 @@ const applyShiftDisplayValueChanges = (
   before: Map<string, string>,
   after: Map<string, string>,
   previousId: (id: string) => string,
-  follow: (id: string) => boolean
 ): ScheduleSpecState => {
   if (!next.export) return next;
   const shiftTypes = [...after].flatMap(([id, to]) => {
     const from = before.get(previousId(id));
-    return from === undefined ? [] : [{ id, from, to }];
+    return from === undefined ? [] : [{ from, to }];
   });
   const changes = new Map<string, string[]>();
-  for (const { id, from, to } of shiftTypes) {
-    if (from === to || to === '' || !follow(id)) continue;
+  for (const { from, to } of shiftTypes) {
+    if (from === to || to === '') continue;
     changes.set(from, [...new Set([...(changes.get(from) ?? []), to])]);
   }
   if (!changes.size) return next;
@@ -566,17 +565,16 @@ const applyShiftDisplayValueChanges = (
   };
 };
 
-/** Follow a renamed shift type that showed its own ID, because its cells then show the new ID. */
+/** Follow changed display text, including a template's OFF label when it conflicts with the new ID. */
 export const applyDisplayValuesForShiftTypeRename = (
   previous: ScheduleSpecState,
   next: ScheduleSpecState,
   oldId: string,
   newId: string
 ): ScheduleSpecState => {
-  const before = shiftDisplayLabels(previous);
-  if (oldId === newId || before.get(oldId) !== oldId) return next;
+  if (oldId === newId) return next;
   return applyShiftDisplayValueChanges(
-    next, before, shiftDisplayLabels(next), id => (id === newId ? oldId : id), id => id === newId,
+    next, shiftDisplayLabels(previous), shiftDisplayLabels(next), id => id === newId ? oldId : id,
   );
 };
 
@@ -585,7 +583,7 @@ export const applyDisplayValuesForShiftDisplayChange = (
   previous: ScheduleSpecState,
   next: ScheduleSpecState
 ): ScheduleSpecState => applyShiftDisplayValueChanges(
-  next, shiftDisplayLabels(previous), shiftDisplayLabels(next), id => id, () => true,
+  next, shiftDisplayLabels(previous), shiftDisplayLabels(next), id => id,
 );
 
 export const applyReferencesForIdDeletion = (

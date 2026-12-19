@@ -2128,6 +2128,32 @@ describe('useScheduleSpec', () => {
     expect(columns()?.[4]).toMatchObject({ countDisplayValues: ['NIGHT'], countDisplayValueCoefficients: [['NIGHT', 2]] });
   });
 
+  it('follows the Compact OFF display when a working shift takes its old label', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'A' }, { id: 'B' }] },
+      export: {
+        template: 'nurse-ward-compact',
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'Days off', countDates: ['ALL'], countDisplayValues: ['O'], countDisplayValueCoefficients: [['O', 2]] },
+          { type: 'count', header: 'A count', countDates: ['ALL'], countDisplayValues: ['A'] },
+        ],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['O'], fontColor: '#dc2626' }],
+      },
+    }));
+    const offCount = () => result.current.exportData.columns?.[1];
+    const offStyle = () => result.current.exportData.formatting?.[0];
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'B', 'C'));
+    expect(offCount()).toMatchObject({ countDisplayValues: ['O'], countDisplayValueCoefficients: [['O', 2]] });
+    expect(offStyle()).toMatchObject({ displayValues: ['O'] });
+
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'A', 'O'));
+    expect(offCount()).toMatchObject({ countDisplayValues: ['OFF'], countDisplayValueCoefficients: [['OFF', 2]] });
+    expect(offStyle()).toMatchObject({ displayValues: ['OFF'] });
+    expect(result.current.exportData.columns?.[2]).toMatchObject({ countDisplayValues: ['O'] });
+  });
+
   it('carries count weights with shifts when their display values swap', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({
