@@ -1447,44 +1447,71 @@ def _default_count_styles(preferences, columns, rows):
     return styles
 
 
-def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows):
+def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows, *, generated=False):
     header = rule.matchHeader
+    condition = rule.when[0]
+    # A Compact style comes from Defaults, so the error says where it comes from.
+    style = f"The {'Nurse ward (compact) ' if generated else ''}style rule for the count {rule.type} '{header}'"
+    kind = "shift count" if condition.type == "shiftCount" else "shift type requirement"
+
+    def target(index):
+        labels = [f"'{label}'" for label in condition.labels if label in (preferences[index].labels or ())]
+        return (
+            f"the {kind} with the label{'s' if len(labels) > 1 else ''} {' and '.join(labels)} (preferences[{index}])"
+        )
+
     matches = [entry for entry in (columns if rule.type == "column" else rows) if entry.rule.header == header]
     if len(matches) != 1:
-        raise ValueError(f"Style rule needs one count {rule.type} with header '{header}'. Found {len(matches)}.")
+        raise ValueError(
+            f"{style} needs exactly one count {rule.type} with that header. Found {len(matches)}. "
+            "Change the Match Header of the style rule or the count headers."
+        )
     entry = matches[0]
-    condition = rule.when[0]
     checks = {}
     for index, (pref, compiled) in enumerate(zip(preferences, compiled_preferences, strict=True)):
         if condition.type == "shiftCount" and isinstance(pref, ShiftCountPreference):
             if not set(condition.labels).intersection(pref.labels or ()):
                 continue
             if set(compiled.dates) != set(entry.dates) or len(compiled.targets) != 1:
-                raise ValueError(f"Shift count for '{header}' needs matching dates and one target")
+                raise ValueError(
+                    f"{style} compares it with {target(index)}. That shift count must count the same dates as "
+                    "the column and have one target. Change the shift count or remove the label."
+                )
             check_indices = compiled.people
-            target = compiled.targets[0]
+            count_target = compiled.targets[0]
             group = ()
         elif condition.type == "shiftTypeRequirement" and isinstance(pref, ShiftTypeRequirementsPreference):
             if not set(condition.labels).intersection(pref.labels or ()):
                 continue
             if len(compiled.shift_type_groups) != 1:
-                raise ValueError(f"Staffing target for '{header}' needs one shift type or aggregate group")
+                raise ValueError(
+                    f"{style} compares it with {target(index)}. That requirement must name one shift type or one "
+                    "aggregate group. Change the requirement or remove the label."
+                )
             check_indices = compiled.dates
-            target = pref.requiredNumPeople
+            count_target = pref.requiredNumPeople
             if condition.compareTo == "preferred" and pref.preferredNumPeople is not None:
-                target = pref.preferredNumPeople
+                count_target = pref.preferredNumPeople
             group = compiled.shift_type_groups[0]
         else:
             continue
         for check_index in check_indices:
             if check_index in checks and condition.reduction is None:
+                # A generated Compact style cannot be edited, so its fix changes the preferences.
+                fix = "Remove the label from one of them."
+                if not generated:
+                    fix = f"Set 'reduction: sum' to add them, or {fix[0].lower()}{fix[1:]}"
+                first = target(checks[check_index][0].preference_index)
                 raise ValueError(
-                    f"More than one scheduling target applies to a count cell in '{header}'. "
-                    "Set 'reduction: sum' to add them."
+                    f"{style} finds several targets for one count cell: {first} and {target(index)}. {fix}"
                 )
-            checks.setdefault(check_index, []).append(CompiledCountCheck(index, check_index, target, group))
+            checks.setdefault(check_index, []).append(CompiledCountCheck(index, check_index, count_target, group))
     if not checks:
-        raise ValueError(f"No scheduling target matches the count {rule.type} '{header}'")
+        labels = " or ".join(f"'{label}'" for label in condition.labels)
+        raise ValueError(
+            f"{style} needs a {kind} with the label {labels}, but no {kind} has "
+            f"{'any of them' if len(condition.labels) > 1 else 'it'}. Add the label to a {kind} or change the style rule."
+        )
     return tuple(check for cell_checks in checks.values() for check in cell_checks)
 
 
@@ -1672,11 +1699,10 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
     compiled_columns = tuple(compile_column(column) for column in columns)
     count_columns = [column for column in compiled_columns if isinstance(column, CompiledExportExtraColumn)]
     count_rows = [row for row in rows if isinstance(row, CompiledExportExtraRow)]
+    default_styles = []
     if export.template == NURSE_WARD_COMPACT:
         default_styles = _default_count_styles(data.preferences, count_columns, count_rows)
-        generated = [*defaults.formatting, *default_styles]
-    else:
-        generated = defaults.formatting
+    generated = [*defaults.formatting, *default_styles]
     for rule in _expand_export_entries(export.formatting, generated):
         people = ()
         dates = ()
@@ -1711,7 +1737,14 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
                 )
         checks = ()
         if isinstance(rule, ExportCountTargetFormattingRule) and rule.matchHeader is not None:
-            checks = _compile_count_checks(rule, data.preferences, preferences, count_columns, count_rows)
+            checks = _compile_count_checks(
+                rule,
+                data.preferences,
+                preferences,
+                count_columns,
+                count_rows,
+                generated=any(rule is style for style in default_styles),
+            )
         formatting.append(CompiledExportFormattingRule(rule, people, dates, shift_types, checks))
 
     return CompiledExport(

@@ -20,6 +20,7 @@
 # This test is mostly AI generated.
 
 import base64
+import copy
 import json
 import math
 import os
@@ -645,8 +646,70 @@ def test_count_style_sums_targets_and_reports_each_shortfall_once():
 
 
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
-    with pytest.raises(ValidationError, match="Set 'reduction: sum' to add them"):
+    with pytest.raises(ValidationError) as error:
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))
+    assert (
+        "The style rule for the count row 'D Count' finds several targets for one count cell: the shift type "
+        "requirement with the label 'day senior staffing' (preferences[1]) and the shift type requirement with the "
+        "label 'day regular staffing' (preferences[3]). Set 'reduction: sum' to add them"
+    ) in str(error.value)
+
+
+def _add_style(payload, header, labels):
+    condition = {"type": "shiftTypeRequirement", "labels": labels, "compare": "below", "compareTo": "required"}
+    payload["export"]["formatting"] = [
+        {"type": "defaults"},
+        {"type": "row", "matchHeader": header, "fontColor": "#dc2626", "when": [condition]},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda payload: payload["preferences"][2].update(countDates=["01"]),
+            (
+                "The Nurse ward (compact) style rule for the count column 'OFF (Total)' compares it with the shift "
+                "count with the label 'total off target' (preferences[2]). That shift count must count the same dates "
+                "as the column and have one target."
+            ),
+        ),
+        (
+            lambda payload: payload["preferences"][1].update(shiftType=["D", "D+"]),
+            (
+                "The Nurse ward (compact) style rule for the count row 'Senior D' compares it with the shift type "
+                "requirement with the label 'day senior staffing' (preferences[1]). That requirement must name one "
+                "shift type or one aggregate group."
+            ),
+        ),
+        (
+            lambda payload: _add_style(payload, "Senior D", ["night senior staffing"]),
+            (
+                "The style rule for the count row 'Senior D' needs a shift type requirement with the label "
+                "'night senior staffing', but no shift type requirement has it."
+            ),
+        ),
+        (
+            lambda payload: payload["preferences"].append(copy.deepcopy(payload["preferences"][1])),
+            (
+                "The Nurse ward (compact) style rule for the count row 'Senior D' finds several targets for one count "
+                "cell: the shift type requirement with the label 'day senior staffing' (preferences[1]) and the shift "
+                "type requirement with the label 'day senior staffing' (preferences[3]). Remove the label from one of "
+                "them."
+            ),
+        ),
+        (
+            lambda payload: _add_style(payload, "Senior N", ["day senior staffing"]),
+            "The style rule for the count row 'Senior N' needs exactly one count row with that header. Found 0.",
+        ),
+    ],
+)
+def test_count_style_errors_name_the_style_and_the_preference(change, message):
+    payload = _compact_count_spec()
+    change(payload)
+    with pytest.raises(ValidationError) as error:
+        models.ScheduleSpec.model_validate(payload)
+    assert message in str(error.value)
 
 
 def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targets():
