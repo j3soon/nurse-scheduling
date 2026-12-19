@@ -23,13 +23,13 @@
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
   ExportColumn, ExportConfig, ExportDefaultCountRow, ExportTemplate, Group, Item, ExportExtraColumn, ExportExtraRow,
-  ExportDefaults, ExportFormatting,
+  ExportDefaults, ExportFormatting, ExportRow,
   ExportCountTargetFormatting,
   Preference, ExportShiftRequestCondition,
 } from '@/types/scheduling';
 
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
-import { getShiftDisplayValues, isStyleDisplayValue } from './schedulingExportConfig';
+import { getDefaultRowBlocks, getShiftDisplayValues, isStyleDisplayValue } from './schedulingExportConfig';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
 const K_FILL_COLOR = '#c7f4f2';
@@ -58,6 +58,13 @@ export interface GeneratedExportDefaults {
 /** List count columns after the leading columns and Dates block have been expanded. */
 export function getCountColumns(columns: readonly ExportColumn[], defaults: readonly ExportExtraColumn[]): ExportExtraColumn[] {
   return columns.flatMap(entry => entry.type === 'default counts' ? defaults : entry.type === 'count' ? [entry] : []);
+}
+
+export function getCountRows(rows: ExportRow[], template: ExportTemplate, defaults: readonly ExportDefaultCountRow[]): ExportExtraRow[] {
+  return rows.flatMap(row => row.type === 'defaults' ? getDefaultRowBlocks(rows, template) : [row])
+    .flatMap(row => row.type === 'default counts'
+      ? defaults.filter(entry => entry.type === 'count')
+      : row.type === 'count' ? [row] : []);
 }
 
 const joinWords = (words: string[]) => words.length < 3

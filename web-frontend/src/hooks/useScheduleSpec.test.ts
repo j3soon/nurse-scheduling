@@ -5449,6 +5449,25 @@ describe('useScheduleSpec', () => {
     });
   });
 
+  it.each([
+    { type: 'column', when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }] },
+    { type: 'row', when: [{ type: 'shiftTypeRequirement', labels: ['coverage'], compareTo: 'required', compare: 'below' }] },
+  ])('protects a generated $type while a style matches its header', rule => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const formatting = [{ ...rule, matchHeader: 'A Count', bold: true }];
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'A' }, { id: 'A+' }, { id: 'N' }] },
+      export: { formatting, shiftDisplay: [{ shiftTypes: ['A+'], displayValue: 'A' }] },
+    }));
+
+    act(() => expect(result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'A+')).toBeUndefined());
+    expect(result.current.shiftTypeData.items.map(item => item.id)).not.toContain('A+');
+    act(() => expect(result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'A'))
+      .toBe('Update the style that matches A Count before changing that count.'));
+    expect(result.current.shiftTypeData.items.map(item => item.id)).toContain('A');
+    expect(result.current.exportData.formatting).toEqual(formatting);
+  });
+
   it('keeps styled counts when deleting their last selector and still allows pruning other selectors', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const row = { type: 'count', header: 'Ward D', countPeople: ['Ward', 'P2'], countShiftTypes: ['D'] };
