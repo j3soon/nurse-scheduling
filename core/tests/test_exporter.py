@@ -1985,6 +1985,24 @@ def test_schedule_worksheet_sets_its_frozen_panes_once(prettify):
     assert view.find(f".//{{{SHEET_MAIN}}}pane").get("topLeftCell") == "B3"
 
 
+def test_legend_keeps_the_fill_below_a_dots_only_rule():
+    fill = models.ExportCellFormattingRule(
+        type="cell", people=["ALL"], dates=["ALL"], shiftTypes=["ALL"], backgroundColor="#ffff00"
+    )
+    dots = models.ExportCellFormattingRule(
+        type="cell",
+        people=["ALL"],
+        dates=["ALL"],
+        shiftTypes=["ALL"],
+        when=[models.ExportShiftRequestCondition(type="shiftRequest", status="unmet")],
+        patternColor="#ff0000",
+    )
+    style = exporter._combined_legend_style([fill, dots])
+    assert (style["backgroundColor"], style["patternColor"]) == ("#ffff00", "#ff0000")
+    style = exporter._combined_legend_style([dots, fill])
+    assert (style["backgroundColor"], style["patternColor"]) == ("#ffff00", None)
+
+
 def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
     rules = [
         {

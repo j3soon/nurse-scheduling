@@ -260,8 +260,10 @@ def _combined_legend_style(rules) -> dict[str, Any]:
     style["bold"] = False
     for rule in rules:
         pattern_color = getattr(rule, "patternColor", None)
-        if rule.backgroundColor or pattern_color:
+        if rule.backgroundColor is not None:
             style.update(backgroundColor=rule.backgroundColor, patternColor=pattern_color)
+        elif pattern_color is not None:
+            style["patternColor"] = pattern_color
         if rule.borderColor:
             style.update(bottomBorderColor=None, rightBorderColor=None)
         for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
