@@ -348,8 +348,7 @@ def schedule(
     logger.info("Initializing solver...")
 
     has_alert_rules = any(
-        compiled_rule.rule.type == "cell" and compiled_rule.rule.alert
-        for compiled_rule in ctx.compiled_schedule_spec.export.formatting
+        getattr(compiled_rule.rule, "alert", False) for compiled_rule in ctx.compiled_schedule_spec.export.formatting
     )
     if (prettify or has_alert_rules) and progress_callback is not None:
 

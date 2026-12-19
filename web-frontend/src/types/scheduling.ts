@@ -51,6 +51,14 @@ export type ExportFormattingCondition = ExportShiftRequestCondition & {
   matchShift?: 'assigned';
 };
 
+export interface ExportCountCondition {
+  type: 'shiftCount' | 'shiftTypeRequirement';
+  labels: string[];
+  compare: 'below' | 'above';
+  // A preferred staffing target falls back to the required count when the preference has no preferred count.
+  compareTo?: 'required' | 'preferred';
+}
+
 interface BaseExportFormatting {
   description?: string;
   backgroundColor?: string;
@@ -69,6 +77,14 @@ export interface ExportPersonFormatting extends BaseExportFormatting {
 export interface ExportDateFormatting extends BaseExportFormatting {
   type: 'column' | 'date header';
   dates: string[];
+}
+
+export interface ExportCountTargetFormatting extends BaseExportFormatting {
+  type: 'row' | 'column';
+  matchHeader: string;
+  when: ExportCountCondition[];
+  borderColor?: string;
+  alert?: boolean;
 }
 
 export interface ExportHistoryHeaderFormatting extends BaseExportFormatting {
@@ -103,6 +119,7 @@ export type ExportCellFormatting = ExportShiftCellFormatting | ExportDisplayValu
 export type ExportFormatting =
   | ExportPersonFormatting
   | ExportDateFormatting
+  | ExportCountTargetFormatting
   | ExportHistoryHeaderFormatting
   | ExportCellFormatting;
 
@@ -256,6 +273,7 @@ export interface AtMostOneShiftPerDayPreference extends BasePreference {
 export interface ShiftTypeRequirementsPreference extends BasePreference {
   type: typeof SHIFT_TYPE_REQUIREMENT;
   description?: string;
+  labels?: string[];
   shiftType: string[];
   shiftTypeCoefficients?: ShiftCountTypeCoefficient[];
   requiredNumPeople: number;
@@ -293,6 +311,7 @@ export interface ShiftTypeSuccessionsPreference extends BasePreference {
 export interface ShiftCountPreference extends BasePreference {
   type: typeof SHIFT_COUNT;
   description?: string;
+  labels?: string[];
   person: string[];
   countDates: string[];
   countShiftTypes: string[];

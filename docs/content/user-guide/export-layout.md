@@ -210,7 +210,7 @@ directly after Header. The other rows go to the end.
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) leaves them out.
 An explicit Optimization Results block keeps its position when you switch templates.
-**Legends** explains any shift request markings in the workbook. Each sample
+**Legends** explains shift request and count markings in the workbook. Each sample
 looks like the cells it explains, including the styles of broader request
 rules. You can move either block or delete it from the **Schedule** worksheet. The
 Original Assignments worksheet retains the score and status.
@@ -283,6 +283,26 @@ export:
     - {type: empty}
     - {type: legends}
 ```
+
+### Count alerts
+
+In **Style Rules**, choose **row** or **column** and select a **Match Header**
+to style a count already in the workbook. Select the labels of the scheduling
+preferences that supply the target and choose whether to flag values above or
+below it. Keep each matching count header unique on its axis.
+
+The style follows live count formulas, including any Role filter. **Count
+Review** lists alerts from the exact optimizer assignments and links to the
+corresponding cells. Both reviews contribute to **Alert Total**.
+
+In **Nurse ward (compact)**, label a shift count `total off target` or
+`freeday off target` to connect it to the corresponding OFF column. Use
+`day senior staffing`, `evening senior staffing`, or `night senior staffing`
+for the senior row targets. The senior rows compare against the preferred
+staffing count when set and the required count otherwise. They count people
+whose workbook Role is Senior, Admin, or Head Nurse. A count below its target
+is bold red. These styles share the description `Count below target`, so the
+legend shows them as one entry.
 
 ### Templates
 

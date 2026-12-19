@@ -46,8 +46,11 @@ import {
 } from '@/utils/countShiftTypeCoefficients';
 import { getOrderedEntries } from '@/utils/entityOrdering';
 
+import { formatShiftRequestLabels, parseShiftRequestLabels } from '@/utils/shiftRequestLabels';
+
 interface ShiftTypeRequirementForm {
   description: string;
+  labels: string;
   shift_type: string[];
   shift_type_coefficients: DraftShiftCountTypeCoefficient[];
   required_num_people: number | string;
@@ -214,6 +217,7 @@ export default function ShiftTypeRequirementsPage() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [formData, setFormData] = useState<ShiftTypeRequirementForm>({
     description: '',
+    labels: '',
     shift_type: [],
     shift_type_coefficients: [],
     required_num_people: 1,
@@ -228,6 +232,7 @@ export default function ShiftTypeRequirementsPage() {
   const resetForm = () => {
     setFormData({
       description: '',
+      labels: '',
       shift_type: [],
       shift_type_coefficients: [],
       required_num_people: 1,
@@ -256,6 +261,7 @@ export default function ShiftTypeRequirementsPage() {
       : requirement.date;
     setFormData({
       description: requirement.description ?? '',
+      labels: formatShiftRequestLabels(requirement.labels),
       shift_type: shiftType,
       shift_type_coefficients: syncCoefficientPairs(
         shiftType,
@@ -358,9 +364,11 @@ export default function ShiftTypeRequirementsPage() {
       formData.shift_type_coefficients,
       shiftTypeData
     );
+    const labels = parseShiftRequestLabels(formData.labels);
     return {
       type: SHIFT_TYPE_REQUIREMENT,
       description: formData.description,
+      ...(labels.length ? { labels } : {}),
       shiftType: formData.shift_type,
       ...(shiftTypeCoefficients.length > 0 ? { shiftTypeCoefficients } : {}),
       requiredNumPeople: formData.required_num_people as number,
@@ -565,6 +573,19 @@ export default function ShiftTypeRequirementsPage() {
                   placeholder={t("e.g., Night shifts need senior nurses")}
                 />
               </div>
+
+              <label className="block text-sm font-medium text-gray-700">
+                <span className="block mb-2">{t("Labels (comma-separated)")}</span>
+                <input
+                  type="text"
+                  value={formData.labels}
+                  onChange={event => {
+                    const labels = event.target.value;
+                    setFormData(prev => ({ ...prev, labels }));
+                  }}
+                  className="block w-full rounded-lg border border-gray-300 px-4 py-2"
+                />
+              </label>
 
               {/* Shift Types */}
               <div>

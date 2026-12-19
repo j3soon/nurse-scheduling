@@ -34,7 +34,7 @@ import {
 import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
-import { generateCurrentExportDefaults } from '@/hooks/exportDefaults';
+import { compactCountStyles, generateCurrentExportDefaults } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
   ExportExtraColumn,
@@ -46,6 +46,7 @@ import {
   ExportRow,
   ExportFormatting,
   ExportFormattingCondition,
+  ExportCountCondition,
   ExportFormattingType,
   ExportLeadingColumn,
   ExportRequestShape,
@@ -124,6 +125,10 @@ interface DraftRule {
   requestShape: string[];
   requestStatus: '' | ExportShiftRequestStatus;
   requestExceptions: ExportFormattingCondition[];
+  matchHeader: string;
+  countLabels: string[];
+  countCompare: ExportCountCondition['compare'];
+  countCompareTo: NonNullable<ExportCountCondition['compareTo']>;
   alert: boolean;
   weightRangeMin: number | string;
   weightRangeMax: number | string;
@@ -246,6 +251,10 @@ const createEmptyDraft = (): DraftRule => ({
   requestShape: [],
   requestStatus: '',
   requestExceptions: [],
+  matchHeader: '',
+  countLabels: [],
+  countCompare: 'below',
+  countCompareTo: 'preferred',
   alert: false,
   weightRangeMin: '',
   weightRangeMax: '',
@@ -318,7 +327,24 @@ export default function ExportFormattingPage() {
   const updateExportConfig = (config: ExportConfig) => {
     const nextLeading = getTemplateLeadingColumns(config.template, peopleData.groups);
     const nextColumns = expandColumnDefaults(readExportColumns(config, nextLeading), nextLeading);
-    const error = getExportColumnChangeError(t, expandedColumns, nextColumns, readExportRows(config));
+    const nextRows = readExportRows(config);
+    const matchError = getExportColumnChangeError(t, expandedColumns, nextColumns, nextRows);
+    const nextDefaults = generateCurrentExportDefaults(
+      shiftTypeData, dateData, config.shiftDisplay, config.template, nextColumns,
+    );
+    const nextRowBlocks = getDefaultRowBlocks(nextRows, config.template ?? 'standard');
+    const nextCountColumns = nextColumns.flatMap(entry => entry.type === 'default counts'
+      ? nextDefaults.extraColumns.map(column => column.header)
+      : entry.type === 'count' ? [entry.header] : []);
+    const nextCountRows = nextRows.flatMap(entry => entry.type === 'defaults' ? nextRowBlocks : [entry])
+      .flatMap(entry => entry.type === 'default counts'
+        ? nextDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
+        : entry.type === 'count' ? [entry.header] : []);
+    const invalidHeader = config.formatting?.find(rule => 'matchHeader' in rule
+      && (rule.type === 'row' ? nextCountRows : nextCountColumns).filter(header => header === rule.matchHeader).length !== 1);
+    const error = matchError ?? (invalidHeader && 'matchHeader' in invalidHeader
+      ? t("Update the style that matches {header} before changing that count.", { header: invalidHeader.matchHeader })
+      : undefined);
     setColumnChangeError(error);
     if (error) {
       return false;
@@ -538,12 +564,19 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Underline")}</span> {rule.underline ? null : t("Off")}
           </div>
         )}
+        {'matchHeader' in rule && (
+          <div className="md:col-span-2">
+            <p><span className="font-medium">{t("Match Header")}</span>{' '}{rule.matchHeader}</p>
+            <p>{t(rule.when[0].compare === 'below' ? "Below target" : "Above target")}{' '}
+              {rule.when[0].labels.join(', ')}</p>
+          </div>
+        )}
         {'alert' in rule && rule.alert && (
           <div>
             <span className="font-medium">{t("Alert")}</span>
           </div>
         )}
-        {'when' in rule && rule.when?.filter(condition => condition.presence !== 'absent').map(request => (
+        {'when' in rule && rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent').map(request => (
           <div key={request.type} className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
             <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
@@ -581,7 +614,7 @@ export default function ExportFormattingPage() {
                 </div>
               )}
             </div>
-            {rule.when?.some(condition => condition.presence === 'absent') && (
+            {rule.when?.some(condition => condition.type === 'shiftRequest' && condition.presence === 'absent') && (
               <p className="mt-1">{t("Exceptions check requests for the assigned shift.")}</p>
             )}
           </div>
@@ -727,6 +760,16 @@ export default function ExportFormattingPage() {
   const generatedDefaults = generateCurrentExportDefaults(
     shiftTypeData, dateData, effectiveExportData.shiftDisplay, template, expandedColumns,
   );
+  const countColumnHeaders = expandedColumns.flatMap(entry => entry.type === 'default counts'
+    ? generatedDefaults.extraColumns.map(column => column.header)
+    : entry.type === 'count' ? [entry.header] : []);
+  const countRowHeaders = rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry])
+    .flatMap(entry => entry.type === 'default counts'
+      ? generatedDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
+      : entry.type === 'count' ? [entry.header] : []);
+  const generatedStyleRules = template === 'nurse-ward-compact'
+    ? [...generatedDefaults.formatting, ...compactCountStyles(countColumnHeaders, countRowHeaders, preferences)]
+    : generatedDefaults.formatting;
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends object,>(
@@ -771,7 +814,7 @@ export default function ExportFormattingPage() {
       people: [t("People"), t("Assignment rows for all people.")],
       'optimization results': [t("Optimization Results"), t("Score and Status.")],
       'alert total': [t("Alert Total"), t("Number of alerts when the workbook was exported.")],
-      legends: [t("Legends"), t("Explains shift request markings.")],
+      legends: [t("Legends"), t("Explains shift request and count markings.")],
       empty: [t("Empty Row"), ""],
       freeze: [t("Freeze Rows"), t("Rows above stay visible while you scroll.")],
     } as const;
@@ -856,7 +899,7 @@ export default function ExportFormattingPage() {
   const handleStartEditStyle = (index: number) => {
     const rule = formattingRules[index];
     if (rule.type === 'defaults') return;
-    const request = 'when' in rule ? rule.when?.find(condition => condition.presence !== 'absent') : undefined;
+    const request = 'when' in rule ? rule.when?.find((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent') : undefined;
     const weightRange = request?.weightRange;
     const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
     setDraft({
@@ -880,7 +923,11 @@ export default function ExportFormattingPage() {
       requestLabels: request?.labels ?? [],
       requestShape: request?.requestShape ?? [],
       requestStatus: request?.status ?? '',
-      requestExceptions: 'when' in rule ? rule.when?.filter(condition => condition.presence === 'absent') ?? [] : [],
+      requestExceptions: 'when' in rule ? rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence === 'absent') ?? [] : [],
+      matchHeader: 'matchHeader' in rule ? rule.matchHeader : '',
+      countLabels: 'matchHeader' in rule ? rule.when[0].labels : [],
+      countCompare: 'matchHeader' in rule ? rule.when[0].compare : 'below',
+      countCompareTo: 'matchHeader' in rule ? rule.when[0].compareTo ?? 'preferred' : 'preferred',
       alert: 'alert' in rule && Boolean(rule.alert),
       weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
       weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
@@ -1018,14 +1065,27 @@ export default function ExportFormattingPage() {
     return undefined;
   };
 
+  const canMatchCount = draft.kind === 'style' && (draft.type === 'row' || draft.type === 'column');
+  const usesCountTarget = canMatchCount && draft.matchHeader !== '';
+  const countHeaders = draft.type === 'row' ? countRowHeaders : countColumnHeaders;
+  const countPreferenceType = draft.type === 'row' ? 'shift type requirement' : 'shift count';
+  const countPreferenceLabels = [...new Set(preferences.flatMap(preference =>
+    preference.type === countPreferenceType ? preference.labels ?? [] : []))];
   const usesDisplayValues = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'display values';
   const usesShiftRequests = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'shift requests';
   // These rules become Excel conditional formats, which support only fill and font here.
-  const usesConditionalFormat = usesDisplayValues || (usesShiftRequests && draft.requestStatus !== '');
+  const usesConditionalFormat = usesCountTarget || usesDisplayValues || (usesShiftRequests && draft.requestStatus !== '');
   // Alerts count unmet requests during optimization, so they need the Unmet status.
-  const usesAlert = usesShiftRequests && draft.requestStatus === 'unmet' && draft.alert;
+  const usesAlert = (usesCountTarget || (usesShiftRequests && draft.requestStatus === 'unmet')) && draft.alert;
 
   const addStyleTargetErrors = (nextErrors: ExportLayoutErrors) => {
+    if (usesCountTarget) {
+      if (countHeaders.filter(header => header === draft.matchHeader).length !== 1) {
+        nextErrors.header = t("Select a unique count header.");
+      }
+      if (!draft.countLabels.length) nextErrors.styleFields = t("Select at least one scheduling preference label.");
+      return;
+    }
     if (styleUsesPeople(draft.type)) {
       const error = getSelectedOptionsError('people', draft.people, peopleOptions);
       if (error) nextErrors.people = error;
@@ -1131,7 +1191,7 @@ export default function ExportFormattingPage() {
     const fontColor = draft.fontColor.trim().toLowerCase();
     // A request status makes the border conditional and enables patterns.
     const usesRequestStatus = usesShiftRequests && draft.requestStatus !== '';
-    const borderColor = usesShiftRequests ? draft.borderColor.trim().toLowerCase() : '';
+    const borderColor = usesShiftRequests || usesCountTarget ? draft.borderColor.trim().toLowerCase() : '';
     const patternColor = usesRequestStatus ? draft.patternColor.trim().toLowerCase() : '';
     const nextErrors: ExportLayoutErrors = {};
 
@@ -1173,7 +1233,9 @@ export default function ExportFormattingPage() {
       usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !hasFontOverride
       && !usesAlert
     ) {
-      nextErrors.styleFields = !usesRequestStatus
+      nextErrors.styleFields = usesCountTarget
+        ? t("At least one style field is required")
+        : !usesRequestStatus
         ? t("Select a background color, a font color, bold or underline")
         : draft.requestStatus === 'unmet'
           ? t("Select a background color, a font color, a border color, a pattern color, bold, underline or Alert")
@@ -1200,7 +1262,22 @@ export default function ExportFormattingPage() {
       ...(draft.underline === undefined ? {} : { underline: draft.underline }),
     };
     let newRule: ExportFormatting;
-    if (usesDisplayValues) {
+    if (usesCountTarget) {
+      const type = draft.type === 'row' ? 'row' : 'column';
+      newRule = {
+        ...styleFields,
+        type,
+        matchHeader: draft.matchHeader,
+        when: [{
+          type: type === 'row' ? 'shiftTypeRequirement' : 'shiftCount',
+          labels: draft.countLabels,
+          compare: draft.countCompare,
+          ...(type === 'row' ? { compareTo: draft.countCompareTo } : {}),
+        }],
+        ...(borderColor ? { borderColor } : {}),
+        ...(usesAlert ? { alert: true } : {}),
+      };
+    } else if (usesDisplayValues) {
       newRule = {
         ...styleFields,
         type: 'cell',
@@ -1715,7 +1792,73 @@ export default function ExportFormattingPage() {
 
   const renderStyleTargetRows = () => (
     <div className="space-y-6">
-      {styleUsesPeople(draft.type) && renderCheckboxes(
+      {canMatchCount && (
+        <label className="block max-w-xs text-sm">
+          <span className="block font-medium">{t("Match Header")}</span>
+          <select
+            className={inputClassName(Boolean(errors.header))}
+            value={draft.matchHeader}
+            onChange={event => {
+              const matchHeader = event.target.value;
+              setErrors({});
+              setDraft(prev => ({ ...prev, matchHeader }));
+            }}
+          >
+            <option value="">{draft.type === 'row' ? t("Match people") : t("Match dates")}</option>
+            {[...new Set([...countHeaders, ...(draft.matchHeader ? [draft.matchHeader] : [])])].map(header => (
+              <option value={header} key={header}>{header}</option>
+            ))}
+          </select>
+          {renderErrorMessages(errors.header)}
+        </label>
+      )}
+      {usesCountTarget && (
+        <div className="space-y-4">
+          {renderCheckboxes(
+            t("Scheduling preference labels"),
+            [...new Set([...countPreferenceLabels, ...draft.countLabels])].map(id => ({ id, description: '' })),
+            draft.countLabels,
+            id => setDraft(prev => ({
+              ...prev, countLabels: prev.countLabels.includes(id)
+                ? prev.countLabels.filter(label => label !== id)
+                : [...prev.countLabels, id],
+            })),
+            t("Add labels to scheduling preferences."),
+            draft.type === 'row' ? '/shift-type-requirements' : '/shift-counts',
+            draft.type === 'row' ? t("Shift Type Requirements") : t("Shift Counts"),
+          )}
+          <label className="block text-sm">
+            <span className="block font-medium">{t("Compare")}</span>
+            <select value={draft.countCompare} onChange={event => {
+              const countCompare = event.target.value === 'above' ? 'above' : 'below';
+              setDraft(prev => ({ ...prev, countCompare }));
+            }}>
+              <option value="below">{t("Below target")}</option>
+              <option value="above">{t("Above target")}</option>
+            </select>
+          </label>
+          {draft.type === 'row' && (
+            <label className="block text-sm">
+              <span className="block font-medium">{t("Staffing target")}</span>
+              <select value={draft.countCompareTo} onChange={event => {
+                const countCompareTo = event.target.value as DraftRule['countCompareTo'];
+                setDraft(prev => ({ ...prev, countCompareTo }));
+              }}>
+                <option value="preferred">{t("Preferred, or required when unset")}</option>
+                <option value="required">{t("Required")}</option>
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={draft.alert} onChange={event => {
+              const alert = event.target.checked;
+              setDraft(prev => ({ ...prev, alert }));
+            }} />
+            {t("Alert")}
+          </label>
+        </div>
+      )}
+      {!usesCountTarget && styleUsesPeople(draft.type) && renderCheckboxes(
         t("People *"),
         peopleOptions,
         draft.people,
@@ -1727,7 +1870,7 @@ export default function ExportFormattingPage() {
         errors.people
       )}
 
-      {styleUsesDates(draft.type) && renderCheckboxes(
+      {!usesCountTarget && styleUsesDates(draft.type) && renderCheckboxes(
         t("Dates *"),
         dateOptions,
         draft.dates,
@@ -2087,8 +2230,9 @@ export default function ExportFormattingPage() {
                 ) : draft.kind === 'style' ? (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">{t("Type")}</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="style-type">{t("Type")}</label>
                       <select
+                        id="style-type"
                         value={draft.type}
                         onChange={(e) => {
                           setErrors({});
@@ -2097,7 +2241,9 @@ export default function ExportFormattingPage() {
                             type: e.target.value as ExportFormattingType,
                             people: [],
                             dates: [],
-                            shiftTypes: []
+                            shiftTypes: [],
+                            matchHeader: '',
+                            countLabels: [],
                           }));
                         }}
                         className="px-3 py-2 border border-gray-300 rounded-md w-full"
@@ -2202,7 +2348,7 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('fontColor', t("Font Color"))}
                       </div>
-                      {usesShiftRequests && (
+                      {(usesShiftRequests || usesCountTarget) && (
                         <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                           {renderColorField('borderColor', t("Border Color"))}
                         </div>
@@ -2506,7 +2652,7 @@ export default function ExportFormattingPage() {
           onDelete={deleteStyleRule}
           onReorder={handleReorderStyleRules}
           renderContent={(rule) => rule.type === 'defaults'
-            ? renderDefaults(generatedDefaults.formatting, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedDefaults.formatting, updateExportFormatting))
+            ? renderDefaults(generatedStyleRules, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedStyleRules, updateExportFormatting))
             : renderStyleRuleContent(rule)}
         />
 

@@ -36,6 +36,7 @@ from ruamel.yaml import YAML
 
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
 from ..exporter import (
+    COUNT_REVIEW_SHEET,
     REQUEST_REVIEW_SHEET,
     ConditionalFont,
     _content_column_width,
@@ -176,9 +177,10 @@ def restore_people_ids(
                 person_column = snapshot.column_dimensions["A"]
                 person_cells = snapshot["A"][1:]
                 person_column.width = max(person_column.width, _content_column_width(person_cells))
-            if REQUEST_REVIEW_SHEET in workbook.sheetnames:
-                review = workbook[REQUEST_REVIEW_SHEET]
-                _restore_person_column(review, review.max_row, original_id_by_anonymized_id, first_row=2, column=2)
+            for name in (REQUEST_REVIEW_SHEET, COUNT_REVIEW_SHEET):
+                if name in workbook.sheetnames:
+                    review = workbook[name]
+                    _restore_person_column(review, review.max_row, original_id_by_anonymized_id, first_row=2, column=2)
             output = BytesIO()
             _save_workbook(workbook, output, _formula_caches(workbook, content))
             return output.getvalue()

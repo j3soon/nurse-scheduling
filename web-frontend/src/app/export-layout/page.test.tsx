@@ -469,6 +469,31 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
+  it('adds a Style Rule to an existing count column without changing the column', async () => {
+    const user = userEvent.setup();
+    const columns: NonNullable<ExportConfig['columns']> = [
+      { type: 'dates' },
+      { type: 'count', header: 'Days off', countDates: ['ALL'], countDisplayValues: [''] },
+    ];
+    renderExportLayoutPage({ columns, formatting: [] }, [], [], [{
+      type: 'shift count', labels: ['off minimum'], person: ['P1'],
+      countDates: ['ALL'], countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+    }]);
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'column');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match Header' }), 'Days off');
+    await user.click(screen.getByRole('checkbox', { name: 'off minimum' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Alert' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      columns,
+      formatting: [{
+        type: 'column', matchHeader: 'Days off', alert: true,
+        when: [{ type: 'shiftCount', labels: ['off minimum'], compare: 'below' }],
+      }],
+    }));
+  });
+
   it('adds a people display column before Defaults using keyboard selection', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({});

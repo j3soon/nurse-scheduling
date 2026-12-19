@@ -32,7 +32,13 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling.context import Context
-from nurse_scheduling.models import CompiledExportExtraRow, CompiledShiftTypeRequirements, ScheduleSpec
+from nurse_scheduling.models import (
+    CompiledExportExtraRow,
+    CompiledShiftTypeRequirements,
+    ExportDateFormattingRule,
+    ExportPersonFormattingRule,
+    ScheduleSpec,
+)
 
 
 def _base_payload() -> dict:
@@ -595,3 +601,15 @@ def test_schedule_spec_rejects_item_ids_that_cannot_be_written_to_xlsx(section, 
     payload[section]["items"].append({"id": payload[section]["items"][0]["id"] + character})
     with pytest.raises(ValidationError, match="XLSX cannot store"):
         ScheduleSpec.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("model", "fields"),
+    [
+        (ExportDateFormattingRule, {"type": "column", "dates": ["ALL"]}),
+        (ExportPersonFormattingRule, {"type": "row", "people": ["ALL"]}),
+    ],
+)
+def test_count_style_cannot_select_a_header_and_a_roster_axis(model, fields):
+    with pytest.raises(ValidationError, match="selects a .* by itself"):
+        model(matchHeader="Existing count", **fields)

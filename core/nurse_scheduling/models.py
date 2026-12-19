@@ -42,6 +42,8 @@ from . import utils
 from .compat import migrate_legacy_export_layout, resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import (
+    COUNT_ALERT_DESCRIPTION,
+    COUNT_ALERT_FONT_COLOR,
     NURSE_WARD_COMPACT,
     STANDARD,
     WARD_ROLE_HEADER,
@@ -153,7 +155,7 @@ class BaseExportFormattingRule(BaseModel):
     @classmethod
     def validate_cell_only_fields(cls, data):
         """Keep cell-only field errors actionable before extra-field rejection."""
-        if isinstance(data, dict) and data.get("type") != "cell":
+        if isinstance(data, dict) and data.get("type") != "cell" and not data.get("matchHeader"):
             if data.get("when") is not None:
                 raise ValueError("export formatting 'when' is only supported for rules with type 'cell'")
             if data.get("alert") is not None:
@@ -161,14 +163,71 @@ class BaseExportFormattingRule(BaseModel):
         return data
 
 
-class ExportPersonFormattingRule(BaseExportFormattingRule):
+class ExportCountCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["shiftCount", "shiftTypeRequirement"]
+    labels: Annotated[list[str], Field(min_length=1)]
+    compare: Literal["below", "above"]
+    # A preferred staffing target falls back to the required count when the preference has no preferred count.
+    compareTo: Literal["required", "preferred"] | None = None
+
+
+class ExportCountTargetFormattingRule(BaseExportFormattingRule):
+    matchHeader: Annotated[str, Field(min_length=1)] | None = None
+    when: Annotated[list[ExportCountCondition], Field(min_length=1, max_length=1)] | None = None
+    borderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
+    alert: bool | None = None
+
+    def validate_target(self, selector, rule_type: str, axis: str, condition_type: str) -> None:
+        if self.matchHeader is None:
+            if selector is None:
+                raise ValueError(f"A {axis} style needs a roster selector or 'matchHeader'")
+            if self.when or self.borderColor or self.alert:
+                raise ValueError("A count style needs 'matchHeader'")
+            return
+        if rule_type != axis or selector is not None:
+            raise ValueError(f"'matchHeader' selects a {axis} by itself")
+        if not self.matchHeader.strip():
+            raise ValueError("'matchHeader' must name a count")
+        if self.backgroundColor == "none":
+            raise ValueError("Conditional count styles cannot remove a fill")
+        if self.when is None or self.when[0].type != condition_type:
+            raise ValueError(f"A count {axis} style needs a {condition_type} condition")
+        if (self.when[0].compareTo is None) != (condition_type == "shiftCount"):
+            raise ValueError("'compareTo' is required for staffing targets and omitted for shift counts")
+        if not any(
+            (
+                self.borderColor,
+                self.backgroundColor,
+                self.fontColor,
+                self.bold is not None,
+                self.underline is not None,
+                self.rightBorderColor,
+                self.bottomBorderColor,
+                self.alert,
+            )
+        ):
+            raise ValueError("A count style needs a format or an alert")
+
+
+class ExportPersonFormattingRule(ExportCountTargetFormattingRule):
     type: Literal["row", "people header", "history"]
-    people: list[int | str]
+    people: list[int | str] | None = None
+
+    @model_validator(mode="after")
+    def validate_people_target(self) -> Self:
+        self.validate_target(self.people, self.type, "row", "shiftTypeRequirement")
+        return self
 
 
-class ExportDateFormattingRule(BaseExportFormattingRule):
+class ExportDateFormattingRule(ExportCountTargetFormattingRule):
     type: Literal["column", "date header"]
-    dates: list[int | str]
+    dates: list[int | str] | None = None
+
+    @model_validator(mode="after")
+    def validate_date_target(self) -> Self:
+        self.validate_target(self.dates, self.type, "column", "shiftCount")
+        return self
 
 
 class ExportHistoryHeaderFormattingRule(BaseExportFormattingRule):
@@ -643,6 +702,7 @@ class ShiftTypeRequirementsPreference(BasePreference):
     model_config = ConfigDict(extra="forbid")
     type: Annotated[str, Field(pattern=f"^{SHIFT_TYPE_REQUIREMENT}$")] = SHIFT_TYPE_REQUIREMENT
     description: str | None = None
+    labels: list[ShiftRequestLabel] | None = None
     # Single shift type ID, a flat list of independent shift type IDs, or
     # nested aggregate groups of shift type IDs.
     shiftType: str | list[str | list[str]]
@@ -667,6 +727,7 @@ class ShiftCountPreference(BasePreference):
     model_config = ConfigDict(extra="forbid")
     type: Annotated[str, Field(pattern=f"^{SHIFT_COUNT}$")] = SHIFT_COUNT
     description: str | None = None
+    labels: list[ShiftRequestLabel] | None = None
     person: (int | str) | list[int | str]  # Single person/group ID or list
     countDates: (int | str | datetime.date) | list[int | str | datetime.date]  # Single date or list of dates
     countShiftTypes: str | list[str]  # Single shift type ID or list
@@ -813,6 +874,16 @@ CompiledPreference = (
 
 
 @dataclass(frozen=True)
+class CompiledCountCheck:
+    """A person or date measured against one scheduling preference."""
+
+    preference_index: int
+    index: int
+    target: int
+    staffing_group: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class CompiledExportFormattingRule:
     """Resolved selectors for one export formatting rule."""
 
@@ -820,6 +891,7 @@ class CompiledExportFormattingRule:
     people: tuple[int, ...] = ()
     dates: tuple[int, ...] = ()
     shift_types: tuple[int, ...] = ()
+    count_checks: tuple[CompiledCountCheck, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1328,7 +1400,84 @@ def _compile_shift_display(rules, shift_map):
     return _FrozenMapping(shift_display)
 
 
-def _compile_export(data, people_map, shift_map, date_map):
+def _default_count_styles(preferences, columns, rows):
+    """Tie generated Compact totals to the example's labeled preferences when present."""
+    styles = []
+    for axis, header, label in (
+        ("column", "OFF (Total)", "total off target"),
+        ("column", "OFF (FREEDAY)", "freeday off target"),
+        ("row", "Senior D", "day senior staffing"),
+        ("row", "Senior E", "evening senior staffing"),
+        ("row", "Senior N", "night senior staffing"),
+    ):
+        entries = columns if axis == "column" else rows
+        preference_type = ShiftCountPreference if axis == "column" else ShiftTypeRequirementsPreference
+        if sum(entry.rule.header == header for entry in entries) != 1 or not any(
+            isinstance(pref, preference_type) and label in (pref.labels or ()) for pref in preferences
+        ):
+            continue
+        condition = ExportCountCondition(
+            type="shiftCount" if axis == "column" else "shiftTypeRequirement",
+            labels=[label],
+            compare="below",
+            compareTo=None if axis == "column" else "preferred",
+        )
+        cls = ExportDateFormattingRule if axis == "column" else ExportPersonFormattingRule
+        styles.append(
+            cls.model_validate(
+                {
+                    "type": axis,
+                    "description": COUNT_ALERT_DESCRIPTION,
+                    "matchHeader": header,
+                    "fontColor": COUNT_ALERT_FONT_COLOR,
+                    "bold": True,
+                    "alert": True,
+                    "when": [condition],
+                }
+            )
+        )
+    return styles
+
+
+def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows):
+    header = rule.matchHeader
+    matches = [entry for entry in (columns if rule.type == "column" else rows) if entry.rule.header == header]
+    if len(matches) != 1:
+        raise ValueError(f"Style rule needs one count {rule.type} with header '{header}'. Found {len(matches)}.")
+    entry = matches[0]
+    condition = rule.when[0]
+    checks = {}
+    for index, (pref, compiled) in enumerate(zip(preferences, compiled_preferences, strict=True)):
+        if condition.type == "shiftCount" and isinstance(pref, ShiftCountPreference):
+            if not set(condition.labels).intersection(pref.labels or ()):
+                continue
+            if set(compiled.dates) != set(entry.dates) or len(compiled.targets) != 1:
+                raise ValueError(f"Shift count for '{header}' needs matching dates and one target")
+            check_indices = compiled.people
+            target = compiled.targets[0]
+            group = ()
+        elif condition.type == "shiftTypeRequirement" and isinstance(pref, ShiftTypeRequirementsPreference):
+            if not set(condition.labels).intersection(pref.labels or ()):
+                continue
+            if len(compiled.shift_type_groups) != 1:
+                raise ValueError(f"Staffing target for '{header}' needs one shift type or aggregate group")
+            check_indices = compiled.dates
+            target = pref.requiredNumPeople
+            if condition.compareTo == "preferred" and pref.preferredNumPeople is not None:
+                target = pref.preferredNumPeople
+            group = compiled.shift_type_groups[0]
+        else:
+            continue
+        for check_index in check_indices:
+            if check_index in checks:
+                raise ValueError(f"More than one scheduling target applies to a count cell in '{header}'")
+            checks[check_index] = CompiledCountCheck(index, check_index, target, group)
+    if not checks:
+        raise ValueError(f"No scheduling target matches the count {rule.type} '{header}'")
+    return tuple(checks.values())
+
+
+def _compile_export(data, people_map, shift_map, date_map, preferences):
     """Expand defaults and resolve export references against the current Schedule Spec."""
     export = data.export
     shift_type_ids = [item.id for item in data.shiftTypes.items]
@@ -1389,40 +1538,6 @@ def _compile_export(data, people_map, shift_map, date_map):
         )
         default_rows = _DEFAULT_ROWS_ADAPTER.validate_python(generated.pop("extraRows"))
         defaults = ExportConfig.model_validate(generated)
-    formatting = []
-    for rule in _expand_export_entries(export.formatting, defaults.formatting):
-        people = ()
-        dates = ()
-        shift_types = ()
-        if hasattr(rule, "people"):
-            for target in rule.people:
-                if str(target) not in people_map:
-                    raise ValueError(
-                        f"Invalid person identifier '{target}' in export formatting rule with type '{rule.type}'"
-                    )
-            people = tuple(utils.parse_pids(rule.people, people_map))
-        if hasattr(rule, "dates"):
-            dates = tuple(utils.parse_dates(rule.dates, date_map, data.dates.range))
-        if getattr(rule, "shiftTypes", None) is not None:
-            for target in rule.shiftTypes:
-                if str(target) not in shift_map:
-                    raise ValueError(
-                        f"Invalid shift type identifier '{target}' in export formatting rule with type 'cell'"
-                    )
-            shift_types = tuple(utils.parse_sids(rule.shiftTypes, shift_map))
-        for condition in (rule.when or ()) if isinstance(rule, ExportCellFormattingRule) else ():
-            weight_range = condition.weightRange
-            if weight_range is not None and len(weight_range) != 2:
-                raise ValueError("export formatting shiftRequest weightRange must contain exactly two values")
-            if weight_range is not None and any(
-                isinstance(value, float) and math.isnan(value) for value in weight_range
-            ):
-                raise ValueError("export formatting shiftRequest weightRange values cannot be NaN")
-            if weight_range is not None and weight_range[0] > weight_range[1]:
-                raise ValueError(
-                    "export formatting shiftRequest weightRange minimum must be less than or equal to maximum"
-                )
-        formatting.append(CompiledExportFormattingRule(rule, people, dates, shift_types))
 
     def display_counts(rule: ExportExtraColumn | ExportExtraRow) -> tuple[tuple[str, int], ...]:
         if rule.countDisplayValues is not None:
@@ -1535,10 +1650,56 @@ def _compile_export(data, people_map, shift_map, date_map):
                         display_counts=display_counts(entry),
                     )
                 )
+    formatting = []
+    compiled_columns = tuple(compile_column(column) for column in columns)
+    count_columns = [column for column in compiled_columns if isinstance(column, CompiledExportExtraColumn)]
+    count_rows = [row for row in rows if isinstance(row, CompiledExportExtraRow)]
+    if export.template == NURSE_WARD_COMPACT:
+        default_styles = _default_count_styles(data.preferences, count_columns, count_rows)
+        generated = [*defaults.formatting, *default_styles]
+    else:
+        generated = defaults.formatting
+    for rule in _expand_export_entries(export.formatting, generated):
+        people = ()
+        dates = ()
+        shift_types = ()
+        if getattr(rule, "people", None) is not None:
+            for target in rule.people:
+                if str(target) not in people_map:
+                    raise ValueError(
+                        f"Invalid person identifier '{target}' in export formatting rule with type '{rule.type}'"
+                    )
+            people = tuple(utils.parse_pids(rule.people, people_map))
+        if getattr(rule, "dates", None) is not None:
+            dates = tuple(utils.parse_dates(rule.dates, date_map, data.dates.range))
+        if getattr(rule, "shiftTypes", None) is not None:
+            for target in rule.shiftTypes:
+                if str(target) not in shift_map:
+                    raise ValueError(
+                        f"Invalid shift type identifier '{target}' in export formatting rule with type 'cell'"
+                    )
+            shift_types = tuple(utils.parse_sids(rule.shiftTypes, shift_map))
+        for condition in (rule.when or ()) if isinstance(rule, ExportCellFormattingRule) else ():
+            weight_range = condition.weightRange
+            if weight_range is not None and len(weight_range) != 2:
+                raise ValueError("export formatting shiftRequest weightRange must contain exactly two values")
+            if weight_range is not None and any(
+                isinstance(value, float) and math.isnan(value) for value in weight_range
+            ):
+                raise ValueError("export formatting shiftRequest weightRange values cannot be NaN")
+            if weight_range is not None and weight_range[0] > weight_range[1]:
+                raise ValueError(
+                    "export formatting shiftRequest weightRange minimum must be less than or equal to maximum"
+                )
+        checks = ()
+        if isinstance(rule, ExportCountTargetFormattingRule) and rule.matchHeader is not None:
+            checks = _compile_count_checks(rule, data.preferences, preferences, count_columns, count_rows)
+        formatting.append(CompiledExportFormattingRule(rule, people, dates, shift_types, checks))
+
     return CompiledExport(
         shift_display,
         default_shift_display,
-        tuple(compile_column(column) for column in columns),
+        compiled_columns,
         tuple(formatting),
         tuple(rows),
     )
@@ -1575,7 +1736,7 @@ def _validate_and_compile_schedule_spec(data: ScheduleSpec) -> CompiledScheduleS
     preferences = tuple(
         _compile_preference(data, preference, people_map, shift_map, date_map, dates) for preference in data.preferences
     )
-    compiled_export = _compile_export(data, people_map, shift_map, date_map)
+    compiled_export = _compile_export(data, people_map, shift_map, date_map, preferences)
     return CompiledScheduleSpec(
         dates=dates,
         map_sid_s=_FrozenMapping(shift_map),

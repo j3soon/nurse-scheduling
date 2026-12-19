@@ -117,6 +117,7 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportDefaults: ("export.defaults",),
     models.BaseExportFormattingRule: ("export.formatting",),
     models.ExportPersonFormattingRule: ("export.formatting", "export.formatting.row"),
+    models.ExportCountCondition: ("export.formatting.condition.count",),
     models.ExportDateFormattingRule: ("export.formatting", "export.formatting.column"),
     models.ExportHistoryHeaderFormattingRule: ("export.formatting", "export.formatting.history header"),
     models.ExportShiftRequestCondition: ("export.formatting.condition.shiftRequest",),
@@ -154,12 +155,12 @@ BACKEND_FIELD_REQUIREMENTS = {
     "preferences.shift type requirement": {
         "write": ("type",),
         "required": ("shiftType", "requiredNumPeople", "qualifiedPeople", "date"),
-        "optional": ("description", "shiftTypeCoefficients", "preferredNumPeople", "weight"),
+        "optional": ("description", "shiftTypeCoefficients", "preferredNumPeople", "weight", "labels"),
     },
     "preferences.shift count": {
         "write": ("type",),
         "required": ("person", "countDates", "countShiftTypes", "expression", "target"),
-        "optional": ("description", "countShiftTypeCoefficients", "weight"),
+        "optional": ("description", "countShiftTypeCoefficients", "weight", "labels"),
     },
     "preferences.shift affinity": {
         "write": ("type",),
@@ -202,10 +203,16 @@ BACKEND_FIELD_REQUIREMENTS = {
             "underline",
         )
     },
-    "export.formatting.row": {"required": ("type", "people")},
+    "export.formatting.row": {
+        "required": ("type",),
+        "optional": ("people", "matchHeader", "when", "borderColor", "alert"),
+    },
     "export.formatting.people header": {"required": ("type", "people")},
     "export.formatting.history": {"required": ("type", "people")},
-    "export.formatting.column": {"required": ("type", "dates")},
+    "export.formatting.column": {
+        "required": ("type",),
+        "optional": ("dates", "matchHeader", "when", "borderColor", "alert"),
+    },
     "export.formatting.date header": {"required": ("type", "dates")},
     "export.formatting.history header": {"required": ("type",)},
     "export.formatting.cell": {
@@ -216,6 +223,7 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("type",),
         "optional": ("labels", "requestShape", "status", "weightRange", "matchShift", "presence"),
     },
+    "export.formatting.condition.count": {"required": ("type", "labels", "compare"), "optional": ("compareTo",)},
     "export.columns.count": {
         "required": ("type", "header", "countDates"),
         "optional": (
@@ -329,7 +337,12 @@ def test_every_concrete_yaml_pydantic_model_is_mapped_to_reference_topics():
         if issubclass(model, BaseModel) and model.__module__ == models.__name__
     }
 
-    assert yaml_models == {*MODEL_TOPIC_COVERAGE, models.BasePreference, models.BaseExportCount}
+    assert yaml_models == {
+        *MODEL_TOPIC_COVERAGE,
+        models.BasePreference,
+        models.BaseExportCount,
+        models.ExportCountTargetFormattingRule,
+    }
 
 
 @pytest.mark.parametrize("model", MODEL_TOPIC_COVERAGE, ids=lambda model: model.__name__)

@@ -23,7 +23,9 @@
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
   ExportColumn, ExportConfig, ExportDefaultCountRow, ExportTemplate, Group, Item, ExportExtraColumn, ExportExtraRow,
-  ExportFormatting, ExportShiftRequestCondition,
+  ExportFormatting,
+  ExportCountTargetFormatting,
+  Preference, ExportShiftRequestCondition,
 } from '@/types/scheduling';
 
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER } from './exportTemplates';
@@ -41,6 +43,9 @@ const REQUEST_PATTERN_COLOR = '#ffffff';
 const PERSONAL_REQUEST_BORDER_COLOR = '#2563eb';
 const CRITICAL_REQUEST_BORDER_COLOR = '#dc2626';
 const CRITICAL_REQUEST_WEIGHT = 11_000_000_000;
+// Compact count styles share one description, so the legend shows them as one entry.
+const COUNT_ALERT_FONT_COLOR = '#dc2626';
+const COUNT_ALERT_DESCRIPTION = 'Count below target';
 // Senior count rows count the people whose Role cell shows one of these values.
 const WARD_SENIOR_ROLES = ['Senior', 'Admin', 'Head Nurse'];
 
@@ -200,6 +205,36 @@ export function getRoleColumnValues(columns: readonly ExportColumn[]): string[] 
   return roleColumns.length === 1 && roleColumn.type === 'people display'
     ? roleColumn.peopleDisplay.map(rule => rule.displayValue)
     : [];
+}
+
+export function compactCountStyles(
+  columnHeaders: readonly string[],
+  rowHeaders: readonly string[],
+  preferences: readonly Preference[],
+): ExportCountTargetFormatting[] {
+  const entries = [
+    ['column', 'OFF (Total)', 'total off target'],
+    ['column', 'OFF (FREEDAY)', 'freeday off target'],
+    ['row', 'Senior D', 'day senior staffing'],
+    ['row', 'Senior E', 'evening senior staffing'],
+    ['row', 'Senior N', 'night senior staffing'],
+  ] as const;
+  return entries.flatMap(([type, matchHeader, label]) => {
+    const column = type === 'column';
+    const countHeaders = column ? columnHeaders : rowHeaders;
+    const preferenceType = column ? 'shift count' : 'shift type requirement';
+    if (countHeaders.filter(header => header === matchHeader).length !== 1
+        || !preferences.some(preference => preference.type === preferenceType && preference.labels?.includes(label))) {
+      return [];
+    }
+    return [{
+      type, description: COUNT_ALERT_DESCRIPTION, matchHeader, fontColor: COUNT_ALERT_FONT_COLOR, bold: true, alert: true,
+      when: [{
+        type: column ? 'shiftCount' : 'shiftTypeRequirement',
+        labels: [label], compare: 'below', ...(column ? {} : { compareTo: 'preferred' as const }),
+      }],
+    }];
+  });
 }
 
 interface IdEntries {

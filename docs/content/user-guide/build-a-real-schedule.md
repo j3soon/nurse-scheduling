@@ -764,6 +764,12 @@ schedule meets the ward's policy.
 
 ![Three workload-balancing count rules](../assets/images/user-guide/build-a-real-schedule/build-real-counts.png)
 
+Add two more Shift Counts for the Compact alerts. Use `x >= T` and weight
+`1` for both. Use `All Nurses w/o Students` with `ALL` dates and target `11`
+for the label `total off target`. Use `Day People`, `Evening People`, and
+`Night People` with `FREEDAY` dates and target `4` for `freeday off target`.
+Both count `OFF`.
+
 ## 12. Choose the export layout
 
 Open **Export Layout (匯出版面)** and set **Template** to **Nurse ward
@@ -777,6 +783,11 @@ personal request. A thick red border marks an unmet personal request with an
 absolute weight of at least 11 billion. A dotted fill shows the requested
 shift when a personal request is unmet. See
 [Templates](export-layout.md#templates).
+
+Label the existing `D+`, `E+`, and `N+` staffing requirements
+`day senior staffing`, `evening senior staffing`, and `night senior staffing`.
+Compact then checks the existing Senior count rows against those targets.
+It uses the required staffing count when there is no preferred count.
 
 ## 13. Validate the result
 

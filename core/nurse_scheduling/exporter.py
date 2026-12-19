@@ -49,6 +49,7 @@ from openpyxl.xml.constants import SHEET_MAIN_NS
 from . import compat, constants, libreoffice, models
 from .context import Context
 from .errors import InputValidationError
+from .preference_types import staffing_expression
 from .version import get_app_version
 
 # Person IDs stay visible while the dates scroll. History follows when a person has history.
@@ -67,6 +68,7 @@ def _date_labels(dates: Sequence[date]) -> list[int | str]:
 
 
 REQUEST_REVIEW_SHEET = "Request Review"
+COUNT_REVIEW_SHEET = "Count Review"
 REQUEST_REVIEW_HEADERS = [
     "Cell",
     "Person",
@@ -134,6 +136,7 @@ class ConditionalCellStyle:
     # The requests on each cell: the requested display values and whether the request wants them.
     requests: tuple[tuple[tuple[str, ...], bool], ...] = ()
     status: str | None = None
+    count_comparison: tuple[str, int] | None = None
     background_color: str | None = None
     font_color: str | None = None
     bold: bool | None = None
@@ -204,6 +207,9 @@ def _text_matches_formula(anchor: str, values: Sequence[str]) -> str:
 
 
 def _conditional_formula(style: ConditionalCellStyle, anchor: str) -> str:
+    if style.count_comparison is not None:
+        operator, target = style.count_comparison
+        return f"{anchor}{operator}{target}"
     if not style.requests:
         return _text_matches_formula(anchor, style.display_values)
     unmet = []
@@ -253,8 +259,9 @@ def _combined_legend_style(rules) -> dict[str, Any]:
     )
     style["bold"] = False
     for rule in rules:
-        if rule.backgroundColor or rule.patternColor:
-            style.update(backgroundColor=rule.backgroundColor, patternColor=rule.patternColor)
+        pattern_color = getattr(rule, "patternColor", None)
+        if rule.backgroundColor or pattern_color:
+            style.update(backgroundColor=rule.backgroundColor, patternColor=pattern_color)
         if rule.borderColor:
             style.update(bottomBorderColor=None, rightBorderColor=None)
         for name in ("fontColor", "borderColor", "bottomBorderColor", "rightBorderColor"):
@@ -619,11 +626,66 @@ def _find_request_alerts(ctx: Context) -> dict[tuple[int, int, int], dict[str, A
     return dict(sorted(alerts.items(), key=lambda item: (item[0][1], item[0][0])))
 
 
-def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
-    alerts = _find_request_alerts(ctx)
-    if alerts is None:
+def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+    solver = ctx.solver
+    assert solver is not None
+    alerts = {}
+    configured = False
+    for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
+        rule = compiled_rule.rule
+        if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.alert or not rule.when:
+            continue
+        configured = True
+        for check in compiled_rule.count_checks:
+            key = (check.preference_index, check.index)
+            if key in alerts:
+                continue
+            preference = ctx.compiled_schedule_spec.preferences[check.preference_index]
+            if isinstance(preference, models.CompiledShiftCount):
+                actual = sum(
+                    coefficient
+                    * solver.get_value(
+                        ctx.offs[(d, check.index)] if s == constants.OFF_sid else ctx.shifts[(d, s, check.index)]
+                    )
+                    for d in preference.dates
+                    for s, coefficient in preference.coefficients
+                )
+                person = str(ctx.scenario.people.items[check.index].id)
+                day = ""
+            else:
+                assert isinstance(preference, models.CompiledShiftTypeRequirements)
+                actual = staffing_expression(
+                    lambda d, s, p: solver.get_value(ctx.shifts[(d, s, p)]),
+                    len(ctx.scenario.people.items),
+                    preference,
+                    check.index,
+                    check.staffing_group,
+                )
+                person = ""
+                day = ctx.compiled_schedule_spec.dates[check.index].isoformat()
+            below = rule.when[0].compare == "below"
+            if (below and actual < check.target) or (not below and actual > check.target):
+                alerts[key] = {
+                    "type": rule.when[0].type,
+                    "axis": rule.type,
+                    "header": rule.matchHeader,
+                    "index": check.index,
+                    "person": person,
+                    "date": day,
+                    "actual": int(actual),
+                    "target": check.target,
+                }
+    return list(alerts.values()) if configured else None
+
+
+def _combined_alerts(request_alerts, count_alerts) -> list[dict[str, Any]] | None:
+    if request_alerts is None and count_alerts is None:
         return None
-    return list(alerts.values())
+    return [*(request_alerts.values() if request_alerts is not None else ()), *(count_alerts or ())]
+
+
+def find_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+    return _combined_alerts(_find_request_alerts(ctx), _find_count_alerts(ctx))
 
 
 def _text_literal(value: str) -> str:
@@ -736,6 +798,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     export = ctx.compiled_schedule_spec.export
 
     alerts = _find_request_alerts(ctx)
+    count_alerts = _find_count_alerts(ctx)
+    all_alerts = _combined_alerts(alerts, count_alerts)
     row_rules = export.rows if prettify else models.PLAIN_EXPORT_ROWS
     request_matches = {}
     for index, entry in enumerate(export.formatting):
@@ -776,6 +840,20 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 if sample not in legend:
                     legend.append(sample)
 
+        for compiled_rule in export.formatting:
+            rule = compiled_rule.rule
+            if not isinstance(rule, models.ExportCountTargetFormattingRule) or not compiled_rule.count_checks:
+                continue
+            if not rule.when or not any(getattr(rule, name, None) is not None for name in FORMATTING_STYLE_FIELDS):
+                continue
+            sample = {
+                "label": rule.description or f"{rule.matchHeader} {rule.when[0].compare} target",
+                **_combined_legend_style([rule]),
+                "underline": bool(rule.underline),
+            }
+            if sample not in legend:
+                legend.append(sample)
+
     header_row = people_row = 0
     result_row = legend_row = alert_total_row = None
     frozen_rows = 0
@@ -796,7 +874,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             result_row = row_count
             row_count += 2
         elif entry.type == "alert total":
-            if alerts is not None:
+            if all_alerts is not None:
                 alert_total_row = row_count
                 row_count += 1
         elif entry.type == "empty":
@@ -983,9 +1061,9 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         df.iloc[result_row + 1, layout.label_col] = "Status"
         df.iloc[result_row + 1, layout.footer_value_col - 1] = ctx.solver_status
 
-    if alert_total_row is not None and alerts is not None:
+    if alert_total_row is not None and all_alerts is not None:
         df.iloc[alert_total_row, layout.label_col] = "Alerts at export"
-        df.iloc[alert_total_row, layout.footer_value_col - 1] = len(alerts)
+        df.iloc[alert_total_row, layout.footer_value_col - 1] = len(all_alerts)
 
     # Sanity check with offs variables
     if not prettify:
@@ -1020,6 +1098,55 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             if rule.countColumnValues is not None:
                 match = (display_cols[rule.countColumnValues.header], tuple(rule.countColumnValues.values))
             _fill_display_counts(df, rule.header, compiled_rule.display_counts, sources, formulas, match)
+
+    count_styles = []
+    count_review = []
+    if prettify:
+        count_index = {
+            **{("column", compiled.rule.header): index for index, compiled in count_columns},
+            **{("row", compiled.rule.header): index for index, compiled in count_rows},
+        }
+        for compiled_style in reversed(export.formatting):
+            rule = compiled_style.rule
+            if (
+                not isinstance(rule, models.ExportCountTargetFormattingRule)
+                or not rule.when
+                or rule.matchHeader is None
+            ):
+                continue
+            if all(getattr(rule, field, None) is None for field in FORMATTING_STYLE_FIELDS):
+                continue
+            axis_index = count_index[(rule.type, rule.matchHeader)]
+            comparison = "<" if rule.when[0].compare == "below" else ">"
+            targets: dict[int, set[tuple[int, int]]] = {}
+            for check in compiled_style.count_checks:
+                if rule.type == "row":
+                    cell = (axis_index + 1, first_date_col + check.index + 1)
+                else:
+                    cell = (people_row + check.index + 1, axis_index + 1)
+                targets.setdefault(check.target, set()).add(cell)
+            for target, cells in targets.items():
+                count_styles.append(
+                    ConditionalCellStyle(
+                        ranges=_cell_rectangles(cells),
+                        count_comparison=(comparison, target),
+                        border_color=rule.borderColor,
+                        background_color=rule.backgroundColor,
+                        font_color=rule.fontColor,
+                        bold=rule.bold,
+                        underline=rule.underline,
+                        right_border_color=rule.rightBorderColor,
+                        bottom_border_color=rule.bottomBorderColor,
+                    )
+                )
+
+        for alert in count_alerts or ():
+            axis_index = count_index[(alert["axis"], alert["header"])]
+            if alert["axis"] == "row":
+                cell = (axis_index + 1, first_date_col + alert["index"] + 1)
+            else:
+                cell = (people_row + alert["index"] + 1, axis_index + 1)
+            count_review.append({**alert, "cell": cell})
 
     # Apply default styling and borders if prettify is enabled
     if prettify:
@@ -1100,14 +1227,16 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         info = {"styles": style_info, "layout": layout}
         if formulas:
             info["display_count_formulas"] = formulas
-        if conditional_styles:
-            info["conditional_styles"] = conditional_styles
+        if conditional_styles or count_styles:
+            info["conditional_styles"] = [*conditional_styles, *count_styles]
+        if count_review:
+            info["count_review"] = count_review
         if legend:
             info["legend"] = legend
         if request_review:
             info["request_review"] = request_review
-        if alerts is not None:
-            info["alerts"] = list(alerts.values())
+        if all_alerts is not None:
+            info["alerts"] = all_alerts
         if original_assignments is not None:
             info["original_assignments"] = (
                 [str(person.id) for person in people],
@@ -1133,8 +1262,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     info = {"styles": style_info, "layout": layout}
     if conditional_styles:
         info["conditional_styles"] = conditional_styles
-    if alerts is not None:
-        info["alerts"] = list(alerts.values())
+    if all_alerts is not None:
+        info["alerts"] = all_alerts
     return df, info
 
 
@@ -1323,6 +1452,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             "display_count_formulas",
             "legend",
             "request_review",
+            "count_review",
             "tagged_request_notes",
             # Alerts describe the solve. The workbook marks requests with styles instead.
             "alerts",
@@ -1331,7 +1461,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
             raise ValueError(
                 "cell_export_info must be a dictionary with optional 'styles', 'layout', "
                 "'original_assignments', 'conditional_styles', 'display_count_formulas', 'legend', "
-                "'request_review', 'tagged_request_notes' and 'alerts' keys"
+                "'request_review', 'count_review', 'tagged_request_notes' and 'alerts' keys"
             )
         style_info = cell_export_info.get("styles") or {}
         original_assignments = cell_export_info.get("original_assignments")
@@ -1405,6 +1535,30 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 _request_status(text, values, entry["wanted"]),
             )
         review_ws.auto_filter.ref = review_ws.dimensions
+
+    count_review = (cell_export_info or {}).get("count_review") or []
+    if count_review:
+        count_ws = wb.create_sheet(COUNT_REVIEW_SHEET)
+        count_ws.append(["Cell", "Person", "Date", "Count", "Actual at export", "Target"])
+        count_ws.freeze_panes = "B2"
+        for letter, width in zip("ABCDEF", (10, 18, 14, 26, 18, 12), strict=True):
+            count_ws.column_dimensions[letter].width = width
+        for alert in count_review:
+            roster_cell = ws.cell(*alert["cell"])
+            count_ws.append(
+                [
+                    roster_cell.coordinate,
+                    alert["person"],
+                    alert["date"],
+                    _sanitize_excel_text(alert["header"]),
+                    alert["actual"],
+                    alert["target"],
+                ]
+            )
+            link = count_ws.cell(count_ws.max_row, 1)
+            link.hyperlink = f"#{quote_sheetname(ws.title)}!{roster_cell.coordinate}"
+            link.style = "Hyperlink"
+        count_ws.auto_filter.ref = count_ws.dimensions
 
     # Apply custom export formatting styles.
     if style_info:

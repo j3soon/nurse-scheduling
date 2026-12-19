@@ -61,6 +61,12 @@ def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     assert result.solution == forced_solution
     assert result.score == expected_score
     assert critical_request_alerts(result.cell_export_info) == []
-    primary_alerts = [alert for alert in result.cell_export_info["alerts"] if alert["rule"] == "Unmet primary shift"]
+    primary_alerts = [
+        alert for alert in result.cell_export_info["alerts"] if alert.get("rule") == "Unmet primary shift"
+    ]
     assert primary_alerts
     assert not any(alert["person"] == "P1" and alert["date"] == "2025-11-08" for alert in primary_alerts)
+    count_alerts = [alert for alert in result.cell_export_info["alerts"] if "header" in alert]
+    assert count_alerts
+    assert all(alert["type"] == "shiftCount" for alert in count_alerts)
+    assert {alert["header"] for alert in count_alerts} <= {"OFF (Total)", "OFF (FREEDAY)"}

@@ -373,6 +373,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [night senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [N]
@@ -388,6 +389,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [evening senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [E]
@@ -403,6 +405,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [day senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D]
@@ -1328,6 +1331,22 @@ preferences:
     expression: '|x - T|^2'
     target: 4
     weight: -1000
+  - type: shift count
+    person: [All Nurses w/o Students]
+    countDates: [ALL]
+    countShiftTypes: [OFF]
+    expression: x >= T
+    target: 11
+    weight: 1
+    labels: [total off target]
+  - type: shift count
+    person: [Day People, Evening People, Night People]
+    countDates: [FREEDAY]
+    countShiftTypes: [OFF]
+    expression: x >= T
+    target: 4
+    weight: 1
+    labels: [freeday off target]
 export:
   template: nurse-ward-compact
 appVersion: v0.1.1-189-g32fa152

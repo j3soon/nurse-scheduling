@@ -22,7 +22,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import yaml from 'js-yaml';
 import type { ExportTemplate } from '@/types/scheduling';
-import { generateCurrentExportDefaults, generateExportDefaults } from './exportDefaults';
+import { compactCountStyles, generateCurrentExportDefaults, generateExportDefaults } from './exportDefaults';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
 interface DefaultsCase {
@@ -97,6 +97,28 @@ describe('generateExportDefaults', () => {
     ]);
     expect(defaults.extraRows).toEqual([
       { type: 'count', header: 'D Count', countDisplayValues: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },
+    ]);
+  });
+});
+
+describe('compactCountStyles', () => {
+  it('styles each labeled Compact count in bold red text with one shared description', () => {
+    const styles = compactCountStyles(['OFF (Total)', 'OFF (FREEDAY)'], ['Senior D', 'Senior N'], [
+      { type: 'shift count', labels: ['total off target'], person: ['ALL'], countDates: ['ALL'], countShiftTypes: ['OFF'],
+        expression: 'x >= T', target: 1, weight: 1 },
+      { type: 'shift type requirement', labels: ['day senior staffing'], shiftType: ['D+'], requiredNumPeople: 1,
+        date: ['ALL'], weight: -1 },
+    ]);
+    expect(styles).toEqual([
+      {
+        type: 'column', description: 'Count below target', matchHeader: 'OFF (Total)', fontColor: '#dc2626', bold: true,
+        alert: true, when: [{ type: 'shiftCount', labels: ['total off target'], compare: 'below' }],
+      },
+      {
+        type: 'row', description: 'Count below target', matchHeader: 'Senior D', fontColor: '#dc2626', bold: true,
+        alert: true,
+        when: [{ type: 'shiftTypeRequirement', labels: ['day senior staffing'], compare: 'below', compareTo: 'preferred' }],
+      },
     ]);
   });
 });

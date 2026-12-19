@@ -55,6 +55,9 @@ REQUEST_PATTERN_COLOR = "#ffffff"
 PERSONAL_REQUEST_BORDER_COLOR = "#2563eb"
 CRITICAL_REQUEST_BORDER_COLOR = "#dc2626"
 CRITICAL_REQUEST_WEIGHT = 11_000_000_000
+# Compact count styles share one description, so the legend shows them as one entry.
+COUNT_ALERT_FONT_COLOR = "#dc2626"
+COUNT_ALERT_DESCRIPTION = "Count below target"
 
 
 def default_off_display_value(shift_ids: Iterable[int | str]) -> str:

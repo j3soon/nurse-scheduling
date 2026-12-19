@@ -116,6 +116,7 @@ describe('restorePeopleIdsInXlsx', () => {
     workbook.addWorksheet('Original Assignments').addRows([['Person ID', 1], ['P1', 'D']]);
     const review = workbook.addWorksheet('Request Review');
     review.addRows([['Cell', 'Person', 'Date', 'Description'], ['A3', 'P1', '2026-05-01', 'P1']]);
+    workbook.addWorksheet('Count Review').addRows([['Cell', 'Person'], ['C3', 'P1']]);
     const inputBytes = Uint8Array.from(await workbook.xlsx.writeBuffer() as unknown as ArrayLike<number>);
 
     const outputBlob = await restorePeopleIdsInXlsx(new Blob([inputBytes.buffer]), new Map([['P1', 'Alice']]), 1, []);
@@ -126,6 +127,7 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(output.getWorksheet('Original Assignments')!.getCell('A2').value).toBe('Alice');
     expect(output.getWorksheet('Request Review')!.getCell('B2').value).toBe('Alice');
     expect(output.getWorksheet('Request Review')!.getCell('D2').value).toBe('P1');
+    expect(output.getWorksheet('Count Review')!.getCell('B2').value).toBe('Alice');
   });
 
   it('restores the People block at its named first row and leaves other rows unchanged', async () => {

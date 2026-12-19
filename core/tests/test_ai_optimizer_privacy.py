@@ -285,6 +285,9 @@ def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_name
     review = workbook.create_sheet("Request Review")
     review.append(["Cell", "Person", "Date", "Description"])
     review.append(["A3", "P1", "2026-05-01", "P1"])
+    count_review = workbook.create_sheet("Count Review")
+    count_review.append(["Cell", "Person"])
+    count_review.append(["C3", "P1"])
     before = BytesIO()
     workbook.save(before)
     workbook.close()
@@ -296,6 +299,7 @@ def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_name
         assert workbook["Original Assignments"]["A2"].value == "Alice"
         assert workbook["Request Review"]["B2"].value == "Alice"
         assert workbook["Request Review"]["D2"].value == "P1"
+        assert workbook["Count Review"]["B2"].value == "Alice"
     finally:
         workbook.close()
 

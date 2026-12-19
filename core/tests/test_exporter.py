@@ -407,6 +407,216 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         assert any(row[0] == "Alerts at export" and 6 in row for row in workbook["Schedule"].values)
 
 
+def _count_alert_spec():
+    payload = _display_count_spec()
+    payload["preferences"] += [
+        {
+            "type": "shift count",
+            "person": "ALL",
+            "countDates": "ALL",
+            "countShiftTypes": "OFF",
+            "expression": "x >= T",
+            "target": 1,
+            "weight": 1,
+            "labels": ["off minimum"],
+        },
+        {
+            "type": "shift type requirement",
+            "shiftType": "D+",
+            "requiredNumPeople": 1,
+            "preferredNumPeople": 2,
+            "weight": -1,
+            "labels": ["senior coverage"],
+        },
+    ]
+    layout = payload["export"]
+    layout.pop("extraColumns")
+    layout.pop("extraRows")
+    layout["columns"] = [
+        {"type": "person id"},
+        {
+            "type": "people display",
+            "header": "Role",
+            "peopleDisplay": [
+                {"people": ["ALL"], "displayValue": "Nurse"},
+                {"people": ["Seniors"], "displayValue": "Senior"},
+            ],
+        },
+        {"type": "dates"},
+        {"type": "count", "header": "OFF (Total)", "countDisplayValues": [""], "countDates": ["ALL"]},
+    ]
+    layout.pop("leadingColumns")
+    layout["rows"] = [
+        {"type": "header"},
+        {"type": "people"},
+        {"type": "alert total"},
+        {
+            "type": "count",
+            "header": "Senior D",
+            "countDisplayValues": ["D"],
+            "countPeople": ["ALL"],
+            "countColumnValues": {"header": "Role", "values": ["Senior"]},
+        },
+        {"type": "legends"},
+    ]
+    layout["formatting"] = [
+        {
+            "type": "row",
+            "matchHeader": "Senior D",
+            "alert": True,
+            "borderColor": "#dc2626",
+            "when": [
+                {
+                    "type": "shiftTypeRequirement",
+                    "labels": ["senior coverage"],
+                    "compareTo": "preferred",
+                    "compare": "below",
+                }
+            ],
+        },
+        {
+            "type": "column",
+            "matchHeader": "OFF (Total)",
+            "alert": True,
+            "borderColor": "#dc2626",
+            "when": [{"type": "shiftCount", "labels": ["off minimum"], "compare": "below"}],
+        },
+    ]
+    return payload
+
+
+@pytest.fixture
+def count_alert_workbook(tmp_path):
+    output = tmp_path / "count alerts.xlsx"
+    _export_display_count_spec(_count_alert_spec(), output)
+    return output
+
+
+@pytest.mark.parametrize(("preferred", "target"), [(2, 2), (None, 1)])
+def test_preferred_staffing_target_uses_the_required_count_when_unset(preferred, target):
+    payload = _count_alert_spec()
+    requirement = payload["preferences"][-1]
+    if preferred is None:
+        del requirement["preferredNumPeople"]
+    style = models.ScheduleSpec.model_validate(payload).compiled_schedule_spec.export.formatting[0]
+    assert {check.target for check in style.count_checks} == {target}
+
+
+def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_alert_workbook):
+    output = count_alert_workbook
+    book = load_workbook(output, data_only=True)
+    sheet = book["Schedule"]
+    assert sheet["A6"].value == "Alerts at export"
+    assert 5 in [cell.value for cell in sheet[6]]
+    assert sheet["C7"].value == 2
+    assert list(book["Count Review"].values)[1:] == [
+        ("C7", None, "2025-01-01", "Senior D", 1, 2),
+        ("D7", None, "2025-01-02", "Senior D", 1, 2),
+        ("E7", None, "2025-01-03", "Senior D", 1, 2),
+        ("F4", "P2", None, "OFF (Total)", 0, 1),
+        ("F5", "P3", None, "OFF (Total)", 0, 1),
+    ]
+    assert book["Count Review"]["A2"].hyperlink.target == "#'Schedule'!C7"
+    samples = {
+        cell.value: cell.border.left.color.rgb
+        for cell in sheet["A"]
+        if cell.value in ("Senior D below target", "OFF (Total) below target")
+    }
+    assert samples == {"Senior D below target": "FFDC2626", "OFF (Total) below target": "FFDC2626"}
+    formula_book = load_workbook(output)
+    assert '"Senior"' in formula_book["Schedule"]["C7"].value.text
+    assert {
+        (str(entry.sqref), tuple(rule.formula))
+        for entry in formula_book["Schedule"].conditional_formatting
+        for rule in entry.rules
+    } == {("C7:E7", ("C7<2",)), ("F3:F5", ("F3<1",))}
+
+
+def _compact_count_spec():
+    return yaml.safe_load("""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+  groups: [{id: FREEDAY, members: ['01']}, {id: WORKDAY, members: ['02']}]
+people:
+  items: [{id: P1}, {id: P2}, {id: P3}]
+  groups: [{id: Senior Nurses, members: [P1]}, {id: Students, members: [P3]}]
+shiftTypes:
+  items: [{id: D}, {id: D+}, {id: D~}]
+  groups: [{id: Day, members: [D, D+, D~]}]
+preferences:
+  - {type: at most one shift per day}
+  - type: shift type requirement
+    shiftType: [D+]
+    requiredNumPeople: 1
+    qualifiedPeople: [Senior Nurses]
+    weight: -1
+    labels: [day senior staffing]
+  - type: shift count
+    person: ALL
+    countDates: ALL
+    countShiftTypes: 'OFF'
+    expression: x >= T
+    target: 1
+    weight: 1
+    labels: [total off target]
+export: {template: nurse-ward-compact}
+""")
+
+
+def _export_compact_count_spec(payload):
+    # P1 works D+ and P2 works D on both dates. The student P3 works D~ on the FREEDAY only.
+    assignments = {(0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 2, 2)}
+    solution = {
+        (day, shift, person): int((day, shift, person) in assignments)
+        for day in range(2)
+        for shift in range(len(payload["shiftTypes"]["items"]))
+        for person in range(3)
+    }
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=True, forced_solution=solution)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    return load_workbook(output)
+
+
+def _count_formats(sheet):
+    return {
+        (str(entry.sqref), rule.formula[0]): rule.dxf
+        for entry in sheet.conditional_formatting
+        for rule in entry.rules
+        if re.fullmatch(r"[A-Z]+\d+[<>]\d+", rule.formula[0])
+    }
+
+
+def test_compact_count_styles_use_bold_red_text_and_share_a_legend_entry():
+    sheet = _export_compact_count_spec(_compact_count_spec())["Schedule"]
+    formats = _count_formats(sheet)
+    assert len(formats) == 2
+    for dxf in formats.values():
+        assert (dxf.font.color.rgb, dxf.font.b) == ("FFDC2626", True)
+        assert dxf.border is None
+    [sample] = [cell for cell in sheet["A"] if cell.value == "Count below target"]
+    assert (sample.font.color.rgb, sample.font.b, sample.border.left.style) == ("FFDC2626", True, None)
+
+
+def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):
+    original = load_workbook(count_alert_workbook, data_only=True)
+    assert original["Schedule"]["D7"].value == 1
+    original.close()
+    edited = tmp_path / "edited coverage.xlsx"
+    workbook = load_workbook(count_alert_workbook)
+    workbook["Schedule"]["B4"] = "Senior"
+    workbook.save(edited)
+    workbook.close()
+    recalculated = _convert_with_calc(soffice, tmp_path, [edited])
+    result = load_workbook(recalculated / edited.name, data_only=True)
+    assert result["Schedule"]["D7"].value == 2
+    assert 5 in [cell.value for cell in result["Schedule"][6]]
+    assert result["Count Review"]["E3"].value == 1
+    assert result["Count Review"]["F3"].value == 2
+    result.close()
+
+
 def test_request_review_recalculates_after_roster_edits_in_calc(tmp_path, soffice):
     payload = _display_count_spec()
     payload["preferences"] += [

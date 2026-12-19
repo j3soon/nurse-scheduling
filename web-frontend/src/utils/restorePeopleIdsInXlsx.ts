@@ -25,7 +25,7 @@ const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/r
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const PACKAGE_ROOT = 'https://xlsx.invalid/';
 const ORIGINAL_ASSIGNMENTS_SHEET = 'Original Assignments';
-const REQUEST_REVIEW_SHEET = 'Request Review';
+const REVIEW_SHEETS = ['Request Review', 'Count Review'];
 // A formula such as 'Schedule'!A3&"" that shows the text of one cell.
 const CELL_TEXT_FORMULA = /^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)(?:&"")?$/;
 const ROSTER_PEOPLE_NAME = 'RosterPeople';
@@ -256,10 +256,11 @@ export async function restorePeopleIdsInXlsx(
     }
   }
   let changed = restoredNames.size > 0;
-  const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === REQUEST_REVIEW_SHEET));
-  if (reviewPath) {
+  for (const name of REVIEW_SHEETS) {
+    const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === name));
+    if (!reviewPath) continue;
     const review = await readXmlPart(zip, reviewPath);
-    // Request Review can store a literal person ID in column B when Schedule omits the person ID column.
+    // Both reviews can store literal person IDs in column B.
     const names = restorePersonColumns(review, namespace, sharedStrings, originalIdByAnonymizedId, 2, Infinity, new Set([2]));
     const refreshed = refreshCellTextCaches(review, namespace, restoredNames);
     if (names.size > 0 || refreshed) {

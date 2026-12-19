@@ -1012,6 +1012,20 @@ export function useScheduleSpecInternal() {
       });
     }
     newState.export?.formatting?.forEach((rule, ruleIndex) => {
+      if ('matchHeader' in rule) {
+        const path = `export.formatting[${ruleIndex}]`;
+        const condition = Array.isArray(rule.when) && rule.when.length === 1 ? rule.when[0] : undefined;
+        if ((rule.type !== 'row' && rule.type !== 'column') || !rule.matchHeader?.trim()
+          || 'people' in rule || 'dates' in rule || !condition
+          || condition.type !== (rule.type === 'row' ? 'shiftTypeRequirement' : 'shiftCount')
+          || !Array.isArray(condition.labels) || !condition.labels.length
+          || !['below', 'above'].includes(condition.compare)
+          || (rule.type === 'row'
+            ? !condition.compareTo || !['required', 'preferred'].includes(condition.compareTo)
+            : condition.compareTo !== undefined)) {
+          throw new Error(t("{value0} needs a count header and a matching count condition.", { value0: path }));
+        }
+      }
       if ('displayValues' in rule) {
         const path = `export.formatting[${ruleIndex}]`;
         const values: unknown = rule.displayValues;

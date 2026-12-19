@@ -289,7 +289,11 @@ Format spreadsheet rows for selected people.
 
 Fields:
 - required `type`: row
-- required `people`: flat list of person or group IDs
+- optional `people`: flat list of person or group IDs. Required without `matchHeader`.
+- optional `matchHeader`: unique header of an existing Count row. Omit `people` when using this field.
+- optional `when`: list with one `shiftTypeRequirement` condition for a count target
+- optional `borderColor`: outline a count cell when its live value crosses the target
+- optional `alert`: record qualifying export-time shortfalls
 - optional colors
 
 Minimal frontend-compatible YAML:
@@ -304,6 +308,7 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export.formatting
+- export.formatting.condition.count
 
 ---
 
@@ -361,7 +366,11 @@ Format spreadsheet columns for selected dates.
 
 Fields:
 - required `type`: column
-- required `dates`: flat list of date or group IDs
+- optional `dates`: flat list of date or group IDs. Required without `matchHeader`.
+- optional `matchHeader`: unique header of an existing Count column. Omit `dates` when using this field.
+- optional `when`: list with one `shiftCount` condition for a count target
+- optional `borderColor`: outline a count cell when its live value crosses the target
+- optional `alert`: record qualifying export-time shortfalls
 - optional colors
 
 Rules:
@@ -379,6 +388,7 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export.formatting
+- export.formatting.condition.count
 
 ---
 
@@ -493,7 +503,7 @@ Fields:
 - Use one present shift request condition. An unmet avoid request can also specify absent conditions for the same person, date, and assigned shift.
 
 Rules:
-- Conditions are supported only by formatting rules with `type: cell`.
+- Shift request conditions are supported by rules with `type: cell`. Count conditions are supported by Count row and column styles.
 
 Related paths:
 - export.formatting.cell
@@ -521,6 +531,27 @@ Rules:
 Related paths:
 - export.formatting.cell
 - export.formatting.condition
+
+---
+
+Path: export.formatting.condition.count
+
+Compare an existing count cell with a labeled scheduling target.
+
+Fields:
+- required `type`: `shiftCount` for a count column, or `shiftTypeRequirement` for a count row
+- required `labels`: flat list of scheduling preference labels
+- required `compare`: `below` or `above`
+- optional `compareTo`: `required` or `preferred`. Required for staffing targets. `preferred` uses the required count when the requirement has no preferred count.
+
+Rules:
+- Apply the style to the count selected by `matchHeader`. The format compares the live workbook count with the selected target.
+- Export alerts count exact solved assignments.
+- At most one distinct selected target can apply to each count cell.
+
+Related paths:
+- export.formatting.row
+- export.formatting.column
 
 ---
 

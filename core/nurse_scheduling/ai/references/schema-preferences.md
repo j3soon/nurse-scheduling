@@ -155,6 +155,7 @@ Fields:
 - optional `preferredNumPeople`: integer
 - optional `weight`: integer or infinity, default -1
 - optional `description`: string
+- optional `labels`: layout labels used to select this target for count alerts
 
 Rules:
 - Separate entries in `shiftType` create separate staffing requirements.
@@ -204,6 +205,7 @@ Fields:
 - optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs, for example [[D, 1], [N, 2]]
 - optional `weight`: integer or infinity, default -1
 - optional `description`: string
+- optional `labels`: layout labels used to select this target for count alerts
 
 Rules:
 - `countShiftTypes` must resolve to at least one shift type.
