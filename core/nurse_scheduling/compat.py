@@ -45,12 +45,6 @@ def migrate_legacy_export_layout(data):
     if not isinstance(export, dict):
         return data
     formatting = export.get("formatting")
-    if isinstance(formatting, list) and any(
-        isinstance(rule, dict) and isinstance(rule.get("when"), dict) and "shiftRequest" in rule["when"]
-        for rule in formatting
-    ):
-        logger.info("Reset an Export Layout with the retired shiftRequest condition mapping")
-        return {**data, "export": {key: export[key] for key in ("template",) if key in export}}
     if isinstance(formatting, list) and any(_uses_removed_request_annotations(rule) for rule in formatting):
         has_defaults = any(isinstance(rule, dict) and rule.get("type") == "defaults" for rule in formatting)
         rules = []

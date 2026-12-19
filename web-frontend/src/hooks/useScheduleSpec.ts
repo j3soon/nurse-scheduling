@@ -1036,6 +1036,12 @@ export function useScheduleSpecInternal() {
           throw new Error(t("{value0} needs a count header and a matching count condition.", { value0: path }));
         }
       }
+      // Export Layout reads each condition of a cell style, so another shape would break the page.
+      const conditions: unknown = 'when' in rule && !('matchHeader' in rule) ? rule.when : undefined;
+      if (conditions != null && (!Array.isArray(conditions)
+        || conditions.some(condition => !condition || typeof condition !== 'object'))) {
+        throw new Error(t("{value0} must list conditions.", { value0: `export.formatting[${ruleIndex}].when` }));
+      }
       if ('displayValues' in rule) {
         const path = `export.formatting[${ruleIndex}]`;
         const values: unknown = rule.displayValues;

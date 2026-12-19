@@ -35,16 +35,6 @@ describe('legacy Export Layout detection', () => {
     expect(hasLegacyExportLayout(undefined)).toBe(false);
   });
 
-  it('resets outdated request condition mappings to the selected template defaults', () => {
-    const layout = {
-      template: 'nurse-ward-compact',
-      rows: [{ type: 'header' }, { type: 'people' }, { type: 'alert total' }],
-      formatting: [{ type: 'cell', when: { shiftRequest: { status: 'unmet' } } }],
-    };
-    expect(hasLegacyExportLayout(layout)).toBe(true);
-    expect(migrateLegacyExportLayout(layout)).toEqual({ template: 'nurse-ward-compact' });
-  });
-
   it('replaces retired annotations in place and keeps the supported layout', () => {
     const early = { type: 'history header', backgroundColor: '#ffffff' };
     const late = { type: 'history header', fontColor: '#112233' };

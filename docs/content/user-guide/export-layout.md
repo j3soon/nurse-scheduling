@@ -172,9 +172,6 @@ Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`
 The app uses Defaults for those rules and keeps the other layout entries,
 including in Undo and Redo history. It shows a warning when it loads these
 rules. It removes the `note` field of other rules and keeps the rest of each rule.
-Layouts with the old `when: {shiftRequest: ...}` mapping reset to the selected
-template's Defaults. Use a list such as `when: [{type: shiftRequest, status: unmet}]`
-for new rules.
 
 ### Alerts during optimization
 

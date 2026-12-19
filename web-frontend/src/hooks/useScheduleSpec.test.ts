@@ -2158,6 +2158,19 @@ describe('useScheduleSpec', () => {
     }
   });
 
+  it('rejects a style condition that is not a list of conditions', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const rule = { type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], fontColor: '#dc2626' };
+    const when = [{ type: 'shiftRequest', status: 'unmet' }];
+    act(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when }] } }));
+    expect(result.current.exportData.formatting).toEqual([expect.objectContaining({ when })]);
+    // Export Layout reads each condition, so another shape would break the page.
+    for (const value of [{ shiftRequest: { status: 'unmet' } }, [null], 'unmet']) {
+      expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: value }] } }))
+        .toThrow('export.formatting[0].when must list conditions.');
+    }
+  });
+
   it('round-trips the export template and rejects an unknown one', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));
