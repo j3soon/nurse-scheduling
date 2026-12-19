@@ -679,6 +679,28 @@ def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targ
     ]
 
 
+@pytest.mark.parametrize(
+    "role_rules",
+    [
+        # P2 shows no role, so a count limited to role values would leave P2 out.
+        [{"people": ["Senior Nurses"], "displayValue": "Senior"}, {"people": ["Students"], "displayValue": "Student"}],
+        # Only the students show a role, so no other value remains to count.
+        [{"people": ["Students"], "displayValue": "Student"}],
+    ],
+)
+def test_compact_day_count_counts_everyone_when_some_people_show_no_role(role_rules):
+    payload = _compact_count_spec()
+    payload["export"]["columns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": role_rules},
+        {"type": "dates"},
+    ]
+    values = _export_compact_count_spec(payload, data_only=True)["Schedule"]
+    d_count = next(row for row in values.iter_rows(values_only=True) if row[0] == "D Count")
+    # All three people work a day shift on the FREEDAY, and P1 and P2 on the WORKDAY.
+    assert d_count[2:4] == (3, 2)
+
+
 def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):
     original = load_workbook(count_alert_workbook, data_only=True)
     assert original["Schedule"]["D7"].value == 1

@@ -30,6 +30,7 @@ import type {
 
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
 import { getShiftDisplayValues } from './schedulingExportConfig';
+import { ALL } from '@/utils/keywords';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
 const K_FILL_COLOR = '#c7f4f2';
@@ -66,6 +67,7 @@ export function generateExportDefaults(
   shiftGroupIds: string[],
   dateGroups: ReadonlySet<string>,
   // roleValues lists the values that the People Display column with the header Role shows.
+  // It includes an empty string when some people show a blank cell.
   options: { labelsById?: Map<string, string[]>; template?: ExportTemplate; roleValues?: readonly string[] } = {},
 ): GeneratedExportDefaults {
   const { template, roleValues = [] } = options;
@@ -170,8 +172,10 @@ export function generateExportDefaults(
     );
   }
   const rows: ExportDefaultCountRow[] = [];
-  const staffRoles = [...new Set(roleValues)].filter(role => role !== WARD_STUDENT_ROLE);
-  const excludeStudents = compact && roleValues.includes(WARD_STUDENT_ROLE);
+  const staffRoles = [...new Set(roleValues)].filter(role => role && role !== WARD_STUDENT_ROLE);
+  // A count limited to role values leaves out the people with a blank role, so it needs every value.
+  const excludeStudents = compact && roleValues.includes(WARD_STUDENT_ROLE) && !roleValues.includes('')
+    && staffRoles.length > 0;
   const targets: [string, string[]][] = [
     ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
     ...(compact ? [] : shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]])),
@@ -206,13 +210,16 @@ export function generateExportDefaults(
   return { formatting, extraColumns: columns, extraRows: rows };
 }
 
-/** Return the values that the only People Display column with the header Role shows. */
+/**
+ * Return the values that the only People Display column with the header Role shows.
+ * Without a rule for ALL, some people can show a blank cell, so the list then includes an empty string.
+ */
 export function getRoleColumnValues(columns: readonly ExportColumn[]): string[] {
   const roleColumns = columns.filter(column => column.type === 'people display' && column.header === WARD_ROLE_HEADER);
   const [roleColumn] = roleColumns;
-  return roleColumns.length === 1 && roleColumn.type === 'people display'
-    ? roleColumn.peopleDisplay.map(rule => rule.displayValue)
-    : [];
+  if (roleColumns.length !== 1 || roleColumn.type !== 'people display') return [];
+  const values = roleColumn.peopleDisplay.map(rule => rule.displayValue);
+  return roleColumn.peopleDisplay.some(rule => rule.people.includes(ALL)) ? values : [...values, ''];
 }
 
 export function compactCountStyles(

@@ -1526,6 +1526,13 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
         for column in column_entries
         if isinstance(column, ExportPeopleDisplayColumn) and column.header == WARD_ROLE_HEADER
     ]
+    role_values: list[str] = []
+    if len(role_columns) == 1:
+        role_rules = role_columns[0].peopleDisplay
+        role_values = [rule.displayValue for rule in role_rules]
+        # Without a rule for ALL, some people can show a blank cell.
+        if not any(ALL in rule.people for rule in role_rules):
+            role_values.append("")
     defaults = ExportConfig(formatting=[], extraColumns=[], extraRows=[])
     default_rows: list[ExportExtraRow | ExportRowBlock] = []
     if any(
@@ -1545,7 +1552,7 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
                 key: list(dict.fromkeys(labels[s] for s in members)) for key, members in shift_map.items()
             },
             template=export.template,
-            role_values=[rule.displayValue for rule in role_columns[0].peopleDisplay] if len(role_columns) == 1 else (),
+            role_values=role_values,
         )
         default_rows = _DEFAULT_ROWS_ADAPTER.validate_python(generated.pop("extraRows"))
         defaults = ExportConfig.model_validate(generated)

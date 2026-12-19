@@ -309,9 +309,9 @@ whose workbook Role is Senior, Admin, or Head Nurse. Use `day regular staffing`,
 `evening regular staffing`, or `night regular staffing` for the targets of the
 regular shifts. **D Count**, **E Count**, and **N Count** also show senior shifts,
 so they compare against the sum of the regular and senior targets. When the
-workbook has a Student role, these rows leave out students. A count below its target
-is bold red. These styles share the description `Count below target`, so the
-legend shows them as one entry.
+Role column shows `Student`, these rows can leave out students, as **Default
+Counts** describes. A count below its target is bold red. These styles share the
+description `Count below target`, so the legend shows them as one entry.
 
 ### Templates
 
@@ -340,7 +340,9 @@ The nurse ward template generates these entries:
   days off in total and on `WORKDAY` and `FREEDAY` dates, then each working
   display value. Rows count each working display value. When the Role
   column shows `Student`, the **D Count**, **E Count**, and **N Count** rows
-  leave out students, because student shifts can show the same letters.
+  leave out students, because student shifts can show the same letters. This
+  needs a Role rule for `ALL`, so that everyone else shows a role. Without
+  it, these rows count everyone.
   After an empty row, Senior rows such as **Senior D** count the same values
   for people whose Role shows `Senior`, `Admin`, or `Head Nurse`. Without a
   Role column, the Senior rows are left out.

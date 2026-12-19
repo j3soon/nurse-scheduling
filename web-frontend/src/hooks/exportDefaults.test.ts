@@ -21,7 +21,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import yaml from 'js-yaml';
-import type { ExportTemplate } from '@/types/scheduling';
+import type { ExportDefaultCountRow, ExportExtraRow, ExportTemplate } from '@/types/scheduling';
 import { compactCountStyles, generateCurrentExportDefaults, generateExportDefaults } from './exportDefaults';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
@@ -98,6 +98,35 @@ describe('generateExportDefaults', () => {
     expect(defaults.extraRows).toEqual([
       { type: 'count', header: 'D Count', countDisplayValues: ['D'], countPeople: ['ALL'], bottomBorderColor: '#000000' },
     ]);
+  });
+
+  const dayCountRoleMatch = (defaults: { extraRows: ExportDefaultCountRow[] }) => defaults.extraRows
+    .find((row): row is ExportExtraRow => row.type === 'count' && row.header === 'D Count')?.countColumnValues;
+
+  it.each([
+    [['Nurse', 'Senior', 'Student'], ['Nurse', 'Senior']],
+    // A blank value means that some people show no role, so a count limited to role values would leave them out.
+    [['Senior', 'Student', ''], undefined],
+    // No value other than Student remains to count.
+    [['Student'], undefined],
+    [['Nurse', 'Senior'], undefined],
+  ])('leaves students out of the nurse ward D count only when everyone else shows a role: %j', (roleValues, staffRoles) => {
+    const defaults = generateExportDefaults(['D'], ['Day'], new Set(), { template: 'nurse-ward-compact', roleValues });
+    expect(dayCountRoleMatch(defaults)).toEqual(staffRoles && { header: 'Role', values: staffRoles });
+  });
+
+  it('reads a blank role for the people that no rule of the Role column covers', () => {
+    const generate = (peopleDisplay: { people: string[]; displayValue: string }[]) => generateCurrentExportDefaults(
+      { items: [{ id: 'D', description: '' }], groups: [{ id: 'Day', members: ['D'], description: '' }] },
+      { items: [], groups: [] },
+      undefined,
+      'nurse-ward-compact',
+      [{ type: 'people display', header: 'Role', peopleDisplay }],
+    );
+    const students = { people: ['Students'], displayValue: 'Student' };
+    expect(dayCountRoleMatch(generate([{ people: ['ALL'], displayValue: 'Nurse' }, students])))
+      .toEqual({ header: 'Role', values: ['Nurse'] });
+    expect(dayCountRoleMatch(generate([{ people: ['Senior Nurses'], displayValue: 'Senior' }, students]))).toBeUndefined();
   });
 });
 

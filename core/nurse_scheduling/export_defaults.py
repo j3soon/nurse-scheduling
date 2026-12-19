@@ -110,7 +110,8 @@ def generate_export_defaults(
 ) -> dict:
     """Build workbook defaults from the current Schedule Spec entities.
 
-    `role_values` lists the values that the People Display column with the header Role shows.
+    `role_values` lists the values that the People Display column with the header Role shows. It includes
+    an empty string when some people show a blank cell.
     """
     if display_values_by_id is None:
         off_rule = generate_default_shift_display(template, shift_type_ids, shift_group_ids)[-1]
@@ -257,8 +258,14 @@ def generate_export_defaults(
         )
     rows = []
     role_values = list(dict.fromkeys(role_values))
-    staff_roles = [role for role in role_values if role != WARD_STUDENT_ROLE]
-    exclude_students = template == NURSE_WARD_COMPACT and WARD_STUDENT_ROLE in role_values
+    staff_roles = [role for role in role_values if role and role != WARD_STUDENT_ROLE]
+    # A count limited to role values leaves out the people with a blank role, so it needs every value.
+    exclude_students = (
+        template == NURSE_WARD_COMPACT
+        and WARD_STUDENT_ROLE in role_values
+        and "" not in role_values
+        and bool(staff_roles)
+    )
     count_targets = [(label or "Blank", [label]) for label in item_labels]
     if template != NURSE_WARD_COMPACT:
         count_targets.extend((group, values.get(group, [group])) for group in shift_group_ids)

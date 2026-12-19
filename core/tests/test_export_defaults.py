@@ -82,3 +82,23 @@ def test_ward_template_fills_skip_blank_and_long_values_and_stop_after_the_palet
     assert not any(
         "displayValues" in rule for rule in generate_export_defaults(shift_type_ids, [], set())["formatting"]
     )
+
+
+@pytest.mark.parametrize(
+    ("role_values", "staff_roles"),
+    [
+        (["Nurse", "Senior", "Student"], ["Nurse", "Senior"]),
+        # A blank value means that some people show no role, so a count limited to role values would leave them out.
+        (["Senior", "Student", ""], None),
+        # No value other than Student remains to count.
+        (["Student"], None),
+        (["Nurse", "Senior"], None),
+    ],
+)
+def test_ward_template_leaves_out_students_only_when_everyone_else_shows_a_role(role_values, staff_roles):
+    rows = generate_export_defaults(["D"], ["Day"], set(), template=NURSE_WARD_COMPACT, role_values=role_values)
+    d_count = next(row for row in rows["extraRows"] if row.get("header") == "D Count")
+    assert d_count.get("countColumnValues") == (
+        None if staff_roles is None else {"header": "Role", "values": staff_roles}
+    )
+    assert ("description" in d_count) == (staff_roles is not None)
