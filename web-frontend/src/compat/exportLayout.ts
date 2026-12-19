@@ -82,7 +82,7 @@ export function withExportRows(config: ExportConfig, rows: ExportRow[]): ExportC
 }
 
 export const LEGACY_EXPORT_LAYOUT_WARNING =
-  'The app uses Defaults for retired request annotations and keeps the other Export Layout entries.';
+  'The app updates retired request annotations. Layouts with the old Shift Request condition reset to the selected template defaults.';
 
 function isRetiredRequestAnnotation(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false;
@@ -90,10 +90,16 @@ function isRetiredRequestAnnotation(rule: unknown): boolean {
   return 'appendText' in rule || (when !== null && typeof when === 'object' && 'preference' in when);
 }
 
-/** Detect request annotations that the workbook no longer supports. */
+function hasRetiredRequestCondition(rule: unknown): boolean {
+  if (!rule || typeof rule !== 'object') return false;
+  const when = (rule as { when?: unknown }).when;
+  return Boolean(when && typeof when === 'object' && 'shiftRequest' in when);
+}
+
+/** Detect request styles that the workbook no longer supports. */
 export function hasLegacyExportLayout(config: unknown): boolean {
   const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  return Array.isArray(formatting) && formatting.some(isRetiredRequestAnnotation);
+  return Array.isArray(formatting) && formatting.some(rule => isRetiredRequestAnnotation(rule) || hasRetiredRequestCondition(rule));
 }
 
 /** Remove the Excel note of each rule, because workbooks no longer contain notes. */
@@ -116,6 +122,11 @@ function dropExportNotes<T>(config: T): T {
 /** Keep supported layout entries and put Defaults in the place of retired annotations. */
 export function migrateLegacyExportLayout<T>(config: T): T {
   const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
+  if (Array.isArray(formatting) && formatting.some(hasRetiredRequestCondition)) {
+    const template = (config as { template?: unknown }).template;
+    // Missing layout entries expand to the selected template's defaults.
+    return (template === undefined ? {} : { template }) as T;
+  }
   if (!Array.isArray(formatting) || !formatting.some(isRetiredRequestAnnotation)) {
     return dropExportNotes(config);
   }

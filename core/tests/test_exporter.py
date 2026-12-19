@@ -359,13 +359,17 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         {
             **alert,
             "description": "Critical",
-            "when": {"shiftRequest": {"status": "unmet", "weightRange": [10, ".inf"]}},
+            "when": [{"type": "shiftRequest", "status": "unmet", "weightRange": [10, ".inf"]}],
         },
-        {**alert, "description": "Any", "when": {"shiftRequest": {"status": "unmet", "weightRange": [0, ".inf"]}}},
+        {
+            **alert,
+            "description": "Any",
+            "when": [{"type": "shiftRequest", "status": "unmet", "weightRange": [0, ".inf"]}],
+        },
         {
             **alert,
             "description": "Avoided",
-            "when": {"shiftRequest": {"status": "unmet", "weightRange": ["-.inf", -16]}},
+            "when": [{"type": "shiftRequest", "status": "unmet", "weightRange": ["-.inf", -16]}],
         },
     ]
     assignments = [(0, 1, None), (0, 0, 1), (1, 2, 3)]
@@ -509,7 +513,7 @@ def test_shift_request_markings_keep_the_roster_text_that_counts_match(tmp_path)
             "dates": ["ALL"],
             "shiftTypes": ["D"],
             "bold": True,
-            "when": {"shiftRequest": {}},
+            "when": [{"type": "shiftRequest"}],
         }
     ]
     path = tmp_path / "live.xlsx"
@@ -1496,7 +1500,7 @@ def test_background_none_clears_the_fill_and_keeps_the_font_color():
             "dates": ["ALL"],
             "shiftTypes": ["ALL"],
             "backgroundColor": "none",
-            "when": {"shiftRequest": {"status": "unmet"}},
+            "when": [{"type": "shiftRequest", "status": "unmet"}],
         },
     ],
 )
@@ -1568,7 +1572,7 @@ def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
             "people": ["ALL"],
             "dates": ["ALL"],
             "shiftTypes": ["ALL"],
-            "when": {"shiftRequest": {"status": "unmet"}},
+            "when": [{"type": "shiftRequest", "status": "unmet"}],
             "alert": True,
             "description": "Watched request",
         },
@@ -1577,7 +1581,7 @@ def test_legend_samples_only_styled_rules_and_match_their_cell_borders():
             "people": ["ALL"],
             "dates": ["ALL"],
             "shiftTypes": ["ALL"],
-            "when": {"shiftRequest": {}},
+            "when": [{"type": "shiftRequest"}],
             "bottomBorderColor": "#123456",
             "description": "Bottom marked",
         },
@@ -1605,7 +1609,7 @@ def test_request_outline_and_side_colors_follow_rule_order(status, outline_last)
         "people": ["ALL"],
         "dates": ["ALL"],
         "shiftTypes": ["D"],
-        "when": {"shiftRequest": {"status": status}},
+        "when": [{"type": "shiftRequest", "status": status}],
         "borderColor": "#2563eb",
     }
     sides = {"type": "column", "dates": ["ALL"], "rightBorderColor": "#9ca3af", "bottomBorderColor": "#008000"}
@@ -1660,7 +1664,7 @@ def test_later_fixed_font_override_clears_bold_and_keeps_omitted_underline():
     "condition",
     [
         {"displayValues": ["OFF"]},
-        {"shiftTypes": ["D"], "when": {"shiftRequest": {"status": "unmet"}}},
+        {"shiftTypes": ["D"], "when": [{"type": "shiftRequest", "status": "unmet"}]},
     ],
 )
 def test_conditional_font_override_writes_explicit_clears(condition):
@@ -1958,7 +1962,7 @@ export:
       shiftTypes: [ALL, OFF]
       bold: true
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-item]
     - type: cell
       people: [ALL]
@@ -1966,7 +1970,7 @@ export:
       shiftTypes: [ALL, OFF]
       fontColor: "#c00000"
       when:
-        shiftRequest:
+        - type: shiftRequest
           status: unmet
 """
 
@@ -2056,7 +2060,7 @@ export:
       dates: [ALL]
       shiftTypes: [D]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-item]
     - type: cell
       fontColor: "#222222"
@@ -2064,7 +2068,7 @@ export:
       dates: [ALL]
       shiftTypes: [D]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-group]
 """
 
@@ -2107,7 +2111,7 @@ export:
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-item]
           weightRange: [-.inf, .inf]
     - type: cell
@@ -2116,7 +2120,7 @@ export:
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [ALL]
           weightRange: [-.inf, .inf]
 """
@@ -2164,7 +2168,7 @@ export:
       dates: [ALL]
       shiftTypes: [ALL]
       when:
-        shiftRequest:
+        - type: shiftRequest
           status: unmet
 """
 
@@ -2211,7 +2215,7 @@ export:
       dates: [ALL]
       shiftTypes: [D]
       when:
-        shiftRequest:
+        - type: shiftRequest
           weightRange: [10, -10]
 """
 
@@ -2259,7 +2263,7 @@ export:
 @pytest.mark.parametrize(
     ("extra_field", "message"),
     [
-        ("      when:\n        shiftRequest: {}", "'when' is only supported for rules with type 'cell'"),
+        ("      when:\n        - type: shiftRequest", "'when' is only supported for rules with type 'cell'"),
         ("      alert: true", "alerts are only supported for rules with type 'cell'"),
     ],
 )
@@ -2327,7 +2331,7 @@ export:
       dates: [ALL]
       shiftTypes: [D]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-item]
     - type: cell
       bold: true
@@ -2335,7 +2339,7 @@ export:
       dates: [ALL]
       shiftTypes: [D]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [ALL]
 """
 
@@ -2497,7 +2501,7 @@ export:
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL]
-      when: {shiftRequest: {labels: [primary shift, vacation]}}
+      when: [{type: shiftRequest, labels: [primary shift, vacation]}]
 """
 
     _df, _solution, _score, _status, info = schedule(yaml_content, prettify=True)
@@ -2526,6 +2530,49 @@ def _conditional_underlines(sheet):
         for rule in entry.rules
         if rule.dxf.font is not None and rule.dxf.font.u == "single"
     ]
+
+
+def test_primary_shift_exceptions_use_assigned_ids_and_keep_ambiguous_labels_live(tmp_path):
+    payload = _display_count_spec()
+    payload["export"]["template"] = "nurse-ward-compact"
+    payload["preferences"] += [
+        {
+            "type": "shift request",
+            "person": "ALL",
+            "date": "ALL",
+            "shiftType": "D+",
+            "weight": -5,
+            "labels": ["primary shift"],
+        },
+        # The exact D request does not cover the exported D+, although both show D.
+        {"type": "shift request", "person": "P1", "date": "02", "shiftType": "D", "weight": 1},
+        # The group covers the assigned D+.
+        {"type": "shift request", "person": "P2", "date": "03", "shiftType": "Day", "weight": 1},
+        # A people group does not qualify as a personal exception.
+        {"type": "shift request", "person": "Seniors", "date": "01", "shiftType": "D+", "weight": 1},
+    ]
+    path = tmp_path / "primary.xlsx"
+    result = _export_display_count_spec(payload, path)
+    assert [(entry["person"], entry["date"]) for entry in result.cell_export_info["alerts"]] == [
+        ("P1", "2025-01-02"),
+        ("P3", "2025-01-01"),
+    ]
+    underlines = {
+        (row, col): style.display_values
+        for style in result.cell_export_info["conditional_styles"]
+        if style.underline
+        for first_row, first_col, last_row, last_col in style.ranges
+        for row in range(first_row, last_row + 1)
+        for col in range(first_col, last_col + 1)
+    }
+    assert underlines[(3, 4)] == ("D",)
+    assert (4, 5) not in underlines
+    assert underlines[(5, 3)] == ("D",)
+    # Originally there is no shift. Typing the ambiguous D should underline it.
+    assert underlines[(3, 5)] == ("D",)
+    # The exported D at this location was the regular D and did not violate the avoid request.
+    assert (3, 3) not in underlines
+    assert _conditional_underlines(load_workbook(path).active)
 
 
 def test_nurse_ward_template_underlines_unmet_primary_shift_requests():
@@ -2684,7 +2731,11 @@ preferences:
 export: {template: nurse-ward-compact}
 """
     if primary_shift:
-        yaml_content = yaml_content.replace(b"weight: 5}", b"weight: 5, labels: [primary shift]}")
+        yaml_content = yaml_content.replace(
+            b"export:",
+            b'  - {type: shift request, person: ALL, date: "01", shiftType: N, weight: -5, '
+            b"labels: [primary shift]}\nexport:",
+        )
     df, _, _, _, info = schedule(yaml_content, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(df, output, info)
@@ -2954,7 +3005,7 @@ export:
       dates: [ALL]
       shiftTypes: [ALL, OFF]
       when:
-        shiftRequest:
+        - type: shiftRequest
           requestShape: [person-item-to-date-item]
           weightRange: [-.inf, .inf]
       bold: true
@@ -3315,7 +3366,7 @@ preferences:
                 "dates": ["01"],
                 "shiftTypes": ["OFF"],
                 "backgroundColor": "#fee2e2",
-                "when": {"shiftRequest": {"status": "unmet"}},
+                "when": [{"type": "shiftRequest", "status": "unmet"}],
             },
         ],
     }

@@ -182,6 +182,9 @@ ShiftRequestLabel = Annotated[str, Field(min_length=1, pattern=r"^[^,\s](?:[^,\r
 
 class ExportShiftRequestCondition(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    type: Literal["shiftRequest"]
+    presence: Literal["present", "absent"] = "present"
+    matchShift: Literal["assigned"] | None = None
     requestShape: (
         list[
             Literal[
@@ -201,11 +204,6 @@ class ExportShiftRequestCondition(BaseModel):
     weightRange: list[int | float] | None = None
 
 
-class ExportFormattingCondition(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    shiftRequest: ExportShiftRequestCondition
-
-
 class ExportCellFormattingRule(BaseExportFormattingRule):
     type: Literal["cell"]
     people: list[int | str]
@@ -213,7 +211,7 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
     shiftTypes: list[int | str] | None = None
     # Match the displayed text, so the color follows edits in the workbook.
     displayValues: Annotated[list[str], Field(min_length=1)] | None = None
-    when: ExportFormattingCondition | None = None
+    when: Annotated[list[ExportShiftRequestCondition], Field(min_length=1)] | None = None
     # Outline a shift request with a thick border.
     borderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     # Cover 25% of the cell with dots in this color, over backgroundColor or the fill below. Needs a shift request
@@ -221,6 +219,10 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
     patternColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
     # Count each unmet request that the rule matches in the solved assignments, so progress shows the misses.
     alert: bool | None = None
+
+    @property
+    def request_condition(self) -> ExportShiftRequestCondition | None:
+        return next((condition for condition in self.when or () if condition.presence == "present"), None)
 
     @field_validator("displayValues")
     @classmethod
@@ -234,11 +236,25 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
 
     @model_validator(mode="after")
     def validate_cell_target(self) -> Self:
+        trigger = self.request_condition
+        if self.when:
+            if trigger is None or sum(condition.presence == "present" for condition in self.when) != 1:
+                raise ValueError("A cell rule needs exactly one present shift request condition")
+            if trigger.matchShift is not None:
+                raise ValueError("'matchShift' is only supported on absent shift request conditions")
+            if len(self.when) > 1 and (
+                trigger.status != "unmet"
+                or trigger.weightRange is None
+                or len(trigger.weightRange) != 2
+                or trigger.weightRange[1] >= 0
+                or any(test.matchShift != "assigned" for test in self.when if test.presence == "absent")
+            ):
+                raise ValueError("An absent condition needs 'matchShift: assigned' and an unmet avoid request trigger")
         if (self.shiftTypes is None) == (self.displayValues is None):
             raise ValueError("Export cell formatting needs either 'shiftTypes' or 'displayValues'")
         # Excel conditional formats can add a fill but cannot remove a fixed one.
         if self.backgroundColor == "none" and (
-            self.displayValues is not None or (self.when and self.when.shiftRequest.status is not None)
+            self.displayValues is not None or (trigger and trigger.status is not None)
         ):
             raise ValueError(
                 "backgroundColor 'none' works only in fixed styles, not with 'displayValues' or a shift request status"
@@ -255,11 +271,11 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
                 )
         if self.borderColor and self.when is None:
             raise ValueError("Export cell formatting borderColor needs when.shiftRequest")
-        if self.patternColor and (self.when is None or self.when.shiftRequest.status is None):
+        if self.patternColor and (trigger is None or trigger.status is None):
             raise ValueError("Export cell formatting patternColor needs when.shiftRequest.status")
-        if self.alert and (self.when is None or self.when.shiftRequest.status != "unmet"):
+        if self.alert and (trigger is None or trigger.status != "unmet"):
             raise ValueError("Export cell formatting alerts need when.shiftRequest.status 'unmet'")
-        if self.when and self.when.shiftRequest.status is not None:
+        if trigger and trigger.status is not None:
             if self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(
                     "Export cell formatting with a shift request status supports only backgroundColor, fontColor, "
@@ -1394,8 +1410,8 @@ def _compile_export(data, people_map, shift_map, date_map):
                         f"Invalid shift type identifier '{target}' in export formatting rule with type 'cell'"
                     )
             shift_types = tuple(utils.parse_sids(rule.shiftTypes, shift_map))
-        if isinstance(rule, ExportCellFormattingRule) and rule.when:
-            weight_range = rule.when.shiftRequest.weightRange
+        for condition in (rule.when or ()) if isinstance(rule, ExportCellFormattingRule) else ():
+            weight_range = condition.weightRange
             if weight_range is not None and len(weight_range) != 2:
                 raise ValueError("export formatting shiftRequest weightRange must contain exactly two values")
             if weight_range is not None and any(

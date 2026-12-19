@@ -45,9 +45,11 @@ export interface ExportShiftRequestCondition {
   weightRange?: [number, number];
 }
 
-export interface ExportFormattingCondition {
-  shiftRequest: ExportShiftRequestCondition;
-}
+export type ExportFormattingCondition = ExportShiftRequestCondition & {
+  type: 'shiftRequest';
+  presence?: 'present' | 'absent';
+  matchShift?: 'assigned';
+};
 
 interface BaseExportFormatting {
   description?: string;
@@ -78,7 +80,7 @@ export interface ExportShiftCellFormatting extends BaseExportFormatting {
   people: string[];
   dates: string[];
   shiftTypes: string[];
-  when?: ExportFormattingCondition;
+  when?: ExportFormattingCondition[];
   // Outlines a shift request with a thick border.
   borderColor?: string;
   // Covers 25% of the cell with dots over backgroundColor or the fill below. Needs a shift request status.

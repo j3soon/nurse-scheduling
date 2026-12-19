@@ -45,6 +45,7 @@ import {
   ExportExtraRow,
   ExportRow,
   ExportFormatting,
+  ExportFormattingCondition,
   ExportFormattingType,
   ExportLeadingColumn,
   ExportRequestShape,
@@ -122,6 +123,7 @@ interface DraftRule {
   requestLabels: string[];
   requestShape: string[];
   requestStatus: '' | ExportShiftRequestStatus;
+  requestExceptions: ExportFormattingCondition[];
   alert: boolean;
   weightRangeMin: number | string;
   weightRangeMax: number | string;
@@ -243,6 +245,7 @@ const createEmptyDraft = (): DraftRule => ({
   requestLabels: [],
   requestShape: [],
   requestStatus: '',
+  requestExceptions: [],
   alert: false,
   weightRangeMin: '',
   weightRangeMax: '',
@@ -540,46 +543,49 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Alert")}</span>
           </div>
         )}
-        {'when' in rule && rule.when && (
-          <div className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
+        {'when' in rule && rule.when?.filter(condition => condition.presence !== 'absent').map(request => (
+          <div key={request.type} className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
             <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
               <div>
                 <span className="font-medium">{t("Shift Request:")}</span>{' '}
-                {rule.when.shiftRequest.status === 'met'
+                {request.status === 'met'
                   ? t("Met")
-                  : rule.when.shiftRequest.status === 'unmet'
+                  : request.status === 'unmet'
                     ? t("Unmet")
                     : t("Any status")}
               </div>
-              {rule.when.shiftRequest.labels && (
+              {request.labels && (
                 <div>
                   <span className="font-medium">{t("Labels:")}</span>{' '}
-                  <span>{rule.when.shiftRequest.labels.join(', ')}</span>
-                  {rule.when.shiftRequest.labels.some(label => !requestLabels.includes(label)) && (
+                  <span>{request.labels.join(', ')}</span>
+                  {request.labels.some(label => !requestLabels.includes(label)) && (
                     <div className="text-amber-700">
                       {t("No shift request has {value0}.", {
-                        value0: rule.when.shiftRequest.labels.filter(label => !requestLabels.includes(label)).join(', '),
+                        value0: request.labels.filter(label => !requestLabels.includes(label)).join(', '),
                       })}
                     </div>
                   )}
                 </div>
               )}
-              {rule.when.shiftRequest.requestShape && (
+              {request.requestShape && (
                 <div>
                   <span className="font-medium">{t("Request Shape:")}</span>{' '}
-                  {rule.when.shiftRequest.requestShape.join(', ')}
+                  {request.requestShape.join(', ')}
                 </div>
               )}
-              {rule.when.shiftRequest.weightRange && (
+              {request.weightRange && (
                 <div>
                   <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
-                  {rule.when.shiftRequest.weightRange.join(' to ')}
+                  {request.weightRange.join(' to ')}
                 </div>
               )}
             </div>
+            {rule.when?.some(condition => condition.presence === 'absent') && (
+              <p className="mt-1">{t("Exceptions check requests for the assigned shift.")}</p>
+            )}
           </div>
-        )}
+        ))}
       </div>
     </>
   );
@@ -850,7 +856,8 @@ export default function ExportFormattingPage() {
   const handleStartEditStyle = (index: number) => {
     const rule = formattingRules[index];
     if (rule.type === 'defaults') return;
-    const weightRange = 'when' in rule ? rule.when?.shiftRequest.weightRange : undefined;
+    const request = 'when' in rule ? rule.when?.find(condition => condition.presence !== 'absent') : undefined;
+    const weightRange = request?.weightRange;
     const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
     setDraft({
       ...createEmptyDraft(),
@@ -870,9 +877,10 @@ export default function ExportFormattingPage() {
       patternColor: ('patternColor' in rule && rule.patternColor) || '',
       bold: rule.bold ?? undefined,
       underline: rule.underline ?? undefined,
-      requestLabels: 'when' in rule && rule.when?.shiftRequest.labels ? rule.when.shiftRequest.labels : [],
-      requestShape: 'when' in rule && rule.when?.shiftRequest.requestShape ? rule.when.shiftRequest.requestShape : [],
-      requestStatus: 'when' in rule ? rule.when?.shiftRequest.status ?? '' : '',
+      requestLabels: request?.labels ?? [],
+      requestShape: request?.requestShape ?? [],
+      requestStatus: request?.status ?? '',
+      requestExceptions: 'when' in rule ? rule.when?.filter(condition => condition.presence === 'absent') ?? [] : [],
       alert: 'alert' in rule && Boolean(rule.alert),
       weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
       weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
@@ -1129,6 +1137,9 @@ export default function ExportFormattingPage() {
 
     addStyleTargetErrors(nextErrors);
     const weightRange = usesShiftRequests ? parseOptionalWeightRange(nextErrors) : undefined;
+    if (usesShiftRequests && draft.requestExceptions.length && (draft.requestStatus !== 'unmet' || !weightRange || weightRange[1] >= 0)) {
+      nextErrors.styleFields = t("Request exceptions need Unmet status and a negative weight range.");
+    }
 
     // Excel conditional formats can add a fill but cannot remove a fixed one.
     const backgroundColorError = backgroundColor === NO_FILL
@@ -1205,14 +1216,16 @@ export default function ExportFormattingPage() {
         dates: draft.dates,
         shiftTypes: draft.shiftTypes,
         ...(usesShiftRequests ? {
-          when: {
-            shiftRequest: {
+          when: [
+            {
+              type: 'shiftRequest' as const,
               ...(draft.requestLabels.length > 0 ? { labels: draft.requestLabels } : {}),
               ...(draft.requestShape.length > 0 ? { requestShape: draft.requestShape as ExportRequestShape[] } : {}),
               ...(draft.requestStatus ? { status: draft.requestStatus } : {}),
-              ...(weightRange ? { weightRange } : {})
-            }
-          }
+              ...(weightRange ? { weightRange } : {}),
+            },
+            ...draft.requestExceptions,
+          ],
         } : {}),
         ...(borderColor ? { borderColor } : {}),
         ...(patternColor ? { patternColor } : {}),
@@ -1840,6 +1853,23 @@ export default function ExportFormattingPage() {
             </>
           )}
         </div>
+
+        {(draft.requestStatus === 'unmet' || draft.requestExceptions.length > 0) && (
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={draft.requestExceptions.length > 0}
+              onChange={(e) => {
+                const requestExceptions: ExportFormattingCondition[] = e.target.checked ? [{
+                  type: 'shiftRequest', presence: 'absent', matchShift: 'assigned',
+                  requestShape: ['person-item-to-date-item'], weightRange: [1, Infinity],
+                }] : [];
+                setDraft(prev => ({ ...prev, requestExceptions }));
+              }}
+            />
+            {t("Skip when the person requested the assigned shift")}
+          </label>
+        )}
 
         {renderCheckboxes(
           t("Request Labels"),

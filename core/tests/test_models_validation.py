@@ -490,7 +490,7 @@ def _weight_range_payload(weight_range: list[int | float]) -> dict:
                 "dates": ["ALL"],
                 "shiftTypes": ["ALL"],
                 "backgroundColor": "#ffffff",
-                "when": {"shiftRequest": {"weightRange": weight_range}},
+                "when": [{"type": "shiftRequest", "weightRange": weight_range}],
             }
         ]
     }
@@ -527,7 +527,7 @@ def test_legacy_request_annotation_migrates_without_replacing_other_layout_entri
 
 def test_export_layout_drops_notes_and_keeps_the_other_rules():
     # Workbooks no longer contain Excel notes. Tagged frontends can still send them.
-    rule = _request_rule(bold=True, when={"shiftRequest": {}})
+    rule = _request_rule(bold=True, when=[{"type": "shiftRequest"}])
     payload = _base_payload()
     payload["export"] = {"formatting": [{**rule, "note": {"text": "Requested: {shiftType}"}}]}
     spec = ScheduleSpec.model_validate(payload)
@@ -546,7 +546,7 @@ def test_export_layout_drops_notes_and_keeps_the_other_rules():
 )
 def test_shift_request_status_rules_allow_only_conditional_styles(fields, message):
     payload = _base_payload()
-    payload["export"] = {"formatting": [_request_rule(when={"shiftRequest": {"status": "unmet"}}, **fields)]}
+    payload["export"] = {"formatting": [_request_rule(when=[{"type": "shiftRequest", "status": "unmet"}], **fields)]}
     with pytest.raises(ValidationError, match=message):
         ScheduleSpec.model_validate(payload)
 
@@ -555,8 +555,8 @@ def test_shift_request_rules_accept_bold_and_status_styles():
     payload = _base_payload()
     payload["export"] = {
         "formatting": [
-            _request_rule(bold=True, when={"shiftRequest": {}}),
-            _request_rule(bold=True, backgroundColor="#ffffff", when={"shiftRequest": {"status": "met"}}),
+            _request_rule(bold=True, when=[{"type": "shiftRequest"}]),
+            _request_rule(bold=True, backgroundColor="#ffffff", when=[{"type": "shiftRequest", "status": "met"}]),
             {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": ["D"], "bold": True},
         ]
     }
@@ -566,10 +566,10 @@ def test_shift_request_rules_accept_bold_and_status_styles():
 
 def test_alerts_need_an_unmet_shift_request_status():
     payload = _base_payload()
-    payload["export"] = {"formatting": [_request_rule(alert=True, when={"shiftRequest": {"status": "unmet"}})]}
+    payload["export"] = {"formatting": [_request_rule(alert=True, when=[{"type": "shiftRequest", "status": "unmet"}])]}
     assert ScheduleSpec.model_validate(payload).export.formatting[0].alert is True
 
-    for when in ({"shiftRequest": {}}, {"shiftRequest": {"status": "met"}}):
+    for when in ([{"type": "shiftRequest"}], [{"type": "shiftRequest", "status": "met"}]):
         payload["export"] = {"formatting": [_request_rule(alert=True, bold=True, when=when)]}
         with pytest.raises(ValidationError, match="alerts need"):
             ScheduleSpec.model_validate(payload)

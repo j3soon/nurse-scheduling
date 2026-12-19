@@ -28,11 +28,21 @@ describe('legacy Export Layout detection', () => {
   });
 
   it('keeps current rules and malformed values', () => {
-    expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', when: { shiftRequest: { status: 'unmet' } } }] }))
+    expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', when: [{ type: 'shiftRequest', status: 'unmet' }] }] }))
       .toBe(false);
     expect(hasLegacyExportLayout({ formatting: [null, 'text', { type: 'defaults' }] })).toBe(false);
     expect(hasLegacyExportLayout({ formatting: 'text' })).toBe(false);
     expect(hasLegacyExportLayout(undefined)).toBe(false);
+  });
+
+  it('resets outdated request condition mappings to the selected template defaults', () => {
+    const layout = {
+      template: 'nurse-ward-compact',
+      rows: [{ type: 'header' }, { type: 'people' }, { type: 'alert total' }],
+      formatting: [{ type: 'cell', when: { shiftRequest: { status: 'unmet' } } }],
+    };
+    expect(hasLegacyExportLayout(layout)).toBe(true);
+    expect(migrateLegacyExportLayout(layout)).toEqual({ template: 'nurse-ward-compact' });
   });
 
   it('replaces retired annotations in place and keeps the supported layout', () => {

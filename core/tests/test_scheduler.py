@@ -772,7 +772,7 @@ def test_scheduler_ortools_progress_includes_export_info_and_alerts(prettify):
               dates: [ALL]
               shiftTypes: [ALL, OFF]
               when:
-                shiftRequest:
+                - type: shiftRequest
                   weightRange: [-.inf, .inf]
               bold: true
             - type: cell
@@ -780,7 +780,7 @@ def test_scheduler_ortools_progress_includes_export_info_and_alerts(prettify):
               dates: [ALL]
               shiftTypes: [ALL, OFF]
               when:
-                shiftRequest:
+                - type: shiftRequest
                   status: unmet
               alert: true
         """

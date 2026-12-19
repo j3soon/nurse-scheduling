@@ -41,7 +41,7 @@ CRITICAL_REQUEST_ALERT_RULES = [
         "people": ["ALL"],
         "dates": ["ALL"],
         "shiftTypes": ["ALL", "OFF"],
-        "when": {"shiftRequest": {"status": "unmet", "weightRange": weight_range}},
+        "when": [{"type": "shiftRequest", "status": "unmet", "weightRange": weight_range}],
         "alert": True,
     }
     for weight_range in ([float("-inf"), -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, float("inf")])

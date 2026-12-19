@@ -130,7 +130,12 @@ person and one date. A thick red border takes priority when an unmet personal
 request has a weight of at least 11 billion in absolute value. The **Request
 Review** worksheet lists the status and weight of each personal request.
 Nurse ward (compact) also shows the requested shift with a dotted fill for
-unmet personal requests and underlines unmet requests labeled `primary shift`.
+unmet personal requests and underlines unmet avoid requests labeled `primary shift`.
+It also counts those mismatches as alerts. A positive request for the same person
+and date excuses an assigned shift it includes, even when the request names a shift
+group. When a displayed label could mean several shifts, the workbook underlines
+it if any match would be a mismatch. If the ambiguous label still matches the
+exported value, the check uses the original shift IDs.
 
 To change the markings, add a
 **Style** rule with type **cell** and set **Match** to **Shift requests**.
@@ -167,6 +172,9 @@ Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`
 The app uses Defaults for those rules and keeps the other layout entries,
 including in Undo and Redo history. It shows a warning when it loads these
 rules. It removes the `note` field of other rules and keeps the rest of each rule.
+Layouts with the old `when: {shiftRequest: ...}` mapping reset to the selected
+template's Defaults. Use a list such as `when: [{type: shiftRequest, status: unmet}]`
+for new rules.
 
 ### Alerts during optimization
 

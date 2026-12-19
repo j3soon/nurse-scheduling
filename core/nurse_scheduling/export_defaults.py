@@ -113,7 +113,7 @@ def generate_export_defaults(
     off_values = values["OFF"]
     item_labels = list(dict.fromkeys(values.get(str(shift_id), [str(shift_id)])[0] for shift_id in shift_type_ids))
     selector = {"people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"]}
-    request = {"requestShape": ["person-item-to-date-item"]}
+    request = {"type": "shiftRequest", "requestShape": ["person-item-to-date-item"]}
     formatting: list[dict] = []
     if template == NURSE_WARD_COMPACT:
         # Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
@@ -135,10 +135,10 @@ def generate_export_defaults(
             "bold": True,
             "borderColor": PERSONAL_REQUEST_BORDER_COLOR,
             **selector,
-            "when": {"shiftRequest": request},
+            "when": [request],
         }
     )
-    unmet_request = {"shiftRequest": {**request, "status": "unmet"}}
+    unmet_request = [{**request, "status": "unmet"}]
     if template == NURSE_WARD_COMPACT:
         # A dotted fill shows the requested shift when a personal request is unmet.
         formatting.append(
@@ -149,7 +149,16 @@ def generate_export_defaults(
                 "description": "Unmet primary shift",
                 "underline": True,
                 **selector,
-                "when": {"shiftRequest": {"labels": ["primary shift"], "status": "unmet"}},
+                "alert": True,
+                "when": [
+                    {
+                        "type": "shiftRequest",
+                        "labels": ["primary shift"],
+                        "status": "unmet",
+                        "weightRange": [-float("inf"), -1],
+                    },
+                    {**request, "weightRange": [1, float("inf")], "matchShift": "assigned", "presence": "absent"},
+                ],
             }
         )
         requested_fills = [
@@ -181,7 +190,7 @@ def generate_export_defaults(
             "borderColor": CRITICAL_REQUEST_BORDER_COLOR,
             **({"alert": True} if template == NURSE_WARD_COMPACT else {}),
             **selector,
-            "when": {"shiftRequest": {**request, "status": "unmet", "weightRange": bounds}},
+            "when": [{**request, "status": "unmet", "weightRange": bounds}],
         }
         for bounds in ([-float("inf"), -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, float("inf")])
     ]

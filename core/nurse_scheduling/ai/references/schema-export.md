@@ -452,7 +452,7 @@ Rules:
 - A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor`, `bold` and `underline`, without `when`. It applies only to prettified workbooks.
 - Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add a right border to Saturday columns.
 - The last matching rule that sets a style property wins for that property. A `backgroundColor` changes the fill only. Set `fontColor` explicitly for light text on a dark fill. A `displayValues` rule after Defaults can replace a nurse ward fill with `backgroundColor` while keeping any font color.
-- `when` has the exact shape `shiftRequest: {labels: [...], requestShape: [...], status: unmet, weightRange: [MIN, MAX]}`. `labels`, `requestShape`, `status`, and `weightRange` are independently optional. With `when`, `shiftTypes` selects the requested shift types.
+- `when` is a list of conditions, for example `[{type: shiftRequest, status: unmet}]`. With `when`, `shiftTypes` selects the requested shift types.
 - Both templates make personal requests, which name one person item and one date item, bold with a thick blue border. An unmet personal request with an absolute weight of at least 11 billion has a thick red border. Nurse ward template Defaults show the requested shift with white dots when a personal request is unmet and underline unmet requests labeled `primary shift`.
 - A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold`, `underline`, `borderColor`, `patternColor` and `alert`. A shift request rule with `borderColor` draws a thick outline around the cell. With `status` the outline follows edits. `patternColor` needs `status` and draws dots over 25% of the cell, on `backgroundColor` or on the fill of an earlier rule.
 - `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
@@ -473,7 +473,7 @@ export:
       shiftTypes: [ALL]
       bold: true
       when:
-        shiftRequest:
+        - type: shiftRequest
           status: unmet
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
@@ -490,7 +490,7 @@ Path: export.formatting.condition
 Conditionally apply a cell formatting rule based on a matching shift request.
 
 Fields:
-- required `shiftRequest`: shift request condition mapping
+- Use one present shift request condition. An unmet avoid request can also specify absent conditions for the same person, date, and assigned shift.
 
 Rules:
 - Conditions are supported only by formatting rules with `type: cell`.
@@ -506,6 +506,9 @@ Path: export.formatting.condition.shiftRequest
 Select the shift requests that control conditional cell formatting.
 
 Fields:
+- required `type`: `shiftRequest`
+- optional `presence`: `present` (default) or `absent`
+- optional `matchShift`: `assigned`, required for an absent condition
 - optional `labels`: flat list of shift request labels
 - optional `requestShape`: flat list containing person-item-to-date-item, people-group-to-date-item, person-item-to-date-group, people-group-to-date-group, or ALL
 - optional `status`: met or unmet

@@ -425,7 +425,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
         type: 'cell', borderColor: '#2563eb',
-        people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], when: { shiftRequest: {} },
+        people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], when: [{ type: 'shiftRequest' }],
       }],
     }));
 
@@ -443,7 +443,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
         type: 'cell', fontColor: '#c00000', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
-        when: { shiftRequest: { status: 'unmet' } },
+        when: [{ type: 'shiftRequest', status: 'unmet' }],
       }],
     }));
   });
@@ -464,7 +464,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
         type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
-        when: { shiftRequest: { status: 'unmet' } }, alert: true,
+        when: [{ type: 'shiftRequest', status: 'unmet' }], alert: true,
       }],
     }));
   });
@@ -1324,7 +1324,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
       formatting: [{
         type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
         backgroundColor: '#ffffff',
-        when: { shiftRequest: { requestShape: ['person-item-to-date-item'] } },
+        when: [{ type: 'shiftRequest', requestShape: ['person-item-to-date-item'] }],
       }],
     });
     const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
@@ -1336,7 +1336,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: '更新', exact: true }));
     expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({
       formatting: [
-        expect.objectContaining({ when: { shiftRequest: { requestShape: ['person-item-to-date-item'] } } }),
+        expect.objectContaining({ when: [{ type: 'shiftRequest', requestShape: ['person-item-to-date-item'] }] }),
       ],
     }));
     localStorage.removeItem(LOCALE_STORAGE_KEY);
@@ -1348,7 +1348,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage({
       formatting: [{
         type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], bold: true,
-        when: { shiftRequest: { labels: ['vacation', 'typo'] } },
+        when: [{ type: 'shiftRequest', labels: ['vacation', 'typo'] }],
       }],
     }, [], [], [{ ...request, labels: ['vacation'] }, { ...request, labels: ['primary shift'] }]);
     const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
@@ -1361,7 +1361,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('checkbox', { name: 'primary shift' }));
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({
-      formatting: [expect.objectContaining({ when: { shiftRequest: { labels: ['primary shift'] } } })],
+      formatting: [expect.objectContaining({ when: [{ type: 'shiftRequest', labels: ['primary shift'] }] })],
     }));
   });
 
@@ -1370,7 +1370,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage({
       formatting: [{
         type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], fontColor: '#c00000',
-        when: { shiftRequest: { status: 'unmet' } },
+        when: [{ type: 'shiftRequest', status: 'unmet' }],
       }],
     });
     const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
@@ -1380,7 +1380,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [expect.objectContaining({
-        borderColor: '#dc2626', patternColor: '#ffffff', when: { shiftRequest: { status: 'unmet' } },
+        borderColor: '#dc2626', patternColor: '#ffffff', when: [{ type: 'shiftRequest', status: 'unmet' }],
       })],
     }));
 

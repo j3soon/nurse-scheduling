@@ -230,7 +230,7 @@ def _request_status(text: str, values: Sequence[str], wanted: bool) -> str:
 def _request_legend_label(rule) -> str:
     if rule.description:
         return rule.description
-    status = rule.when.shiftRequest.status
+    status = rule.request_condition.status
     return {"met": "Met shift request", "unmet": "Unmet shift request"}.get(status, "Shift request")
 
 
@@ -382,7 +382,14 @@ def _build_custom_export_style_info(
 
         elif rule.type == "cell":
             if rule.when:
-                status = rule.when.shiftRequest.status
+                assert rule.request_condition is not None
+                status = rule.request_condition.status
+                if len(rule.when) > 1:
+                    groups = _mismatch_styles(
+                        ctx, rule, request_matches[rule_index], shift_display, people_row, first_date_col
+                    )
+                    conditional_rules.append((rule_index, rule, groups))
+                    continue
                 requests_by_cell: dict[tuple[int, int], list[tuple[tuple[str, ...], bool]]] = {}
                 for d, p, pref, requested_shift_types, _ in request_matches[rule_index]:
                     row_idx = people_row + p
@@ -467,8 +474,7 @@ def _build_custom_export_style_info(
     return style_map, [replace(style, ranges=_cell_rectangles(cells)) for style, cells in merged]
 
 
-def _shift_request_condition_matches(condition, pref, *, request_shape: str) -> bool:
-    request_condition = condition.shiftRequest
+def _shift_request_condition_matches(request_condition, pref, *, request_shape: str) -> bool:
     if request_condition.labels is not None and not set(request_condition.labels) & set(pref.labels or ()):
         return False
     if request_condition.weightRange is not None:
@@ -488,7 +494,7 @@ def _iter_matching_cell_preferences(
     target_people: set[int],
     target_dates: set[int],
     target_shift_types: set[int],
-    condition,
+    condition: models.ExportShiftRequestCondition,
 ):
     for pref, compiled_pref in zip(ctx.scenario.preferences, ctx.compiled_schedule_spec.preferences, strict=True):
         if not isinstance(compiled_pref, models.CompiledShiftRequest):
@@ -513,6 +519,60 @@ def _iter_matching_cell_preferences(
                         yield d, p, pref, compiled_pref.shift_types, compiled_pref.requested_shift_type
 
 
+def _assigned_shifts(ctx: Context, d: int, p: int) -> set[int]:
+    solver = ctx.solver
+    assert solver is not None
+    return {s for s in range(ctx.n_shift_types) if solver.get_value(ctx.shifts[(d, s, p)]) == 1} or {constants.OFF_sid}
+
+
+def _request_exceptions(ctx: Context, rule: models.ExportCellFormattingRule) -> dict[tuple[int, int], set[int]]:
+    exceptions: dict[tuple[int, int], set[int]] = {}
+    for condition in rule.when or ():
+        if condition.presence != "absent":
+            continue
+        for d, p, pref, shifts, _ in _iter_matching_cell_preferences(
+            ctx,
+            target_people=set(range(len(ctx.scenario.people.items))),
+            target_dates=set(range(len(ctx.compiled_schedule_spec.dates))),
+            target_shift_types={*range(ctx.n_shift_types), constants.OFF_sid},
+            condition=condition,
+        ):
+            # The exception already requires a shift covered by this request to be assigned.
+            if condition.status is None or (condition.status == "met") == (pref.weight > 0):
+                exceptions.setdefault((d, p), set()).update(shifts)
+    return exceptions
+
+
+def _mismatch_styles(ctx, rule, matches, display, people_row, first_date_col):
+    """Map live display values to the exact avoid requests that still apply."""
+    exceptions = _request_exceptions(ctx, rule)
+    affected: dict[tuple[int, int], set[int]] = {}
+    for d, p, _, shift_types, _ in matches:
+        affected.setdefault((d, p), set()).update(set(shift_types) - exceptions.get((d, p), set()))
+    labels = {idx: display.get(idx, str(item.id)) for idx, item in enumerate(ctx.scenario.shiftTypes.items)}
+    labels[constants.OFF_sid] = display.get(constants.OFF_sid, constants.OFF)
+    ids_by_label: dict[str, set[int]] = {}
+    for idx, label in labels.items():
+        ids_by_label.setdefault(label, set()).add(idx)
+
+    groups: dict[ConditionalCellStyle, set[tuple[int, int]]] = {}
+    for (d, p), avoid in affected.items():
+        if not avoid:
+            continue
+        assigned = _assigned_shifts(ctx, d, p)
+        original_text = ", ".join(labels[s] for s in sorted(assigned))
+        show = {label for label, candidates in ids_by_label.items() if candidates & avoid}
+        # An aliased label still at its export value uses the exact original assignment.
+        if assigned & avoid:
+            show.add(original_text)
+        elif original_text in ids_by_label:
+            show.discard(original_text)
+        if show:
+            condition = ConditionalCellStyle((), display_values=tuple(sorted(show)))
+            groups.setdefault(condition, set()).add((people_row + p + 1, first_date_col + d + 1))
+    return groups
+
+
 def _find_request_alerts(ctx: Context) -> dict[tuple[int, int, int], dict[str, Any]] | None:
     """List the unmet requests that alert rules match in the current solver assignments.
 
@@ -533,19 +593,22 @@ def _find_request_alerts(ctx: Context) -> dict[tuple[int, int, int], dict[str, A
     alerts = {}
     for compiled_rule in rules:
         rule = compiled_rule.rule
-        assert isinstance(rule, models.ExportCellFormattingRule)
+        assert isinstance(rule, models.ExportCellFormattingRule) and rule.request_condition is not None
+        exceptions = _request_exceptions(ctx, rule)
         for d, p, pref, requested_shift_types, requested_shift_type in _iter_matching_cell_preferences(
             ctx,
             target_people=set(compiled_rule.people),
             target_dates=set(compiled_rule.dates),
             target_shift_types=set(compiled_rule.shift_types),
-            condition=rule.when,
+            condition=rule.request_condition,
         ):
             if (d, p, id(pref)) in alerts:
                 continue
-            assigned = {s for s in range(ctx.n_shift_types) if solver.get_value(ctx.shifts[(d, s, p)]) == 1}
-            requested = any(not assigned if s == constants.OFF_sid else s in assigned for s in requested_shift_types)
-            if requested != (pref.weight > 0):
+            assigned = _assigned_shifts(ctx, d, p)
+            matching = assigned.intersection(requested_shift_types)
+            if pref.weight < 0:
+                matching -= exceptions.get((d, p), set())
+            if bool(matching) != (pref.weight > 0):
                 alerts[(d, p, id(pref))] = {
                     "person": str(ctx.scenario.people.items[p].id),
                     "date": ctx.compiled_schedule_spec.dates[d].isoformat(),
@@ -674,26 +737,25 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
 
     alerts = _find_request_alerts(ctx)
     row_rules = export.rows if prettify else models.PLAIN_EXPORT_ROWS
-    request_matches = {
-        index: list(
-            _iter_matching_cell_preferences(
-                ctx,
-                target_people=set(entry.people),
-                target_dates=set(entry.dates),
-                target_shift_types=set(entry.shift_types),
-                condition=entry.rule.when,
+    request_matches = {}
+    for index, entry in enumerate(export.formatting):
+        if isinstance(entry.rule, models.ExportCellFormattingRule) and (condition := entry.rule.request_condition):
+            request_matches[index] = list(
+                _iter_matching_cell_preferences(
+                    ctx,
+                    target_people=set(entry.people),
+                    target_dates=set(entry.dates),
+                    target_shift_types=set(entry.shift_types),
+                    condition=condition,
+                )
             )
-        )
-        for index, entry in enumerate(export.formatting)
-        if entry.rule.type == "cell" and entry.rule.when
-    }
     legend = []
     if any(isinstance(entry, models.ExportRowBlock) and entry.type == "legends" for entry in row_rules):
         request_rules = []
         for index, matches in request_matches.items():
             rule = export.formatting[index].rule
-            assert isinstance(rule, models.ExportCellFormattingRule) and rule.when is not None
-            request_rules.append((rule, rule.when.shiftRequest, {(d, p) for d, p, *_ in matches}))
+            assert isinstance(rule, models.ExportCellFormattingRule) and rule.request_condition is not None
+            request_rules.append((rule, rule.request_condition, {(d, p) for d, p, *_ in matches}))
         for rule, condition, cells in request_rules:
             # A rule that only counts alerts changes no cell, so the legend has nothing to show for it.
             if cells and any(getattr(rule, name, None) is not None for name in FORMATTING_STYLE_FIELDS):
@@ -855,9 +917,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     review_requests: dict[tuple[int, int, int], tuple] = {}
     alert_only_requests = set()
     if prettify:
-        individual = models.ExportFormattingCondition(
-            shiftRequest=models.ExportShiftRequestCondition(requestShape=["person-item-to-date-item"])
-        )
+        individual = models.ExportShiftRequestCondition(type="shiftRequest", requestShape=["person-item-to-date-item"])
         for d, p, pref, requested_shift_types, requested_shift_type in _iter_matching_cell_preferences(
             ctx,
             target_people=set(range(len(people))),

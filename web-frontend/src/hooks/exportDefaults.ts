@@ -68,7 +68,7 @@ export function generateExportDefaults(
   const offValues = labelsById.get('OFF') ?? [''];
   const itemLabels = [...new Set(shiftTypeIds.map(id => labelsById.get(id)?.[0] ?? id))];
   const selector = () => ({ people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL', 'OFF'] });
-  const request = (): ExportShiftRequestCondition => ({ requestShape: ['person-item-to-date-item'] });
+  const request = () => ({ type: 'shiftRequest' as const, requestShape: ['person-item-to-date-item'] as ExportShiftRequestCondition['requestShape'] });
   const formatting: ExportFormatting[] = [];
   // Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
   const fillLabels = template === 'nurse-ward-compact'
@@ -85,9 +85,9 @@ export function generateExportDefaults(
   }
   formatting.push({
     type: 'cell', description: 'Personal request', bold: true, borderColor: PERSONAL_REQUEST_BORDER_COLOR,
-    ...selector(), when: { shiftRequest: request() },
+    ...selector(), when: [request()],
   });
-  const unmetRequest = () => ({ shiftRequest: { ...request(), status: 'unmet' as const } });
+  const unmetRequest = () => ([{ ...request(), status: 'unmet' as const }]);
   if (template === 'nurse-ward-compact') {
     // A dotted fill shows the requested shift when a personal request is unmet.
     const requestedFill = (label: string, backgroundColor: string, shiftTypes: string[]): ExportFormatting => ({
@@ -99,7 +99,11 @@ export function generateExportDefaults(
       // formats. LibreOffice needs them merged.
       {
         type: 'cell', description: 'Unmet primary shift', underline: true, ...selector(),
-        when: { shiftRequest: { labels: ['primary shift'], status: 'unmet' } },
+        alert: true,
+        when: [
+          { type: 'shiftRequest', labels: ['primary shift'], status: 'unmet', weightRange: [-Infinity, -1] },
+          { ...request(), weightRange: [1, Infinity], matchShift: 'assigned', presence: 'absent' },
+        ],
       },
       ...fillLabels.map((label, index) => requestedFill(
         label, label === 'K' ? K_REQUEST_FILL_COLOR : SHIFT_REQUEST_FILL_COLORS[index],
@@ -112,7 +116,7 @@ export function generateExportDefaults(
     formatting.push({
       type: 'cell', description: 'Unmet critical personal request', borderColor: CRITICAL_REQUEST_BORDER_COLOR,
       ...(template === 'nurse-ward-compact' ? { alert: true } : {}),
-      ...selector(), when: { shiftRequest: { ...request(), status: 'unmet', weightRange: [...weightRange] } },
+      ...selector(), when: [{ ...request(), status: 'unmet', weightRange: [...weightRange] }],
     });
   }
   formatting.push(

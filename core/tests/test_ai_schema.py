@@ -120,7 +120,6 @@ MODEL_TOPIC_COVERAGE = {
     models.ExportDateFormattingRule: ("export.formatting", "export.formatting.column"),
     models.ExportHistoryHeaderFormattingRule: ("export.formatting", "export.formatting.history header"),
     models.ExportShiftRequestCondition: ("export.formatting.condition.shiftRequest",),
-    models.ExportFormattingCondition: ("export.formatting.condition",),
     models.ExportCellFormattingRule: ("export.formatting", "export.formatting.cell"),
     models.ExportExtraColumn: ("export.columns.count",),
     models.ExportExtraRow: ("export.rows",),
@@ -213,8 +212,10 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("type", "people", "dates"),
         "optional": ("shiftTypes", "displayValues", "when", "borderColor", "patternColor", "alert"),
     },
-    "export.formatting.condition": {"required": ("shiftRequest",)},
-    "export.formatting.condition.shiftRequest": {"optional": ("labels", "requestShape", "status", "weightRange")},
+    "export.formatting.condition.shiftRequest": {
+        "required": ("type",),
+        "optional": ("labels", "requestShape", "status", "weightRange", "matchShift", "presence"),
+    },
     "export.columns.count": {
         "required": ("type", "header", "countDates"),
         "optional": (
