@@ -59,14 +59,18 @@ def add_critical_request_alert_rules(file_content: bytes) -> bytes:
     return output.getvalue()
 
 
+def critical_request_alerts(cell_export_info):
+    return [alert for alert in cell_export_info["alerts"] if abs(alert.get("weight", 0)) >= CRITICAL_REQUEST_WEIGHT]
+
+
 def run_real_schedule_smoke_test(solver: str):
     file_content = add_critical_request_alert_rules(REAL_TESTCASE.read_bytes())
     zero_alerts_since = None
 
     def track_alerts(payload):
         nonlocal zero_alerts_since
-        if isinstance(payload, SolverProgress) and payload.alertCount is not None:
-            if payload.alertCount:
+        if isinstance(payload, SolverProgress) and payload.cell_export_info is not None:
+            if critical_request_alerts(payload.cell_export_info):
                 zero_alerts_since = None
             elif zero_alerts_since is None:
                 zero_alerts_since = time.monotonic()
@@ -88,7 +92,7 @@ def run_real_schedule_smoke_test(solver: str):
         should_stop=has_stable_zero_alerts if supports_progress_stop else None,
     )
 
-    alerts = cell_export_info["alerts"]
+    alerts = critical_request_alerts(cell_export_info)
 
     assert status in {"FEASIBLE", "OPTIMAL"}
     assert df is not None

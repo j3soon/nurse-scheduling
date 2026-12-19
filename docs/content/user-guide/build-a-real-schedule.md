@@ -617,7 +617,9 @@ and weight of each entry:
   working Day. Add the label `primary shift` to these twelve requests. For
   example, open the cell in the `Day People` row and the `Before 4` column. The
   workbook then underlines a cell where a nurse works outside the monthly
-  primary shift.
+  primary shift. Label the ward-wide
+  request to avoid `K` as `primary shift` too. A personal request that includes
+  `K` on the assigned date excuses the mismatch.
 
 - Each `Prev Day People w/o A`, `Prev Evening People`, and `Prev Night People`
   group has two `-1k` requests against shift types outside the previous monthly primary shift on
@@ -641,7 +643,8 @@ and weight of each entry:
   person-date request for `K` in the strong CSV earns `11b`, which outweighs
   that penalty and allows the requested class assignment.
 - The ward sets separate requests for the head nurse `P1`, deputy head
-  nurse `P2`, and senior nurse `P3`. `P1` cannot work `D` or `D+` and should
+  nurse `P2`, and senior nurse `P3`. Add one hard avoid request for `P1` and
+  the `Day` shift group. Give it the label `primary shift`. `P1` should
   focus on administrative shift `A`. An `A` or `OFF` assignment earns `10k`
   for `P1`, `1k` for `P2`, and `100` for `P3`. These descending weights express
   the ward's priority for assigning these people to administrative work.

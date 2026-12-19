@@ -31,10 +31,10 @@ def test_critical_request_alert_rules_keep_the_default_formatting():
     assert [rule["alert"] for rule in spec["export"]["formatting"][1:]] == [True, True]
 
 
-def test_ortools_real_smoke_test_stops_after_progress_has_no_alerts(monkeypatch):
+def test_ortools_real_smoke_test_stops_after_progress_has_no_critical_alerts(monkeypatch):
     seen = {}
     monotonic_time = 100.0
-    final_export_info = {"alerts": []}
+    final_export_info = {"alerts": [{"weight": -5, "rule": "Unmet primary shift"}]}
 
     def fake_monotonic():
         return monotonic_time
@@ -45,10 +45,12 @@ def test_ortools_real_smoke_test_stops_after_progress_has_no_alerts(monkeypatch)
         kwargs["progress_callback"](SolverProgress("test", 0, 0.5))
         assert not kwargs["should_stop"]()
 
-        kwargs["progress_callback"](SolverProgress("test", 1, 1.0, alertCount=1))
+        critical = {"alerts": [{"weight": schedule_real_helper.CRITICAL_REQUEST_WEIGHT}]}
+        kwargs["progress_callback"](SolverProgress("test", 1, 1.0, alertCount=1, cell_export_info=critical))
         assert not kwargs["should_stop"]()
 
-        kwargs["progress_callback"](SolverProgress("test", 2, 2.0, alertCount=0))
+        # Other alerts can remain once the critical requests have been met.
+        kwargs["progress_callback"](SolverProgress("test", 2, 2.0, alertCount=1, cell_export_info=final_export_info))
         assert not kwargs["should_stop"]()
         monotonic_time += schedule_real_helper.ZERO_ALERTS_STABILITY_SECONDS
         assert kwargs["should_stop"]()

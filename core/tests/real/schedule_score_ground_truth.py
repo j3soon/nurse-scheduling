@@ -26,7 +26,12 @@ import pytest
 import nurse_scheduling
 
 from .assignment_fixture import deserialize_assignment_fixture
-from .schedule_real_helper import EXPECTED_SOLUTION_SIZE, REAL_TESTCASE, add_critical_request_alert_rules
+from .schedule_real_helper import (
+    EXPECTED_SOLUTION_SIZE,
+    REAL_TESTCASE,
+    add_critical_request_alert_rules,
+    critical_request_alerts,
+)
 
 ASSIGNMENT_FIXTURES = sorted(REAL_TESTCASE.parent.glob(f"{REAL_TESTCASE.stem}.assignment-*.json"))
 REPLAY_TIMEOUT_SECONDS = 60
@@ -55,4 +60,7 @@ def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     assert len(result.solution) == EXPECTED_SOLUTION_SIZE
     assert result.solution == forced_solution
     assert result.score == expected_score
-    assert result.cell_export_info["alerts"] == []
+    assert critical_request_alerts(result.cell_export_info) == []
+    primary_alerts = [alert for alert in result.cell_export_info["alerts"] if alert["rule"] == "Unmet primary shift"]
+    assert primary_alerts
+    assert not any(alert["person"] == "P1" and alert["date"] == "2025-11-08" for alert in primary_alerts)

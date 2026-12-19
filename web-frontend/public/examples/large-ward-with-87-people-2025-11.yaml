@@ -573,16 +573,13 @@ preferences:
     date: [ALL]
     shiftType: [K]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [P1]
     date: [ALL]
-    shiftType: [D]
+    shiftType: [Day]
     weight: -.inf
-  - type: shift request
-    person: [P1]
-    date: [ALL]
-    shiftType: [D+]
-    weight: -.inf
+    labels: [primary shift]
   - type: shift request
     person: [P1]
     date: [ALL]
