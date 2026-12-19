@@ -2204,7 +2204,7 @@ describe('useScheduleSpec', () => {
     }
   });
 
-  it('rejects shift count and staffing labels that their forms cannot edit', () => {
+  it('accepts absent shift count and staffing labels and rejects malformed labels', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const base = { people: { items: [{ id: 'P1' }] }, shiftTypes: { items: [{ id: 'D' }] } };
     const preferences = [
@@ -2214,6 +2214,8 @@ describe('useScheduleSpec', () => {
     for (const preference of preferences) {
       act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...preference, labels: ['total off target'] }] }));
       expect(result.current.savedState.preferences).toEqual([expect.objectContaining({ labels: ['total off target'] })]);
+      act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...preference, labels: null }] }));
+      expect(result.current.savedState.preferences[0]).not.toHaveProperty('labels');
       // A single string would break the Labels field of the edit form.
       for (const labels of ['total off target', ['a,b'], [' target']]) {
         expect(() => result.current.loadFromYaml({ ...base, preferences: [{ ...preference, labels }] }))

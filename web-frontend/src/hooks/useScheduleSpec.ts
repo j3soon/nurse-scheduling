@@ -873,11 +873,13 @@ export function useScheduleSpecInternal() {
           value0: preferenceIndex,
         }));
       }
-      if ((pref.type === SHIFT_COUNT || pref.type === SHIFT_TYPE_REQUIREMENT) && pref.labels !== undefined
-        && !isLabelList(pref.labels)) {
-        throw new Error(t("preferences[{value0}].labels must list labels without commas or surrounding spaces.", {
-          value0: preferenceIndex,
-        }));
+      if (pref.type === SHIFT_COUNT || pref.type === SHIFT_TYPE_REQUIREMENT) {
+        if (pref.labels === null) delete pref.labels;
+        if (pref.labels !== undefined && !isLabelList(pref.labels)) {
+          throw new Error(t("preferences[{value0}].labels must list labels without commas or surrounding spaces.", {
+            value0: preferenceIndex,
+          }));
+        }
       }
       // The backend permits an omitted date to mean all dates. Require an
       // explicit selector in frontend state to avoid ambiguous form values.
