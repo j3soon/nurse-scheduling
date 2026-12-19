@@ -75,6 +75,13 @@ def test_reader_counts_actual_assignments_and_hard_avoids(audit):
     ]
     assert result["score"] == 33_000_000_000
     assert result["score_direction"] == "maximize"
+    # The snapshot preserves the solver status even when the roster status differs.
+    assert result["status"] == "OPTIMAL"
+
+
+def test_reader_reports_roster_status_without_snapshot(roster_audit):
+    path, context = roster_audit
+    result = inspect_result(path, context, context["source_sha256"])
     assert result["status"] == "FEASIBLE"
 
 
