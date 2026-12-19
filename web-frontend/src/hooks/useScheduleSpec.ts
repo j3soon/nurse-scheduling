@@ -884,13 +884,13 @@ export function useScheduleSpecInternal() {
       ...AUTO_GENERATED_GROUPS[DataType.DATES].map(group => group.id),
     ]);
     newState.preferences.forEach((pref, preferenceIndex) => {
+      if ('labels' in pref && pref.labels === null) delete pref.labels;
       if (pref.type === SHIFT_REQUEST && pref.labels !== undefined && !isShiftRequestLabelList(pref.labels)) {
         throw new Error(t("preferences[{value0}].labels must list unique labels without commas or surrounding spaces.", {
           value0: preferenceIndex,
         }));
       }
       if (pref.type === SHIFT_COUNT || pref.type === SHIFT_TYPE_REQUIREMENT) {
-        if (pref.labels === null) delete pref.labels;
         if (pref.labels !== undefined && !isLabelList(pref.labels)) {
           throw new Error(t("preferences[{value0}].labels must list labels without commas or surrounding spaces.", {
             value0: preferenceIndex,

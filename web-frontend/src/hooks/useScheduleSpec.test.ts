@@ -2231,6 +2231,8 @@ describe('useScheduleSpec', () => {
     const base = { people: { items: [{ id: 'P1' }] }, shiftTypes: { items: [{ id: 'D' }] } };
     act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels: ['primary shift', 'vacation'] }] }));
     expect(result.current.savedState.preferences).toEqual([expect.objectContaining({ labels: ['primary shift', 'vacation'] })]);
+    act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels: null }] }));
+    expect(result.current.savedState.preferences[0]).not.toHaveProperty('labels');
     for (const labels of [['a,b'], [' vacation'], ['vacation', 'vacation'], 'vacation']) {
       expect(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels }] }))
         .toThrow('preferences[0].labels must list unique labels without commas or surrounding spaces.');
