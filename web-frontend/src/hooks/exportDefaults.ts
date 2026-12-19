@@ -55,6 +55,11 @@ export interface GeneratedExportDefaults {
   extraRows: ExportDefaultCountRow[];
 }
 
+/** List count columns after the leading columns and Dates block have been expanded. */
+export function getCountColumns(columns: readonly ExportColumn[], defaults: readonly ExportExtraColumn[]): ExportExtraColumn[] {
+  return columns.flatMap(entry => entry.type === 'default counts' ? defaults : entry.type === 'count' ? [entry] : []);
+}
+
 const joinWords = (words: string[]) => words.length < 3
   ? words.join(' and ')
   : `${words.slice(0, -1).join(', ')}, and ${words.at(-1)}`;

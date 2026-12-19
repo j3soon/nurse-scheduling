@@ -35,7 +35,7 @@ import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
 import {
-  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountStyleWarnings, getCountTargetIssue,
+  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountColumns, getCountStyleWarnings, getCountTargetIssue,
 } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
@@ -337,18 +337,41 @@ export default function ExportFormattingPage() {
       shiftTypeData, dateData, config.shiftDisplay, config.template, nextColumns,
     );
     const nextRowBlocks = getDefaultRowBlocks(nextRows, config.template ?? 'standard');
-    const nextCountColumns = nextColumns.flatMap(entry => entry.type === 'default counts'
-      ? nextDefaults.extraColumns.map(column => column.header)
-      : entry.type === 'count' ? [entry.header] : []);
+    const nextCountColumns = getCountColumns(nextColumns, nextDefaults.extraColumns);
+    const nextCountColumnHeaders = nextCountColumns.map(column => column.header);
     const nextCountRows = nextRows.flatMap(entry => entry.type === 'defaults' ? nextRowBlocks : [entry])
       .flatMap(entry => entry.type === 'default counts'
         ? nextDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
         : entry.type === 'count' ? [entry.header] : []);
     const invalidHeader = config.formatting?.find(rule => 'matchHeader' in rule
-      && (rule.type === 'row' ? nextCountRows : nextCountColumns).filter(header => header === rule.matchHeader).length !== 1);
+      && (rule.type === 'row' ? nextCountRows : nextCountColumnHeaders).filter(header => header === rule.matchHeader).length !== 1);
+    const getDateScopeError = () => {
+      const generated = config.template === 'nurse-ward-compact'
+        ? compactCountStyles(nextCountColumnHeaders, nextCountRows, preferences)
+        : [];
+      const rules = (config.formatting ?? [defaultExportEntry]).flatMap(rule =>
+        rule.type === 'defaults' ? generated : 'matchHeader' in rule ? [rule] : []);
+      for (const rule of rules) {
+        if (rule.type !== 'column') continue;
+        const before = countColumns.find(column => column.header === rule.matchHeader);
+        const after = nextCountColumns.find(column => column.header === rule.matchHeader);
+        if (!before || !after || before === after) continue;
+        const { labels } = rule.when[0];
+        for (const preference of preferences) {
+          if (preference.type !== 'shift count' || !preference.labels?.some(label => labels.includes(label))) continue;
+          const hasDifferentDates = (dates: string[]) =>
+            getCountTargetIssue('column', labels, false, dates, [preference], dateData, peopleData) === 'different dates';
+          if (hasDifferentDates(after.countDates) && !hasDifferentDates(before.countDates)) {
+            return t("The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.", {
+              header: rule.matchHeader, target: preference.description || preference.labels.filter(label => labels.includes(label)).join(', '),
+            });
+          }
+        }
+      }
+    };
     const error = matchError ?? (invalidHeader && 'matchHeader' in invalidHeader
       ? t("Update the style that matches {header} before changing that count.", { header: invalidHeader.matchHeader })
-      : undefined);
+      : getDateScopeError());
     setColumnChangeError(error);
     if (error) {
       return false;
@@ -765,9 +788,7 @@ export default function ExportFormattingPage() {
   const generatedDefaults = generateCurrentExportDefaults(
     shiftTypeData, dateData, effectiveExportData.shiftDisplay, template, expandedColumns,
   );
-  const countColumns = expandedColumns.flatMap(entry => entry.type === 'default counts'
-    ? generatedDefaults.extraColumns
-    : entry.type === 'count' ? [entry] : []);
+  const countColumns = getCountColumns(expandedColumns, generatedDefaults.extraColumns);
   const countColumnHeaders = countColumns.map(column => column.header);
   const countRowHeaders = rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry])
     .flatMap(entry => entry.type === 'default counts'

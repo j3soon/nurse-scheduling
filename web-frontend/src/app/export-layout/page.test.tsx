@@ -517,6 +517,35 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('keeps a count edit open when its style target covers different dates (Compact: %s)', async compact => {
+    const user = userEvent.setup();
+    const header = compact ? 'OFF (Total)' : 'Days off';
+    const label = compact ? 'total off target' : 'off minimum';
+    const first = '2026-01-01';
+    const second = '2026-01-02';
+    renderExportLayoutPage({
+      ...(compact ? { template: 'nurse-ward-compact' } : {
+        formatting: [{ type: 'column', matchHeader: header, alert: true, when: [{ type: 'shiftCount', labels: [label], compare: 'below' }] }],
+      }),
+      columns: [{ type: 'dates' }, { type: 'count', header, countDates: [first, second], countDisplayValues: [''] }],
+    }, [], [], [{
+      type: 'shift count', description: 'Monthly minimum', labels: [label], person: ['P1'],
+      countDates: ['ALL'], countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+    }], [second]);
+    const count = within(screen.getAllByText(header).find(element => element.closest('[draggable]'))!.closest<HTMLElement>('[draggable]')!);
+    await user.click(count.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('checkbox', { name: second }));
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
+    expect(screen.getByText(`The count column '${header}' must cover the same dates as the shift count 'Monthly minimum' used by its style.`)).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('checkbox', { name: second }));
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(updateExportConfig).toHaveBeenCalledOnce();
+  });
+
   it('adds a Style Rule that sums the staffing targets of an existing count row', async () => {
     const user = userEvent.setup();
     const rows: NonNullable<ExportConfig['rows']> = [

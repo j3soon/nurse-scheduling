@@ -531,6 +531,7 @@ export const zhTW: Catalog = {
   "Scheduling preference labels": "排班偏好標籤",
   "Select a label used by a scheduling preference of this type.": "選擇此類排班偏好使用的標籤。",
   "Select a shift count that covers the same dates as this count column.": "選擇與此計數欄涵蓋相同日期的班別計數。",
+  "The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.": "計數欄「{header}」必須與其樣式使用的班別計數「{target}」涵蓋相同日期。",
   "Select shift counts that each have one target.": "選擇各自只有一個目標值的班別計數。",
   "Several targets apply to the same cell. Select Sum targets or change the labels.": "同一儲存格有多個適用的目標。請選擇加總目標或變更標籤。",
   "Select staffing requirements that each name one shift type or one group.": "選擇各自只指定一個班別或一個群組的人力需求。",
