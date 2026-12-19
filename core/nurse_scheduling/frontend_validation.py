@@ -28,6 +28,7 @@ from pydantic_core import ErrorDetails, InitErrorDetails, PydanticCustomError
 from pydantic_core.core_schema import ErrorType
 from typing_extensions import Self
 
+from .compat import discard_legacy_export_layout
 from .loader import _load_yaml
 from .models import (
     CompiledShiftRequest,
@@ -284,6 +285,8 @@ def _rebuild_error(details: ErrorDetails) -> InitErrorDetails:
 
 
 def _validate_frontend_payload(data: dict[str, Any]) -> ScheduleSpec:
+    # Like the browser, check dates only in the Export Layout that the Schedule Spec keeps.
+    data = discard_legacy_export_layout(data)
     date_error = _find_date_reference_error(data)
     try:
         spec = _FrontendScheduleSpec.model_validate(data)

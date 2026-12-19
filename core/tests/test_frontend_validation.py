@@ -212,6 +212,16 @@ def test_date_range_expressions_are_backend_only(change, path):
     assert error.value.errors()[0]["loc"] == path
 
 
+def test_frontend_validation_ignores_dates_in_a_discarded_export_layout():
+    # The browser replaces a layout with retired style rules by Defaults before it checks dates.
+    payload = _base_payload()
+    payload["export"]["formatting"] = [
+        {"type": "column", "dates": ["01~02"], "backgroundColor": "#ffffff", "note": "retired"},
+    ]
+    spec = load_frontend_data(json.dumps(payload).encode())
+    assert spec.export == ScheduleSpec.model_validate({**payload, "export": {}}).export
+
+
 @pytest.mark.parametrize("group_id", ["3~4", "2026-01-01"])
 def test_frontend_rejects_date_shaped_group_id_before_compiling_its_references(group_id):
     payload = _base_payload()

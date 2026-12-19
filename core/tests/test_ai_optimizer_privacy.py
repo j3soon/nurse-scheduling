@@ -143,6 +143,14 @@ def test_optimizer_preserves_omitted_and_explicit_export_layouts() -> None:
     assert prepared.person_id_columns == (1, 2)
 
 
+def test_optimizer_sends_defaults_for_a_layout_with_retired_style_rules() -> None:
+    # Validation discards the retired layout, so preparation must not walk its unchecked entries.
+    payload = base_schedule_payload()
+    payload["export"] = {"columns": [None], "formatting": [{"type": "cell", "note": "retired"}]}
+    outbound = parse_schedule(prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000).submission_yaml)
+    assert "export" not in outbound
+
+
 def test_optimizer_locates_person_ids_after_history_days() -> None:
     payload = base_schedule_payload()
     payload["people"]["items"][0]["history"] = ["D", "D", "N"]

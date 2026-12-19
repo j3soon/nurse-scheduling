@@ -34,6 +34,7 @@ from openpyxl.xml.constants import ARC_STYLE, SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
+from ..compat import discard_legacy_export_layout
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
 from ..exporter import (
     COUNT_REVIEW_SHEET,
@@ -264,7 +265,8 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     validation = validate_frontend_schedule_spec_yaml(schedule_spec_yaml, max_schedule_bytes)
     if not validation.valid:
         raise ValueError(validation.render())
-    payload = _load_yaml(schedule_spec_yaml.encode("utf-8"))
+    # Send Defaults in place of a retired layout, which validation did not check.
+    payload = discard_legacy_export_layout(_load_yaml(schedule_spec_yaml.encode("utf-8")))
     people = payload["people"]
     items = people["items"]
     # Optional sections are absent from a valid Schedule Spec that never declares them.
