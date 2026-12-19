@@ -97,6 +97,7 @@ export const zhTW: Catalog = {
   "{value0} needs one positive whole-number weight per selected display value.": "{value0} 的每個選取顯示值最多只能指定一個正整數權重。",
   "Display Values *": "顯示值 *",
   "Display Values:": "顯示值：",
+  "No shift currently displays these values: {values}.": "目前沒有班別顯示這些值：{values}。",
   "Enter at least one display value.": "請至少輸入一個顯示值。",
   "Enter single-line display values of at most 255 characters.": "請輸入單行且不超過 255 個字元的顯示值。",
   "Enter one value per line. The color follows edits in the prettified workbook.": "每行輸入一個值。在美化 XLSX 中編輯儲存格後，顏色會跟著更新。",

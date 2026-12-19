@@ -2128,6 +2128,23 @@ describe('useScheduleSpec', () => {
     expect(columns()?.[4]).toMatchObject({ countDisplayValues: ['NIGHT'], countDisplayValueCoefficients: [['NIGHT', 2]] });
   });
 
+  it('updates counts but keeps style values valid when a shift display grows past the style limit', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D' }] },
+      export: {
+        columns: [{ type: 'defaults' }, { type: 'count', header: 'D', countDisplayValues: ['D'], countDates: ['ALL'] }],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], fontColor: '#ff0000' }],
+      },
+    }));
+    const displayValue = 'x'.repeat(256);
+    act(() => result.current.updateExportConfig({
+      ...result.current.exportData, shiftDisplay: [{ shiftTypes: ['D'], displayValue }],
+    }));
+    expect(result.current.exportData.columns?.[1]).toMatchObject({ countDisplayValues: [displayValue] });
+    expect(result.current.exportData.formatting?.[0]).toMatchObject({ displayValues: ['D'] });
+  });
+
   it('keeps shift request labels and rejects labels the cell editor cannot edit', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const request = { type: 'shift request', person: 'P1', date: '01', shiftType: 'D', weight: 1 };

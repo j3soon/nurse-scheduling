@@ -21,7 +21,7 @@ import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColum
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { getShiftDisplayValues, mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
+import { getShiftDisplayValues, isStyleDisplayValue, mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
 
 const renameReferenceIds = (ids: ReferenceIdTree, oldId: string, newId: string): ReferenceIdTree =>
   mapReferenceIdTree(ids, id => id === oldId ? newId : id);
@@ -557,7 +557,8 @@ const applyShiftDisplayValueChanges = (
         formatting: next.export.formatting.map(rule => {
           if (!('displayValues' in rule)) return rule;
           const nextWeights = update(rule.displayValues, new Map());
-          return nextWeights ? { ...rule, displayValues: [...nextWeights.keys()] } : rule;
+          const displayValues = nextWeights ? [...nextWeights.keys()] : undefined;
+          return displayValues?.every(isStyleDisplayValue) ? { ...rule, displayValues } : rule;
         }),
       }),
     },

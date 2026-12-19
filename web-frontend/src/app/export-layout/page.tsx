@@ -29,7 +29,7 @@ import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
   DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay,
   getExportColumnChangeError, getMatchColumnError, getShiftDisplayValues, getTemplateLeadingColumns, isCountDisplayValue,
-  isShiftDisplayRuleValue, isShiftDisplayValue, peopleDisplayHeaders, usesExportSectionDefaults,
+  isShiftDisplayRuleValue, isShiftDisplayValue, isStyleDisplayValue, peopleDisplayHeaders, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
 import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
@@ -518,6 +518,11 @@ export default function ExportFormattingPage() {
           <div>
             <span className="font-medium">{t("Display Values:")}</span>{' '}
             <span className="whitespace-pre-wrap">{rule.displayValues.join(', ')}</span>
+            {rule.displayValues.some(value => !possibleCountValues.has(value)) && (
+              <p className="text-amber-800">{t("No shift currently displays these values: {values}.", {
+                values: rule.displayValues.filter(value => !possibleCountValues.has(value)).join(', '),
+              })}</p>
+            )}
           </div>
         )}
         {rule.backgroundColor && (
@@ -1117,7 +1122,7 @@ export default function ExportFormattingPage() {
       const values = parseDisplayValues(draft.displayValuesText);
       if (values.length === 0) {
         nextErrors.displayValues = t("Enter at least one display value.");
-      } else if (values.some(value => !isShiftDisplayValue(value) || [...value].length > 255)) {
+      } else if (values.some(value => !isStyleDisplayValue(value))) {
         nextErrors.displayValues = t("Enter single-line display values of at most 255 characters.");
       }
     } else if (styleUsesShiftTypes(draft.type)) {
@@ -1934,7 +1939,7 @@ export default function ExportFormattingPage() {
             {t("Display Values *")}
           </label>
           {renderDisplayValueButtons(
-            displayValueChoices.filter(value => [...value].length <= 255),
+            displayValueChoices.filter(isStyleDisplayValue),
             draft.displayValuesText,
             (text) => {
               clearError('displayValues');

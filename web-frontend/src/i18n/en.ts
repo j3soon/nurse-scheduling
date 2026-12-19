@@ -94,6 +94,7 @@ export const en = {
   "{value0} needs one positive whole-number weight per selected display value.": "{value0} needs one positive whole-number weight per selected display value.",
   "Display Values *": "Display Values *",
   "Display Values:": "Display Values:",
+  "No shift currently displays these values: {values}.": "No shift currently displays these values: {values}.",
   "Enter at least one display value.": "Enter at least one display value.",
   "Enter single-line display values of at most 255 characters.": "Enter single-line display values of at most 255 characters.",
   "Enter one value per line. The color follows edits in the prettified workbook.": "Enter one value per line. The color follows edits in the prettified workbook.",

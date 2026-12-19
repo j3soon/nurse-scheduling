@@ -33,6 +33,10 @@ export function isShiftDisplayValue(value: unknown): value is string {
     && !/[\x00-\x08\x0a-\x1f\ud800-\udfff\ufffe\uffff]/u.test(value);
 }
 
+export function isStyleDisplayValue(value: unknown): value is string {
+  return isShiftDisplayValue(value) && [...value].length <= 255;
+}
+
 // A shift display rule can also show a blank cell with an empty value.
 export function isShiftDisplayRuleValue(value: unknown): value is string {
   return value === '' || isShiftDisplayValue(value);
