@@ -256,8 +256,10 @@ export function useScheduleSpecInternal() {
       };
       const before = headers(previous, beforeColumns, readExportRows(previous.export));
       const after = headers(next, afterColumns, afterRows);
+      const matches = (headers: string[], header: string) => headers.filter(value => value === header).length;
       for (const rule of styles) {
-        if (before[rule.type].includes(rule.matchHeader) && !after[rule.type].includes(rule.matchHeader)) {
+        // A style needs exactly one count with its header, so removing or duplicating that count breaks it.
+        if (matches(before[rule.type], rule.matchHeader) === 1 && matches(after[rule.type], rule.matchHeader) !== 1) {
           return t("Update the style that matches {header} before changing that count.", { header: rule.matchHeader });
         }
       }

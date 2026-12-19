@@ -5503,6 +5503,25 @@ describe('useScheduleSpec', () => {
     expect(result.current.exportData.formatting).toEqual(formatting);
   });
 
+  it('blocks a shift group that would give a styled count header a second count', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const formatting = [{
+      type: 'column', matchHeader: 'D Count', bold: true, when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }],
+    }];
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D1' }, { id: 'N' }] },
+      export: { formatting, shiftDisplay: [{ shiftTypes: ['D1'], displayValue: 'D' }, { shiftTypes: ['N'], displayValue: 'N' }] },
+    }));
+
+    // The group D counts the display value D under the same header as the shift D1.
+    act(() => expect(result.current.addGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', ['D1']))
+      .toBe('Update the style that matches D Count before changing that count.'));
+    expect(result.current.shiftTypeData.groups.map(group => group.id)).not.toContain('D');
+    act(() => expect(result.current.addGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day', ['D1'])).toBeUndefined());
+    expect(result.current.shiftTypeData.groups.map(group => group.id)).toContain('Day');
+    expect(result.current.exportData.formatting).toEqual(formatting);
+  });
+
   it('keeps styled counts when deleting their last selector and still allows pruning other selectors', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const row = { type: 'count', header: 'Ward D', countPeople: ['Ward', 'P2'], countShiftTypes: ['D'] };
