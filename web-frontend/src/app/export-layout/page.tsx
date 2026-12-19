@@ -1523,6 +1523,22 @@ export default function ExportFormattingPage() {
     return saveRow(newRule);
   };
 
+  // A style can match only a count header that exists, so it follows the count that the user renames.
+  const withRenamedCountStyles = (config: ExportConfig, kind: 'column' | 'row', entry: ExportColumn | ExportRow) => {
+    const previous = editingTarget?.kind === kind ? editingTarget.rule : undefined;
+    if (!config.formatting || !previous || !('type' in previous) || previous.type !== 'count' || entry.type !== 'count') return config;
+    const oldHeader = previous.header;
+    const headers = kind === 'column' ? countColumnHeaders : countRowHeaders;
+    // A rename onto another count's header keeps the style, so the duplicate check names that style.
+    if (headers.includes(entry.header) || headers.filter(header => header === oldHeader).length !== 1) return config;
+    return {
+      ...config,
+      formatting: config.formatting.map(rule => 'matchHeader' in rule && rule.type === kind && rule.matchHeader === oldHeader
+        ? { ...rule, matchHeader: entry.header }
+        : rule),
+    };
+  };
+
   const saveColumnEntry = (column: ExportColumn) => {
     const exportData = exportDataWithoutEditedEntry();
     const entries = [...columns];
@@ -1547,7 +1563,7 @@ export default function ExportFormattingPage() {
         : row);
       if (renamed.some((row, index) => row !== rows[index])) next = withExportRows(next, renamed);
     }
-    return updateExportConfig(next);
+    return updateExportConfig(withRenamedCountStyles(next, 'column', column));
   };
 
   const saveRow = (row: ExportRow) => {
@@ -1561,7 +1577,7 @@ export default function ExportFormattingPage() {
     } else {
       entries.push(row);
     }
-    return updateExportConfig(withExportRows(exportData, entries));
+    return updateExportConfig(withRenamedCountStyles(withExportRows(exportData, entries), 'row', row));
   };
 
   const saveRowRule = () => {

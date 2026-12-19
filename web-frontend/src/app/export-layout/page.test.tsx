@@ -1636,6 +1636,54 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      kind: 'row', section: 'Rows', placeholder: 'Day Count',
+      layout: { extraRows: [{ type: 'count', header: 'Ward D', countPeople: ['P1'], countDisplayValues: ['D'] }] },
+      when: [{ type: 'shiftTypeRequirement', labels: ['ward day staffing'], compareTo: 'preferred', compare: 'below' }],
+    },
+    {
+      kind: 'column', section: 'Columns', placeholder: 'OFF (Weekend)',
+      layout: { extraColumns: [{ type: 'count', header: 'Ward D', countDates: ['2026-01-01'], countDisplayValues: ['D'] }] },
+      when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }],
+    },
+  ] as const)('renames the style that matches a renamed count $kind', async ({ kind, section, placeholder, layout, when }) => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({ ...layout, formatting: [{ type: kind, matchHeader: 'Ward D', alert: true, when }] } as ExportConfig);
+    const entries = within(screen.getByRole('heading', { name: section }).parentElement!.parentElement!);
+    await user.click(entries.getAllByRole('button', { name: 'Edit' }).at(-1)!);
+    await user.clear(screen.getByPlaceholderText(placeholder));
+    await user.type(screen.getByPlaceholderText(placeholder), 'Ward day');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+
+    expect(screen.queryByText(/before changing that count/)).not.toBeInTheDocument();
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [{ type: kind, matchHeader: 'Ward day', alert: true, when }],
+    }));
+  });
+
+  it('blocks renaming a styled count to the header of another count', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      extraRows: [
+        { type: 'count', header: 'Ward D', countPeople: ['P1'], countDisplayValues: ['D'] },
+        { type: 'count', header: 'Ward N', countPeople: ['P1'], countDisplayValues: ['N'] },
+      ],
+      formatting: [{
+        type: 'row', matchHeader: 'Ward D', alert: true,
+        when: [{ type: 'shiftTypeRequirement', labels: ['ward day staffing'], compareTo: 'preferred', compare: 'below' }],
+      }],
+    });
+    const rows = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+    await user.click(rows.getAllByRole('button', { name: 'Edit' }).at(-2)!);
+    await user.clear(screen.getByPlaceholderText('Day Count'));
+    await user.type(screen.getByPlaceholderText('Day Count'), 'Ward N');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+
+    expect(screen.getByText('Update the style that matches Ward D before changing that count.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+  });
+
   it('saves other layout edits while a style matches no count', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
