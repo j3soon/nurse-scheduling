@@ -212,18 +212,22 @@ export function useScheduleSpecInternal() {
   };
 
 
+  const followShiftDisplay = (dataType: DataType, previous: ScheduleSpecState, next: ScheduleSpecState) =>
+    dataType === DataType.SHIFT_TYPES ? applyDisplayValuesForShiftDisplayChange(previous, next) : next;
+
   // Private helper function to update data based on dataType
   const updateData = (
     dataType: DataType,
     newData: ItemGroupEditorPageData,
     options?: { replaceLatestHistoryEntry?: boolean }
   ): void => {
-    updateState(prevState => applyDataUpdate(prevState, dataType, newData), options);
+    updateState(state => followShiftDisplay(dataType, state, applyDataUpdate(state, dataType, newData)), options);
   };
 
   const updateExportAwareState = (dataType: DataType, update: (state: ScheduleSpecState) => ScheduleSpecState) => {
+    const applyUpdate = (state: ScheduleSpecState) => followShiftDisplay(dataType, state, update(state));
     if (dataType !== DataType.PEOPLE && !historyState.state.export?.formatting?.some(rule => 'matchHeader' in rule)) {
-      updateState(update);
+      updateState(applyUpdate);
       return;
     }
 
@@ -259,12 +263,12 @@ export function useScheduleSpecInternal() {
       }
     };
     const previous = historyState.state;
-    const next = update(previous);
+    const next = applyUpdate(previous);
     const error = getError(previous, next);
     if (error) return error;
     updateState(state => {
       if (state === previous) return next;
-      const updated = update(state);
+      const updated = applyUpdate(state);
       return getError(state, updated) ? state : updated;
     });
   };

@@ -2128,6 +2128,39 @@ describe('useScheduleSpec', () => {
     expect(columns()?.[4]).toMatchObject({ countDisplayValues: ['NIGHT'], countDisplayValueCoefficients: [['NIGHT', 2]] });
   });
 
+  it('keeps weighted counts and styles on the same shift through Compact group changes', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D1' }] },
+      export: {
+        template: 'nurse-ward-compact',
+        extraColumns: [{
+          type: 'count', header: 'Work', countDates: ['ALL'], countDisplayValues: ['D1'], countDisplayValueCoefficients: [['D1', 2]],
+        }],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D1'], fontColor: '#dc2626' }],
+      },
+    }));
+    const checkDisplayValue = (value: string) => {
+      expect(result.current.exportData.extraColumns?.[0]).toMatchObject({
+        countDisplayValues: [value], countDisplayValueCoefficients: [[value, 2]],
+      });
+      expect(result.current.exportData.formatting?.[0]).toMatchObject({ displayValues: [value] });
+    };
+
+    act(() => result.current.addGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day', ['D1']));
+    checkDisplayValue('D');
+    act(() => result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day', 'Days'));
+    checkDisplayValue('D1');
+    act(() => result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Days', 'Day'));
+    checkDisplayValue('D');
+    act(() => result.current.removeItemFromGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D1', 'Day'));
+    checkDisplayValue('D1');
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D1', 'D1', ['Day']));
+    checkDisplayValue('D');
+    act(() => result.current.deleteGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day'));
+    checkDisplayValue('D1');
+  });
+
   it('follows the Compact OFF display when a working shift takes its old label', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({

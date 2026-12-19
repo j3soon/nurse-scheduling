@@ -572,7 +572,6 @@ export const applyDisplayValuesForShiftTypeRename = (
   oldId: string,
   newId: string
 ): ScheduleSpecState => {
-  if (oldId === newId) return next;
   return applyShiftDisplayValueChanges(
     next, shiftDisplayLabels(previous), shiftDisplayLabels(next), id => id === newId ? oldId : id,
   );
