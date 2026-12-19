@@ -23,7 +23,7 @@ import { resolve } from 'path';
 import yaml from 'js-yaml';
 import type { ExportCountTargetFormatting, ExportDefaultCountRow, ExportExtraRow, ExportTemplate, Preference } from '@/types/scheduling';
 import {
-  compactCountStyles, generateCurrentExportDefaults, generateExportDefaults, getCountStyleWarnings,
+  compactCountStyles, generateCurrentExportDefaults, generateExportDefaults, getCountStyleWarnings, getCountTargetIssue,
 } from './exportDefaults';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
@@ -130,6 +130,18 @@ describe('generateExportDefaults', () => {
     expect(dayCountRoleMatch(generate([]))).toEqual(staffMatch);
     expect(dayCountRoleMatch(generate())).toBeUndefined();
   });
+});
+
+it('reports an empty target scope only when every matched preference is known to be empty', () => {
+  const dates = { items: [{ id: '01', description: '' }], groups: [] };
+  const people = { items: [{ id: 'P1', description: '' }], groups: [] };
+  const empty = {
+    type: 'shift type requirement', labels: ['coverage'], shiftType: ['D'], requiredNumPeople: 1, date: [], weight: -1,
+  } satisfies Preference;
+  const issue = (preferences: Preference[]) => getCountTargetIssue('row', ['coverage'], true, [], preferences, dates, people);
+  expect(issue([empty])).toBe('empty target scope');
+  expect(issue([empty, { ...empty, date: ['01'] }])).toBeUndefined();
+  expect(issue([empty, { ...empty, date: ['01~02'] }])).toBeUndefined();
 });
 
 describe('compactCountStyles', () => {

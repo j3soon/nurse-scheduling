@@ -498,13 +498,14 @@ describe('ExportLayoutPage extra column coefficients', () => {
   it.each([
     { countDates: ['2026-01-01'], target: 1, message: 'Select a shift count that covers the same dates as this count column.' },
     { countDates: ['ALL'], target: [1, 3], message: 'Select shift counts that each have one target.' },
-  ])('keeps the style draft open when its shift count is incompatible: $message', async ({ countDates, target, message }) => {
+    { countDates: ['ALL'], target: 1, person: ['Empty team'], message: 'The selected shift counts apply to no people.' },
+  ])('keeps the style draft open when its shift count is incompatible: $message', async ({ countDates, target, person = ['P1'], message }) => {
     const user = userEvent.setup();
     renderExportLayoutPage({
       formatting: [],
       columns: [{ type: 'dates' }, { type: 'count', header: 'Days off', countDates: ['ALL'], countDisplayValues: [''] }],
-    }, [], [], [{
-      type: 'shift count', labels: ['off minimum'], person: ['P1'], countDates,
+    }, [], [{ id: 'Empty team', description: '', members: [] }], [{
+      type: 'shift count', labels: ['off minimum'], person, countDates,
       countShiftTypes: ['OFF'], expression: 'x >= T', target: target as number, weight: 1,
     }], ['2026-01-02']);
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));

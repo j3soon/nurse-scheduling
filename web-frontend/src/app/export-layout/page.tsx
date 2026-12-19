@@ -1129,6 +1129,9 @@ export default function ExportFormattingPage() {
         const countDates = countColumns.find(column => column.header === draft.matchHeader)?.countDates ?? [];
         const issue = getCountTargetIssue(axis, draft.countLabels, draft.countSum, countDates, preferences, dateData, peopleData);
         if (issue === 'missing target') nextErrors.styleFields = t("Select a label used by a scheduling preference of this type.");
+        if (issue === 'empty target scope') nextErrors.styleFields = axis === 'column'
+          ? t("The selected shift counts apply to no people.")
+          : t("The selected staffing requirements apply to no dates.");
         if (issue === 'different dates') nextErrors.styleFields = t("Select a shift count that covers the same dates as this count column.");
         if (issue === 'multiple count targets') nextErrors.styleFields = t("Select shift counts that each have one target.");
         if (issue === 'several targets') nextErrors.styleFields = t("Several targets apply to the same cell. Select Sum targets or change the labels.");

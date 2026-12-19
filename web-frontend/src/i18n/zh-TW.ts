@@ -533,6 +533,8 @@ export const zhTW: Catalog = {
   "Select a shift count that covers the same dates as this count column.": "選擇與此計數欄涵蓋相同日期的班別計數。",
   "The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.": "計數欄「{header}」必須與其樣式使用的班別計數「{target}」涵蓋相同日期。",
   "Select shift counts that each have one target.": "選擇各自只有一個目標值的班別計數。",
+  "The selected shift counts apply to no people.": "選取的班別計數未涵蓋任何人員。",
+  "The selected staffing requirements apply to no dates.": "選取的人力需求未涵蓋任何日期。",
   "Several targets apply to the same cell. Select Sum targets or change the labels.": "同一儲存格有多個適用的目標。請選擇加總目標或變更標籤。",
   "Select staffing requirements that each name one shift type or one group.": "選擇各自只指定一個班別或一個群組的人力需求。",
   "Select a unique count header.": "選擇唯一的計數標題。",

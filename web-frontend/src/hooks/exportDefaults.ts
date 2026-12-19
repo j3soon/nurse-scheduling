@@ -301,7 +301,7 @@ export function getCountStyleWarnings(
   });
 }
 
-type CountTargetIssue = 'missing target' | 'different dates' | 'several targets' | 'several shift types' | 'multiple count targets';
+type CountTargetIssue = 'missing target' | 'empty target scope' | 'different dates' | 'several targets' | 'several shift types' | 'multiple count targets';
 
 function countScope(selectors: readonly string[], data: { items: Item[]; groups: Group[] }): Set<string> | undefined {
   const items = new Set(data.items.map(item => item.id));
@@ -334,6 +334,7 @@ export function getCountTargetIssue(
 
   const countDates = axis === 'column' ? countScope(columnDates, dates) : undefined;
   const seen = new Set<string>();
+  let allScopesEmpty = true;
   for (const pref of targets) {
     let scope: Set<string> | undefined;
     if (pref.type === 'shift count') {
@@ -347,6 +348,7 @@ export function getCountTargetIssue(
       if (pref.shiftType.length > 1) return 'several shift types';
       scope = countScope(pref.date, dates);
     }
+    if (scope?.size !== 0) allScopesEmpty = false;
     if (!sum && scope) {
       for (const id of scope) {
         if (seen.has(id)) return 'several targets';
@@ -354,6 +356,7 @@ export function getCountTargetIssue(
       }
     }
   }
+  if (allScopesEmpty) return 'empty target scope';
 }
 
 interface IdEntries {

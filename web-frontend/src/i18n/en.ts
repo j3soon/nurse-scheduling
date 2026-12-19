@@ -576,6 +576,8 @@ export const en = {
   "Select a shift count that covers the same dates as this count column.": "Select a shift count that covers the same dates as this count column.",
   "The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.": "The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.",
   "Select shift counts that each have one target.": "Select shift counts that each have one target.",
+  "The selected shift counts apply to no people.": "The selected shift counts apply to no people.",
+  "The selected staffing requirements apply to no dates.": "The selected staffing requirements apply to no dates.",
   "Several targets apply to the same cell. Select Sum targets or change the labels.": "Several targets apply to the same cell. Select Sum targets or change the labels.",
   "Select staffing requirements that each name one shift type or one group.": "Select staffing requirements that each name one shift type or one group.",
   "Select a unique count header.": "Select a unique count header.",
