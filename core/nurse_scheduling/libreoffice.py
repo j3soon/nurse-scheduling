@@ -48,10 +48,10 @@ def merge_conditional_styles(
                     first.display_values == style.display_values
                     and first.requests == style.requests
                     and first.status == style.status
+                    and first.count_comparison == style.count_comparison
                 ):
                     # A solid fill replaces earlier dots. A pattern without a background keeps the earlier fill.
                     fill = first if first.background_color or first.pattern_color else style
-                    border = first if first.border_color else style
                     layers[-1] = (
                         first_priority,
                         replace(
@@ -60,9 +60,17 @@ def merge_conditional_styles(
                             font_color=first.font_color or style.font_color,
                             bold=first.bold if first.bold is not None else style.bold,
                             underline=first.underline if first.underline is not None else style.underline,
-                            border_color=border.border_color,
-                            right_border_color=border.right_border_color,
-                            bottom_border_color=border.bottom_border_color,
+                            border_color=first.border_color or style.border_color,
+                            right_border_color=(
+                                first.right_border_color
+                                if first.border_color
+                                else first.right_border_color or style.right_border_color
+                            ),
+                            bottom_border_color=(
+                                first.bottom_border_color
+                                if first.border_color
+                                else first.bottom_border_color or style.bottom_border_color
+                            ),
                             pattern_color=fill.pattern_color,
                         ),
                     )

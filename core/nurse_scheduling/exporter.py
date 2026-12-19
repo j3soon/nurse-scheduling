@@ -314,6 +314,7 @@ def _build_custom_export_style_info(
     shift_display: Mapping[int, str],
     request_matches: Mapping[int, list[tuple]],
     display_values: bool = False,
+    count_index: Mapping[tuple[str, str], int] | None = None,
 ):
     """Build fixed styles and conditional styles in priority order."""
     people_row = layout.people_row
@@ -347,7 +348,24 @@ def _build_custom_export_style_info(
         target_dates = set(compiled_rule.dates)
         target_shift_types = set(compiled_rule.shift_types)
 
-        if rule.type == "cell" and rule.displayValues:
+        if isinstance(rule, models.ExportCountTargetFormattingRule) and rule.matchHeader is not None:
+            if count_index is not None and rule.when:
+                axis_index = count_index[(rule.type, rule.matchHeader)]
+                comparison = "<" if rule.when[0].compare == "below" else ">"
+                # A summing style compares each cell with the sum of its targets.
+                cell_targets: dict[tuple[int, int], int] = {}
+                for check in compiled_rule.count_checks:
+                    if rule.type == "row":
+                        cell = (axis_index + 1, first_date_col + check.index + 1)
+                    else:
+                        cell = (people_row + check.index + 1, axis_index + 1)
+                    cell_targets[cell] = cell_targets.get(cell, 0) + check.target
+                groups = {}
+                for cell, target in cell_targets.items():
+                    condition = ConditionalCellStyle((), count_comparison=(comparison, target))
+                    groups.setdefault(condition, set()).add(cell)
+                conditional_rules.append((rule_index, rule, groups))
+        elif rule.type == "cell" and rule.displayValues:
             if display_values:
                 cells = {
                     (people_row + p + 1, first_date_col + d + 1)
@@ -449,8 +467,9 @@ def _build_custom_export_style_info(
     conditional_styles = []
     for rule_index, rule, groups in reversed(conditional_rules):
         for condition, cells in groups.items():
-            if rule.backgroundColor or rule.patternColor:
-                style = replace(condition, background_color=rule.backgroundColor, pattern_color=rule.patternColor)
+            pattern_color = getattr(rule, "patternColor", None)
+            if rule.backgroundColor or pattern_color:
+                style = replace(condition, background_color=rule.backgroundColor, pattern_color=pattern_color)
                 conditional_styles.append((style, unless_later(cells, rule_index, "backgroundColor")))
             if rule.fontColor:
                 style = replace(condition, font_color=rule.fontColor)
@@ -461,16 +480,20 @@ def _build_custom_export_style_info(
             if rule.underline is not None:
                 style = replace(condition, underline=rule.underline)
                 conditional_styles.append((style, unless_later(cells, rule_index, "underline")))
-            if rule.borderColor:
+            if rule.borderColor or rule.rightBorderColor or rule.bottomBorderColor:
                 # Calc applies the full conditional border. Include the colors of later fixed side rules.
                 cells_by_sides: dict[tuple[str | None, str | None], set[tuple[int, int]]] = {}
                 for cell in unless_later(cells, rule_index, "borderColor"):
                     right_color, bottom_color = (
-                        style_map[cell].get(field) if property_order.get((cell, field), -1) > rule_index else None
+                        (style_map[cell].get(field) if rule.borderColor else None)
+                        if property_order.get((cell, field), -1) > rule_index
+                        else getattr(rule, field)
                         for field in _SIDE_BORDER_FIELDS
                     )
                     cells_by_sides.setdefault((right_color, bottom_color), set()).add(cell)
                 for (right_color, bottom_color), border_cells in cells_by_sides.items():
+                    if not (rule.borderColor or right_color or bottom_color):
+                        continue
                     style = replace(
                         condition,
                         border_color=rule.borderColor,
@@ -1114,51 +1137,13 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 match = (display_cols[rule.countColumnValues.header], tuple(rule.countColumnValues.values))
             _fill_display_counts(df, rule.header, compiled_rule.display_counts, sources, formulas, match)
 
-    count_styles = []
     count_review = []
+    count_index = {}
     if prettify:
         count_index = {
             **{("column", compiled.rule.header): index for index, compiled in count_columns},
             **{("row", compiled.rule.header): index for index, compiled in count_rows},
         }
-        for compiled_style in reversed(export.formatting):
-            rule = compiled_style.rule
-            if (
-                not isinstance(rule, models.ExportCountTargetFormattingRule)
-                or not rule.when
-                or rule.matchHeader is None
-            ):
-                continue
-            if all(getattr(rule, field, None) is None for field in FORMATTING_STYLE_FIELDS):
-                continue
-            axis_index = count_index[(rule.type, rule.matchHeader)]
-            comparison = "<" if rule.when[0].compare == "below" else ">"
-            # A summing style compares each cell with the sum of its targets.
-            cell_targets: dict[tuple[int, int], int] = {}
-            for check in compiled_style.count_checks:
-                if rule.type == "row":
-                    cell = (axis_index + 1, first_date_col + check.index + 1)
-                else:
-                    cell = (people_row + check.index + 1, axis_index + 1)
-                cell_targets[cell] = cell_targets.get(cell, 0) + check.target
-            targets: dict[int, set[tuple[int, int]]] = {}
-            for cell, target in cell_targets.items():
-                targets.setdefault(target, set()).add(cell)
-            for target, cells in targets.items():
-                count_styles.append(
-                    ConditionalCellStyle(
-                        ranges=_cell_rectangles(cells),
-                        count_comparison=(comparison, target),
-                        border_color=rule.borderColor,
-                        background_color=rule.backgroundColor,
-                        font_color=rule.fontColor,
-                        bold=rule.bold,
-                        underline=rule.underline,
-                        right_border_color=rule.rightBorderColor,
-                        bottom_border_color=rule.bottomBorderColor,
-                    )
-                )
-
         for alert in count_alerts or ():
             axis_index = count_index[(alert["axis"], alert["header"])]
             if alert["axis"] == "row":
@@ -1232,6 +1217,7 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
             display,
             request_matches,
             display_values=True,
+            count_index=count_index,
         )
         for col_idx, compiled_rule in count_columns:
             rule = compiled_rule.rule
@@ -1246,8 +1232,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
         info = {"styles": style_info, "layout": layout}
         if formulas:
             info["display_count_formulas"] = formulas
-        if conditional_styles or count_styles:
-            info["conditional_styles"] = [*conditional_styles, *count_styles]
+        if conditional_styles:
+            info["conditional_styles"] = conditional_styles
         if count_review:
             info["count_review"] = count_review
         if legend:

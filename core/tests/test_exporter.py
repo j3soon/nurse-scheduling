@@ -672,6 +672,24 @@ def test_count_review_links_to_one_target_even_without_its_own_alert():
     assert hits[0][0].hyperlink.target == f"#'Schedule'!{senior_row[2].coordinate}"
 
 
+def test_later_date_style_overrides_only_its_properties_on_a_conditional_count():
+    payload = _summed_day_staffing_spec()
+    payload["export"]["formatting"][0]["bold"] = True
+    payload["export"]["formatting"].append({"type": "column", "dates": ["01"], "fontColor": "#0000ff"})
+    sheet = _export_compact_count_spec(payload)["Schedule"]
+    row = next(row for row in sheet.iter_rows() if row[0].value == "D Count")
+    first, second = row[2:4]
+    assert first.font.color.rgb == "FF0000FF"
+    for cell, expected_color in [(first, None), (second, "FFDC2626")]:
+        [rule] = [
+            rule for entry in sheet.conditional_formatting if cell.coordinate in entry.sqref for rule in entry.rules
+        ]
+        assert rule.formula == [f"{cell.coordinate}<4"]
+        assert rule.dxf.font.b is True
+        color = rule.dxf.font.color
+        assert (color.rgb if color is not None else None) == expected_color
+
+
 def test_count_style_needs_reduction_for_several_targets_on_one_cell():
     with pytest.raises(ValidationError) as error:
         models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))
