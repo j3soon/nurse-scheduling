@@ -47,7 +47,7 @@ import {
 import { duplicateEntryWithCopiedDescription } from './schedulingEntryDuplication';
 import { HistoryMutationOptions, HistoryState, addToHistory, createDefaultHistoryState } from './schedulingHistory';
 import { normalizePreferencesOrder } from './schedulingPreferenceOrdering';
-import { applyReferencesForIdChange, applyReferencesForIdDeletion } from './schedulingReferenceUpdates';
+import { applyDisplayValuesForShiftDisplayChange, applyDisplayValuesForShiftTypeRename, applyReferencesForIdChange, applyReferencesForIdDeletion } from './schedulingReferenceUpdates';
 import { createDefaultState, ScheduleSpecState } from './scheduleSpecState';
 import { getStorageKey, loadStateFromStorage, saveStateToStorage } from './schedulingStorage';
 
@@ -474,7 +474,10 @@ export function useScheduleSpecInternal() {
 
     updateState(prevState => {
       const nextState = applyDataUpdate(prevState, dataType, newData);
-      return applyReferencesForIdChange(nextState, dataType, oldId, newId);
+      const renamed = applyReferencesForIdChange(nextState, dataType, oldId, newId);
+      return dataType === DataType.SHIFT_TYPES
+        ? applyDisplayValuesForShiftTypeRename(prevState, renamed, oldId, newId)
+        : renamed;
     });
   };
 
@@ -719,7 +722,7 @@ export function useScheduleSpecInternal() {
     updatePreferencesByType(type, duplicatedPreferences, options);
   };
 
-  const applyExportConfig = (state: ScheduleSpecState, config?: ExportConfig) => ({
+  const applyExportConfig = (state: ScheduleSpecState, config?: ExportConfig) => applyDisplayValuesForShiftDisplayChange(state, {
     ...state,
     export: !config || usesOnlyExportDefaults(config) ? undefined : omitDefaultOnlyExportLists(normalizeExportConfigOrder(config, state)!)
   });

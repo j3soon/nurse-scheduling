@@ -21,7 +21,7 @@ import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColum
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
+import { getShiftDisplayValues, mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
 
 const renameReferenceIds = (ids: ReferenceIdTree, oldId: string, newId: string): ReferenceIdTree =>
   mapReferenceIdTree(ids, id => id === oldId ? newId : id);
@@ -480,6 +480,99 @@ export const applyReferencesForIdChange = (
     };
   }
   return nextState;
+};
+
+const shiftDisplayLabels = (state: ScheduleSpecState) =>
+  getShiftDisplayValues(state.export?.shiftDisplay, state.shiftTypes, state.export?.template).labels;
+
+/**
+ * Keep counts and style rules on the same cells when shift types change the text they show.
+ * Each pair names a shift type before and after the change. A value that a shift type still shows
+ * stays next to the new one. A change to a blank or to text that another shift type already showed
+ * is skipped, because the rule would then match more shift types.
+ */
+const applyShiftDisplayValueChanges = (
+  next: ScheduleSpecState,
+  before: Map<string, string>,
+  after: Map<string, string>,
+  shiftTypePairs: [string, string][]
+): ScheduleSpecState => {
+  if (!next.export) return next;
+  const shownBefore = new Set(before.values());
+  const shownAfter = new Set(after.values());
+  const changes = new Map<string, string[]>();
+  for (const [previousId, nextId] of shiftTypePairs) {
+    const from = before.get(previousId);
+    const to = after.get(nextId);
+    if (from === undefined || to === undefined || from === to || to === '' || shownBefore.has(to)) continue;
+    changes.set(from, [...new Set([...(changes.get(from) ?? []), to])]);
+  }
+  if (!changes.size) return next;
+  const replace = (value: string) => {
+    const added = changes.get(value);
+    return !added ? [value] : shownAfter.has(value) ? [value, ...added] : added;
+  };
+  const replaceValues = (values: string[]) => [...new Set(values.flatMap(replace))];
+  const matches = (values: string[]) => values.some(value => changes.has(value));
+
+  type DisplayValueCount = { countDisplayValues?: string[]; countDisplayValueCoefficients?: [string, number][] };
+  const updateCount = <T extends DisplayValueCount>(rule: T): T => {
+    const selected = rule.countDisplayValues;
+    if (!selected || !matches(selected)) return rule;
+    const weights = new Map<string, number>();
+    for (const [value, weight] of rule.countDisplayValueCoefficients ?? []) {
+      // A new value that the count already selects keeps its own weight.
+      for (const target of replace(value)) {
+        if (target === value || !selected.includes(target)) weights.set(target, weights.get(target) ?? weight);
+      }
+    }
+    return {
+      ...rule,
+      countDisplayValues: replaceValues(selected),
+      ...(rule.countDisplayValueCoefficients && { countDisplayValueCoefficients: [...weights] }),
+    };
+  };
+  const updateColumn = <T extends ExportColumn>(column: T): T => (column.type === 'count' ? updateCount(column) as T : column);
+  const updateRow = <T extends ExportRow>(row: T): T => (row.type === 'count' ? updateCount(row) as T : row);
+  return {
+    ...next,
+    export: {
+      ...next.export,
+      ...(next.export.columns && { columns: next.export.columns.map(updateColumn) }),
+      ...(next.export.extraColumns && { extraColumns: next.export.extraColumns.map(updateColumn) }),
+      ...(next.export.rows && { rows: next.export.rows.map(updateRow) }),
+      ...(next.export.extraRows && { extraRows: next.export.extraRows.map(updateRow) }),
+      ...(next.export.formatting && {
+        formatting: next.export.formatting.map(rule => (
+          'displayValues' in rule && matches(rule.displayValues)
+            ? { ...rule, displayValues: replaceValues(rule.displayValues) }
+            : rule
+        )),
+      }),
+    },
+  };
+};
+
+/** Follow a renamed shift type that showed its own ID, because its cells then show the new ID. */
+export const applyDisplayValuesForShiftTypeRename = (
+  previous: ScheduleSpecState,
+  next: ScheduleSpecState,
+  oldId: string,
+  newId: string
+): ScheduleSpecState => {
+  const before = shiftDisplayLabels(previous);
+  if (before.get(oldId) !== oldId) return next;
+  return applyShiftDisplayValueChanges(next, before, shiftDisplayLabels(next), [[oldId, newId]]);
+};
+
+/** Follow the text changes that Shift Display rules or the template make. */
+export const applyDisplayValuesForShiftDisplayChange = (
+  previous: ScheduleSpecState,
+  next: ScheduleSpecState
+): ScheduleSpecState => {
+  const before = shiftDisplayLabels(previous);
+  const after = shiftDisplayLabels(next);
+  return applyShiftDisplayValueChanges(next, before, after, [...after.keys()].map(id => [id, id]));
 };
 
 export const applyReferencesForIdDeletion = (

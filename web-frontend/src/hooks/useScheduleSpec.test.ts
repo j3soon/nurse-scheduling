@@ -2008,6 +2008,87 @@ describe('useScheduleSpec', () => {
       .toThrow('allows one Defaults entry');
   });
 
+  it('keeps counts and style rules on the cells of a renamed shift type that shows its ID', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'N' }, { id: 'N1' }, { id: 'A' }, { id: 'E' }] },
+      export: {
+        shiftDisplay: [{ shiftTypes: ['N1'], displayValue: 'N' }, { shiftTypes: ['E'], displayValue: 'Eve' }],
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'A', countDisplayValues: ['A'], countDisplayValueCoefficients: [['A', 3]], countDates: ['ALL'] },
+          { type: 'count', header: 'E', countDisplayValues: ['E', 'Eve'], countDates: ['ALL'] },
+        ],
+        rows: [
+          { type: 'defaults' },
+          {
+            type: 'count', header: 'N Count', countDisplayValues: ['N', 'O'],
+            countDisplayValueCoefficients: [['N', 2]], countPeople: ['ALL'],
+          },
+        ],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#dbeafe' }],
+      },
+    }));
+
+    // N1 still shows N, so N stays and NIGHT joins it with the same weight.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'N', 'NIGHT'));
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({
+      countDisplayValues: ['N', 'NIGHT', 'O'], countDisplayValueCoefficients: [['N', 2], ['NIGHT', 2]],
+    });
+    expect(result.current.exportData?.formatting?.[0]).toMatchObject({ displayValues: ['N', 'NIGHT'] });
+
+    // No other shift type shows A, so AM replaces it.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'A', 'AM'));
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({
+      countDisplayValues: ['AM'], countDisplayValueCoefficients: [['AM', 3]],
+    });
+
+    // E shows Eve through its Shift Display rule, so the rename leaves the shown text and the counts alone.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'E', 'EVE'));
+    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['E', 'Eve'] });
+  });
+
+  it('keeps counts and style rules on the same cells when Shift Display text or the template changes', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'N' }, { id: 'D' }, { id: 'D+' }] },
+      export: {
+        shiftDisplay: [{ type: 'defaults' }, { shiftTypes: ['N'], displayValue: 'N' }],
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'Day', countDisplayValues: ['D', 'D+'], countDates: ['ALL'] },
+          { type: 'count', header: 'Off', countDisplayValues: [''], countDates: ['ALL'] },
+        ],
+        rows: [
+          { type: 'defaults' },
+          { type: 'count', header: 'N Count', countDisplayValues: ['N'], countDisplayValueCoefficients: [['N', 2]], countPeople: ['ALL'] },
+        ],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#dbeafe' }],
+      },
+    }));
+    const setShiftDisplay = (...rules: { shiftTypes: string[]; displayValue: string }[]) => act(() => (
+      result.current.updateExportConfig({ ...result.current.exportData, shiftDisplay: [{ type: 'defaults' }, ...rules] })
+    ));
+
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '夜' });
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({
+      countDisplayValues: ['夜'], countDisplayValueCoefficients: [['夜', 2]],
+    });
+    expect(result.current.exportData?.formatting?.[0]).toMatchObject({ displayValues: ['夜'] });
+
+    // D already shows D, so following D+ would make the rules match more shift types.
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '夜' }, { shiftTypes: ['D+'], displayValue: 'D' });
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({ countDisplayValues: ['D', 'D+'] });
+
+    // The nurse ward template shows days off as O instead of a blank cell.
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, template: 'nurse-ward-compact' }));
+    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['O'] });
+
+    // A blank cell can also be another shift type, so a change to a blank is skipped.
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '' });
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({ countDisplayValues: ['夜'] });
+  });
+
   it('keeps shift request labels and rejects labels the cell editor cannot edit', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const request = { type: 'shift request', person: 'P1', date: '01', shiftType: 'D', weight: 1 };

@@ -390,6 +390,13 @@ Renaming or deleting people, dates, or shifts updates references in custom
 entries. For example, a count column can count one shift across `ALL`
 dates for each person.
 
+Counts and style rules that match display values follow a shift when its
+display value changes. This happens when you rename a shift whose cells show
+its ID, edit a **Shift Display** rule, or change the template. If another shift
+still shows the old value, the rule keeps it and adds the new one. A change to
+a blank cell or to a value that another shift already shows leaves the rules
+unchanged, because they would then match more shifts.
+
 Omit `export` or a list to use its defaults. A custom list can contain one
 `type: defaults` entry. The `columns` and `rows` lists require one Dates and
 one People block respectively. A `type: defaults` entry supplies the required
