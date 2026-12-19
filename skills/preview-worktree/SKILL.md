@@ -121,6 +121,11 @@ preview started from. The comparison does not change the Git index.
 scripts/preview_worktree.py down
 ```
 
+Stop a dev preview before you run the full E2E suite in the same checkout.
+`e2e/allowed-dev-origins.spec.ts` starts its own `next dev` there, and Next.js
+stops it with `Another next dev server is already running`. Start the preview
+again after the suite.
+
 The chat history stays in the checkout's PostgreSQL server. Before you remove
 the worktree, stop that server with `scripts/start_postgres.sh --stop`.
 `scripts/remove_worktree.sh` then reports the chat history in
