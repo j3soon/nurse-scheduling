@@ -417,7 +417,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
@@ -431,7 +431,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
     expect(screen.queryByText('Bottom Border Color')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
@@ -454,13 +454,16 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
     expect(screen.queryByRole('checkbox', { name: 'Alert' })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
     await user.click(screen.getByRole('checkbox', { name: 'Alert' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Alert needs Status unmet in the present condition.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
@@ -468,6 +471,76 @@ describe('ExportLayoutPage extra column coefficients', () => {
         when: [{ type: 'shiftRequest', status: 'unmet' }], alert: true,
       }],
     }));
+  });
+
+  it('shows each condition of a when list and saves the list unchanged', async () => {
+    const user = userEvent.setup();
+    const values = (elements: HTMLElement[]) => elements.map(element => (element as HTMLInputElement).value);
+    const rule: NonNullable<ExportConfig['formatting']>[number] = {
+      type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], underline: true, alert: true,
+      when: [
+        { type: 'shiftRequest', labels: ['primary shift'], status: 'unmet', weightRange: [-Infinity, -1] },
+        {
+          type: 'shiftRequest', presence: 'absent', labels: ['vacation'], requestShape: ['person-item-to-date-item'],
+          weightRange: [1, 5], matchShift: 'assigned',
+        },
+      ],
+    };
+    const request = { type: 'shift request', person: ['P1'], date: ['2026-01-01'], shiftType: ['D'], weight: 1 } as const;
+    renderExportLayoutPage({ formatting: [rule] }, [], [], [
+      { ...request, labels: ['primary shift'] }, { ...request, labels: ['vacation'] },
+    ]);
+    const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
+    expect(style.getByText('Match Shift:')).toBeInTheDocument();
+    await user.click(style.getByRole('button', { name: 'Edit' }));
+
+    expect(screen.getAllByRole('textbox', { name: 'Type' }).map(input => (input as HTMLInputElement).value))
+      .toEqual(['shiftRequest', 'shiftRequest']);
+    expect(values(screen.getAllByRole('combobox', { name: 'Presence' }))).toEqual(['present', 'absent']);
+    expect(values(screen.getAllByRole('combobox', { name: 'Status' }))).toEqual(['unmet', '']);
+    expect(values(screen.getAllByRole('combobox', { name: 'Match Shift' }))).toEqual(['', 'assigned']);
+    expect(screen.getAllByRole('checkbox', { name: 'vacation' }).map(box => (box as HTMLInputElement).checked)).toEqual([false, true]);
+    expect(values(screen.getAllByPlaceholderText('Infinity'))).toEqual(['-1', '5']);
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([rule]);
+
+    await user.click(style.getByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Match Shift' })[1], '');
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(screen.getByText('An absent condition needs Match Shift assigned. The present condition then needs Status unmet and a negative weight range.')).toBeVisible();
+    expect(updateExportConfig).toHaveBeenCalledOnce();
+  });
+
+  it('adds a second condition that starts as the exception for a requested assigned shift', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage();
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
+    expect(screen.getAllByRole('combobox', { name: 'Presence' }).map(select => (select as HTMLSelectElement).value))
+      .toEqual(['present', 'absent']);
+    await user.click(screen.getByRole('checkbox', { name: 'P1' }));
+    await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
+    await user.click(screen.getByRole('checkbox', { name: 'D' }));
+    await user.type(screen.getByTitle('Enter font color in hex'), '#C00000');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('An absent condition needs Match Shift assigned. The present condition then needs Status unmet and a negative weight range.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Status' })[0], 'unmet');
+    await user.click(screen.getAllByTitle('Set to negative infinity (-∞)')[0]);
+    await user.type(screen.getAllByPlaceholderText('Infinity')[0], '-1');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([{
+      type: 'cell', fontColor: '#c00000', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
+      when: [
+        { type: 'shiftRequest', status: 'unmet', weightRange: [-Infinity, -1] },
+        {
+          type: 'shiftRequest', presence: 'absent', requestShape: ['person-item-to-date-item'],
+          weightRange: [1, Infinity], matchShift: 'assigned',
+        },
+      ],
+    }]);
   });
 
   it.each([{ target: 1 }, { target: [1] }])('adds a Style Rule to an existing count column with target $target', async ({ target }) => {
@@ -588,13 +661,15 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'row');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Match Header' }), 'Day total');
+    expect(screen.getByRole('textbox', { name: 'Type' })).toHaveValue('shiftTypeRequirement');
+    expect(screen.getByRole('combobox', { name: 'Compare To' })).toHaveValue('preferred');
     await user.click(screen.getByRole('checkbox', { name: 'day regular staffing' }));
     await user.click(screen.getByRole('checkbox', { name: 'day senior staffing' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Bold' }), 'true');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('Several targets apply to the same cell. Select Sum targets or change the labels.')).toBeVisible();
+    expect(screen.getByText('Several targets apply to the same cell. Set Reduction to sum or change the labels.')).toBeVisible();
     expect(updateExportConfig).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('checkbox', { name: 'Sum targets for each count' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reduction' }), 'sum');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
@@ -1375,11 +1450,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
       Boolean(elements[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
     expect(inOrder(
       screen.getByPlaceholderText('Optional note for this export rule'),
       screen.getByText('People *'),
-      screen.getByText('Shift Request'),
+      screen.getByRole('heading', { name: 'When' }),
       screen.getByText('Background Color'),
       screen.getByText('Later rules override earlier rules.'),
     )).toBe(true);
@@ -1802,7 +1877,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Match' }), 'shift requests');
+    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
 
     const fontColorInput = screen.getByTitle('Enter font color in hex');

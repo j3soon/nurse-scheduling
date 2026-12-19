@@ -92,7 +92,23 @@ const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || 
 const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column)
   || ['person id', 'history', 'default counts', 'empty'].includes(column.type);
 type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
-type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
+type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople';
+
+// One item of a cell rule's `when` list. Each field edits the YAML key of the same name.
+interface DraftRequestCondition {
+  presence: NonNullable<ExportFormattingCondition['presence']>;
+  labels: string[];
+  requestShape: ExportRequestShape[];
+  status: '' | ExportShiftRequestStatus;
+  matchShift: '' | NonNullable<ExportFormattingCondition['matchShift']>;
+  weightRangeMin: number | string;
+  weightRangeMax: number | string;
+}
+
+type RequestConditionErrors = {
+  weightRangeMin?: string;
+  weightRangeMax?: string;
+};
 
 interface DraftRule {
   description: string;
@@ -102,8 +118,8 @@ interface DraftRule {
   dates: string[];
   shiftTypes: string[];
   displayValue: string;
-  // A cell rule matches original shift types, the displayed text, or shift requests.
-  cellMatch: 'shift types' | 'display values' | 'shift requests';
+  // A cell rule matches original shift types or the displayed text.
+  cellMatch: 'shift types' | 'display values';
   // One display value per line.
   displayValuesText: string;
   backgroundColor: string;
@@ -123,18 +139,13 @@ interface DraftRule {
   // A count row can count only people whose cell in a People Display column shows a value.
   countMatchHeader: string;
   countMatchValuesText: string;
-  requestLabels: string[];
-  requestShape: string[];
-  requestStatus: '' | ExportShiftRequestStatus;
-  requestExceptions: ExportFormattingCondition[];
+  requestConditions: DraftRequestCondition[];
   matchHeader: string;
   countLabels: string[];
   countCompare: ExportCountCondition['compare'];
   countCompareTo: NonNullable<ExportCountCondition['compareTo']>;
-  countSum: boolean;
+  countReduction: '' | NonNullable<ExportCountCondition['reduction']>;
   alert: boolean;
-  weightRangeMin: number | string;
-  weightRangeMax: number | string;
   leadingColumn: LeadingColumnDraft;
   rowType: RowFormType;
   weekdayLabels: ExportWeekdayLabels;
@@ -165,15 +176,13 @@ type ExportLayoutErrors = {
   countPeople?: string;
   countMatchHeader?: string;
   countMatchValues?: string;
-  requestLabels?: string;
-  requestShape?: string;
-  weightRangeMin?: string;
-  weightRangeMax?: string;
+  when?: string;
+  requestConditions?: Record<number, RequestConditionErrors>;
   styleFields?: string;
   leadingColumn?: LeadingColumnErrors;
 };
 
-type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'leadingColumn'>;
+type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'leadingColumn' | 'requestConditions'>;
 
 interface SelectOption {
   id: string;
@@ -184,6 +193,18 @@ interface SelectOption {
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 // A fixed style can remove a fill that an earlier rule set.
 const NO_FILL = 'none';
+// A new rule starts with one present condition. A later condition starts as the exception that
+// skips a cell when the person also requested the assigned shift.
+const createRequestCondition = (isFirst: boolean): DraftRequestCondition => ({
+  presence: isFirst ? 'present' : 'absent',
+  labels: [],
+  requestShape: isFirst ? [] : ['person-item-to-date-item'],
+  status: '',
+  matchShift: isFirst ? '' : 'assigned',
+  weightRangeMin: isFirst ? '' : 1,
+  weightRangeMax: isFirst ? '' : Infinity,
+});
+
 const REQUEST_SHAPE_OPTIONS: SelectOption[] = [
   { id: 'ALL', description: 'All request shapes' },
   { id: 'person-item-to-date-item', description: 'Person item to date item' },
@@ -250,18 +271,13 @@ const createEmptyDraft = (): DraftRule => ({
   countPeople: [],
   countMatchHeader: '',
   countMatchValuesText: '',
-  requestLabels: [],
-  requestShape: [],
-  requestStatus: '',
-  requestExceptions: [],
+  requestConditions: [],
   matchHeader: '',
   countLabels: [],
   countCompare: 'below',
   countCompareTo: 'preferred',
-  countSum: false,
+  countReduction: '',
   alert: false,
-  weightRangeMin: '',
-  weightRangeMax: '',
   leadingColumn: createLeadingColumnDraft(),
   rowType: 'count',
   weekdayLabels: 'en',
@@ -513,6 +529,24 @@ export default function ExportFormattingPage() {
     <div className="flex flex-wrap items-center gap-3">{add}{addDefaults}{reset}</div>
   );
 
+  // Show each item of a `when` list with its YAML keys, in the order of the list.
+  const renderConditionSummaries = (conditions: (readonly [string, ReactNode] | false | undefined)[][]) => (
+    <div className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
+      <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
+      <div className="divide-y divide-gray-200">
+        {conditions.map((fields, conditionIndex) => (
+          <div key={conditionIndex} className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 py-1.5 first:pt-0 last:pb-0">
+            {fields.filter(field => field !== false && field !== undefined).map(([label, value]) => (
+              <div key={label}>
+                <span className="font-medium">{label}</span> {value}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   const renderStyleRuleContent = (rule: ExportFormatting) => (
     <>
       {rule.description && (
@@ -593,10 +627,7 @@ export default function ExportFormattingPage() {
         )}
         {'matchHeader' in rule && (
           <div className="md:col-span-2">
-            <p><span className="font-medium">{t("Match Header")}</span>{' '}{rule.matchHeader}</p>
-            <p>{t(rule.when[0].compare === 'below' ? "Below target" : "Above target")}{' '}
-              {rule.when[0].labels.join(', ')}</p>
-            {rule.when[0].reduction === 'sum' && <p>{t("Sum targets for each count")}</p>}
+            <span className="font-medium">{t("Match Header:")}</span> {rule.matchHeader}
           </div>
         )}
         {'alert' in rule && rule.alert && (
@@ -604,49 +635,32 @@ export default function ExportFormattingPage() {
             <span className="font-medium">{t("Alert")}</span>
           </div>
         )}
-        {'when' in rule && rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent').map(request => (
-          <div key={request.type} className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
-            <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-              <div>
-                <span className="font-medium">{t("Shift Request:")}</span>{' '}
-                {request.status === 'met'
-                  ? t("Met")
-                  : request.status === 'unmet'
-                    ? t("Unmet")
-                    : t("Any status")}
-              </div>
-              {request.labels && (
-                <div>
-                  <span className="font-medium">{t("Labels:")}</span>{' '}
-                  <span>{request.labels.join(', ')}</span>
-                  {request.labels.some(label => !requestLabels.includes(label)) && (
-                    <div className="text-amber-700">
-                      {t("No shift request has {value0}.", {
-                        value0: request.labels.filter(label => !requestLabels.includes(label)).join(', '),
-                      })}
-                    </div>
-                  )}
-                </div>
+        {'matchHeader' in rule ? renderConditionSummaries(rule.when.map(condition => [
+          [t("Type:"), condition.type],
+          [t("Labels:"), condition.labels.join(', ')],
+          [t("Compare:"), t(condition.compare)],
+          condition.compareTo && [t("Compare To:"), t(condition.compareTo)],
+          condition.reduction && [t("Reduction:"), t(condition.reduction)],
+        ])) : 'when' in rule && rule.when && renderConditionSummaries(rule.when.map(condition => [
+          [t("Type:"), condition.type],
+          [t("Presence:"), t(condition.presence ?? 'present')],
+          condition.labels && [t("Labels:"), (
+            <>
+              <span>{condition.labels.join(', ')}</span>
+              {condition.labels.some(label => !requestLabels.includes(label)) && (
+                <span className="block text-amber-700">
+                  {t("No shift request has {value0}.", {
+                    value0: condition.labels.filter(label => !requestLabels.includes(label)).join(', '),
+                  })}
+                </span>
               )}
-              {request.requestShape && (
-                <div>
-                  <span className="font-medium">{t("Request Shape:")}</span>{' '}
-                  {request.requestShape.join(', ')}
-                </div>
-              )}
-              {request.weightRange && (
-                <div>
-                  <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
-                  {request.weightRange.join(' to ')}
-                </div>
-              )}
-            </div>
-            {rule.when?.some(condition => condition.type === 'shiftRequest' && condition.presence === 'absent') && (
-              <p className="mt-1">{t("Exceptions check requests for the assigned shift.")}</p>
-            )}
-          </div>
-        ))}
+            </>
+          )],
+          condition.requestShape && [t("Request Shape:"), condition.requestShape.join(', ')],
+          condition.status && [t("Status:"), t(condition.status)],
+          condition.weightRange && [t("Weight Range (inclusive):"), condition.weightRange.join(' to ')],
+          condition.matchShift && [t("Match Shift:"), t(condition.matchShift)],
+        ]))}
       </div>
     </>
   );
@@ -914,6 +928,25 @@ export default function ExportFormattingPage() {
         : 'border-gray-300'
     }`;
 
+  const fieldClassName = 'w-full min-w-0 sm:w-auto sm:min-w-[180px]';
+  // A value that the form sets from other fields, shown like the editable fields beside it.
+  const renderReadOnlyField = (id: string, label: string, value: string) => (
+    <div className={fieldClassName}>
+      <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor={id}>{label}</label>
+      <input id={id} type="text" readOnly value={value} className={`${inputClassName()} bg-gray-50 text-gray-700`} />
+    </div>
+  );
+  const renderSelectField = <T extends string,>(
+    id: string, label: string, value: T, options: [T, string][], onChange: (value: T) => void,
+  ) => (
+    <div className={fieldClassName}>
+      <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={event => onChange(event.target.value as T)} className={inputClassName()}>
+        {options.map(([optionValue, optionLabel]) => <option value={optionValue} key={optionValue}>{optionLabel}</option>)}
+      </select>
+    </div>
+  );
+
   const clearError = (field: ExportLayoutErrorField) => {
     setErrors(prev => ({ ...prev, [field]: '' }));
   };
@@ -942,9 +975,24 @@ export default function ExportFormattingPage() {
   const handleStartEditStyle = (index: number) => {
     const rule = formattingRules[index];
     if (rule.type === 'defaults') return;
-    const request = 'when' in rule ? rule.when?.find((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent') : undefined;
-    const weightRange = request?.weightRange;
-    const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
+    const requestWhen = rule.type === 'cell' && 'when' in rule ? rule.when ?? [] : [];
+    const conditionErrors: Record<number, RequestConditionErrors> = {};
+    const requestConditions = requestWhen.map((condition, conditionIndex): DraftRequestCondition => {
+      const { weightRange } = condition;
+      const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
+      if (weightRange !== undefined && !hasValidWeightRange) {
+        conditionErrors[conditionIndex] = { weightRangeMin: t("Weight Range must contain exactly two values") };
+      }
+      return {
+        presence: condition.presence ?? 'present',
+        labels: condition.labels ?? [],
+        requestShape: condition.requestShape ?? [],
+        status: condition.status ?? '',
+        matchShift: condition.matchShift ?? '',
+        weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
+        weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
+      };
+    });
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
@@ -953,7 +1001,7 @@ export default function ExportFormattingPage() {
       people: 'people' in rule ? rule.people : [],
       dates: 'dates' in rule ? rule.dates : [],
       shiftTypes: 'shiftTypes' in rule ? rule.shiftTypes : [],
-      cellMatch: 'displayValues' in rule ? 'display values' : 'when' in rule && rule.when ? 'shift requests' : 'shift types',
+      cellMatch: 'displayValues' in rule ? 'display values' : 'shift types',
       displayValuesText: 'displayValues' in rule ? rule.displayValues.join('\n') : '',
       backgroundColor: rule.backgroundColor || '',
       bottomBorderColor: rule.bottomBorderColor || '',
@@ -963,22 +1011,15 @@ export default function ExportFormattingPage() {
       patternColor: ('patternColor' in rule && rule.patternColor) || '',
       bold: rule.bold ?? undefined,
       underline: rule.underline ?? undefined,
-      requestLabels: request?.labels ?? [],
-      requestShape: request?.requestShape ?? [],
-      requestStatus: request?.status ?? '',
-      requestExceptions: 'when' in rule ? rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence === 'absent') ?? [] : [],
+      requestConditions,
       matchHeader: 'matchHeader' in rule ? rule.matchHeader : '',
       countLabels: 'matchHeader' in rule ? rule.when[0].labels : [],
       countCompare: 'matchHeader' in rule ? rule.when[0].compare : 'below',
       countCompareTo: 'matchHeader' in rule ? rule.when[0].compareTo ?? 'preferred' : 'preferred',
-      countSum: 'matchHeader' in rule && rule.when[0].reduction === 'sum',
+      countReduction: 'matchHeader' in rule ? rule.when[0].reduction ?? '' : '',
       alert: 'alert' in rule && Boolean(rule.alert),
-      weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
-      weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
     });
-    setErrors(weightRange !== undefined && !hasValidWeightRange
-      ? { weightRangeMin: t("Weight Range must contain exactly two values") }
-      : {});
+    setErrors(Object.keys(conditionErrors).length ? { requestConditions: conditionErrors } : {});
     setEditingTarget({ kind: 'style', index, rule });
     setIsFormVisible(true);
     saveScrollPosition();
@@ -1115,11 +1156,17 @@ export default function ExportFormattingPage() {
   const countPreferenceLabels = [...new Set(preferences.flatMap(preference =>
     preference.type === countPreferenceType ? preference.labels ?? [] : []))];
   const usesDisplayValues = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'display values';
-  const usesShiftRequests = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'shift requests';
+  const usesRequestConditions = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'shift types';
+  const usesShiftRequests = usesRequestConditions && draft.requestConditions.length > 0;
+  // The present condition selects the requests that the rule marks. Absent conditions are exceptions.
+  const presentCondition = usesShiftRequests
+    ? draft.requestConditions.find(condition => condition.presence === 'present')
+    : undefined;
+  const usesRequestStatus = Boolean(presentCondition?.status);
   // These rules become Excel conditional formats, which support only fill and font here.
-  const usesConditionalFormat = usesCountTarget || usesDisplayValues || (usesShiftRequests && draft.requestStatus !== '');
-  // Alerts count unmet requests during optimization, so they need the Unmet status.
-  const usesAlert = (usesCountTarget || (usesShiftRequests && draft.requestStatus === 'unmet')) && draft.alert;
+  const usesConditionalFormat = usesCountTarget || usesDisplayValues || usesRequestStatus;
+  const canAlert = usesCountTarget || usesShiftRequests;
+  const usesAlert = canAlert && draft.alert;
 
   const addStyleTargetErrors = (nextErrors: ExportLayoutErrors) => {
     if (usesCountTarget) {
@@ -1131,14 +1178,14 @@ export default function ExportFormattingPage() {
       } else if (!nextErrors.header) {
         const axis = draft.type === 'row' ? 'row' : 'column';
         const countDates = countColumns.find(column => column.header === draft.matchHeader)?.countDates ?? [];
-        const issue = getCountTargetIssue(axis, draft.countLabels, draft.countSum, countDates, preferences, dateData, peopleData);
+        const issue = getCountTargetIssue(axis, draft.countLabels, draft.countReduction === 'sum', countDates, preferences, dateData, peopleData);
         if (issue === 'missing target') nextErrors.styleFields = t("Select a label used by a scheduling preference of this type.");
         if (issue === 'empty target scope') nextErrors.styleFields = axis === 'column'
           ? t("The selected shift counts apply to no people.")
           : t("The selected staffing requirements apply to no dates.");
         if (issue === 'different dates') nextErrors.styleFields = t("Select a shift count that covers the same dates as this count column.");
         if (issue === 'multiple count targets') nextErrors.styleFields = t("Select shift counts that each have one target.");
-        if (issue === 'several targets') nextErrors.styleFields = t("Several targets apply to the same cell. Select Sum targets or change the labels.");
+        if (issue === 'several targets') nextErrors.styleFields = t("Several targets apply to the same cell. Set Reduction to sum or change the labels.");
         if (issue === 'several shift types') nextErrors.styleFields = t("Select staffing requirements that each name one shift type or one group.");
       }
       return;
@@ -1210,9 +1257,11 @@ export default function ExportFormattingPage() {
     return updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
   };
 
-  const parseOptionalWeightRange = (nextErrors: ExportLayoutErrors): [number, number] | undefined | null => {
-    const minInput = String(draft.weightRangeMin).trim();
-    const maxInput = String(draft.weightRangeMax).trim();
+  const parseOptionalWeightRange = (
+    condition: DraftRequestCondition, nextErrors: RequestConditionErrors,
+  ): [number, number] | undefined | null => {
+    const minInput = String(condition.weightRangeMin).trim();
+    const maxInput = String(condition.weightRangeMax).trim();
     if (!minInput && !maxInput) {
       return undefined;
     }
@@ -1247,15 +1296,38 @@ export default function ExportFormattingPage() {
     const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
     // A request status makes the border conditional and enables patterns.
-    const usesRequestStatus = usesShiftRequests && draft.requestStatus !== '';
     const borderColor = usesShiftRequests || usesCountTarget ? draft.borderColor.trim().toLowerCase() : '';
     const patternColor = usesRequestStatus ? draft.patternColor.trim().toLowerCase() : '';
     const nextErrors: ExportLayoutErrors = {};
 
     addStyleTargetErrors(nextErrors);
-    const weightRange = usesShiftRequests ? parseOptionalWeightRange(nextErrors) : undefined;
-    if (usesShiftRequests && draft.requestExceptions.length && (draft.requestStatus !== 'unmet' || !weightRange || weightRange[1] >= 0)) {
-      nextErrors.styleFields = t("Request exceptions need Unmet status and a negative weight range.");
+    const conditionErrors: Record<number, RequestConditionErrors> = {};
+    const weightRanges = (usesShiftRequests ? draft.requestConditions : []).map((condition, conditionIndex) => {
+      const errors: RequestConditionErrors = {};
+      const weightRange = parseOptionalWeightRange(condition, errors);
+      if (Object.keys(errors).length) conditionErrors[conditionIndex] = errors;
+      return weightRange;
+    });
+    if (Object.keys(conditionErrors).length) nextErrors.requestConditions = conditionErrors;
+    if (usesShiftRequests) {
+      const presentIndex = draft.requestConditions.findIndex(condition => condition.presence === 'present');
+      const presentWeightRange = weightRanges[presentIndex];
+      const absentConditions = draft.requestConditions.filter(condition => condition.presence === 'absent');
+      if (draft.requestConditions.length - absentConditions.length !== 1) {
+        nextErrors.when = t("Keep exactly one condition with Presence present.");
+      } else if (presentCondition?.matchShift) {
+        nextErrors.when = t("Match Shift works only in a condition with Presence absent.");
+      } else if (absentConditions.length && (
+        absentConditions.some(condition => condition.matchShift !== 'assigned')
+        // An invalid weight range already shows its own error.
+        || presentCondition?.status !== 'unmet' || presentWeightRange === undefined
+        || (presentWeightRange !== null && presentWeightRange[1] >= 0)
+      )) {
+        nextErrors.when = t("An absent condition needs Match Shift assigned. The present condition then needs Status unmet and a negative weight range.");
+      }
+    }
+    if (draft.alert && usesShiftRequests && presentCondition?.status !== 'unmet') {
+      nextErrors.styleFields = t("Alert needs Status unmet in the present condition.");
     }
 
     // Excel conditional formats can add a fill but cannot remove a fixed one.
@@ -1294,7 +1366,7 @@ export default function ExportFormattingPage() {
         ? t("At least one style field is required")
         : !usesRequestStatus
         ? t("Select a background color, a font color, bold or underline")
-        : draft.requestStatus === 'unmet'
+        : presentCondition?.status === 'unmet'
           ? t("Select a background color, a font color, a border color, a pattern color, bold, underline or Alert")
           : t("Select a background color, a font color, a border color, a pattern color, bold or underline");
     } else if (
@@ -1304,7 +1376,7 @@ export default function ExportFormattingPage() {
       nextErrors.styleFields ??= t("At least one style field is required");
     }
 
-    if (weightRange === null || hasErrors(nextErrors)) {
+    if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
       return false;
     }
@@ -1330,7 +1402,7 @@ export default function ExportFormattingPage() {
           labels: draft.countLabels,
           compare: draft.countCompare,
           ...(type === 'row' ? { compareTo: draft.countCompareTo } : {}),
-          ...(draft.countSum ? { reduction: 'sum' as const } : {}),
+          ...(draft.countReduction ? { reduction: draft.countReduction } : {}),
         }],
         ...(borderColor ? { borderColor } : {}),
         ...(usesAlert ? { alert: true } : {}),
@@ -1351,16 +1423,18 @@ export default function ExportFormattingPage() {
         dates: draft.dates,
         shiftTypes: draft.shiftTypes,
         ...(usesShiftRequests ? {
-          when: [
-            {
+          when: draft.requestConditions.map((condition, conditionIndex) => {
+            const weightRange = weightRanges[conditionIndex];
+            return {
               type: 'shiftRequest' as const,
-              ...(draft.requestLabels.length > 0 ? { labels: draft.requestLabels } : {}),
-              ...(draft.requestShape.length > 0 ? { requestShape: draft.requestShape as ExportRequestShape[] } : {}),
-              ...(draft.requestStatus ? { status: draft.requestStatus } : {}),
+              ...(condition.presence === 'absent' ? { presence: condition.presence } : {}),
+              ...(condition.labels.length > 0 ? { labels: condition.labels } : {}),
+              ...(condition.requestShape.length > 0 ? { requestShape: condition.requestShape } : {}),
+              ...(condition.status ? { status: condition.status } : {}),
               ...(weightRange ? { weightRange } : {}),
-            },
-            ...draft.requestExceptions,
-          ],
+              ...(condition.matchShift ? { matchShift: condition.matchShift } : {}),
+            };
+          }),
         } : {}),
         ...(borderColor ? { borderColor } : {}),
         ...(patternColor ? { patternColor } : {}),
@@ -1889,69 +1963,55 @@ export default function ExportFormattingPage() {
         </div>
       )}
       {usesCountTarget && (
-        <div className="space-y-4">
-          {renderCheckboxes(
-            t("Scheduling preference labels"),
-            [...new Set([...countPreferenceLabels, ...draft.countLabels])].map(id => ({ id, description: '' })),
-            draft.countLabels,
-            id => setDraft(prev => ({
-              ...prev, countLabels: prev.countLabels.includes(id)
-                ? prev.countLabels.filter(label => label !== id)
-                : [...prev.countLabels, id],
-            })),
-            t("Add labels to scheduling preferences."),
-            draft.type === 'row' ? '/shift-type-requirements' : '/shift-counts',
-            draft.type === 'row' ? t("Shift Type Requirements") : t("Shift Counts"),
-          )}
-          <div className="flex flex-wrap items-start gap-4">
-            <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="count-compare">{t("Compare")}</label>
-              <select
-                id="count-compare"
-                value={draft.countCompare}
-                onChange={event => {
-                  const countCompare = event.target.value === 'above' ? 'above' : 'below';
-                  setDraft(prev => ({ ...prev, countCompare }));
-                }}
-                className={inputClassName()}
-              >
-                <option value="below">{t("Below target")}</option>
-                <option value="above">{t("Above target")}</option>
-              </select>
-            </div>
-            {draft.type === 'row' && (
-              <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
-                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="count-compare-to">{t("Staffing target")}</label>
-                <select
-                  id="count-compare-to"
-                  value={draft.countCompareTo}
-                  onChange={event => {
-                    const countCompareTo = event.target.value as DraftRule['countCompareTo'];
-                    setDraft(prev => ({ ...prev, countCompareTo }));
-                  }}
-                  className={inputClassName()}
-                >
-                  <option value="preferred">{t("Preferred, or required when unset")}</option>
-                  <option value="required">{t("Required")}</option>
-                </select>
+        <DraggableCardList
+          title={t("When")}
+          items={[draft.type]}
+          emptyMessage=""
+          isDeletable={() => false}
+          onDelete={() => undefined}
+          renderContent={() => (
+            <div className="space-y-4 py-2">
+              <div className="flex flex-wrap items-start gap-4">
+                {renderReadOnlyField('count-condition-type', t("Type"), draft.type === 'row' ? 'shiftTypeRequirement' : 'shiftCount')}
+                {renderSelectField('count-compare', t("Compare"), draft.countCompare, [
+                  ['below', t("below")],
+                  ['above', t("above")],
+                ], countCompare => setDraft(prev => ({ ...prev, countCompare })))}
+                {draft.type === 'row' && renderSelectField('count-compare-to', t("Compare To"), draft.countCompareTo, [
+                  ['preferred', t("preferred")],
+                  ['required', t("required")],
+                ], countCompareTo => setDraft(prev => ({ ...prev, countCompareTo })))}
+                {renderSelectField('count-reduction', t("Reduction"), draft.countReduction, [
+                  ['', t("None")],
+                  ['sum', t("sum")],
+                ], countReduction => {
+                  clearError('styleFields');
+                  setDraft(prev => ({ ...prev, countReduction }));
+                })}
               </div>
-            )}
-          </div>
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={draft.countSum} onChange={event => {
-              const countSum = event.target.checked;
-              setDraft(prev => ({ ...prev, countSum }));
-            }} className="h-4 w-4" />
-            {t("Sum targets for each count")}
-          </label>
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={draft.alert} onChange={event => {
-              const alert = event.target.checked;
-              setDraft(prev => ({ ...prev, alert }));
-            }} className="h-4 w-4" />
-            {t("Alert")}
-          </label>
-        </div>
+              <p className="text-sm text-gray-600">
+                {draft.type === 'row' && <>{t("Compare To preferred uses the required count when a requirement has no preferred count.")}{' '}</>}
+                {t("Reduction sum compares each count with the sum of the targets that apply to it.")}
+              </p>
+              {renderCheckboxes(
+                t("Labels"),
+                [...new Set([...countPreferenceLabels, ...draft.countLabels])].map(id => ({ id, description: '' })),
+                draft.countLabels,
+                id => {
+                  clearError('styleFields');
+                  setDraft(prev => ({
+                    ...prev, countLabels: prev.countLabels.includes(id)
+                      ? prev.countLabels.filter(label => label !== id)
+                      : [...prev.countLabels, id],
+                  }));
+                },
+                t("Add labels to scheduling preferences."),
+                draft.type === 'row' ? '/shift-type-requirements' : '/shift-counts',
+                draft.type === 'row' ? t("Shift Type Requirements") : t("Shift Counts"),
+              )}
+            </div>
+          )}
+        />
       )}
       {!usesCountTarget && styleUsesPeople(draft.type) && renderCheckboxes(
         t("People *"),
@@ -1991,7 +2051,6 @@ export default function ExportFormattingPage() {
           >
             <option value="shift types">{t("Shift types")}</option>
             <option value="display values">{t("Display values")}</option>
-            <option value="shift requests">{t("Shift requests")}</option>
           </select>
         </div>
       )}
@@ -2038,90 +2097,53 @@ export default function ExportFormattingPage() {
     </div>
   );
 
-  const renderCellWhenFields = () => {
-    if (!usesShiftRequests) {
-      return null;
-    }
+  const updateRequestCondition = (conditionIndex: number, update: Partial<DraftRequestCondition>) => {
+    setErrors(prev => ({
+      ...prev,
+      when: '',
+      styleFields: '',
+      requestConditions: { ...prev.requestConditions, [conditionIndex]: {} },
+    }));
+    setDraft(prev => ({
+      ...prev,
+      requestConditions: prev.requestConditions.map((condition, index) =>
+        index === conditionIndex ? { ...condition, ...update } : condition),
+    }));
+  };
 
+  const toggleListValue = <T,>(values: T[], value: T) =>
+    values.includes(value) ? values.filter(item => item !== value) : [...values, value];
+
+  const renderRequestCondition = (condition: DraftRequestCondition, conditionIndex: number) => {
+    const id = `request-condition-${conditionIndex}`;
+    const conditionErrors = errors.requestConditions?.[conditionIndex];
     return (
-      <div className="space-y-4 border-t border-gray-200 pt-6">
-        <div>
-          <h3 className="text-sm font-medium text-gray-700">{t("Shift Request")}</h3>
-          <p className="text-xs text-gray-500 mt-1">
-            {t("Marks cells with matching shift requests. Shift Types selects the requested shift types.")}</p>
+      <div className="space-y-4 py-2">
+        <div className="flex flex-wrap items-start gap-4">
+          {renderReadOnlyField(`${id}-type`, t("Type"), 'shiftRequest')}
+          {renderSelectField(`${id}-presence`, t("Presence"), condition.presence, [
+            ['present', t("present")],
+            ['absent', t("absent")],
+          ], presence => updateRequestCondition(conditionIndex, { presence }))}
+          {renderSelectField(`${id}-status`, t("Status"), condition.status, [
+            ['', t("Any")],
+            ['met', t("met")],
+            ['unmet', t("unmet")],
+          ], status => updateRequestCondition(conditionIndex, { status }))}
+          {renderSelectField(`${id}-match-shift`, t("Match Shift"), condition.matchShift, [
+            ['', t("Any")],
+            ['assigned', t("assigned")],
+          ], matchShift => updateRequestCondition(conditionIndex, { matchShift }))}
         </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-request-status">
-            {t("Status")}
-          </label>
-          <select
-            id="cell-rule-request-status"
-            value={draft.requestStatus}
-            onChange={(e) => {
-              clearError('styleFields');
-              setDraft(prev => ({ ...prev, requestStatus: e.target.value as DraftRule['requestStatus'] }));
-            }}
-            className="px-3 py-2 border border-gray-300 rounded-md w-full"
-          >
-            <option value="">{t("Any status")}</option>
-            <option value="met">{t("Met")}</option>
-            <option value="unmet">{t("Unmet")}</option>
-          </select>
-          <p className="mt-1 text-sm text-gray-600">
-            {t("Met and Unmet compare the cell text with the display values of the requested shift types, so they follow edits in the workbook.")}
-          </p>
-          {draft.requestStatus === 'unmet' && (
-            <>
-              <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={draft.alert}
-                  onChange={(e) => {
-                    clearError('styleFields');
-                    setDraft(prev => ({ ...prev, alert: e.target.checked }));
-                  }}
-                  className="h-4 w-4"
-                />
-                {t("Alert")}
-              </label>
-              <p className="mt-1 text-sm text-gray-600">
-                {t("Optimization progress counts each unmet request that this rule matches in the assigned shifts.")}
-              </p>
-            </>
-          )}
-        </div>
-
-        {(draft.requestStatus === 'unmet' || draft.requestExceptions.length > 0) && (
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={draft.requestExceptions.length > 0}
-              onChange={(e) => {
-                const requestExceptions: ExportFormattingCondition[] = e.target.checked ? [{
-                  type: 'shiftRequest', presence: 'absent', matchShift: 'assigned',
-                  requestShape: ['person-item-to-date-item'], weightRange: [1, Infinity],
-                }] : [];
-                setDraft(prev => ({ ...prev, requestExceptions }));
-              }}
-              className="h-4 w-4"
-            />
-            {t("Skip when the person requested the assigned shift")}
-          </label>
-        )}
-
         {renderCheckboxes(
-          t("Request Labels"),
-          [...new Set([...requestLabels, ...draft.requestLabels])].map(label => ({ id: label, label, description: label })),
-          draft.requestLabels,
-          (id) => toggleDraftArrayField('requestLabels', id),
+          t("Labels"),
+          [...new Set([...requestLabels, ...condition.labels])].map(label => ({ id: label, label, description: label })),
+          condition.labels,
+          label => updateRequestCondition(conditionIndex, { labels: toggleListValue(condition.labels, label) }),
           t("No request labels yet. Add labels to requests in the cell editor on the"),
           '/shift-requests',
           t("Shift Requests"),
-          false,
-          errors.requestLabels
         )}
-
         {renderCheckboxes(
           t("Request Shape"),
           REQUEST_SHAPE_OPTIONS.map(option => ({
@@ -2129,37 +2151,74 @@ export default function ExportFormattingPage() {
             label: t(option.description),
             description: t(option.description),
           })),
-          draft.requestShape,
-          (id) => toggleDraftArrayField('requestShape', id),
+          condition.requestShape,
+          shape => updateRequestCondition(conditionIndex, {
+            requestShape: toggleListValue(condition.requestShape, shape as ExportRequestShape),
+          }),
           t("No request shape options available."),
           '/shift-requests',
           t("Shift Requests"),
-          false,
-          errors.requestShape
         )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2">
           <WeightInput
-            value={draft.weightRangeMin}
-            onChange={(value) => {
-              clearError('weightRangeMin');
-              setDraft(prev => ({ ...prev, weightRangeMin: value }));
-            }}
-            error={errors.weightRangeMin}
+            value={condition.weightRangeMin}
+            onChange={weightRangeMin => updateRequestCondition(conditionIndex, { weightRangeMin })}
+            error={conditionErrors?.weightRangeMin}
             label={t("Minimum Weight (inclusive)")}
             placeholder={t("-Infinity")}
           />
           <WeightInput
-            value={draft.weightRangeMax}
-            onChange={(value) => {
-              clearError('weightRangeMax');
-              setDraft(prev => ({ ...prev, weightRangeMax: value }));
-            }}
-            error={errors.weightRangeMax}
+            value={condition.weightRangeMax}
+            onChange={weightRangeMax => updateRequestCondition(conditionIndex, { weightRangeMax })}
+            error={conditionErrors?.weightRangeMax}
             label={t("Maximum Weight (inclusive)")}
             placeholder={t("Infinity")}
           />
         </div>
+      </div>
+    );
+  };
+
+  const renderCellWhenFields = () => {
+    if (!usesRequestConditions) {
+      return null;
+    }
+
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-gray-600">
+          {t("With conditions, the rule marks cells that have a matching shift request, and Shift Types selects the requested shift types. Status compares the cell text with the display values of the requested shift types, so it follows edits in the workbook. A condition with Presence absent and Match Shift assigned skips a cell when the person also requested the assigned shift.")}
+        </p>
+        <DraggableCardList
+          title={t("When")}
+          headerAction={(
+            <button
+              type="button"
+              onClick={() => {
+                setErrors(prev => ({ ...prev, when: '', styleFields: '' }));
+                setDraft(prev => ({
+                  ...prev,
+                  requestConditions: [...prev.requestConditions, createRequestCondition(prev.requestConditions.length === 0)],
+                }));
+              }}
+              className="flex min-h-11 shrink-0 whitespace-nowrap items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+            >
+              <FiPlus aria-hidden="true" />
+              {t("Add Condition")}
+            </button>
+          )}
+          items={draft.requestConditions}
+          emptyMessage={t("No conditions. The rule styles each selected cell whose assigned shift is a selected shift type.")}
+          onDelete={conditionIndex => {
+            setErrors(prev => ({ ...prev, when: '', styleFields: '', requestConditions: undefined }));
+            setDraft(prev => ({
+              ...prev,
+              requestConditions: prev.requestConditions.filter((_, index) => index !== conditionIndex),
+            }));
+          }}
+          renderContent={renderRequestCondition}
+        />
+        {renderErrorMessages(errors.when, 'mt-1')}
       </div>
     );
   };
@@ -2473,7 +2532,7 @@ export default function ExportFormattingPage() {
                           {renderColorField('borderColor', t("Border Color"))}
                         </div>
                       )}
-                      {usesShiftRequests && draft.requestStatus !== '' && (
+                      {usesRequestStatus && (
                         <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                           {renderColorField('patternColor', t("Pattern Color"))}
                         </div>
@@ -2500,6 +2559,27 @@ export default function ExportFormattingPage() {
                         </div>
                       ))}
                     </div>
+                    {canAlert && (
+                      <div>
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={draft.alert}
+                            onChange={(e) => {
+                              clearError('styleFields');
+                              setDraft(prev => ({ ...prev, alert: e.target.checked }));
+                            }}
+                            className="h-4 w-4"
+                          />
+                          {t("Alert")}
+                        </label>
+                        <p className="mt-1 text-sm text-gray-600">
+                          {usesCountTarget
+                            ? t("Optimization progress counts each count that this rule marks.")
+                            : t("Optimization progress counts each unmet request that this rule matches in the assigned shifts.")}
+                        </p>
+                      </div>
+                    )}
                     {renderErrorMessages(errors.styleFields)}
                     <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
                   </div>

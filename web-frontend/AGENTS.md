@@ -365,6 +365,12 @@ To test specific source files from the repository root, run:
   pointers, as `DraggableCardList` and `DataTable` do.
 - Mark a card region with `data-card-no-drag` when it has its own drag gesture.
   Include the whole checkbox list so its labels and gaps cannot start a reorder.
+- Keep a form close to the Schedule Spec YAML, so that users can infer the YAML
+  from the form. Map each field to one YAML key and name it after that key.
+  Show each item of a YAML list, such as each condition of a `when` list, as
+  its own editable card. Do not combine several keys into one option or hide a
+  value behind a checkbox. Show a value that the form sets from other fields,
+  such as the `type` of a count style condition, as a read-only field.
 - Show an add or edit form above the data management panels of a page, such as
   **Clear Data**.
 - In an empty list, describe what the empty list does in the result, such as

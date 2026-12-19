@@ -137,13 +137,23 @@ group. When a displayed label could mean several shifts, the workbook underlines
 it if any match would be a mismatch. If the ambiguous label still matches the
 exported value, the check uses the original shift IDs.
 
-To change the markings, add a
-**Style** rule with type **cell** and set **Match** to **Shift requests**.
-**Shift Types** selects the requested shift types. **Status** limits the rule
-to met or unmet requests. **Request Labels** limits it to requests that have
+To change the markings, add a **Style** rule with type **cell**, keep
+**Match** at **Shift types**, and select **Add Condition** under **When**.
+Each condition card edits one item of the rule's `when` list in Schedule Spec
+YAML, and each field edits the key of the same name. With conditions,
+**Shift Types** selects the requested shift types. **Status** limits a
+condition to met or unmet requests. **Labels** limits it to requests that have
 any of the selected [labels](shift-requests.md#add-requests). **Request Shape**
 limits it to requests that select people and dates in that way, whatever their
-labels.
+labels. **Minimum Weight** and **Maximum Weight** set `weightRange`.
+
+A rule has exactly one condition whose **Presence** is `present`. It selects
+the requests that the rule marks. A condition whose **Presence** is `absent`
+is an exception. With **Match Shift** set to `assigned`, it skips a cell when
+the person also has a matching request for the assigned shift. An exception
+needs a present condition with **Status** `unmet` and a negative weight range.
+A second condition starts as the exception that Nurse ward (compact) uses:
+personal requests with a weight from 1 to infinity.
 
 The workbook checks the status when someone edits a cell. It compares the cell
 text with the display values of the requested shift types. For example, if
@@ -176,7 +186,8 @@ loads an affected Schedule Spec or Undo/Redo entry.
 ### Alerts during optimization
 
 An alert counts a miss that you want to watch while the optimizer searches.
-Turn on **Alert** in a shift request rule whose **Status** is **Unmet**. For
+Turn on **Alert** in a shift request rule whose present condition has
+**Status** `unmet`. For
 example, set the weight range to the weight of your most important requests.
 Each unmet request that the rule matches counts as one alert, and the progress
 chart shows the number of alerts for each solution. A request that several
@@ -289,12 +300,15 @@ export:
 ### Count alerts
 
 In **Style Rules**, choose **row** or **column** and select a **Match Header**
-to style a count already in the workbook. Select the labels of the scheduling
-preferences that supply the target and choose whether to flag values above or
-below it. Keep each matching count header unique on its axis. When several
-selected targets apply to the same count, select **Sum targets for each count**.
-The workbook then compares the count with the sum of those targets. In Schedule
-Spec YAML, this is `reduction: sum`. When a style rule cannot find its count or
+to style a count already in the workbook. The **When** card shows the rule's
+single condition. Its **Type** is `shiftTypeRequirement` for a row and
+`shiftCount` for a column. Select the **Labels** of the scheduling preferences
+that supply the target, and set **Compare** to flag values `below` or `above`
+it. For a row, **Compare To** `preferred` uses the preferred staffing count and
+falls back to the required count. Keep each matching count header unique on
+its axis. When several selected targets apply to the same count, set
+**Reduction** to `sum`. The workbook then compares the count with the sum of
+those targets. When a style rule cannot find its count or
 cannot compare it with a target, optimization and export stop with an error.
 The error names the style rule and the preference to change, such as
 `preferences[2]`. Before you optimize, **Count style warnings** at the top of
