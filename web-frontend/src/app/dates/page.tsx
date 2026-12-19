@@ -139,14 +139,14 @@ export default function DatePage() {
 
   const handleSave = () => {
     if (validateForm()) {
-      const collision = updateDateRange({
+      const error = updateDateRange({
         startDate: draft.startDate,
         endDate: draft.endDate,
       }, {
         importTaiwanHolidays: shouldImportTaiwanHolidays && isTaiwanHolidayImportSupported,
       });
-      if (collision) {
-        setErrors({ dateRange: t("Rename date group {value0} before changing the range. Its ID conflicts with a date.", { value0: collision }) });
+      if (error) {
+        setErrors({ dateRange: error });
         return;
       }
       setMode(Mode.NORMAL);

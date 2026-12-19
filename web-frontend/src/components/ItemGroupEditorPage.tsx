@@ -73,7 +73,7 @@ interface ItemGroupEditorPageProps {
   duplicateGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
   updateItem: (dataType: DataType, data: ItemGroupEditorPageData, oldId: string, newId: string, groupIds?: string[], description?: string) => void;
   updateGroup: (dataType: DataType, data: ItemGroupEditorPageData, oldId: string, newId: string, members?: string[], description?: string) => string | undefined;
-  deleteItem: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
+  deleteItem: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => string | void;
   deleteGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => string | undefined;
   removeItemFromGroup: (dataType: DataType, data: ItemGroupEditorPageData, itemId: string, groupId: string) => void;
   reorderItems: (dataType: DataType, data: ItemGroupEditorPageData, reorderedItems: Item[]) => void;
@@ -298,8 +298,9 @@ export default function ItemGroupEditorPage({
         console.error(`Cannot delete auto-generated ${itemLabel.toLowerCase()} ${id}. ${ERROR_SHOULD_NOT_HAPPEN}`);
         return;
       }
-      dismissActiveDraft();
-      deleteItem(dataType, data, id);
+      const itemError = deleteItem(dataType, data, id);
+      if (!itemError) dismissActiveDraft();
+      setError(itemError ?? '');
     } else {
       if (groupsReadOnly) {
         console.error(`Cannot delete group ${id} - groups are read-only. ${ERROR_SHOULD_NOT_HAPPEN}`);

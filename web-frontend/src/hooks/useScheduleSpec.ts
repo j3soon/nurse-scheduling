@@ -23,7 +23,7 @@
 import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING, migrateLegacyExportLayout, readExportColumns, readExportRows } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
-import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow } from '@/types/scheduling';
+import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow, ExportRow } from '@/types/scheduling';
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
 import { isLabelList, isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
 import { isReservedKeyword, API_VERSION, ALL, OFF, AUTO_GENERATED_GROUPS } from '@/utils/keywords';
@@ -189,9 +189,11 @@ export function useScheduleSpecInternal() {
 
   const updateDateRange = (dateRange: DateRange, options: UpdateDateRangeOptions = {}) => {
     const collision = findDateGroupIdCollision(historyState.state, dateRange);
-    if (collision) return collision;
+    if (collision) {
+      return t("Rename date group {value0} before changing the range. Its ID conflicts with a date.", { value0: collision });
+    }
 
-    updateState(prevState => {
+    return updateExportAwareState(DataType.DATES, prevState => {
       const nextState = remapDateReferences(prevState, dateRange);
       const { startDate, endDate } = dateRange;
       if (!options.importTaiwanHolidays || !startDate || !endDate || !isTaiwanHolidayRangeSupported(dateRange)) {
@@ -218,8 +220,8 @@ export function useScheduleSpecInternal() {
     updateState(prevState => applyDataUpdate(prevState, dataType, newData), options);
   };
 
-  const updateGroupState = (dataType: DataType, update: (state: ScheduleSpecState) => ScheduleSpecState) => {
-    if (dataType !== DataType.PEOPLE) {
+  const updateExportAwareState = (dataType: DataType, update: (state: ScheduleSpecState) => ScheduleSpecState) => {
+    if (dataType !== DataType.PEOPLE && !historyState.state.export?.formatting?.some(rule => 'matchHeader' in rule)) {
       updateState(update);
       return;
     }
@@ -229,8 +231,21 @@ export function useScheduleSpecInternal() {
       const defaults = getTemplateLeadingColumns(state.export?.template, state.people.groups);
       return expandColumnDefaults(readExportColumns(state.export, defaults), defaults);
     };
-    const getError = (previous: ScheduleSpecState, next: ScheduleSpecState) =>
-      getExportColumnChangeError(t, columns(previous), columns(next), readExportRows(next.export));
+    const getError = (previous: ScheduleSpecState, next: ScheduleSpecState) => {
+      if (dataType === DataType.PEOPLE) {
+        const error = getExportColumnChangeError(t, columns(previous), columns(next), readExportRows(next.export));
+        if (error) return error;
+      }
+      for (const rule of next.export?.formatting ?? []) {
+        if (!('matchHeader' in rule)) continue;
+        const read = rule.type === 'row' ? readExportRows : readExportColumns;
+        const matches = (entry: ExportColumn | ExportRow) =>
+          entry.type === 'count' && entry.header === rule.matchHeader;
+        if (read(previous.export).some(matches) && !read(next.export).some(matches)) {
+          return t("Update the style that matches {header} before changing that count.", { header: rule.matchHeader });
+        }
+      }
+    };
     const previous = historyState.state;
     const next = update(previous);
     const error = getError(previous, next);
@@ -327,7 +342,7 @@ export function useScheduleSpecInternal() {
 
     const newData = { ...data, groups: newGroups };
 
-    return updateGroupState(dataType, state => applyDataUpdate(state, dataType, newData));
+    return updateExportAwareState(dataType, state => applyDataUpdate(state, dataType, newData));
   };
 
   const duplicateItem = (
@@ -528,7 +543,7 @@ export function useScheduleSpecInternal() {
 
     const newData = { ...data, groups: newGroups };
 
-    return updateGroupState(dataType, prevState => {
+    return updateExportAwareState(dataType, prevState => {
       const nextState = applyDataUpdate(prevState, dataType, newData);
       const renamed = applyReferencesForIdChange(nextState, dataType, oldId, newId);
       if (dataType === DataType.DATES && isDateSelectorShape(oldId)) return normalizeDateReferences(renamed);
@@ -540,7 +555,7 @@ export function useScheduleSpecInternal() {
     dataType: DataType,
     data: ItemGroupEditorPageData,
     id: string
-  ): void => {
+  ): string | undefined => {
     if (isReservedKeyword(dataType, id)) {
       console.error(`Cannot delete item with ID "${id}" - it is a reserved keyword. ${ERROR_SHOULD_NOT_HAPPEN}`);
       return;
@@ -554,7 +569,7 @@ export function useScheduleSpecInternal() {
 
     const newData = { items: newItems, groups: newGroups };
 
-    updateState(prevState => {
+    return updateExportAwareState(dataType, prevState => {
       const nextState = applyDataUpdate(prevState, dataType, newData);
       return applyReferencesForIdDeletion(nextState, dataType, [id]);
     });
@@ -573,7 +588,7 @@ export function useScheduleSpecInternal() {
     const newGroups = data.groups.filter(g => g.id !== id);
     const newData = { ...data, groups: newGroups };
 
-    return updateGroupState(dataType, prevState => {
+    return updateExportAwareState(dataType, prevState => {
       const nextState = applyDataUpdate(prevState, dataType, newData);
       return applyReferencesForIdDeletion(nextState, dataType, [id]);
     });

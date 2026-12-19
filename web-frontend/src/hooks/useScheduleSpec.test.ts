@@ -5396,6 +5396,36 @@ describe('useScheduleSpec', () => {
     });
   });
 
+  it('keeps styled counts when deleting their last selector and still allows pruning other selectors', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const row = { type: 'count', header: 'Ward D', countPeople: ['Ward', 'P2'], countShiftTypes: ['D'] };
+    const column = { type: 'count', header: 'Days', countDates: ['01'], countShiftTypes: ['D'] };
+    const formatting = [
+      { type: 'row', matchHeader: 'Ward D', when: [{ type: 'shiftTypeRequirement', labels: ['staffing'], compare: 'below', compareTo: 'required' }] },
+      { type: 'column', matchHeader: 'Days', when: [{ type: 'shiftCount', labels: ['days'], compare: 'below' }] },
+    ];
+    act(() => result.current.loadFromYaml({
+      dates: { range: { startDate: '2026-09-01', endDate: '2026-09-02' }, groups: [] },
+      people: { items: [{ id: 'P1' }, { id: 'P2' }], groups: [{ id: 'Ward', members: ['P1'] }] },
+      shiftTypes: { items: [{ id: 'D' }, { id: 'E' }], groups: [] },
+      export: { extraRows: [row], extraColumns: [column], formatting },
+    }));
+
+    act(() => expect(result.current.deleteGroup(DataType.PEOPLE, result.current.peopleData, 'Ward')).toBeUndefined());
+    expect(result.current.exportData.rows).toEqual(rowsWithCounts([{ ...row, countPeople: ['P2'] }] as ExportRow[]));
+    act(() => expect(result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P2'))
+      .toBe('Update the style that matches Ward D before changing that count.'));
+    act(() => expect(result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D'))
+      .toMatch(/^Update the style that matches (Ward D|Days) before changing that count\.$/));
+    act(() => expect(result.current.updateDateRange({ startDate: new Date('2026-09-02'), endDate: new Date('2026-09-02') }))
+      .toBe('Update the style that matches Days before changing that count.'));
+
+    expect(result.current.peopleData.items.map(item => item.id)).toContain('P2');
+    expect(result.current.shiftTypeData.items.map(item => item.id)).toContain('D');
+    expect(result.current.exportData.extraColumns).toEqual([column]);
+    expect(result.current.exportData.formatting).toEqual(formatting);
+  });
+
   it('removes person references across export formatting, extra rows, and extra columns together', async () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
@@ -5582,7 +5612,8 @@ describe('useScheduleSpec', () => {
     const expandedRange = { startDate: new Date('2026-11-01'), endDate: new Date('2027-01-01') };
 
     act(() => {
-      expect(result.current.updateDateRange(expandedRange)).toBe(groupId);
+      expect(result.current.updateDateRange(expandedRange))
+        .toBe(`Rename date group ${groupId} before changing the range. Its ID conflicts with a date.`);
     });
     expect(result.current.dateData.range.endDate).toEqual(new Date('2026-11-03'));
     expect(result.current.dateData.groups.find(group => group.id === groupId)?.members).toEqual(['03']);
