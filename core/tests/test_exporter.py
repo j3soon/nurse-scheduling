@@ -701,6 +701,39 @@ def test_compact_day_count_counts_everyone_when_some_people_show_no_role(role_ru
     assert d_count[2:4] == (3, 2)
 
 
+@pytest.mark.parametrize("app_version", [None, "v0.2.0"])
+def test_tagged_workbook_leaves_out_count_review_whose_ids_it_cannot_restore(app_version):
+    payload = yaml.safe_load("""
+apiVersion: alpha
+dates:
+  range: {startDate: 2025-01-01, endDate: 2025-01-02}
+people:
+  items: [{id: P1}, {id: P2}]
+shiftTypes:
+  items: [{id: D}]
+preferences:
+  - {type: at most one shift per day}
+  - type: shift count
+    person: ALL
+    countDates: ALL
+    countShiftTypes: 'OFF'
+    expression: x >= T
+    target: 1
+    weight: 1
+    labels: [total off target]
+export: {template: nurse-ward-compact}
+""")
+    if app_version:
+        payload["appVersion"] = app_version
+    # Both people work every day, so each misses the day off that the count asks for.
+    solution = {(day, 0, person): 1 for day in range(2) for person in range(2)}
+    result = schedule(yaml.safe_dump(payload).encode(), prettify=True, forced_solution=solution)
+    output = BytesIO()
+    exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
+    # The v0.2.0 frontend restores names only on the first worksheet, so a review sheet would keep the IDs.
+    assert ("Count Review" in load_workbook(output).sheetnames) == (app_version is None)
+
+
 def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):
     original = load_workbook(count_alert_workbook, data_only=True)
     assert original["Schedule"]["D7"].value == 1

@@ -110,6 +110,7 @@ def adapt_tagged_workbook_info(info: dict[str, Any], roster: "DataFrame", app_ve
             cell = (row, col)
             weights[cell] = weights.get(cell, 0) + abs(request["weight"])
     info.pop("original_assignments", None)
+    info.pop("count_review", None)
     info["tagged_request_notes"] = weights
     return info
 
