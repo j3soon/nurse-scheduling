@@ -83,7 +83,10 @@ For native selects, choose values with `selectOption`. Test that picker keys
 keep native defaults and do not reach page shortcuts.
 Before interacting with statically rendered controls or capturing a preview, wait
 for an observable result of client initialization, such as seeded content or
-loaded backend options enabling Optimize.
+loaded backend options enabling Optimize. An action before hydration is lost.
+When the page shows no such result, repeat the action in `expect(...).toPass()`
+until a result that only React renders appears, as `openAddForm` in
+`e2e/duplicate-actions.spec.ts` does.
 In component tests, wait for effect-owned side effects such as listener cleanup
 with `waitFor`, even after the related DOM update has appeared.
 Keep independent page checks in separate Playwright tests so each page has its

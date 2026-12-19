@@ -19,15 +19,27 @@
 
 // This test is mostly AI generated.
 
+import type { Page } from '@playwright/test';
 import { expect, test } from './test';
 import { disableModalDialogs, seedScheduleSpecState } from './helpers';
+
+// The static page shows the select before hydration, and a selection made then is lost.
+// Select the template again until the hint that React renders for it appears.
+async function selectTemplate(page: Page, value: 'standard' | 'nurse-ward-compact') {
+  const template = page.getByRole('combobox', { name: 'Template' });
+  const hint = value === 'standard' ? /standard roster/ : /compact nurse ward roster/;
+  await expect(async () => {
+    await template.selectOption(value);
+    await expect(template).toHaveAccessibleDescription(hint, { timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+}
 
 test('only shows the indicator after customizing the compact template', async ({ page }) => {
   await page.goto('/export-layout');
   await expect(page.getByRole('region', { name: 'Warning' })).toContainText('not recommended unless you are 100% confident');
   const template = page.getByRole('combobox', { name: 'Template' });
   const indicator = page.getByTestId('custom-export-layout-indicator');
-  await template.selectOption('nurse-ward-compact');
+  await selectTemplate(page, 'nurse-ward-compact');
   await expect(indicator).toHaveCount(0);
 
   await page.reload();
@@ -46,8 +58,7 @@ test('only shows the indicator after customizing the compact template', async ({
 
 test('keeps an explicit Optimization Results row when switching to Standard', async ({ page }) => {
   await page.goto('/export-layout');
-  const template = page.getByRole('combobox', { name: 'Template' });
-  await template.selectOption('nurse-ward-compact');
+  await selectTemplate(page, 'nurse-ward-compact');
   const rows = page.getByRole('heading', { name: 'Rows', exact: true }).locator('xpath=../..');
   await rows.getByRole('button', { name: 'Add Row', exact: true }).click();
   await page.getByRole('combobox', { name: 'Row Type' }).selectOption('optimization results');
@@ -55,7 +66,7 @@ test('keeps an explicit Optimization Results row when switching to Standard', as
   const cards = rows.locator('[draggable="true"]');
   await expect(cards.last()).toContainText('Optimization Results');
 
-  await template.selectOption('standard');
+  await selectTemplate(page, 'standard');
   await rows.getByRole('button', { name: /^Show Entries/ }).click();
   await expect(rows.getByText('Optimization Results', { exact: true })).toHaveCount(1);
   await expect(cards.last()).toContainText('Optimization Results');
