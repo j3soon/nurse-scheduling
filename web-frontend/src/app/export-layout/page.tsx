@@ -2106,7 +2106,7 @@ export default function ExportFormattingPage() {
           {t("Warning")}
         </h2>
         <p className="text-sm text-amber-700">
-          {t("We recommend choosing a predefined template. Customize the layout rules only if you are confident about how your changes will affect the workbook.")}
+          {t("Please note that most users only need to select a predefined ")}<strong>{t("Template")}</strong>{t(". Changing other export rules is not recommended unless you are 100% confident in what you are doing. Custom rules change how the workbook shows the schedule, and an incorrect rule can hide assignments or produce misleading counts.")}
         </p>
       </section>
 

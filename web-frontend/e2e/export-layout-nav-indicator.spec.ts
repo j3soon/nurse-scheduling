@@ -24,7 +24,7 @@ import { disableModalDialogs, seedScheduleSpecState } from './helpers';
 
 test('only shows the indicator after customizing the compact template', async ({ page }) => {
   await page.goto('/export-layout');
-  await expect(page.getByRole('region', { name: 'Warning' })).toContainText('choosing a predefined template');
+  await expect(page.getByRole('region', { name: 'Warning' })).toContainText('not recommended unless you are 100% confident');
   const template = page.getByRole('combobox', { name: 'Template' });
   const indicator = page.getByTestId('custom-export-layout-indicator');
   await template.selectOption('nurse-ward-compact');
