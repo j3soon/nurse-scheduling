@@ -35,7 +35,7 @@ import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
 import {
-  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountStyleWarnings,
+  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountStyleWarnings, getCountTargetIssue,
 } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
@@ -765,9 +765,10 @@ export default function ExportFormattingPage() {
   const generatedDefaults = generateCurrentExportDefaults(
     shiftTypeData, dateData, effectiveExportData.shiftDisplay, template, expandedColumns,
   );
-  const countColumnHeaders = expandedColumns.flatMap(entry => entry.type === 'default counts'
-    ? generatedDefaults.extraColumns.map(column => column.header)
-    : entry.type === 'count' ? [entry.header] : []);
+  const countColumns = expandedColumns.flatMap(entry => entry.type === 'default counts'
+    ? generatedDefaults.extraColumns
+    : entry.type === 'count' ? [entry] : []);
+  const countColumnHeaders = countColumns.map(column => column.header);
   const countRowHeaders = rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry])
     .flatMap(entry => entry.type === 'default counts'
       ? generatedDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
@@ -1107,7 +1108,17 @@ export default function ExportFormattingPage() {
       if (countHeaders.filter(header => header === draft.matchHeader).length !== 1) {
         nextErrors.header = t("Select a unique count header.");
       }
-      if (!draft.countLabels.length) nextErrors.styleFields = t("Select at least one scheduling preference label.");
+      if (!draft.countLabels.length) {
+        nextErrors.styleFields = t("Select at least one scheduling preference label.");
+      } else if (!nextErrors.header) {
+        const axis = draft.type === 'row' ? 'row' : 'column';
+        const countDates = countColumns.find(column => column.header === draft.matchHeader)?.countDates ?? [];
+        const issue = getCountTargetIssue(axis, draft.countLabels, draft.countSum, countDates, preferences, dateData, peopleData);
+        if (issue === 'missing target') nextErrors.styleFields = t("Select a label used by a scheduling preference of this type.");
+        if (issue === 'different dates') nextErrors.styleFields = t("Select a shift count that covers the same dates as this count column.");
+        if (issue === 'several targets') nextErrors.styleFields = t("Several targets apply to the same cell. Select Sum targets or change the labels.");
+        if (issue === 'several shift types') nextErrors.styleFields = t("Select staffing requirements that each name one shift type or one group.");
+      }
       return;
     }
     if (styleUsesPeople(draft.type)) {
@@ -1257,7 +1268,7 @@ export default function ExportFormattingPage() {
       usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !hasFontOverride
       && !usesAlert
     ) {
-      nextErrors.styleFields = usesCountTarget
+      nextErrors.styleFields ??= usesCountTarget
         ? t("At least one style field is required")
         : !usesRequestStatus
         ? t("Select a background color, a font color, bold or underline")
@@ -1268,7 +1279,7 @@ export default function ExportFormattingPage() {
       !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !borderColor && !patternColor
       && !hasFontOverride && !usesAlert
     ) {
-      nextErrors.styleFields = t("At least one style field is required");
+      nextErrors.styleFields ??= t("At least one style field is required");
     }
 
     if (weightRange === null || hasErrors(nextErrors)) {

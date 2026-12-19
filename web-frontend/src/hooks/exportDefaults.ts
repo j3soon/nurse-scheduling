@@ -289,6 +289,60 @@ export function getCountStyleWarnings(
   });
 }
 
+type CountTargetIssue = 'missing target' | 'different dates' | 'several targets' | 'several shift types';
+
+function countScope(selectors: readonly string[], data: { items: Item[]; groups: Group[] }): Set<string> | undefined {
+  const items = new Set(data.items.map(item => item.id));
+  const groups = new Map(data.groups.map(group => [group.id, group.members]));
+  const scope = new Set<string>();
+  for (const selector of selectors) {
+    const members = selector === 'ALL' ? items : items.has(selector) ? [selector] : groups.get(selector);
+    if (!members) return undefined;
+    for (const member of members) {
+      if (!items.has(member)) return undefined;
+      scope.add(member);
+    }
+  }
+  return scope;
+}
+
+/** Check count style targets whose selectors the browser can resolve. The backend validates the full spec. */
+export function getCountTargetIssue(
+  axis: 'row' | 'column',
+  labels: readonly string[],
+  sum: boolean,
+  columnDates: readonly string[],
+  preferences: readonly Preference[],
+  dates: { items: Item[]; groups: Group[] },
+  people: { items: Item[]; groups: Group[] },
+): CountTargetIssue | undefined {
+  const type = axis === 'row' ? 'shift type requirement' : 'shift count';
+  const targets = preferences.filter(pref => pref.type === type && pref.labels?.some(label => labels.includes(label)));
+  if (!targets.length) return 'missing target';
+
+  const countDates = axis === 'column' ? countScope(columnDates, dates) : undefined;
+  const seen = new Set<string>();
+  for (const pref of targets) {
+    let scope: Set<string> | undefined;
+    if (pref.type === 'shift count') {
+      const preferenceDates = countScope(pref.countDates, dates);
+      if (countDates && preferenceDates && (
+        preferenceDates.size !== countDates.size || [...preferenceDates].some(date => !countDates.has(date))
+      )) return 'different dates';
+      scope = countScope(pref.person, people);
+    } else if (pref.type === 'shift type requirement') {
+      if (pref.shiftType.length > 1) return 'several shift types';
+      scope = countScope(pref.date, dates);
+    }
+    if (!sum && scope) {
+      for (const id of scope) {
+        if (seen.has(id)) return 'several targets';
+        seen.add(id);
+      }
+    }
+  }
+}
+
 interface IdEntries {
   items: { id: string }[];
   groups: { id: string }[];

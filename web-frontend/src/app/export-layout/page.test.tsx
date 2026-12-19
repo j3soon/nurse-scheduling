@@ -52,6 +52,7 @@ function renderExportLayoutPage(
   additionalShiftIds: string[] = [],
   peopleGroups: Group[] = [],
   preferences: Preference[] = [],
+  extraDates: string[] = [],
 ) {
   mockUseScheduleSpec.mockReturnValue({
     preferences,
@@ -69,7 +70,7 @@ function renderExportLayoutPage(
         startDate: new Date('2026-01-01T12:00:00.000Z'),
         endDate: new Date('2026-01-01T12:00:00.000Z'),
       },
-      items: [{ id: '2026-01-01', description: 'Jan 1' }],
+      items: [{ id: '2026-01-01', description: 'Jan 1' }, ...extraDates.map(id => ({ id, description: '' }))],
       groups: [],
     },
     shiftTypeData: {
@@ -494,6 +495,25 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
+  it('keeps the style draft open when its shift count covers different dates', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      formatting: [],
+      columns: [{ type: 'dates' }, { type: 'count', header: 'Days off', countDates: ['ALL'], countDisplayValues: [''] }],
+    }, [], [], [{
+      type: 'shift count', labels: ['off minimum'], person: ['P1'], countDates: ['2026-01-01'],
+      countShiftTypes: ['OFF'], expression: 'x >= T', target: 1, weight: 1,
+    }], ['2026-01-02']);
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'column');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match Header' }), 'Days off');
+    await user.click(screen.getByRole('checkbox', { name: 'off minimum' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Alert' }));
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Select a shift count that covers the same dates as this count column.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+  });
+
   it('adds a Style Rule that sums the staffing targets of an existing count row', async () => {
     const user = userEvent.setup();
     const rows: NonNullable<ExportConfig['rows']> = [
@@ -510,8 +530,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Match Header' }), 'Day total');
     await user.click(screen.getByRole('checkbox', { name: 'day regular staffing' }));
     await user.click(screen.getByRole('checkbox', { name: 'day senior staffing' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Sum targets for each count' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Bold' }), 'true');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(screen.getByText('Several targets apply to the same cell. Select Sum targets or change the labels.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('checkbox', { name: 'Sum targets for each count' }));
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
       formatting: [{
