@@ -138,11 +138,8 @@ def completion_result(name: str, source: str) -> tuple[bytes, dict]:
     dataframe.data.loc[dataframe.data.iloc[:, 0] == "Status"] = dataframe.data.loc[
         dataframe.data.iloc[:, 0] == "Status"
     ].replace("OPTIMAL", "FEASIBLE")
-    info = dict(result.cell_export_info)
-    *snapshot, _status = info["original_assignments"]
-    info["original_assignments"] = (*snapshot, "FEASIBLE")
     output = BytesIO()
-    exporter.export_to_excel(dataframe, output, info)
+    exporter.export_to_excel(dataframe, output, result.cell_export_info)
     workbook = output.getvalue()
     audit = build_request_audit(source, workbook)
     if "summary" not in audit:
