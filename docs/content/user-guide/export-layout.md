@@ -187,7 +187,10 @@ alert rules match counts once. Alerts compare the exact assigned shifts, so a
 request for `D+` is unmet when the person works `D`, even if both show `D`.
 **Nurse ward (compact)** enables alerts by default for unmet requests that
 name one person and one date and have a weight of at least 11 billion in
-absolute value. In **Standard**, turn on **Alert** for the rules you want to track.
+absolute value. It also counts the mismatches of unmet avoid requests labeled
+`primary shift`, as [Shift request markings](#shift-request-markings) describes,
+and the counts below their labeled targets, as [Count alerts](#count-alerts)
+describes. In **Standard**, turn on **Alert** for the rules you want to track.
 
 In a prettified workbook, filter **Request Review** by **Alert at export** to find
 the requests that triggered alerts. The flag records the solver's assignments at

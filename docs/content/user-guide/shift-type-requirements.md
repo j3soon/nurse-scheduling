@@ -54,6 +54,12 @@ Shift-type coefficients change how assignments contribute to that aggregate.
 Leave them at `1` unless the workplace rule requires another contribution.
 Do not define overlapping coefficients for a shift and a group containing it.
 
+**Labels** are optional names, separated by commas. They do not change the
+optimization. A count style in **Export Layout** uses a label to find the
+staffing target that a workbook count compares against. **Nurse ward
+(compact)** reads labels such as `night senior staffing` and
+`night regular staffing`. See [Count alerts](export-layout.md#count-alerts).
+
 ## Resolve warnings
 
 Add a requirement for every undefined date and working-shift pair. Review

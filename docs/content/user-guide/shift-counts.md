@@ -37,3 +37,11 @@ to `x`. Coefficients are optional. Leave them at `1` for an ordinary count.
 
 Use finite weights when a target may be traded against other preferences. Use
 infinity only for a limit that must not be violated.
+
+## Label a count rule
+
+**Labels** are optional names, separated by commas. They do not change the
+optimization. A count style in **Export Layout** uses a label to find the
+target that a workbook count compares against. **Nurse ward (compact)** reads
+the labels `total off target` and `freeday off target`. See
+[Count alerts](export-layout.md#count-alerts).
