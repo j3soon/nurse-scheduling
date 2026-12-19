@@ -67,6 +67,17 @@ describe('generateExportDefaults', () => {
     expect(generateExportDefaults(shiftTypeIds, [], new Set()).formatting.some(rule => 'displayValues' in rule)).toBe(false);
   });
 
+  it('uses the workbook code point limit for Compact work and OFF fills', () => {
+    const day = '😀'.repeat(128);
+    const off = '🌙'.repeat(255);
+    const long = '😀'.repeat(256);
+    const labelsById = new Map([['D', [day]], ['N', [long]], ['OFF', [off]]]);
+    const { formatting } = generateExportDefaults(['D', 'N'], [], new Set(), { labelsById, template: 'nurse-ward-compact' });
+    expect(formatting.flatMap(rule => 'displayValues' in rule ? rule.displayValues : [])).toEqual([day, off]);
+    expect(formatting).toContainEqual(expect.objectContaining({ shiftTypes: ['D'], patternColor: '#ffffff' }));
+    expect(formatting).not.toContainEqual(expect.objectContaining({ shiftTypes: ['N'], patternColor: '#ffffff' }));
+  });
+
   it('applies the template to the display values of the current Schedule Spec', () => {
     const defaults = generateCurrentExportDefaults(
       { items: [{ id: 'D', description: '' }, { id: 'K', description: '' }, { id: 'N', description: '' }], groups: [] },

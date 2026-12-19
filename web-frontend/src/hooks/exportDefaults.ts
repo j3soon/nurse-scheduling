@@ -29,7 +29,7 @@ import type {
 } from '@/types/scheduling';
 
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
-import { getShiftDisplayValues } from './schedulingExportConfig';
+import { getShiftDisplayValues, isStyleDisplayValue } from './schedulingExportConfig';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
 const K_FILL_COLOR = '#c7f4f2';
@@ -77,11 +77,11 @@ export function generateExportDefaults(
   const formatting: ExportFormatting[] = [];
   // Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
   const fillLabels = template === 'nurse-ward-compact'
-    ? itemLabels.filter(label => label && !offValues.includes(label) && label.length <= 255).slice(0, SHIFT_FILL_COLORS.length)
+    ? itemLabels.filter(label => !offValues.includes(label) && isStyleDisplayValue(label)).slice(0, SHIFT_FILL_COLORS.length)
     : [];
   if (template === 'nurse-ward-compact') {
     const fills = fillLabels.map((label, index) => [label, label === 'K' ? K_FILL_COLOR : SHIFT_FILL_COLORS[index]]);
-    if (offValues[0] && offValues[0].length <= 255) {
+    if (isStyleDisplayValue(offValues[0])) {
       fills.push([offValues[0], OFF_FILL_COLOR]);
     }
     formatting.push(...fills.map(([label, backgroundColor]): ExportFormatting => ({
