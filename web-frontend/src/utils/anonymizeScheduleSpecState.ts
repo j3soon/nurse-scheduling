@@ -28,6 +28,8 @@ import {
 import type { Preference } from '@/types/scheduling';
 import type { ScheduleSpecState } from '@/hooks/useScheduleSpec';
 import { mapReferenceIdTree } from '@/utils/referenceIds';
+import { expandColumnDefaults, getTemplateLeadingColumns, mapPeopleDisplayRules } from '@/hooks/schedulingExportConfig';
+import { readExportColumns, withExportColumns } from '@/compat/exportLayout';
 
 export interface SchedulingAnonymizationOptions {
   anonymizePeopleItems: boolean;
@@ -111,6 +113,14 @@ export function anonymizeScheduleSpecStateWithMapping(
   const idMap = new Map([...itemIdMap, ...groupIdMap]);
   const anonymizeId = (id: string) => idMap.get(id) ?? id;
   const anonymizeIds = (ids: string[]) => ids.map(anonymizeId);
+  // A template finds people groups by ID, so its columns name them before the IDs change.
+  let exportConfig = state.export;
+  if (exportConfig?.template && options.anonymizePeopleGroups) {
+    const leadingDefaults = getTemplateLeadingColumns(exportConfig.template, state.people.groups);
+    exportConfig = withExportColumns(
+      exportConfig, expandColumnDefaults(readExportColumns(exportConfig, leadingDefaults), leadingDefaults),
+    );
+  }
 
   const anonymizedState = {
     ...state,
@@ -124,14 +134,23 @@ export function anonymizeScheduleSpecStateWithMapping(
       }))
     },
     preferences: state.preferences.map(pref => anonymizePreference(pref, anonymizeIds, anonymizeId)),
-    ...(state.export
+    ...(exportConfig
       ? {
           export: {
-            ...state.export,
-            formatting: state.export.formatting?.map(rule =>
+            ...exportConfig,
+            formatting: exportConfig.formatting?.map(rule =>
               'people' in rule ? { ...rule, people: anonymizeIds(rule.people) } : rule
             ),
-            extraRows: state.export.extraRows?.map(rule => rule.type === 'defaults' ? rule : ({
+            ...(exportConfig.columns && { columns: mapPeopleDisplayRules(exportConfig.columns, rule => ({
+              ...rule, people: anonymizeIds(rule.people),
+            })) }),
+            leadingColumns: mapPeopleDisplayRules(exportConfig.leadingColumns, rule => ({
+              ...rule,
+              people: anonymizeIds(rule.people)
+            })),
+            ...(exportConfig.rows && { rows: exportConfig.rows.map(rule => rule.type === 'count'
+              ? { ...rule, countPeople: anonymizeIds(rule.countPeople) } : rule) }),
+            extraRows: exportConfig.extraRows?.map(rule => rule.type === 'defaults' ? rule : ({
               ...rule,
               countPeople: anonymizeIds(rule.countPeople)
             }))

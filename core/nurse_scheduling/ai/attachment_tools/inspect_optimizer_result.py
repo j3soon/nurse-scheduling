@@ -26,6 +26,7 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from itertools import islice, takewhile
 from pathlib import Path
@@ -42,6 +43,7 @@ else:  # Standalone copy in /reference/tools.
 RESULT = "/workspace/optimizer-results/optimized-schedule.xlsx"
 CONTEXT = "/workspace/optimizer-results/schedule-context.json"
 MAX_CELLS = 1_000_000
+ORIGINAL_ASSIGNMENTS_SHEET = "Original Assignments"
 
 
 def _weight(value: Any) -> Decimal:
@@ -72,12 +74,16 @@ def _assigned(value: Any, shift_types: list[str]) -> str:
     return candidates[0]
 
 
+def _date_labels(date: str) -> set[str]:
+    year, month, day = map(int, date.split("-"))
+    # The exporter uses day, month/day, or year/month/day according to range.
+    return {date, str(day), f"{month}/{day}", f"{year}/{month}/{day}"}
+
+
 def _date_columns(row, dates: list[str]) -> dict[str, int] | None:
     columns = {}
     for date in dates:
-        year, month, day = map(int, date.split("-"))
-        # The exporter uses day, month/day, or year/month/day according to range.
-        labels = {date, str(day), f"{month}/{day}", f"{year}/{month}/{day}"}
+        labels = _date_labels(date)
         matches = [col for col, cell in enumerate(row) if str(cell.value) in labels]
         if len(matches) != 1:
             return None
@@ -89,6 +95,8 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
     _check_archive(path)
     workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
     try:
+        if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
+            return _read_original_assignments(workbook[ORIGINAL_ASSIGNMENTS_SHEET], context)
         candidates = []
         for sheet in workbook:
             # Read-only sheets without a <dimension> record report None, so also count while reading.
@@ -110,7 +118,8 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
                 assigned = {}
                 last_person_row = header
                 for row_index, cells in enumerate(rows[header + 1 :], header + 1):
-                    person = cells[0].value
+                    # Read-only rows skipped without a <dimension> record have no cells.
+                    person = cells[0].value if cells else None
                     if person not in people:
                         continue
                     if person in assigned:
@@ -128,7 +137,7 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
                     continue
                 metadata = {}
                 for cells in rows[last_person_row + 1 :]:
-                    if cells[0].value in {"Score", "Status"}:
+                    if cells and cells[0].value in {"Score", "Status"}:
                         values = [c.value for c in cells[1:] if c.value is not None]
                         if len(values) == 1:
                             metadata[cells[0].value] = values[0]
@@ -138,6 +147,69 @@ def _read_assignments(path: Path, context: dict) -> tuple[dict, Any, Any]:
         return candidates[0]
     finally:
         workbook.close()
+
+
+def _read_original_assignments(sheet, context: dict) -> tuple[dict, Any, Any]:
+    if (sheet.max_row or 0) * (sheet.max_column or 0) > MAX_CELLS:
+        raise ValueError("Optimizer worksheet is too large")
+    dates = context["dates"]
+    width = max(6, len(dates) + 1)
+    rows = sheet.iter_rows(max_col=width)
+    headers = next(rows, ())
+    if not headers or len(headers) < len(dates) + 1:
+        raise ValueError("Original assignment worksheet headers are missing")
+    date_headers = [
+        cell.value.date().isoformat() if isinstance(cell.value, datetime) else cell.value
+        for cell in headers[1 : len(dates) + 1]
+    ]
+    abbreviated_dates = date_headers != dates
+    if headers[0].value != "Person ID" or (
+        abbreviated_dates
+        and any(str(label) not in _date_labels(day) for label, day in zip(date_headers, dates, strict=True))
+    ):
+        raise ValueError("Original assignment worksheet headers are invalid")
+
+    people = {str(person): person for person in context["people"]}
+    assignments: dict = {}
+    shift_types = {"OFF", *context["shift_types"]}
+    for index, cells in enumerate(islice(rows, len(people)), 2):
+        if index * width > MAX_CELLS:
+            raise ValueError("Optimizer worksheet is too large")
+        if any(cell.data_type == "f" for cell in cells[: len(dates) + 1]):
+            raise ValueError("Formula assignments are not supported")
+        person_id = cells[0].value
+        if person_id not in people or people[person_id] in assignments:
+            raise ValueError("Unknown or duplicate person in the original assignment worksheet")
+        person_assignments = {}
+        for date, cell in zip(dates, cells[1 : len(dates) + 1], strict=True):
+            shift = cell.value
+            if isinstance(shift, str) and shift.startswith("["):
+                shifts = json.loads(shift)
+                # The optimizer enforces one working shift or OFF per person and date.
+                if len(shifts) != 1 or not isinstance(shifts[0], str):
+                    raise ValueError("Expected one original assignment per person and date")
+                shift = shifts[0]
+            if shift not in shift_types:
+                raise ValueError("Unknown shift in the original assignment worksheet")
+            person_assignments[date] = shift
+        assignments[people[person_id]] = person_assignments
+    if assignments.keys() != set(people.values()):
+        raise ValueError("The original assignment worksheet is incomplete")
+    separator = next(rows, ())
+    score_row = next(rows, ())
+    status_row = next(rows, ())
+    if (
+        any(cell.value is not None for cell in separator)
+        or not score_row
+        or not status_row
+        or (score_row[0].value, status_row[0].value) != ("Score", "Status")
+    ):
+        raise ValueError("The original assignment worksheet footer is invalid")
+    if abbreviated_dates:
+        full_dates = next(rows, ())
+        if [cell.value for cell in full_dates[: len(dates) + 1]] != ["Full dates", *dates]:
+            raise ValueError("The original assignment worksheet full dates are invalid")
+    return assignments, score_row[1].value, status_row[1].value
 
 
 def inspect_result(

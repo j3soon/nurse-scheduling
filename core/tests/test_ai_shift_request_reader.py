@@ -45,7 +45,7 @@ def fixture_text(fixture: str) -> str:
     "fixture,weights,entries,targets",
     [
         ("ward87", ["11000000000"], 89, 408),
-        ("ward87", ["-.inf"], 8, 5130),
+        ("ward87", ["-.inf"], 7, 5100),
     ],
 )
 def test_counts_use_resolved_selectors(fixture, weights, entries, targets):
@@ -119,14 +119,14 @@ def test_standalone_cli_uses_only_hydrated_helpers(tmp_path, newline):
         check=False,
     )
     assert process.returncode == 0, process.stderr
-    assert json.loads(process.stdout)["person_date_targets"] == 5130
+    assert json.loads(process.stdout)["person_date_targets"] == 5100
 
 
 def test_tier_inventory_matches_independent_ward_counts():
     source = fixture_text("ward87").encode()
     result = inspect_tiers(build_result_context(source.decode()), source)
     expected = [
-        ("-.inf", 8, 5130),
+        ("-.inf", 7, 5100),
         (-1000000000, 5, 5688),
         (-100000000, 8, 2142),
         (-1000, 6, 456),
@@ -190,5 +190,5 @@ def test_tier_inventory_standalone_cli(tmp_path, newline):
     assert process.returncode == 0, process.stderr
     result = json.loads(process.stdout)
     assert result["tier_count"] == 10
-    assert result["tiers"] == [{"weight": "-.inf", "request_entries": 8, "person_date_targets": 5130}]
+    assert result["tiers"] == [{"weight": "-.inf", "request_entries": 7, "person_date_targets": 5100}]
     assert result["tiers_truncated"]

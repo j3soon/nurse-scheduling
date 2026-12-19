@@ -148,8 +148,7 @@ def build_request_audit(schedule_spec_yaml: str, workbook: bytes) -> dict[str, A
             return {
                 "unavailable": (
                     "The workbook contains unknown or ambiguous assignment text. "
-                    "The automatic request audit supports exact shift IDs and bracketed annotations only. "
-                    "Custom export appendText can prevent this audit."
+                    "The automatic request audit supports exact shift IDs and bracketed annotations only."
                 )
             }
     return {"unavailable": "The optimizer workbook could not be read for an automatic request audit."}

@@ -31,10 +31,13 @@ interface DraggableCardListProps<T> {
   title: string;
   headerAction?: ReactNode;
   isEditable?: (item: T) => boolean;
+  isDeletable?: (item: T) => boolean;
+  isDuplicable?: (item: T) => boolean;
   items: T[];
   emptyMessage: string;
   renderContent: (item: T, index: number) => ReactNode;
-  onEdit: (index: number) => void;
+  // Omit for items that are edited in place.
+  onEdit?: (index: number) => void;
   onDuplicate?: (index: number) => void;
   onDelete: (index: number) => void;
   onReorder?: (newItems: T[]) => void;
@@ -44,6 +47,8 @@ export function DraggableCardList<T>({
   title,
   headerAction,
   isEditable,
+  isDeletable,
+  isDuplicable,
   items,
   emptyMessage,
   renderContent,
@@ -55,6 +60,8 @@ export function DraggableCardList<T>({
   const { t } = useI18n();
   const dragIndexRef = useRef<number | null>(null);
   const [dragOverState, setDragOverState] = useState<{ index: number; insertAfter: boolean } | null>(null);
+  // Controls and regions with their own gestures can opt out of starting a reorder.
+  const [controlPressIndex, setControlPressIndex] = useState<number | null>(null);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, index: number) => {
     dragIndexRef.current = index;
@@ -118,6 +125,7 @@ export function DraggableCardList<T>({
           {items.map((item, index) => {
             const isDraggable = !!onReorder;
             const showEditActions = isEditable?.(item) ?? true;
+            const canDrag = isDraggable && controlPressIndex !== index;
             return (
               <div
                 key={index}
@@ -126,15 +134,18 @@ export function DraggableCardList<T>({
                     ? (dragOverState.insertAfter ? 'border-b-2 border-b-blue-500' : 'border-t-2 border-t-blue-500')
                     : ''
                 }`}
-                draggable={isDraggable}
-                onDragStart={isDraggable ? (e) => handleDragStart(e, index) : undefined}
+                draggable={canDrag}
+                onPointerDown={isDraggable ? (e) => setControlPressIndex(
+                  e.target instanceof Element && e.target.closest('input, textarea, select, [data-card-no-drag]') ? index : null,
+                ) : undefined}
+                onDragStart={canDrag ? (e) => handleDragStart(e, index) : undefined}
                 onDragEnd={isDraggable ? handleDragEnd : undefined}
                 onDragOver={isDraggable ? (e) => handleDragOver(e, index) : undefined}
                 onDragLeave={isDraggable ? handleDragLeave : undefined}
                 onDrop={isDraggable ? (e) => handleDrop(e, index) : undefined}
               >
                 <div className="flex flex-col gap-2 items-start justify-between sm:flex-row">
-                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <div className="w-full min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {renderContent(item, index)}
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2 sm:ml-4">
@@ -151,7 +162,7 @@ export function DraggableCardList<T>({
                         }}
                       />
                     )}
-                    {showEditActions && (
+                    {showEditActions && onEdit && (
                       <button
                         onClick={() => onEdit(index)}
                         className="text-blue-600 hover:text-blue-900 flex min-h-11 sm:min-h-0 items-center gap-1 text-sm"
@@ -159,7 +170,7 @@ export function DraggableCardList<T>({
                         <FiEdit2 className="h-4 w-4" />
                         {t("Edit")}</button>
                     )}
-                    {showEditActions && onDuplicate && (
+                    {showEditActions && onDuplicate && (isDuplicable?.(item) ?? true) && (
                       <button
                         onClick={() => onDuplicate(index)}
                         className="text-indigo-600 hover:text-indigo-800 flex min-h-11 sm:min-h-0 items-center gap-1 text-sm"
@@ -167,12 +178,14 @@ export function DraggableCardList<T>({
                         <FiCopy className="h-4 w-4" />
                         {t("Duplicate")}</button>
                     )}
-                    <button
-                      onClick={() => onDelete(index)}
-                      className="text-red-600 hover:text-red-900 flex min-h-11 sm:min-h-0 items-center gap-1 text-sm"
-                    >
-                      <FiTrash2 className="h-4 w-4" />
-                      {t("Delete")}</button>
+                    {(isDeletable?.(item) ?? true) && (
+                      <button
+                        onClick={() => onDelete(index)}
+                        className="text-red-600 hover:text-red-900 flex min-h-11 sm:min-h-0 items-center gap-1 text-sm"
+                      >
+                        <FiTrash2 className="h-4 w-4" />
+                        {t("Delete")}</button>
+                    )}
                   </div>
                 </div>
               </div>

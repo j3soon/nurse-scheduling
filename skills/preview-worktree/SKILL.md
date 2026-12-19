@@ -33,13 +33,17 @@ prints the same result on its first line.
 scripts/preview_worktree.py up
 ```
 
-The default dev mode runs `scripts/start_dev.sh` with the frontend, the
-optimizer, and the AI backend on three free ports. The first start in a
-checkout installs the frontend packages with `bun install --frozen-lockfile`.
+The default dev mode runs `scripts/start_dev.sh` and starts the frontend,
+optimizer, and AI backend in parallel on three free ports. The preview is
+ready only after all three services respond. The first start in a checkout
+installs the frontend packages with `bun install --frozen-lockfile`.
 A start after a change to `web-frontend/package.json` or `bun.lock` installs
 them again.
-Wait for `Preview ready`, then give the user the printed App and AI Assistant
-URLs.
+Wait for `Preview ready`, then use the printed URLs to link directly to the
+page under review. Provide a sample Schedule Spec YAML if the feature needs
+setup. Give the reviewer a short action and its expected result. For a feature
+that calls a backend, verify that the action succeeds through the preview.
+Loading the page alone does not verify the backend.
 
 - Each checkout starts its three services on a block of ports between 20000 and
   29999. A fourth port reserves the block during startup. A restart keeps the

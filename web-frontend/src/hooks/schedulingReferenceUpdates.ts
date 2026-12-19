@@ -17,11 +17,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { DataType, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
+import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColumn, type ExportRow, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
-import { usesOnlyExportDefaults } from './schedulingExportConfig';
+import { getShiftDisplayValues, mapPeopleDisplayRules, omitDefaultOnlyExportLists, usesOnlyExportDefaults } from './schedulingExportConfig';
 
 const renameReferenceIds = (ids: ReferenceIdTree, oldId: string, newId: string): ReferenceIdTree =>
   mapReferenceIdTree(ids, id => id === oldId ? newId : id);
@@ -316,10 +316,46 @@ export const applyExportLayoutForIdDeletion = (
     return state;
   }
 
+  const deleteCountTargets = (rule: ExportExtraColumn): ExportExtraColumn | undefined => {
+    if (dataType === DataType.DATES) {
+      const countDates = filterIds(rule.countDates);
+      return countDates.length ? { ...rule, countDates } : undefined;
+    }
+    if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
+      const { countShiftTypeCoefficients, ...countRule } = rule;
+      const countShiftTypes = filterIds(rule.countShiftTypes);
+      const remaining = countShiftTypeCoefficients?.filter(([id]) => !deletedIdsSet.has(id));
+      return countShiftTypes.length ? {
+        ...countRule, countShiftTypes, ...(remaining?.length ? { countShiftTypeCoefficients: remaining } : {}),
+      } : undefined;
+    }
+    return rule;
+  };
+  const deletePeopleTargets = <T extends ExportColumn>(columns: T[] | undefined) =>
+    dataType === DataType.PEOPLE ? mapPeopleDisplayRules(columns, rule => {
+      const people = filterIds(rule.people);
+      return people.length > 0 ? { ...rule, people } : undefined;
+    }) : columns;
+  const deleteRowTargets = <T extends ExportRow>(rows?: T[]) => rows?.flatMap<T>(row => {
+    if (row.type !== 'count') return [row];
+    const countPeople = dataType === DataType.PEOPLE ? filterIds(row.countPeople) : row.countPeople;
+    const countShiftTypes = dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined
+      ? filterIds(row.countShiftTypes) : row.countShiftTypes;
+    if (countPeople.length === 0 || countShiftTypes?.length === 0) return [];
+    return [{ ...row, countPeople, ...(countShiftTypes && { countShiftTypes }) }];
+  });
   const updatedState = {
     ...state,
     export: {
       ...state.export,
+      ...(state.export.columns && { columns: deletePeopleTargets(state.export.columns)
+        ?.flatMap<ExportColumn>(rule => rule.type === 'count' ? deleteCountTargets(rule) ?? [] : [rule]) }),
+      shiftDisplay: dataType === DataType.SHIFT_TYPES
+        ? state.export.shiftDisplay
+          ?.map(rule => 'type' in rule ? rule : { ...rule, shiftTypes: filterIds(rule.shiftTypes) })
+          .filter(rule => 'type' in rule || rule.shiftTypes.length > 0)
+        : state.export.shiftDisplay,
+      leadingColumns: deletePeopleTargets(state.export.leadingColumns),
       formatting: state.export.formatting
         ?.map(rule => {
           if (dataType === DataType.PEOPLE && 'people' in rule) {
@@ -339,41 +375,15 @@ export const applyExportLayoutForIdDeletion = (
           if ('shiftTypes' in rule && rule.shiftTypes.length === 0) return false;
           return true;
         }),
-      extraColumns: state.export.extraColumns
-        ?.map(rule => {
-          if (rule.type === 'defaults') return rule;
-          if (dataType === DataType.DATES) {
-            return { ...rule, countDates: filterIds(rule.countDates) };
-          }
-          if (dataType === DataType.SHIFT_TYPES) {
-            const { countShiftTypeCoefficients, ...restRule } = rule;
-            const remaining = countShiftTypeCoefficients?.filter(
-              ([id]) => !deletedIdsSet.has(id)
-            );
-            return {
-              ...restRule,
-              countShiftTypes: filterIds(rule.countShiftTypes),
-              ...(remaining && remaining.length > 0 ? { countShiftTypeCoefficients: remaining } : {}),
-            };
-          }
-          return rule;
-        })
-        .filter(rule => rule.type === 'defaults' || (rule.countDates.length > 0 && rule.countShiftTypes.length > 0)),
-      extraRows: state.export.extraRows
-        ?.map(rule => {
-          if (rule.type === 'defaults') return rule;
-          if (dataType === DataType.PEOPLE) {
-            return { ...rule, countPeople: filterIds(rule.countPeople) };
-          }
-          if (dataType === DataType.SHIFT_TYPES) {
-            return { ...rule, countShiftTypes: filterIds(rule.countShiftTypes) };
-          }
-          return rule;
-        })
-        .filter(rule => rule.type === 'defaults' || (rule.countPeople.length > 0 && rule.countShiftTypes.length > 0))
+      extraColumns: state.export.extraColumns?.flatMap<ExportDefaults | ExportExtraColumn>(rule => rule.type === 'count' ? deleteCountTargets(rule) ?? [] : [rule]),
+      ...(state.export.rows && { rows: deleteRowTargets(state.export.rows) }),
+      extraRows: deleteRowTargets(state.export.extraRows)
     }
   };
-  return usesOnlyExportDefaults(updatedState.export) ? { ...updatedState, export: undefined } : updatedState;
+  return {
+    ...updatedState,
+    export: usesOnlyExportDefaults(updatedState.export) ? undefined : omitDefaultOnlyExportLists(updatedState.export),
+  };
 };
 
 export const applyExportLayoutForIdChange = (
@@ -389,10 +399,39 @@ export const applyExportLayoutForIdChange = (
     return state;
   }
 
+  const renameCountTargets = (rule: ExportExtraColumn): ExportExtraColumn => {
+    if (dataType === DataType.DATES) return { ...rule, countDates: renameIds(rule.countDates) };
+    if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
+      return {
+        ...rule,
+        countShiftTypes: renameIds(rule.countShiftTypes),
+        countShiftTypeCoefficients: rule.countShiftTypeCoefficients?.map(([id, coefficient]) => [renameId(id), coefficient]),
+      };
+    }
+    return rule;
+  };
+  const renameRowTargets = <T extends ExportRow>(row: T): T => {
+    if (row.type !== 'count') return row;
+    if (dataType === DataType.PEOPLE) return { ...row, countPeople: renameIds(row.countPeople) };
+    if (dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined) {
+      return { ...row, countShiftTypes: renameIds(row.countShiftTypes) };
+    }
+    return row;
+  };
+  const columns = dataType === DataType.PEOPLE
+    ? mapPeopleDisplayRules(state.export.columns, rule => ({ ...rule, people: renameIds(rule.people) }))
+    : state.export.columns?.map(rule => rule.type === 'count' ? renameCountTargets(rule) : rule);
   return {
     ...state,
     export: {
       ...state.export,
+      ...(columns && { columns }),
+      shiftDisplay: dataType === DataType.SHIFT_TYPES
+        ? state.export.shiftDisplay?.map(rule => 'type' in rule ? rule : { ...rule, shiftTypes: renameIds(rule.shiftTypes) })
+        : state.export.shiftDisplay,
+      leadingColumns: dataType === DataType.PEOPLE
+        ? mapPeopleDisplayRules(state.export.leadingColumns, rule => ({ ...rule, people: renameIds(rule.people) }))
+        : state.export.leadingColumns,
       formatting: state.export.formatting?.map(rule => {
         if (dataType === DataType.PEOPLE && 'people' in rule) {
           return { ...rule, people: renameIds(rule.people) };
@@ -405,33 +444,9 @@ export const applyExportLayoutForIdChange = (
         }
         return rule;
       }),
-      extraColumns: state.export.extraColumns?.map(rule => {
-        if (rule.type === 'defaults') return rule;
-        if (dataType === DataType.DATES) {
-          return { ...rule, countDates: renameIds(rule.countDates) };
-        }
-        if (dataType === DataType.SHIFT_TYPES) {
-          return {
-            ...rule,
-            countShiftTypes: renameIds(rule.countShiftTypes),
-            countShiftTypeCoefficients: rule.countShiftTypeCoefficients?.map(([id, coefficient]) => [
-              renameId(id),
-              coefficient
-            ]),
-          };
-        }
-        return rule;
-      }),
-      extraRows: state.export.extraRows?.map(rule => {
-        if (rule.type === 'defaults') return rule;
-        if (dataType === DataType.PEOPLE) {
-          return { ...rule, countPeople: renameIds(rule.countPeople) };
-        }
-        if (dataType === DataType.SHIFT_TYPES) {
-          return { ...rule, countShiftTypes: renameIds(rule.countShiftTypes) };
-        }
-        return rule;
-      })
+      extraColumns: state.export.extraColumns?.map(rule => rule.type === 'count' ? renameCountTargets(rule) : rule),
+      ...(state.export.rows && { rows: state.export.rows.map(renameRowTargets) }),
+      extraRows: state.export.extraRows?.map(renameRowTargets)
     }
   };
 };
@@ -465,6 +480,99 @@ export const applyReferencesForIdChange = (
     };
   }
   return nextState;
+};
+
+const shiftDisplayLabels = (state: ScheduleSpecState) =>
+  getShiftDisplayValues(state.export?.shiftDisplay, state.shiftTypes, state.export?.template).labels;
+
+/**
+ * Keep counts and style rules on the same cells when shift types change the text they show.
+ * Each pair names a shift type before and after the change. A value that a shift type still shows
+ * stays next to the new one. A change to a blank or to text that another shift type already showed
+ * is skipped, because the rule would then match more shift types.
+ */
+const applyShiftDisplayValueChanges = (
+  next: ScheduleSpecState,
+  before: Map<string, string>,
+  after: Map<string, string>,
+  shiftTypePairs: [string, string][]
+): ScheduleSpecState => {
+  if (!next.export) return next;
+  const shownBefore = new Set(before.values());
+  const shownAfter = new Set(after.values());
+  const changes = new Map<string, string[]>();
+  for (const [previousId, nextId] of shiftTypePairs) {
+    const from = before.get(previousId);
+    const to = after.get(nextId);
+    if (from === undefined || to === undefined || from === to || to === '' || shownBefore.has(to)) continue;
+    changes.set(from, [...new Set([...(changes.get(from) ?? []), to])]);
+  }
+  if (!changes.size) return next;
+  const replace = (value: string) => {
+    const added = changes.get(value);
+    return !added ? [value] : shownAfter.has(value) ? [value, ...added] : added;
+  };
+  const replaceValues = (values: string[]) => [...new Set(values.flatMap(replace))];
+  const matches = (values: string[]) => values.some(value => changes.has(value));
+
+  type DisplayValueCount = { countDisplayValues?: string[]; countDisplayValueCoefficients?: [string, number][] };
+  const updateCount = <T extends DisplayValueCount>(rule: T): T => {
+    const selected = rule.countDisplayValues;
+    if (!selected || !matches(selected)) return rule;
+    const weights = new Map<string, number>();
+    for (const [value, weight] of rule.countDisplayValueCoefficients ?? []) {
+      // A new value that the count already selects keeps its own weight.
+      for (const target of replace(value)) {
+        if (target === value || !selected.includes(target)) weights.set(target, weights.get(target) ?? weight);
+      }
+    }
+    return {
+      ...rule,
+      countDisplayValues: replaceValues(selected),
+      ...(rule.countDisplayValueCoefficients && { countDisplayValueCoefficients: [...weights] }),
+    };
+  };
+  const updateColumn = <T extends ExportColumn>(column: T): T => (column.type === 'count' ? updateCount(column) as T : column);
+  const updateRow = <T extends ExportRow>(row: T): T => (row.type === 'count' ? updateCount(row) as T : row);
+  return {
+    ...next,
+    export: {
+      ...next.export,
+      ...(next.export.columns && { columns: next.export.columns.map(updateColumn) }),
+      ...(next.export.extraColumns && { extraColumns: next.export.extraColumns.map(updateColumn) }),
+      ...(next.export.rows && { rows: next.export.rows.map(updateRow) }),
+      ...(next.export.extraRows && { extraRows: next.export.extraRows.map(updateRow) }),
+      ...(next.export.formatting && {
+        formatting: next.export.formatting.map(rule => (
+          'displayValues' in rule && matches(rule.displayValues)
+            ? { ...rule, displayValues: replaceValues(rule.displayValues) }
+            : rule
+        )),
+      }),
+    },
+  };
+};
+
+/** Follow a renamed shift type that showed its own ID, because its cells then show the new ID. */
+export const applyDisplayValuesForShiftTypeRename = (
+  previous: ScheduleSpecState,
+  next: ScheduleSpecState,
+  oldId: string,
+  newId: string
+): ScheduleSpecState => {
+  const before = shiftDisplayLabels(previous);
+  if (before.get(oldId) !== oldId) return next;
+  return applyShiftDisplayValueChanges(next, before, shiftDisplayLabels(next), [[oldId, newId]]);
+};
+
+/** Follow the text changes that Shift Display rules or the template make. */
+export const applyDisplayValuesForShiftDisplayChange = (
+  previous: ScheduleSpecState,
+  next: ScheduleSpecState
+): ScheduleSpecState => {
+  const before = shiftDisplayLabels(previous);
+  const after = shiftDisplayLabels(next);
+  return applyShiftDisplayValueChanges(next, before, after, [...after.keys()].map(id => [id, id]));
 };
 
 export const applyReferencesForIdDeletion = (

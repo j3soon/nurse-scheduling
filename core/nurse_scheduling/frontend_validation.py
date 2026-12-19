@@ -30,6 +30,7 @@ from typing_extensions import Self
 
 from .loader import _load_yaml
 from .models import (
+    CompiledShiftRequest,
     ExportDefaults,
     Person,
     ScheduleSpec,
@@ -138,6 +139,16 @@ class _FrontendScheduleSpec(ScheduleSpec):
                         f"{path}.shiftType",
                         f"{path}.shiftType must contain exactly one shift type for the web frontend",
                     )
+                # The matrix shows a request in one date group column or in the columns of its dates.
+                compiled = self.compiled_schedule_spec.preferences[preference_index]
+                assert isinstance(compiled, CompiledShiftRequest)
+                date_targets = compiled.date_targets
+                require(
+                    len(date_targets) == 1
+                    or not any(target.request_shape.endswith("date-group") for target in date_targets),
+                    f"{path}.date",
+                    f"{path}.date must contain one date group or only dates for the web frontend",
+                )
             elif isinstance(preference, ShiftTypeSuccessionsPreference):
                 strings(preference.person, f"{path}.person")
                 strings(preference.pattern, f"{path}.pattern")
@@ -166,20 +177,32 @@ class _FrontendScheduleSpec(ScheduleSpec):
                 strings(preference.people2, f"{path}.people2")
                 strings(preference.shiftTypes, f"{path}.shiftTypes")
 
+        for rule_index, rule in enumerate(self.export.shiftDisplay or []):
+            if isinstance(rule, ExportDefaults):
+                continue
+            strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
+        column_path = "columns" if self.export.columns is not None else "leadingColumns"
+        for column_index, column in enumerate(getattr(self.export, column_path) or []):
+            for rule_index, rule in enumerate(getattr(column, "peopleDisplay", [])):
+                strings(rule.people, f"export.{column_path}[{column_index}].peopleDisplay[{rule_index}].people")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
-                if hasattr(rule, field_name):
+                if getattr(rule, field_name, None) is not None:
                     strings(getattr(rule, field_name), f"export.formatting[{rule_index}].{field_name}")
-        for rule_index, rule in enumerate(self.export.extraColumns):
-            if isinstance(rule, ExportDefaults):
+        count_column_path = "columns" if self.export.columns is not None else "extraColumns"
+        for rule_index, rule in enumerate(getattr(self.export, count_column_path)):
+            if rule.type != "count":
                 continue
-            strings(rule.countShiftTypes, f"export.extraColumns[{rule_index}].countShiftTypes")
-            strings(rule.countDates, f"export.extraColumns[{rule_index}].countDates")
-        for rule_index, rule in enumerate(self.export.extraRows):
-            if isinstance(rule, ExportDefaults):
+            if rule.countShiftTypes is not None:
+                strings(rule.countShiftTypes, f"export.{count_column_path}[{rule_index}].countShiftTypes")
+            strings(rule.countDates, f"export.{count_column_path}[{rule_index}].countDates")
+        rows_path = "rows" if self.export.rows is not None else "extraRows"
+        for rule_index, rule in enumerate(getattr(self.export, rows_path)):
+            if rule.type != "count":
                 continue
-            strings(rule.countShiftTypes, f"export.extraRows[{rule_index}].countShiftTypes")
-            strings(rule.countPeople, f"export.extraRows[{rule_index}].countPeople")
+            if rule.countShiftTypes is not None:
+                strings(rule.countShiftTypes, f"export.{rows_path}[{rule_index}].countShiftTypes")
+            strings(rule.countPeople, f"export.{rows_path}[{rule_index}].countPeople")
         if errors:
             raise ValidationError.from_exception_data(type(self).__name__, errors)
         return self
@@ -223,6 +246,7 @@ def _find_date_reference_error(data: dict[str, Any]) -> InitErrorDetails | None:
         (("preferences",), data.get("preferences"), ("date", "countDates")),
         (("export", "formatting"), export.get("formatting") if isinstance(export, dict) else None, ("dates",)),
         (("export", "extraColumns"), export.get("extraColumns") if isinstance(export, dict) else None, ("countDates",)),
+        (("export", "columns"), export.get("columns") if isinstance(export, dict) else None, ("countDates",)),
     )
     for path, entries, fields in sections:
         if not isinstance(entries, list):

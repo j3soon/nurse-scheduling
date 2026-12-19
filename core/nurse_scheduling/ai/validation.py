@@ -121,7 +121,9 @@ def _is_empty_schedule_spec(data: dict) -> bool:
             if name == "dates":
                 container.setdefault("items", [])
     export = data.pop("export", {})
-    if not isinstance(export, dict) or set(export) - {"formatting", "extraColumns", "extraRows"}:
+    if not isinstance(export, dict) or set(export) - {"formatting", "extraColumns", "extraRows", "rows"}:
+        return False
+    if "rows" in export and ("extraRows" in export or export["rows"] != [{"type": "defaults"}]):
         return False
     if any(value not in ([], [{"type": "defaults"}]) for value in export.values()):
         return False

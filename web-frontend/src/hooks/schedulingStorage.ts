@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
 import { loadLegacyScheduleSpec } from '@/compat/scheduleSpec';
 import { INFINITY_PLACEHOLDER, NEGATIVE_INFINITY_PLACEHOLDER, STORAGE_KEY, WORKER_NAMESPACE_KEY } from './schedulingConstants';
 import { createDefaultHistoryState, HistoryState } from './schedulingHistory';
@@ -66,30 +67,34 @@ export function restoreInfinityValues(obj: unknown): unknown {
   return Object.fromEntries(entries.map(([key, value]) => [key, restoreInfinityValues(value)]));
 }
 
-export function loadStateFromStorage(): HistoryState {
+/** Load the saved history. Add a message to `warnings` when a migration replaced user content. */
+export function loadStateFromStorage(warnings?: string[]): HistoryState {
   if (typeof window === 'undefined') return createDefaultHistoryState();
 
   try {
     const stored = localStorage.getItem(getStorageKey());
 
-    if (stored === null) return loadLegacyScheduleSpec(localStorage, getStorageKey(), decodeHistoryState) ?? createDefaultHistoryState();
-    return decodeHistoryState(stored);
+    const decode = (raw: string) => decodeHistoryState(raw, warnings);
+    if (stored === null) return loadLegacyScheduleSpec(localStorage, getStorageKey(), decode) ?? createDefaultHistoryState();
+    return decode(stored);
   } catch (error) {
     console.error('Failed to load Schedule Spec from localStorage:', error);
     return createDefaultHistoryState();
   }
 }
 
-function decodeHistoryState(stored: string): HistoryState {
+function decodeHistoryState(stored: string, warnings?: string[]): HistoryState {
   const parsedHistoryState = restoreInfinityValues(JSON.parse(stored)) as Omit<HistoryState, 'currentHistoryIndex'> & {
     currentHistoryIndex?: unknown;
   };
 
-  for (const state of [...parsedHistoryState.history, parsedHistoryState.state]) {
+  const states = [...parsedHistoryState.history, parsedHistoryState.state];
+  for (const state of states) {
     state.dates.range.startDate = state.dates.range.startDate ? new Date(state.dates.range.startDate) : undefined;
     state.dates.range.endDate = state.dates.range.endDate ? new Date(state.dates.range.endDate) : undefined;
   }
 
+  if (states.some(state => hasLegacyExportLayout(state.export))) warnings?.push(LEGACY_EXPORT_LAYOUT_WARNING);
   const currentState = normalizeStateForFrontend(parsedHistoryState.state);
   const lastIndex = Math.max(0, parsedHistoryState.history.length - 1);
   const storedIndex = parsedHistoryState.currentHistoryIndex;

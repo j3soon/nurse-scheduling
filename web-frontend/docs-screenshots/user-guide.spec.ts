@@ -167,7 +167,7 @@ async function mockBackend(route: Route, pathname: string) {
   if (pathname === `/optimize/${JOB_ID}/events`) {
     // A real CP-SAT solve of the Quick Start schedule reports this one solution.
     const events = [
-      ['job.progressed', { source: 'ortools/cp-sat:solution-callback', currentBestScore: 5, elapsedSeconds: 0.002, solutionIndex: 1, commentCount: 0 }],
+      ['job.progressed', { source: 'ortools/cp-sat:solution-callback', currentBestScore: 5, elapsedSeconds: 0.002, solutionIndex: 1 }],
       ['job.state_changed', { state: 'completed', terminal: true }],
     ] as const;
     return route.fulfill({
@@ -359,7 +359,10 @@ test.describe('page guides', () => {
       await page.goto(route);
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
       if (route === '/export-layout') {
-        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
+        await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
+        await expect(page.getByRole('combobox', { name: 'Template' })).toHaveValue('nurse-ward-compact');
+        const columns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=../..');
+        await columns.getByRole('button', { name: 'Expand', exact: true }).click();
       }
       if (route === '/optimize-and-export') {
         await expect(page.getByRole('button', { name: 'Optimize and Download', exact: true })).toBeEnabled();
@@ -369,6 +372,9 @@ test.describe('page guides', () => {
       // The AI page follows the end of the conversation. Show every page from its top.
       await page.evaluate(() => window.scrollTo(0, 0));
       await capture(page, path.join(IMAGES, file));
+      if (route === '/export-layout') {
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      }
     }
   });
 });
@@ -416,7 +422,7 @@ test.describe('Build a Real Schedule', () => {
     await page.goto('/shift-counts');
     await capture(card(page, 'Current Shift Counts'), path.join(BUILD_REAL, 'build-real-counts.png'));
     await page.goto('/save-and-load');
-    await captureTop(page, card(page, 'Current State YAML'), path.join(BUILD_REAL, 'build-real-final-yaml.png'), 410);
+    await captureTop(page, card(page, 'Current Schedule Spec YAML'), path.join(BUILD_REAL, 'build-real-final-yaml.png'), 410);
   });
 
   test('requirement form', async ({ page }) => {
@@ -439,7 +445,7 @@ test.describe('Build a Real Schedule', () => {
     await page.getByPlaceholder('e.g., Forbid Evening -> Day succession').fill('Forbid');
     await page.getByRole('checkbox', { name: 'ALL', exact: true }).first().check();
     await page.getByRole('button', { name: 'Evening', exact: true }).click();
-    await page.getByRole('button', { name: 'Day', exact: true }).click();
+    await page.getByRole('button', { name: 'Daytime Shifts', exact: true }).click();
     await page.getByRole('checkbox', { name: 'ALL', exact: true }).last().check();
     await page.getByRole('button', { name: '-∞', exact: true }).click();
     await capture(card(page, 'Add New Succession'), path.join(BUILD_REAL, 'build-real-succession-form.png'));

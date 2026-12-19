@@ -39,7 +39,8 @@ import {
 export interface OptimizationProgressPoint {
   currentBestScore: number;
   elapsedSeconds: number;
-  commentCount?: number | null;
+  // Unmet requests that alert rules match, or null without alert rules.
+  alertCount?: number | null;
   solutionIndex?: number | null;
   source?: string;
 }
@@ -57,10 +58,10 @@ type RangePreset =
   | 'last-50';
 
 const SCORE_CHART_HEIGHT = 250;
-const COMMENT_CHART_HEIGHT = 170;
+const ALERT_CHART_HEIGHT = 170;
 const DOT_LIMIT = 30;
 const SCORE_COLOR = '#2563eb';
-const COMMENT_COLOR = '#d97706';
+const ALERT_COLOR = '#d97706';
 const RANGE_PRESETS: Array<{
   value: RangePreset;
   label: string;
@@ -141,14 +142,14 @@ function OptimizationProgressTooltip({
             {t("Score")}</dt>
           <dd className="font-semibold tabular-nums text-blue-700">{formatNumber(point.currentBestScore, locale)}</dd>
         </div>
-        <div className="flex items-center justify-between gap-5">
-          <dt className="flex items-center gap-1.5 text-gray-500">
-            <span className="h-2 w-2 rounded-full bg-amber-600" />
-            {t("Comments")}</dt>
-          <dd className="font-semibold tabular-nums text-amber-700">
-            {typeof point.commentCount === 'number' ? formatNumber(point.commentCount, locale) : 'N/A'}
-          </dd>
-        </div>
+        {typeof point.alertCount === 'number' && (
+          <div className="flex items-center justify-between gap-5">
+            <dt className="flex items-center gap-1.5 text-gray-500">
+              <span className="h-2 w-2 rounded-full bg-amber-600" />
+              {t("Alerts")}</dt>
+            <dd className="font-semibold tabular-nums text-amber-700">{formatNumber(point.alertCount, locale)}</dd>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-5">
           <dt className="text-gray-500">{t("Solution")}</dt>
           <dd className="font-medium text-gray-800">
@@ -175,7 +176,7 @@ export default function OptimizationProgressChart({
   const latestElapsedSeconds = points.at(-1)?.elapsedSeconds ?? 0;
   const [liveElapsedSeconds, setLiveElapsedSeconds] = useState(latestElapsedSeconds);
   const [rangePreset, setRangePreset] = useState<RangePreset>('full');
-  const [showComments, setShowComments] = useState(true);
+  const [alertsExpanded, setAlertsExpanded] = useState(true);
 
   useEffect(() => {
     if (!isActive) {
@@ -209,6 +210,9 @@ export default function OptimizationProgressChart({
   const visiblePoints = points.slice(range.startIndex, range.endIndex + 1);
   const showDots = visiblePointCount <= DOT_LIMIT;
   const latestPoint = points.at(-1);
+  // A Schedule Spec without alert rules reports no alert counts, so hide the alert chart.
+  const hasAlerts = points.some(point => typeof point.alertCount === 'number');
+  const showAlerts = hasAlerts && alertsExpanded;
 
   return (
     <div className="overflow-hidden rounded-lg border border-gray-200 bg-gradient-to-b from-white to-gray-50/70 shadow-sm" data-testid="optimization-progress-chart">
@@ -218,14 +222,16 @@ export default function OptimizationProgressChart({
           <p className="mt-0.5 text-xs text-gray-500">
             {t("Higher scores are better. Hover to inspect a solution.")}</p>
         </div>
-        <button
-          type="button"
-          aria-pressed={showComments}
-          onClick={() => setShowComments(current => !current)}
-          className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
-        >
-          {showComments ? t("Hide comments") : t("Show comments")}
-        </button>
+        {hasAlerts && (
+          <button
+            type="button"
+            aria-pressed={alertsExpanded}
+            onClick={() => setAlertsExpanded(current => !current)}
+            className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
+          >
+            {alertsExpanded ? t("Hide alerts") : t("Show alerts")}
+          </button>
+        )}
       </div>
 
       <div
@@ -255,7 +261,7 @@ export default function OptimizationProgressChart({
                 type="number"
                 domain={xDomain}
                 allowDataOverflow
-                hide={showComments}
+                hide={showAlerts}
                 tickFormatter={formatElapsedSeconds}
                 tick={{ fill: '#6b7280', fontSize: 11 }}
                 tickLine={false}
@@ -302,9 +308,9 @@ export default function OptimizationProgressChart({
           </ResponsiveContainer>
         </div>
 
-        {showComments && <div className="border-t border-gray-100 pt-2">
-          <p className="px-2 text-xs font-semibold text-amber-700">{t("Comments")}</p>
-          <div style={{ height: COMMENT_CHART_HEIGHT }}>
+        {showAlerts && <div className="border-t border-gray-100 pt-2">
+          <p className="px-2 text-xs font-semibold text-amber-700">{t("Alerts")}</p>
+          <div style={{ height: ALERT_CHART_HEIGHT }}>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={visiblePoints}
@@ -332,11 +338,11 @@ export default function OptimizationProgressChart({
                   allowDecimals={false}
                   tickCount={4}
                   tickFormatter={(value: number) => formatCompactNumber(value, locale)}
-                  tick={{ fill: COMMENT_COLOR, fontSize: 11 }}
+                  tick={{ fill: ALERT_COLOR, fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
                   width={68}
-                  label={{ value: t('Comments'), angle: -90, position: 'insideLeft', fill: COMMENT_COLOR, fontSize: 11 }}
+                  label={{ value: t('Alerts'), angle: -90, position: 'insideLeft', fill: ALERT_COLOR, fontSize: 11 }}
                 />
                 <Tooltip
                   content={() => null}
@@ -345,24 +351,24 @@ export default function OptimizationProgressChart({
                 />
                 <Line
                   type="stepAfter"
-                  dataKey="commentCount"
-                  name="Comments"
-                  stroke={COMMENT_COLOR}
+                  dataKey="alertCount"
+                  name="Alerts"
+                  stroke={ALERT_COLOR}
                   strokeWidth={2}
                   connectNulls
-                  dot={showDots ? { r: 3, fill: COMMENT_COLOR, stroke: '#ffffff', strokeWidth: 2 } : false}
-                  activeDot={{ r: 5.5, fill: COMMENT_COLOR, stroke: '#ffffff', strokeWidth: 2 }}
+                  dot={showDots ? { r: 3, fill: ALERT_COLOR, stroke: '#ffffff', strokeWidth: 2 } : false}
+                  activeDot={{ r: 5.5, fill: ALERT_COLOR, stroke: '#ffffff', strokeWidth: 2 }}
                   isAnimationActive={false}
                 />
-                {latestPoint && typeof latestPoint.commentCount === 'number' && (
+                {latestPoint && typeof latestPoint.alertCount === 'number' && (
                   <ReferenceDot
                     x={latestPoint.elapsedSeconds}
-                    y={latestPoint.commentCount}
+                    y={latestPoint.alertCount}
                     r={5.5}
-                    fill={COMMENT_COLOR}
+                    fill={ALERT_COLOR}
                     stroke="#ffffff"
                     strokeWidth={2}
-                    aria-label={t("Latest comments")}
+                    aria-label={t("Latest alerts")}
                   />
                 )}
               </ComposedChart>

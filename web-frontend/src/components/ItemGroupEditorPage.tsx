@@ -68,13 +68,13 @@ interface ItemGroupEditorPageProps {
   extraButtons?: React.ReactNode;
   itemTableHeaderAction?: React.ReactNode;
   addItem: (dataType: DataType, data: ItemGroupEditorPageData, id: string, groupIds: string[], description?: string) => void;
-  addGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string, memberIds: string[], description?: string) => void;
+  addGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string, memberIds: string[], description?: string) => string | undefined;
   duplicateItem: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
   duplicateGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
   updateItem: (dataType: DataType, data: ItemGroupEditorPageData, oldId: string, newId: string, groupIds?: string[], description?: string) => void;
-  updateGroup: (dataType: DataType, data: ItemGroupEditorPageData, oldId: string, newId: string, members?: string[], description?: string) => void;
+  updateGroup: (dataType: DataType, data: ItemGroupEditorPageData, oldId: string, newId: string, members?: string[], description?: string) => string | undefined;
   deleteItem: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
-  deleteGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => void;
+  deleteGroup: (dataType: DataType, data: ItemGroupEditorPageData, id: string) => string | undefined;
   removeItemFromGroup: (dataType: DataType, data: ItemGroupEditorPageData, itemId: string, groupId: string) => void;
   reorderItems: (dataType: DataType, data: ItemGroupEditorPageData, reorderedItems: Item[]) => void;
   reorderGroups: (dataType: DataType, data: ItemGroupEditorPageData, newGroups: Group[]) => void;
@@ -189,23 +189,12 @@ export default function ItemGroupEditorPage({
         );
       }
     } else {
-      if (draft.editingId) {
-        updateGroup(
-          dataType,
-          data,
-          draft.editingId,
-          trimmedId,
-          draft.members,
-          trimmedDescription
-        );
-      } else {
-        addGroup(
-          dataType,
-          data,
-          trimmedId,
-          draft.members,
-          trimmedDescription
-        );
+      const groupError = draft.editingId
+        ? updateGroup(dataType, data, draft.editingId, trimmedId, draft.members, trimmedDescription)
+        : addGroup(dataType, data, trimmedId, draft.members, trimmedDescription);
+      if (groupError) {
+        setError(groupError);
+        return;
       }
     }
 
@@ -321,8 +310,9 @@ export default function ItemGroupEditorPage({
         console.error(`Cannot delete auto-generated group ${id}. ${ERROR_SHOULD_NOT_HAPPEN}`);
         return;
       }
-      dismissActiveDraft();
-      deleteGroup(dataType, data, id);
+      const groupError = deleteGroup(dataType, data, id);
+      if (!groupError) dismissActiveDraft();
+      setError(groupError ?? '');
     }
   };
 
@@ -487,7 +477,11 @@ export default function ItemGroupEditorPage({
       if (isItem) {
         updateItem(dataType, data, id, value, undefined, undefined);
       } else {
-        updateGroup(dataType, data, id, value, undefined, undefined);
+        const groupError = updateGroup(dataType, data, id, value);
+        if (groupError) {
+          setError(groupError);
+          return;
+        }
       }
     } else if (field === 'description') {
       if (isItem) {
@@ -605,6 +599,10 @@ export default function ItemGroupEditorPage({
       </div>
 
       {children}
+
+      {error && mode !== Mode.ADDING && mode !== Mode.EDITING && (
+        <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>
+      )}
 
       {(mode === Mode.ADDING || mode === Mode.EDITING) && (
         <AddEditItemGroupForm

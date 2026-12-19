@@ -19,16 +19,22 @@ the other commands.
   run tests related to uncommitted `src/` changes with compact output. Shared
   config and deleted source files trigger the full unit/component suite. An
   unmatched source path fails instead of passing with zero tests.
-- `bun run test`: run the full unit/component suite.
+- `bun run test`: run the full unit/component suite, or pass a test file for a
+  focused run while editing.
 - `bun run test:e2e`: run Playwright integration tests.
 - `bun run test:e2e:affected`: lint the full frontend and run changed or
   explicitly provided E2E specs with compact output on an isolated server.
   Stop after the first failure.
+- `bun run test:affected --e2e e2e/NAME.spec.ts`: run both affected checks
+  with one dependency reconciliation and lint run. Arguments before `--e2e`
+  select unit tests. Arguments after it select browser tests.
 
-Use `bun run test:affected` for routine changes. Run the full unit/component
-and browser suites when checking the full app or broad shared behavior.
-Run affected unit and browser commands sequentially in one checkout. They share
-a dependency-reconciliation lock, so parallel invocations wait on each other.
+Use focused tests while editing and the affected commands to validate the
+finished change before committing. The affected commands run full lint with two
+workers. Use the combined command when both test suites are needed. The unit and
+browser commands share a dependency lock, so running them in parallel does not
+save time. Run the full suites when checking
+the full app or broad shared behavior.
 After a large frontend change, such as a commit series or a change to shared
 components, layout, or global CSS, run `bun run test:e2e:affected --full` once
 before the branch is pushed. Changed-spec runs miss other specs that the change
@@ -57,8 +63,9 @@ preparation and download errors on the chat page. Test both failure paths in
 Chrome and Firefox. Keep large archives out of browser Blobs. Retain the frame
 until the next export, conversation reset, or page unmount.
 
-For row reorder tests, drop inside the intended half of the target row. Its
-midpoint separates insertion before and after, so center drops are ambiguous.
+For row reorder tests, scroll both rows into view before dragging. Scrolling
+mid-drag can cancel the drop. Drop inside the intended half of the target row.
+Its midpoint separates insertion before and after.
 
 For clipboard transformations, test a real browser paste and native text undo.
 Preserve table cell separators and preformatted indentation. Use the clipboard's
@@ -273,9 +280,8 @@ preflight coverage. Keep object URLs for chat and workbook downloads alive until
 download is replaced or the page unmounts.
 
 Use the shared `savedState` for AI input, Save and Load YAML, and optimizer
-submissions. Keep export Defaults markers in list order. An omitted `export`
-uses all three sets of defaults. Within an explicit `export` mapping, omitted
-and empty lists have no entries. Generate workbook defaults in the backend.
+submissions. Generate workbook defaults in the backend. Follow the root
+requirements for ordered Defaults markers and optional Person ID columns.
 
 For reconnect tests, verify that the active HTTP stream actually closes. Browser
 offline emulation alone can leave an existing stream open. Assert that reconnect
@@ -346,6 +352,20 @@ To test specific source files from the repository root, run:
 ```sh
 ./scripts/test_frontend_affected.sh web-frontend/src/path/to/file.ts
 ```
+
+## Editor Forms
+
+- Order the fields of a rule editor as the description, then the source
+  selection, then the target values that the rule sets. For example, a shift
+  display rule shows Shift Types before Display Value.
+- Reorder list items by dragging with a mouse. Show move buttons only for coarse
+  pointers, as `DraggableCardList` and `DataTable` do.
+- Mark a card region with `data-card-no-drag` when it has its own drag gesture.
+  Include the whole checkbox list so its labels and gaps cannot start a reorder.
+- Show an add or edit form above the data management panels of a page, such as
+  **Clear Data**.
+- In an empty list, describe what the empty list does in the result, such as
+  the workbook, instead of telling the user which button to select.
 
 ## Localization
 

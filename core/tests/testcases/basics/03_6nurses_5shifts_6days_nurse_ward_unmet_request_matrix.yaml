@@ -1,0 +1,76 @@
+# This test is mostly AI generated.
+# Each person asks for one shift on every date, and each date assigns one shift to everyone.
+# Each request lists the dates instead of ALL, so it is a personal request for one person on each date.
+# The nurse ward template marks every request off the diagonal as unmet.
+apiVersion: alpha
+dates:
+  range:
+    startDate: 2025-11-03
+    endDate: 2025-11-08
+people:
+  items:
+    - id: Asks D
+    - id: Asks E
+    - id: Asks N
+    - id: Asks O
+    - id: Asks A
+    - id: Asks K
+shiftTypes:
+  items:
+    - id: D
+    - id: E
+    - id: N
+    - id: A
+    - id: K
+preferences:
+  - type: at most one shift per day
+  - type: shift type requirement
+    shiftType: D
+    date: 2025-11-03
+    requiredNumPeople: 6
+  - type: shift type requirement
+    shiftType: E
+    date: 2025-11-04
+    requiredNumPeople: 6
+  - type: shift type requirement
+    shiftType: N
+    date: 2025-11-05
+    requiredNumPeople: 6
+  - type: shift type requirement
+    shiftType: ALL
+    date: 2025-11-06
+    requiredNumPeople: 0
+  - type: shift type requirement
+    shiftType: A
+    date: 2025-11-07
+    requiredNumPeople: 6
+  - type: shift type requirement
+    shiftType: K
+    date: 2025-11-08
+    requiredNumPeople: 6
+  - type: shift request
+    person: Asks D
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: D
+  - type: shift request
+    person: Asks E
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: E
+  - type: shift request
+    person: Asks N
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: N
+  - type: shift request
+    person: Asks O
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: OFF
+  - type: shift request
+    person: Asks A
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: A
+  - type: shift request
+    person: Asks K
+    date: [2025-11-03, 2025-11-04, 2025-11-05, 2025-11-06, 2025-11-07, 2025-11-08]
+    shiftType: K
+export:
+  template: nurse-ward-compact

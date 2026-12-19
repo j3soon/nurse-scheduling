@@ -49,6 +49,18 @@ include committed branch changes since the merge base with `REF`, `--list` to
 inspect selection without running checks, or `--full` for the normal local
 suite. Run optional solver and real-scenario suites explicitly when affected.
 
+When changing workbook formulas, follow
+[Verify live XLSX formulas](../docs/content/developer-guide/compatibility.md#verify-live-xlsx-formulas).
+Check cached values in the fresh download before recalculation. Then edit an
+input cell and check the new formula result. Name the spreadsheet app used for
+the recalculation check.
+
+Do not write Excel notes (cell comments) in exported workbooks. They distract
+readers. Put request details on a worksheet, such as **Request Review**.
+
+Do not add thin borders to XLSX exports. Use thick outlines for request
+markings so readers can see them clearly in Microsoft Excel.
+
 For AI refactor slices, use the
 [AI validation ladder](../skills/implement-change-series/references/ai-validation.md)
 to choose focused, affected, browser, and selected live checks. For AI persistence
@@ -89,6 +101,8 @@ stderr. Do not replace an explicitly selected file with a fallback.
   barriers when a test needs task ordering instead of an elapsed duration.
 - Bound polling by elapsed time or wait for a completion event with a timeout.
   Do not derive a waiting budget from a fixed number of sleeps.
+- Give a test subprocess a timeout that only detects a hang. The first start
+  of a program such as Node on a Windows runner can take more than 10 s.
 - For a timeout test that targets a later phase, arm the real deadline after
   that phase starts. Do not make unrelated setup fit a short wall-clock budget.
 

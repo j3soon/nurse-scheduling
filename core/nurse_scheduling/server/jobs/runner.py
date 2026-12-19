@@ -75,7 +75,7 @@ class OptimizationRunner:
             if isinstance(payload, SchedulePhaseProgress):
                 event_callback("job.phase_changed", serialize_schedule_phase_progress(payload), None)
                 return
-            data = serialize_solver_progress(payload, include_export_summary=True)
+            data = serialize_solver_progress(payload)
             event_callback("job.progressed", data, payload.currentBestScore)
 
         solver_observed_stop = False
@@ -122,7 +122,10 @@ class OptimizationRunner:
             )
 
         output_buffer = BytesIO()
-        exporter.export_to_excel(schedule_result.dataframe, output_buffer, schedule_result.cell_export_info)
+        try:
+            exporter.export_to_excel(schedule_result.dataframe, output_buffer, schedule_result.cell_export_info)
+        except InputValidationError as error:
+            return JobFailure(code="invalid_input", message=str(error))
         created_at = job.created_at.astimezone(timezone.utc)
         output_filename = f"nurse-scheduling-{created_at:%Y%m%dT%H%M%SZ}.xlsx"
         outcome = OptimizationOutcome.OPTIMAL if normalized_status == "OPTIMAL" else OptimizationOutcome.FEASIBLE

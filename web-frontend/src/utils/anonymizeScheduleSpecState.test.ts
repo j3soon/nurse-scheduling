@@ -43,7 +43,11 @@ const state: ScheduleSpecState = {
   ],
   export: {
     formatting: [{ type: 'row', description: 'Highlight Alice', people: ['ALL', 'Alice', 'Team'], backgroundColor: '#ffffff' }],
-    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }]
+    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }],
+    leadingColumns: [
+      { type: 'person id' },
+      { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['Team', 'Bob'], displayValue: 'Lead' }] },
+    ],
   }
 };
 
@@ -65,6 +69,7 @@ describe('anonymizeScheduleSpecState', () => {
     ]);
     expect(result.export?.formatting?.[0]).toMatchObject({ people: ['ALL', 'P1', 'Team'] });
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'P2', 'Team'] });
+    expect(result.export?.leadingColumns?.[1]).toMatchObject({ peopleDisplay: [{ people: ['Team', 'P2'], displayValue: 'Lead' }] });
     expect(state.people.items.map(item => item.id)).toEqual(['Alice', 'Bob']);
   });
 
@@ -107,6 +112,29 @@ describe('anonymizeScheduleSpecState', () => {
     expect(result.preferences[4]).toMatchObject({ people2: ['G1'] });
     expect(result.export?.formatting?.[0]).toMatchObject({ people: ['ALL', 'Alice', 'G1'] });
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'Bob', 'G1'] });
+  });
+
+  it('keeps the template columns that name people groups', () => {
+    const wardState = {
+      ...state,
+      people: { ...state.people, groups: [{ id: 'Senior Nurses', members: ['Alice'] }] },
+      export: { template: 'nurse-ward-compact' as const },
+    };
+    const result = anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: false, anonymizePeopleGroups: true });
+    expect(result.export?.columns).toEqual([
+      { type: 'person id' },
+      { type: 'freeze' },
+      {
+        type: 'people display', header: 'Role',
+        peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, { people: ['G1'], displayValue: 'Senior' }],
+      },
+      { type: 'history', displayFormat: 'compact' },
+      { type: 'dates' },
+      { type: 'empty' },
+      { type: 'default counts' },
+    ]);
+    expect(anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: true, anonymizePeopleGroups: false }).export)
+      .toEqual({ template: 'nurse-ward-compact' });
   });
 
   it('returns a reverse mapping for restoring anonymized IDs', () => {

@@ -347,14 +347,22 @@ def schedule(
 
     logger.info("Initializing solver...")
 
-    if prettify and progress_callback is not None:
+    has_alert_rules = any(
+        getattr(compiled_rule.rule, "alert", False) for compiled_rule in ctx.compiled_schedule_spec.export.formatting
+    )
+    if (prettify or has_alert_rules) and progress_callback is not None:
 
         def progress_callback_with_export(payload: ScheduleProgress) -> None:
             if isinstance(payload, SchedulePhaseProgress) or not payload.assignment_available:
                 progress_callback(payload)
                 return
-            df, cell_export_info = exporter.get_people_versus_date_dataframe(ctx, prettify=True)
-            progress_callback(replace(payload, df=df, cell_export_info=cell_export_info))
+            if prettify:
+                df, cell_export_info = exporter.get_people_versus_date_dataframe(ctx, prettify=True)
+                payload = replace(payload, df=df, cell_export_info=cell_export_info)
+                alerts = cell_export_info.get("alerts")
+            else:
+                alerts = exporter.find_alerts(ctx)
+            progress_callback(replace(payload, alertCount=None if alerts is None else len(alerts)))
 
     else:
         progress_callback_with_export = progress_callback

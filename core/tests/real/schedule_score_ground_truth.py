@@ -29,8 +29,8 @@ from .assignment_fixture import deserialize_assignment_fixture
 from .schedule_real_helper import (
     EXPECTED_SOLUTION_SIZE,
     REAL_TESTCASE,
-    _add_critical_request_formatting_rules,
-    _critical_request_notes,
+    add_critical_request_alert_rules,
+    critical_request_alerts,
 )
 
 ASSIGNMENT_FIXTURES = sorted(REAL_TESTCASE.parent.glob(f"{REAL_TESTCASE.stem}.assignment-*.json"))
@@ -48,7 +48,7 @@ def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     forced_solution, expected_score = deserialize_assignment_fixture(file_content, fixture)
 
     result = nurse_scheduling.schedule(
-        _add_critical_request_formatting_rules(file_content),
+        add_critical_request_alert_rules(file_content),
         forced_solution=forced_solution,
         solver="ortools/cp-sat",
         prettify=True,
@@ -60,4 +60,18 @@ def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     assert len(result.solution) == EXPECTED_SOLUTION_SIZE
     assert result.solution == forced_solution
     assert result.score == expected_score
-    assert _critical_request_notes(result.cell_export_info) == []
+    assert critical_request_alerts(result.cell_export_info) == []
+    primary_alerts = [
+        alert for alert in result.cell_export_info["alerts"] if alert.get("rule") == "Unmet primary shift"
+    ]
+    assert primary_alerts
+    assert not any(alert["person"] == "P1" and alert["date"] == "2025-11-08" for alert in primary_alerts)
+    count_alerts = [alert for alert in result.cell_export_info["alerts"] if "header" in alert]
+    assert count_alerts
+    assert all(alert["type"] == "shiftCount" for alert in count_alerts)
+    assert {alert["header"] for alert in count_alerts} <= {"OFF (Total)", "OFF (FREEDAY)"}
+    # D Count compares with 13 + 3 staff on a FREEDAY and 14 + 3 on a WORKDAY. E Count and N Count use 13 + 3.
+    count_targets = {
+        style.count_comparison for style in result.cell_export_info["conditional_styles"] if style.count_comparison
+    }
+    assert count_targets == {("<", 3), ("<", 4), ("<", 11), ("<", 16), ("<", 17)}

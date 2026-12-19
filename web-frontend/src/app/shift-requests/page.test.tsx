@@ -22,6 +22,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ShiftRequestsPage from '@/app/shift-requests/page';
+import { SHIFT_REQUEST } from '@/types/scheduling';
 import { UnsavedEditingStateProvider } from '@/utils/unsavedEditingState';
 
 const mockUseScheduleSpec = vi.hoisted(() => vi.fn());
@@ -74,7 +75,6 @@ describe('ShiftRequestsPage CSV parsing validation', () => {
     vi.stubGlobal('ResizeObserver', MockResizeObserver as unknown as typeof ResizeObserver);
     vi.stubGlobal('FileReader', MockFileReader as unknown as typeof FileReader);
     vi.spyOn(window, 'alert').mockImplementation(() => undefined);
-    vi.spyOn(window, 'confirm').mockImplementation(() => true);
     reorderItems.mockReset();
     updatePreferencesByType.mockReset();
 
@@ -102,6 +102,20 @@ describe('ShiftRequestsPage CSV parsing validation', () => {
       updatePersonHistory: vi.fn(),
       reorderItems,
     });
+  });
+
+  it('clears requests and history without a confirm box', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    renderShiftRequestsPage();
+
+    // Undo restores cleared data, so the Clear Data buttons apply at once.
+    await user.click(screen.getByRole('button', { name: 'Clear All Requests' }));
+    expect(updatePreferencesByType).toHaveBeenLastCalledWith(SHIFT_REQUEST, [], undefined);
+    await user.click(screen.getByRole('button', { name: 'Clear All People History' }));
+    expect(reorderItems).toHaveBeenCalledTimes(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 
   it('shows validation error for malformed people-history CSV upload', async () => {

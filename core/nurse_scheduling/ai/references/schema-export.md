@@ -23,23 +23,205 @@ Selector fidelity:
 
 Path: export
 
-Spreadsheet formatting and count-based extra rows or columns.
+Workbook shift display, formatting and count summaries.
 
 Fields:
-- optional `formatting`: list, default []
-- optional `extraColumns`: list, default []
-- optional `extraRows`: list, default []
+- optional `template`: `standard` (default) or `nurse-ward-compact`. It chooses what each `{type: defaults}` entry stands for. Custom entries stay unchanged.
+- optional `shiftDisplay`: ordered list of shift display rules. Omit it to use the template defaults. The standard template shows days off as blank cells.
+- optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: empty}` for a spacer column and `{type: default counts}` for the generated count columns. Do not combine this field with `leadingColumns` or `extraColumns`.
+- optional `formatting`: ordered list of style rules. Omit it to use the template defaults. An empty list adds no styles.
+- optional `rows`: ordered workbook rows. Include one `{type: header}` and one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
+- optional legacy `leadingColumns`: person information columns before the dates in older layouts.
+- optional legacy `extraColumns`: count columns after the dates in older layouts.
+- optional legacy `extraRows`: count rows after Score and Status in older layouts.
 
 Rules:
-- Omit `export` to use the current defaults in all three sections.
-- In an explicit `export` mapping, a missing or empty list has no entries.
+- Omit `export` to use the current defaults in all sections.
+- `nurse-ward-compact` shows days off as `O`, or as `OFF` when a shift type or group ID is `O`. Shift type groups `Day`, `Evening` and `Night` show `D`, `E` and `N`. It adds a `Role` column from the people groups `Senior Nurses`, `Admin People`, `Head Nurses` and `Students`, with `Nurse` for everyone else, and a `Shift` column from `Day People`, `Evening People` and `Night People`. Each rule and column appears only when its groups exist. Only `person id` is frozen, and History is compact. Style defaults fill each working display value and days off instead of weekend columns, add right borders to Friday and Sunday columns, and fill only the `FREEDAY` date headers.
+- Omit a list to use its defaults. Use `[]` to disable a section other than `columns` and `rows`. Columns needs Dates. Rows needs Header and People.
 - To add custom rules while retaining defaults, include `{type: defaults}` in each section where defaults should still apply.
+- Write `columns` and `rows` for new layouts.
 
 Related paths:
+- export.shiftDisplay
+- export.columns
+- export.columns.dates
+- export.columns.empty
+- export.columns.history
+- export.columns.default counts
+- export.columns.count
 - export.defaults
 - export.formatting
-- export.extraColumns
-- export.extraRows
+- export.rows
+
+---
+
+Path: export.shiftDisplay
+
+Replace the text of selected assignments in a prettified workbook.
+
+Fields:
+- required `shiftTypes`: flat list of shift IDs or group IDs. Use `OFF` for days off and `ALL` for all working shifts.
+- required `displayValue`: single-line string. Use an empty string for a blank cell. A value of only spaces is invalid.
+- optional `description`: string
+
+Rules:
+- Later rules override earlier rules. Put a group rule first and its exceptions after it. Unmapped shifts display their original IDs, including `OFF`.
+- Use `{type: defaults}` to show days off as blank at that position in the rule list. An empty list uses the original shift IDs, including `OFF`.
+- Map only `OFF` to an empty value. A blank working shift looks like a day off.
+- The prettified workbook always has an Original Assignments worksheet with the exact shift IDs at export time in a person-by-date grid. Days off show `OFF`.
+- History and count rules use the display values. History shows `OFF` for a day off with a blank display value. Request targets continue to use original shift IDs.
+
+Example:
+
+```yaml
+export:
+  shiftDisplay:
+    - shiftTypes: ["Evening"]
+      displayValue: "E"
+    - shiftTypes: ["OFF"]
+      displayValue: "O"
+  formatting: [{type: defaults}]
+  columns: [{type: defaults}]
+  rows: [{type: defaults}]
+```
+
+---
+
+Path: export.columns.dates
+
+Use `{type: dates}` to place all schedule dates together as one block in `columns`.
+
+Fields:
+- required `type`: dates
+- optional `weekdayLabels`: `en` (default) shows `Mon` through `Sun`. `zh-TW` shows `一` through `日`. This changes only the weekday header row in the prettified workbook.
+
+---
+
+Path: export.columns.history
+
+Use `{type: history}` to show previous shifts with their shift display values. History is omitted when nobody has prior shifts.
+
+Fields:
+- required `type`: history
+- optional `header`: text in the first header row. Defaults to `History`.
+- optional `description`: string
+- optional `displayFormat`: `per-day` (default) shows one column per day. The most recent day is `H-1`, and missing earlier days are blank. `comma-separated` shows `D,D,N,D`. `compact` shows `2D1N1D` by counting consecutive identical shifts with no separator. It shows a blank working shift as a space. These formats do not change any shift assignments or history data.
+
+---
+
+Path: export.columns.default counts
+
+Use `{type: default counts}` in `columns` to place the generated count columns without adding the other defaults.
+
+Fields:
+- required `type`: default counts
+
+---
+
+Path: export.columns.empty
+
+Use `{type: empty}` in `columns` to add one blank column.
+
+Fields:
+- required `type`: empty
+
+---
+
+Path: export.columns
+
+Order the person information, date block, spacers and count columns in a prettified workbook.
+
+Entries:
+- `type: person id`: show person IDs. Optional `header` defaults to empty. Optional `description` describes the rule in the editor.
+- `type: people display`: show another value for each person, such as a role or team.
+- `type: history`: show previous shifts when anyone has history.
+- `type: dates`: place the contiguous date block.
+- `type: freeze`: freeze the columns before this entry.
+- `type: empty`: insert a blank column.
+- `type: default counts`: insert the generated count columns.
+- `type: count`: count selected display values per person.
+- `type: defaults`: insert the template layout, including Dates and Default Counts.
+
+Rules:
+- Person ID columns are optional. Person ID, People Display and History can repeat and appear in any order.
+- Include exactly one Dates entry or one Defaults entry. Use at most one Default Counts entry, including the one in Defaults.
+- An explicit Freeze entry replaces the Freeze in Defaults. Without either entry, no columns are frozen.
+
+Related paths:
+- export.columns.person id
+- export.columns.people display
+- export.columns.peopleDisplay
+- export.columns.freeze
+- export.columns.count
+
+Example:
+
+```yaml
+export:
+  columns:
+    - type: person id
+      header: "人員"
+    - type: people display
+      header: "身分"
+      peopleDisplay:
+        - people: ["ALL"]
+          displayValue: "一般"
+        - people: ["Senior"]
+          displayValue: "資深"
+    - type: freeze
+    - type: history
+    - type: dates
+    - type: empty
+    - type: default counts
+```
+
+---
+
+Path: export.columns.person id
+
+Show person IDs in a column on the Schedule worksheet.
+
+Fields:
+- required `type`: `person id`
+- optional `header`: text in the first header row. Defaults to empty.
+- optional `description`: string
+
+---
+
+Path: export.columns.people display
+
+Show a value for each person, such as a role or team.
+
+Fields:
+- required `type`: `people display`
+- required `header`: text in the first header row
+- required `peopleDisplay`: ordered list of people display rules
+- optional `description`: string
+
+---
+
+Path: export.columns.peopleDisplay
+
+Fields:
+- required `people`: flat list of person IDs, people group IDs or `ALL`
+- required `displayValue`: nonblank, single-line string
+- optional `description`: string
+
+Rules:
+- Later rules override earlier rules. Put an `ALL` rule first as the fallback. People without a matching rule show a blank cell.
+
+---
+
+Path: export.columns.freeze
+
+Keep the columns before this entry visible while scrolling.
+
+Fields:
+- required `type`: `freeze`
+
+Rules:
+- Use at most one explicit `freeze` entry. It replaces the freeze that `{type: defaults}` would insert. It adds no column and has no header.
 
 ---
 
@@ -51,7 +233,7 @@ Fields:
 - required `type`: defaults
 
 Rules:
-- Each section accepts at most one Defaults entry. The entry has no other fields.
+- Each export list accepts at most one Defaults entry. The entry has no other fields.
 - Rules run in list order. The workbook expands the entry in place from the current Schedule Spec.
 - Insert a custom style after Defaults to override a default style property. Move count entries before or after Defaults to change their display order.
 
@@ -64,9 +246,14 @@ export:
     - type: column
       dates: [WEEKEND]
       backgroundColor: "#ede9fe"
-  extraColumns:
+  columns:
     - type: defaults
-  extraRows: []
+  rows:
+    - {type: header}
+    - {type: freeze}
+    - {type: people}
+    - {type: optimization results}
+    - {type: legends}
 ```
 
 ---
@@ -78,10 +265,12 @@ Formatting rules selected by their `type`.
 Fields:
 - all custom variants optionally accept `description`: string
 - all custom variants optionally accept `backgroundColor`, `bottomBorderColor`, `rightBorderColor`, and `fontColor`
+- all custom variants optionally accept `bold` and `underline`: boolean
 
 Rules:
-- Colors use six-digit #RRGGBB strings.
-- Cell annotations and `when` conditions are supported only by type `cell`.
+- Colors use six-digit #RRGGBB strings. `backgroundColor: none` removes a fill that an earlier rule set. Rules with `displayValues` or a shift request `status` cannot use `none`.
+- `bold: false` and `underline: false` clear the corresponding font property. Omit a property to keep the earlier style.
+- `when` conditions and `alert` are supported only by type `cell`.
 
 Related paths:
 - export.formatting.row
@@ -100,7 +289,11 @@ Format spreadsheet rows for selected people.
 
 Fields:
 - required `type`: row
-- required `people`: flat list of person or group IDs
+- optional `people`: flat list of person or group IDs. Required without `matchHeader`.
+- optional `matchHeader`: unique header of an existing Count row. Omit `people` when using this field.
+- optional `when`: list with one `shiftTypeRequirement` condition for a count target
+- optional `borderColor`: outline a count cell when its live value crosses the target
+- optional `alert`: record qualifying export-time shortfalls
 - optional colors
 
 Minimal frontend-compatible YAML:
@@ -115,6 +308,7 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export.formatting
+- export.formatting.condition.count
 
 ---
 
@@ -172,7 +366,11 @@ Format spreadsheet columns for selected dates.
 
 Fields:
 - required `type`: column
-- required `dates`: flat list of date or group IDs
+- optional `dates`: flat list of date or group IDs. Required without `matchHeader`.
+- optional `matchHeader`: unique header of an existing Count column. Omit `dates` when using this field.
+- optional `when`: list with one `shiftCount` condition for a count target
+- optional `borderColor`: outline a count cell when its live value crosses the target
+- optional `alert`: record qualifying export-time shortfalls
 - optional colors
 
 Rules:
@@ -190,12 +388,13 @@ This example is validated and authoritative for this shape. Do not search schedu
 
 Related paths:
 - export.formatting
+- export.formatting.condition.count
 
 ---
 
 Path: export.formatting.date header
 
-Format date header cells for selected dates.
+Format both header rows for the selected dates.
 
 Fields:
 - required `type`: date header
@@ -219,7 +418,7 @@ Related paths:
 
 Path: export.formatting.history header
 
-Format the shared history header.
+Format both header rows of each History column.
 
 Fields:
 - required `type`: history header
@@ -245,18 +444,29 @@ Related paths:
 
 Path: export.formatting.cell
 
-Format schedule cells selected by people, dates, and shift types.
+Format schedule cells selected by people, dates, and shift types or display values.
 
 Fields:
 - required `type`: cell
-- required `people`, `dates`, and `shiftTypes`: flat string-reference lists
-- optional common formatting fields and `appendText`: string
-- optional `note`: mapping with required `text`
+- required `people` and `dates`: flat string-reference lists
+- optional `shiftTypes`: flat string-reference list that matches the original assignments
+- optional `displayValues`: flat list of nonblank, single-line texts of at most 255 characters that match the displayed cell text
+- optional common formatting fields
 - optional `when`: formatting condition mapping
+- optional `borderColor`: #RRGGBB string
+- optional `patternColor`: #RRGGBB string
+- optional `alert`: boolean
 
 Rules:
-- `when.preference.types` currently supports only [shift request].
-- `when` has the exact shape `preference: {types: [shift request], requestShape: [...], satisfied: true, weightRange: [MIN, MAX]}`. `requestShape`, `satisfied`, and `weightRange` are independently optional.
+- Use exactly one of `shiftTypes` and `displayValues`.
+- A `displayValues` rule becomes an Excel conditional format, so the color follows edits in the workbook. It supports only `backgroundColor`, `fontColor`, `bold` and `underline`, without `when`. It applies only to prettified workbooks.
+- Standard template Defaults fill Saturday and Sunday columns, then fill `FREEDAY` columns and remove the fill from `WORKDAY` columns when those date groups exist. They add a right border to Saturday columns.
+- The last matching rule that sets a style property wins for that property. A `backgroundColor` changes the fill only. Set `fontColor` explicitly for light text on a dark fill. A `displayValues` rule after Defaults can replace a nurse ward fill with `backgroundColor` while keeping any font color.
+- `when` is a list of conditions, for example `[{type: shiftRequest, status: unmet}]`. With `when`, `shiftTypes` selects the requested shift types.
+- Both templates make personal requests, which name one person item and one date item, bold with a thick blue border. An unmet personal request with an absolute weight of at least 11 billion has a thick red border. Nurse ward template Defaults show the requested shift with white dots when a personal request is unmet and underline unmet requests labeled `primary shift`.
+- A rule with `status` becomes an Excel conditional format that compares the cell text with the display values of the requested shift types, so it follows edits. It supports only `backgroundColor`, `fontColor`, `bold`, `underline`, `borderColor`, `patternColor` and `alert`. A shift request rule with `borderColor` draws a thick outline around the cell. With `status` the outline follows edits. `patternColor` needs `status` and draws dots over 25% of the cell, on `backgroundColor` or on the fill of an earlier rule.
+- `alert: true` needs `status: unmet`. Each unmet request that the rule matches in the solved assignments counts as one alert in the optimization progress, even when the rule has no style. A request that several alert rules match counts once. Use alerts for the misses the user wants to watch, such as requests above a weight.
+- The workbook lists each `when` rule below the roster with its style and `description`.
 
 Minimal frontend-compatible YAML:
 
@@ -265,12 +475,16 @@ export:
     - type: cell
       people: [ALL]
       dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
       shiftTypes: [ALL]
-      backgroundColor: '#00ff00'
+      bold: true
       when:
-        preference:
-          types: [shift request]
-          satisfied: true
+        - type: shiftRequest
+          status: unmet
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
 
@@ -283,31 +497,35 @@ Related paths:
 
 Path: export.formatting.condition
 
-Conditionally apply a cell formatting rule based on a matching preference.
+Conditionally apply a cell formatting rule based on a matching shift request.
 
 Fields:
-- required `preference`: preference condition mapping
+- Use one present shift request condition. An unmet avoid request can also specify absent conditions for the same person, date, and assigned shift.
 
 Rules:
-- Conditions are supported only by formatting rules with `type: cell`.
+- Shift request conditions are supported by rules with `type: cell`. Count conditions are supported by Count row and column styles.
 
 Related paths:
 - export.formatting.cell
-- export.formatting.condition.preference
+- export.formatting.condition.shiftRequest
 
 ---
 
-Path: export.formatting.condition.preference
+Path: export.formatting.condition.shiftRequest
 
-Select the shift-request preferences that control conditional cell formatting.
+Select the shift requests that control conditional cell formatting.
 
 Fields:
-- required `types`: [shift request]
+- required `type`: `shiftRequest`
+- optional `presence`: `present` (default) or `absent`
+- optional `matchShift`: `assigned`, required for an absent condition
+- optional `labels`: flat list of shift request labels
 - optional `requestShape`: flat list containing person-item-to-date-item, people-group-to-date-item, person-item-to-date-group, people-group-to-date-group, or ALL
-- optional `satisfied`: boolean
+- optional `status`: met or unmet
 - optional `weightRange`: two-value numeric list
 
 Rules:
+- `labels` matches a request that has any of the listed labels. `requestShape` matches what the request selects, whatever its labels.
 - `weightRange` must contain exactly [minimum, maximum], with minimum no greater than maximum.
 
 Related paths:
@@ -316,76 +534,135 @@ Related paths:
 
 ---
 
-Path: export.formatting.note
+Path: export.formatting.condition.count
 
-Attach a note to a cell formatting rule.
+Compare an existing count cell with a labeled scheduling target.
 
 Fields:
-- required `text`: string
+- required `type`: `shiftCount` for a count column, or `shiftTypeRequirement` for a count row
+- required `labels`: flat list of scheduling preference labels
+- required `compare`: `below` or `above`
+- optional `compareTo`: `required` or `preferred`. Required for staffing targets. `preferred` uses the required count when the requirement has no preferred count.
+- optional `reduction`: `sum`. Adds the selected targets that apply to the same count cell.
 
 Rules:
-- Notes are supported only by formatting rules with `type: cell`.
+- Apply the style to the count selected by `matchHeader`. The format compares the live workbook count with the selected target.
+- Export alerts count exact solved assignments.
+- Without `reduction`, at most one selected target can apply to each count cell. With `reduction: sum`, the format compares each cell with the sum of its targets. Export alerts still check each target alone and count a target once when several styles select it.
 
 Related paths:
-- export.formatting.cell
+- export.formatting.row
+- export.formatting.column
 
 ---
 
-Path: export.extraColumns
+Path: export.columns.count
 
-Add per-person columns that count selected shifts over selected dates.
+Add a per-person column that counts selected display values over selected dates.
 
 Fields:
 - required `type`: count
 - required `header`: string
-- required `countShiftTypes`: flat list of shift-type or group IDs
+- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
+- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
 - required `countDates`: flat list of date or group IDs. Use ALL for the entire schedule range
 - optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs covered by `countShiftTypes`
 - optional `description`: string and `rightBorderColor`: #RRGGBB string
 
 Rules:
-- If `export` is absent, add this `export` mapping at the top level. Other export lists may be omitted.
-- Coefficient entries must be unique and may cover each selected shift type once.
+- Include one Dates or Defaults entry in `export.columns`.
+- Write `countDisplayValues` for all new counts. Each count recalculates from the edited roster, including empty cells if selected.
+- Compare complete cell values as exact, case-sensitive text. Each selected value can have one weight, which defaults to 1.
+- A `countShiftTypes` rule keeps its selectors and weights when the browser loads it. The workbook counts matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout. Editing the targets in Export Layout saves a list of display values.
 
 Minimal frontend-compatible YAML:
 
 export:
-  extraColumns:
+  columns:
+    - type: defaults
     - type: count
       header: Nights
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countDates: [ALL]
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
 
 Related paths:
 - export
-- export.extraRows
+- export.rows
 
 ---
 
-Path: export.extraRows
+Path: export.rows
 
-Add per-date rows that count selected shifts over selected people.
+Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
+expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
+`empty` and `legends`. Nurse ward (compact) leaves out `optimization results`. Its `default counts`
+end with an `empty` entry and Senior rows when the `Role` column shows `Senior`, `Admin` or `Head Nurse`.
+When the `Role` column shows `Student`, its `D Count`, `E Count` and `N Count` rows leave out students.
+
+Entries:
+- `type: header`: the date and weekday header rows.
+- `type: people`: all assignment rows.
+- `type: freeze`: freeze the rows above this entry. An explicit Freeze replaces the one in Defaults.
+  Without a Freeze entry, no rows are frozen.
+- `type: empty`: add one blank row at this position. Use as many as needed.
+- `type: optimization results`: Score and Status together. An explicit block sets the position and replaces the one in Defaults.
+- `type: alert total`: optional export-time alert count. Omit the row when no alert rules apply to the layout.
+- `type: default counts`: template-generated count rows expanded at this position.
+- `type: legends`: legends for the styles used in the workbook.
+- `type: count`: a per-date count across selected people.
+
+Use each named block at most once after applying the Freeze and Optimization Results overrides.
+Empty and Count entries can repeat. Move a count before Header to show it above the headers.
+To hide an optional block supplied by Defaults, expand Defaults into individual entries and leave out that block.
 
 Fields:
-- required `type`: count
-- required `header`: string
-- required `countShiftTypes`: flat list of shift-type or group IDs
+- required `type`: one of the entries above or `defaults`
+- required `header`: string for a count row
+- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
+- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
 - required `countPeople`: flat list of person or group IDs. Use ALL to count every person
+- optional `countColumnValues`: count only the selected people whose People Display cell shows a listed value. See export.rows.countColumnValues
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string
+
+Rules:
+- Write `countDisplayValues` for all new counts. The same live count and weight rules as `export.columns.count` apply. People selectors use Schedule Spec IDs and groups.
 
 Minimal frontend-compatible YAML:
 
 export:
-  extraRows:
+  rows:
     - type: count
       header: Night staffing
-      countShiftTypes: [N]
+      countDisplayValues: [N]
       countPeople: [ALL]
+    - {type: header}
+    - {type: freeze}
+    - {type: people}
+    - {type: default counts}
+    - {type: optimization results}
+    - {type: legends}
 
 This example is validated and authoritative for this shape. Do not search schedule-spec.yaml for another schema example. Read only enough Schedule Spec text to preserve values and locate the edit anchor. If the user requested a change and you have that anchor, make the edit next.
 
 Related paths:
 - export
-- export.extraColumns
+- export.columns.count
+- export.rows.countColumnValues
+
+---
+
+Path: export.rows.countColumnValues
+
+Count only the people whose cell in one People Display column shows one of the values. Editing that cell in the
+workbook updates the count.
+
+Fields:
+- required `header`: the header of exactly one People Display column
+- required `values`: flat list of nonblank, single-line strings. A cell matches when it shows any of them. The match is case-sensitive.
+
+Rules:
+- `countPeople` still selects the people first. Give the People Display columns distinct headers. Renaming the column on the Export Layout page also renames this header.

@@ -89,7 +89,7 @@ def inspection_helper_catalog() -> str:
             f"- `/reference/tools/{name}`: {description} Run with `--help` for usage."
             for name, description in INSPECTION_HELPERS.items()
         )
-        + "\n\nThe result reader supports exported roster cells with bracketed annotations. Other layouts or decorations need a custom parser.\n"
+        + "\n\nThe result reader uses Original Assignments when present. For other workbooks, it looks for a roster with person IDs and date headers.\n"
         + "\nAssignment query: `python /reference/tools/inspect_optimizer_result.py --source-sha256 <completion hash> --person <exact ID> --date <YYYY-MM-DD>`. Person and date filters are repeatable. Omitted filters select the full dimension, with bounded output.\n"
     )
 

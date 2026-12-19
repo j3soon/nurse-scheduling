@@ -20,14 +20,18 @@
 # This test is mostly AI generated.
 
 from io import BytesIO
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.reader.excel import ExcelReader
+from openpyxl.workbook.defined_name import DefinedName
 
+from nurse_scheduling import schedule
 from nurse_scheduling.ai import optimizer_privacy
 from nurse_scheduling.ai.optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
+from nurse_scheduling.exporter import _save_workbook, export_to_excel
 
 from .ai_test_helper import base_schedule_payload, optimizer_workbook_bytes, parse_schedule, schedule_spec_yaml
 
@@ -63,6 +67,10 @@ def named_schedule() -> str:
         ]
     )
     payload["export"]["formatting"] = [{"type": "row", "people": ["Alice"], "description": "Private formatting note"}]
+    payload["export"]["leadingColumns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": [{"people": ["Bob"], "displayValue": "Lead"}]},
+    ]
     payload["export"]["extraRows"] = [
         {"type": "defaults"},
         {"type": "count", "header": "Count", "countShiftTypes": ["D"], "countPeople": ["Bob"]},
@@ -83,11 +91,27 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     assert outbound["preferences"][3]["people1"] == ["P2"]
     assert outbound["preferences"][3]["people2"] == ["P3"]
     assert outbound["export"]["formatting"][0]["people"] == ["P2"]
+    assert outbound["export"]["leadingColumns"][1]["peopleDisplay"][0]["people"] == ["P3"]
     assert outbound["export"]["extraRows"][0] == {"type": "defaults"}
     assert outbound["export"]["extraRows"][1]["countPeople"] == ["P3"]
     assert "description" not in prepared.submission_yaml
     assert "Alice" not in prepared.submission_yaml
     assert "Bob" not in prepared.submission_yaml
+
+
+def test_optimizer_anonymizes_people_selectors_in_ordered_rows() -> None:
+    payload = parse_schedule(named_schedule())
+    config = payload["export"]
+    _, count = config.pop("extraRows")
+    config["rows"] = [count, {"type": "header"}, {"type": "people"}, {"type": "default counts"}]
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    rows = parse_schedule(prepared.submission_yaml)["export"]["rows"]
+    assert rows == [
+        {**count, "countPeople": ["P3"]},
+        {"type": "header"},
+        {"type": "people"},
+        {"type": "default counts"},
+    ]
 
 
 def test_optimizer_rejects_unwritable_person_id_before_anonymization() -> None:
@@ -108,6 +132,45 @@ def test_optimizer_preserves_omitted_and_explicit_export_layouts() -> None:
     custom = parse_schedule(prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000).submission_yaml)
     assert custom["export"] == {"formatting": []}
 
+    payload["export"] = {"leadingColumns": []}
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == ()
+
+    payload["export"] = {"leadingColumns": [{"type": "history"}, {"type": "defaults"}, {"type": "person id"}]}
+    for person in payload["people"]["items"]:
+        person.pop("history", None)
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == (1, 2)
+
+
+def test_optimizer_locates_person_ids_after_history_days() -> None:
+    payload = base_schedule_payload()
+    payload["people"]["items"][0]["history"] = ["D", "D", "N"]
+    payload["people"]["items"][1]["history"] = ["N"]
+    columns = [{"type": "dates"}, {"type": "history", "displayFormat": "per-day"}, {"type": "person id"}]
+    payload["export"] = {"columns": columns}
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
+    assert prepared.person_id_columns == (6,)
+    assert parse_schedule(prepared.submission_yaml)["export"]["columns"] == columns
+
+
+def test_optimizer_workbook_restores_people_from_the_named_first_row() -> None:
+    workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
+    sheet = workbook.active
+    # Rows above the headers and between the headers and the people move the roster down to row 6.
+    sheet.insert_rows(1, 2)
+    sheet.insert_rows(5)
+    sheet["A1"] = "P1"
+    sheet["A5"] = "P1"
+    sheet.defined_names.add(DefinedName("RosterPeople", attr_text=f"'{sheet.title}'!$A$6"))
+    before = BytesIO()
+    workbook.save(before)
+    workbook.close()
+
+    restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1)))
+    assert [restored.active[cell].value for cell in ("A1", "A5", "A6")] == ["P1", "P1", "Alice"]
+    restored.close()
+
 
 def test_optimizer_workbook_restores_ids_before_download_and_attachment() -> None:
     workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P2", "P3"))))
@@ -115,6 +178,10 @@ def test_optimizer_workbook_restores_ids_before_download_and_attachment() -> Non
     workbook.active.print_area = "A1:C4"
     workbook.active.column_dimensions["A"].width = 10
     workbook.active["A5"] = "A long summary label below the roster"
+    snapshot = workbook.create_sheet("Original Assignments")
+    snapshot.append(["Person ID", "2026-05-01"])
+    snapshot.append(["P2", "P3"])
+    snapshot.append(["P3", "OFF"])
     before = BytesIO()
     workbook.save(before)
     workbook.close()
@@ -127,6 +194,112 @@ def test_optimizer_workbook_restores_ids_before_download_and_attachment() -> Non
         assert workbook.active.column_dimensions["A"].width == 16
         assert workbook.active.sheet_properties.pageSetUpPr.fitToPage
         assert workbook.active.print_area.endswith("!$A$1:$C$4")
+        snapshot = workbook["Original Assignments"]
+        assert snapshot["A2"].value == "陳小華測試姓名"
+        assert snapshot["A3"].value == "Bob"
+        assert snapshot["B2"].value == "P3"
+        assert snapshot["B3"].value == "OFF"
+    finally:
+        workbook.close()
+
+
+def test_optimizer_workbook_restoration_keeps_formula_results_and_shows_restored_names() -> None:
+    spec = b"""
+apiVersion: alpha
+dates: {range: {startDate: 2025-01-01, endDate: 2025-01-02}}
+people: {items: [{id: P1}, {id: P2}]}
+shiftTypes: {items: [{id: D}, {id: N}]}
+preferences:
+  - {type: at most one shift per day}
+  - {type: shift request, person: P1, date: '01', shiftType: N, weight: 5}
+export:
+  formatting:
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], fontColor: '#c00000', bold: false, underline: false}
+    - {type: cell, people: [ALL], dates: [ALL], displayValues: [N], fontColor: '#c00000'}
+"""
+    result = schedule(
+        spec,
+        prettify=True,
+        forced_solution={(d, s, p): int(s == 0) for d in range(2) for s in range(2) for p in range(2)},
+    )
+    before = BytesIO()
+    export_to_excel(result.dataframe, before, result.cell_export_info)
+
+    restored = restore_people_ids(before.getvalue(), {"P1": "Alice", "P2": "Bob"}, 2)
+    with ZipFile(BytesIO(restored)) as archive:
+        styles = ElementTree.fromstring(archive.read("xl/styles.xml"))
+        sheet = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+    fonts = styles.findall("./{*}dxfs/{*}dxf/{*}font")
+    by_formula = {
+        rule.findtext("{*}formula"): fonts[int(rule.attrib["dxfId"])]
+        for rule in sheet.findall("./{*}conditionalFormatting/{*}cfRule")
+    }
+    cleared = by_formula['EXACT(B3,"D")']
+    assert cleared.find("{*}b").attrib == {"val": "0"}
+    assert cleared.find("{*}u").attrib == {"val": "none"}
+    assert by_formula['EXACT(B3,"N")'].find("{*}b") is None
+    assert by_formula['EXACT(B3,"N")'].find("{*}u") is None
+    expected = load_workbook(BytesIO(before.getvalue()), data_only=True)
+    cached = load_workbook(BytesIO(restored), data_only=True)
+    formulas = load_workbook(BytesIO(restored))
+    try:
+        formula_cells = [
+            (sheet.title, cell.coordinate)
+            for sheet in formulas.worksheets
+            for row in sheet.iter_rows()
+            for cell in row
+            if cell.data_type == "f"
+        ]
+        assert formula_cells
+        for title, coordinate in formula_cells:
+            value = expected[title][coordinate].value
+            if title == "Request Review" and coordinate[0] == "B":
+                assert value == "P1"
+                value = "Alice"
+            assert value is not None and cached[title][coordinate].value == value, (title, coordinate)
+    finally:
+        for workbook in (expected, cached, formulas):
+            workbook.close()
+
+
+def test_formula_cache_restore_keeps_sparse_worksheets_sparse() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = 2
+    sheet["J10"] = "=A1*2"
+    populated = set(sheet._cells)
+    output = BytesIO()
+    _save_workbook(workbook, output, {sheet: {"J10": 4}})
+    try:
+        assert optimizer_privacy._formula_caches(workbook, output.getvalue()) == {sheet: {"J10": 4}}
+        assert set(sheet._cells) == populated
+    finally:
+        workbook.close()
+
+
+def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_names() -> None:
+    workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
+    snapshot = workbook.create_sheet("Original Assignments")
+    snapshot.append(["Person ID", "2026-05-01"])
+    snapshot.append(["P1", "OFF"])
+    review = workbook.create_sheet("Request Review")
+    review.append(["Cell", "Person", "Date", "Description"])
+    review.append(["A3", "P1", "2026-05-01", "P1"])
+    count_review = workbook.create_sheet("Count Review")
+    count_review.append(["Cell", "Person"])
+    count_review.append(["C3", "P1"])
+    before = BytesIO()
+    workbook.save(before)
+    workbook.close()
+
+    restored = restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1, ())
+    workbook = load_workbook(BytesIO(restored))
+    try:
+        assert workbook.active["A3"].value == "P1"
+        assert workbook["Original Assignments"]["A2"].value == "Alice"
+        assert workbook["Request Review"]["B2"].value == "Alice"
+        assert workbook["Request Review"]["D2"].value == "P1"
+        assert workbook["Count Review"]["B2"].value == "Alice"
     finally:
         workbook.close()
 

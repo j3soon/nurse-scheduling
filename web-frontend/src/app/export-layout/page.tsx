@@ -22,39 +22,75 @@
 
 import { translator, type Translator } from '@/i18n/messages';
 import { useI18n } from '@/i18n/I18nProvider';
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { FiAlertCircle, FiPlus, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
+import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
-import { defaultExportEntry } from '@/hooks/schedulingExportConfig';
+import {
+  DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay,
+  getExportColumnChangeError, getMatchColumnError, getShiftDisplayValues, getTemplateLeadingColumns, isCountDisplayValue,
+  isShiftDisplayRuleValue, isShiftDisplayValue, peopleDisplayHeaders, usesExportSectionDefaults,
+} from '@/hooks/schedulingExportConfig';
+import { getCountTargets } from '@/compat/exportCounts';
+import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
+import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
+import { compactCountStyles, generateCurrentExportDefaults } from '@/hooks/exportDefaults';
+import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
   ExportExtraColumn,
+  ExportColumn,
+  ExportConfig,
+  ExportDatesColumn,
+  ExportDefaults,
   ExportExtraRow,
+  ExportRow,
   ExportFormatting,
+  ExportFormattingCondition,
+  ExportCountCondition,
   ExportFormattingType,
+  ExportLeadingColumn,
   ExportRequestShape,
-  ShiftCountTypeCoefficient
+  ExportShiftRequestStatus,
+  ExportShiftDisplayRule,
+  ExportTemplate,
+  ExportWeekdayLabels,
+  SHIFT_REQUEST,
 } from '@/types/scheduling';
 import { CHECKBOX_LIST_SCROLL_CLASS_NAME, CheckboxList } from '@/components/CheckboxList';
-import { CountShiftTypeCoefficientFields } from '@/components/CountShiftTypeCoefficientFields';
 import ToggleButton from '@/components/ToggleButton';
 import PageDocumentationLink from '@/components/PageDocumentationLink';
 import { DOCUMENTATION_URLS } from '@/constants/urls';
 import { DraggableCardList } from '@/components/DraggableCardList';
+import {
+  LeadingColumnSummary,
+  buildLeadingColumn,
+  LeadingColumnDraft,
+  LeadingColumnErrors,
+  LeadingColumnFields,
+  PeopleDisplayRulesEditor,
+  createLeadingColumnDraft,
+  validateLeadingColumnDraft,
+} from '@/components/ExportLeadingColumns';
 import WeightInput from '@/components/WeightInput';
 import { saveScrollPosition, restoreScrollPosition } from '@/utils/scrolling';
 import { isValidWeightValue, parseWeightValue } from '@/utils/numberParsing';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
 import { isImeCompositionKeyEvent } from '@/utils/keyboardEvents';
-import {
-  DraftShiftCountTypeCoefficient,
-  syncCoefficientPairs,
-  validateCoefficientPairs,
-} from '@/utils/countShiftTypeCoefficients';
-
-type RuleKind = 'style' | 'extra column' | 'extra row';
-type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor';
-type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countShiftTypes' | 'countDates' | 'countPeople' | 'requestShape';
+import { getUniqueCopyLabel } from '@/utils/duplicateLabels';
+type RuleKind = 'column' | 'row' | 'shift display' | 'style';
+// Header and People are required, so the form adds only the other row types.
+type RowFormType = 'count' | 'optimization results' | 'alert total' | 'legends' | 'empty' | 'freeze';
+// An unexpanded Defaults entry stands for the entries that it generates.
+const hasEntryType = (entries: { type: string }[], generated: { type: string }[], type: string) =>
+  entries.some(entry => entry.type === type || (entry.type === 'defaults' && generated.some(item => item.type === type)));
+const isPersonColumn = (column: ExportColumn): column is ExportLeadingColumn =>
+  column.type === 'person id' || column.type === 'people display' || column.type === 'history' || column.type === 'freeze';
+const canDuplicateColumn = (column: ExportColumn) => column.type === 'count' || column.type === 'people display';
+// Person ID columns are optional because Original Assignments keeps the person IDs.
+const canDeleteColumn = (column: ExportColumn) => canDuplicateColumn(column)
+  || ['person id', 'history', 'default counts', 'empty'].includes(column.type);
+type ColorField = 'backgroundColor' | 'bottomBorderColor' | 'rightBorderColor' | 'fontColor' | 'borderColor' | 'patternColor';
+type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'countPeople' | 'requestLabels' | 'requestShape';
 
 interface DraftRule {
   description: string;
@@ -63,28 +99,49 @@ interface DraftRule {
   people: string[];
   dates: string[];
   shiftTypes: string[];
+  displayValue: string;
+  // A cell rule matches original shift types, the displayed text, or shift requests.
+  cellMatch: 'shift types' | 'display values' | 'shift requests';
+  // One display value per line.
+  displayValuesText: string;
   backgroundColor: string;
   bottomBorderColor: string;
   rightBorderColor: string;
   fontColor: string;
+  borderColor: string;
+  patternColor: string;
+  bold?: boolean;
+  underline?: boolean;
   header: string;
-  countShiftTypes: string[];
-  countShiftTypeCoefficients: DraftShiftCountTypeCoefficient[];
+  countDisplayValuesText: string;
+  countBlank: boolean;
+  countWeights: Map<string, string | number>;
   countDates: string[];
   countPeople: string[];
+  // A count row can count only people whose cell in a People Display column shows a value.
+  countMatchHeader: string;
+  countMatchValuesText: string;
+  requestLabels: string[];
   requestShape: string[];
-  satisfied: '' | 'true' | 'false';
+  requestStatus: '' | ExportShiftRequestStatus;
+  requestExceptions: ExportFormattingCondition[];
+  matchHeader: string;
+  countLabels: string[];
+  countCompare: ExportCountCondition['compare'];
+  countCompareTo: NonNullable<ExportCountCondition['compareTo']>;
+  countSum: boolean;
+  alert: boolean;
   weightRangeMin: number | string;
   weightRangeMax: number | string;
-  appendText: string;
-  noteText: string;
+  leadingColumn: LeadingColumnDraft;
+  rowType: RowFormType;
+  weekdayLabels: ExportWeekdayLabels;
 }
 
-interface EditingTarget {
-  kind: RuleKind;
-  index: number;
-  rule: ExportFormatting | ExportExtraColumn | ExportExtraRow;
-}
+type EditingTarget = { index: number } & (
+  | { kind: 'dates'; rule: ExportDatesColumn }
+  | { kind: RuleKind; rule: ExportLeadingColumn | ExportFormatting | ExportExtraColumn | ExportExtraRow | ExportShiftDisplayRule }
+);
 
 // A type alias, unlike an interface, lets Object.values infer the value types.
 type ExportLayoutErrors = {
@@ -93,21 +150,28 @@ type ExportLayoutErrors = {
   bottomBorderColor?: string;
   rightBorderColor?: string;
   fontColor?: string;
+  borderColor?: string;
+  patternColor?: string;
   people?: string;
   dates?: string;
   shiftTypes?: string;
-  countShiftTypes?: string;
-  countShiftTypeCoefficients?: string;
-  countShiftTypeCoefficientsById?: Record<string, string>;
+  displayValue?: string;
+  displayValues?: string;
+  countDisplayValues?: string;
+  countWeights?: string;
   countDates?: string;
   countPeople?: string;
+  countMatchHeader?: string;
+  countMatchValues?: string;
+  requestLabels?: string;
   requestShape?: string;
   weightRangeMin?: string;
   weightRangeMax?: string;
   styleFields?: string;
+  leadingColumn?: LeadingColumnErrors;
 };
 
-type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'countShiftTypeCoefficientsById'>;
+type ExportLayoutErrorField = Exclude<keyof ExportLayoutErrors, 'leadingColumn'>;
 
 interface SelectOption {
   id: string;
@@ -116,6 +180,8 @@ interface SelectOption {
 }
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+// A fixed style can remove a fill that an earlier rule set.
+const NO_FILL = 'none';
 const REQUEST_SHAPE_OPTIONS: SelectOption[] = [
   { id: 'ALL', description: 'All request shapes' },
   { id: 'person-item-to-date-item', description: 'Person item to date item' },
@@ -132,6 +198,32 @@ const styleUsesDates = (type: ExportFormattingType) =>
 
 const styleUsesShiftTypes = (type: ExportFormattingType) => type === 'cell';
 
+const parseDisplayValues = (text: string) => text.split(/\r?\n/).filter(value => value.trim() !== '');
+
+const getContrastingTextColor = (hexColor: string) => {
+  const [red, green, blue] = [1, 3, 5].map(offset => {
+    const channel = parseInt(hexColor.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const contrastWithBlack = (luminance + 0.05) / 0.05;
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  return contrastWithBlack >= contrastWithWhite ? '#000000' : '#ffffff';
+};
+
+const renderColorValue = (color: string) => {
+  if (!HEX_COLOR_PATTERN.test(color)) return color;
+
+  return (
+    <span
+      className="inline-block whitespace-nowrap rounded-sm border border-black/25 px-1.5 py-0.5 font-mono text-xs leading-none"
+      style={{ backgroundColor: color, color: getContrastingTextColor(color) }}
+    >
+      {color}
+    </span>
+  );
+};
+
 const createEmptyDraft = (): DraftRule => ({
   description: '',
   kind: 'style',
@@ -139,39 +231,51 @@ const createEmptyDraft = (): DraftRule => ({
   people: [],
   dates: [],
   shiftTypes: [],
+  displayValue: '',
+  cellMatch: 'shift types',
+  displayValuesText: '',
   backgroundColor: '',
   bottomBorderColor: '',
   rightBorderColor: '',
   fontColor: '',
+  borderColor: '',
+  patternColor: '',
   header: '',
-  countShiftTypes: [],
-  countShiftTypeCoefficients: [],
+  countDisplayValuesText: '',
+  countBlank: false,
+  countWeights: new Map(),
   countDates: [],
   countPeople: [],
+  countMatchHeader: '',
+  countMatchValuesText: '',
+  requestLabels: [],
   requestShape: [],
-  satisfied: '',
+  requestStatus: '',
+  requestExceptions: [],
+  matchHeader: '',
+  countLabels: [],
+  countCompare: 'below',
+  countCompareTo: 'preferred',
+  countSum: false,
+  alert: false,
   weightRangeMin: '',
   weightRangeMax: '',
-  appendText: '',
-  noteText: '',
+  leadingColumn: createLeadingColumnDraft(),
+  rowType: 'count',
+  weekdayLabels: 'en',
 });
 
 const getPickerDisplay = (value: string, t: Translator = translator('en')) => {
   const isValidHexColor = HEX_COLOR_PATTERN.test(value);
-  const hasColorInput = value.length > 0;
+  const hasColorInput = value.length > 0 && value !== NO_FILL;
   const pickerValue = isValidHexColor ? value : '#ffffff';
-  const pickerText = hasColorInput
+  const pickerText = value === NO_FILL ? t("No fill") : hasColorInput
     ? (isValidHexColor ? value : '(Invalid)')
     : t("Default");
   const pickerTextColor = (() => {
     if (hasColorInput && !isValidHexColor) return '#b91c1c';
     if (!isValidHexColor) return '#4b5563';
-    const hex = value.slice(1);
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.6 ? '#111827' : '#f9fafb';
+    return getContrastingTextColor(value);
   })();
   return { pickerValue, pickerText, pickerTextColor };
 };
@@ -181,67 +285,82 @@ export default function ExportFormattingPage() {
   const {
     effectiveExportData,
     updateExportFormatting,
-    updateExportExtraColumns,
-    updateExportExtraRows,
-    updateExportConfig,
+    updateExportConfig: storeExportConfig,
     duplicateExportFormatting,
-    duplicateExportExtraColumn,
-    duplicateExportExtraRow,
+    duplicateExportShiftDisplayRule,
     peopleData,
     dateData,
-    shiftTypeData
+    shiftTypeData,
+    preferences
   } = useScheduleSpec();
+  // Style rules offer the labels that shift requests use.
+  const requestLabels = [...new Set(preferences.flatMap(pref => pref.type === SHIFT_REQUEST ? pref.labels ?? [] : []))]
+    .sort((a, b) => a.localeCompare(b, 'en'));
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingTarget, setEditingTarget] = useState<EditingTarget | null>(null);
+  // The form opened from a section header returns to that section when it closes, like Edit.
+  const [isAddingFromSection, setIsAddingFromSection] = useState(false);
   const [errors, setErrors] = useState<ExportLayoutErrors>({});
+  const [columnChangeError, setColumnChangeError] = useState<string>();
   const [draft, setDraft] = useState<DraftRule>(createEmptyDraft);
   useTabSwitchWarning(isFormVisible);
 
+  const template = effectiveExportData.template ?? 'standard';
+  // Keep generated entries from legacy column lists stable while a form is open.
+  const leadingDefaults = useMemo(() => getTemplateLeadingColumns(template, peopleData.groups), [template, peopleData.groups]);
+  const defaultShiftDisplay = getDefaultShiftDisplay(template, shiftTypeData);
   const formattingRules = effectiveExportData.formatting || [];
-  const extraColumns = effectiveExportData.extraColumns || [];
-  const extraRows = effectiveExportData.extraRows || [];
-  const entriesByKind = { style: formattingRules, 'extra column': extraColumns, 'extra row': extraRows };
-  const editingTargetChanged = editingTarget !== null
-    && entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule;
-
-  const clearAllExportLayoutEntries = () => {
-    if (confirm(t("Are you sure you want to clear ALL export layout entries?"))) {
-      dismissEditingDraft();
-      updateExportConfig({
-        formatting: [],
-        extraColumns: [],
-        extraRows: []
-      });
-    }
+  const layoutEntries = {
+    ...effectiveExportData,
+    columns: readExportColumns(effectiveExportData, leadingDefaults),
+    rows: readExportRows(effectiveExportData),
   };
-
-  const resetExportLayout = () => {
-    if (confirm(t("Reset all three export sections to Defaults?"))) {
-      dismissEditingDraft();
-      updateExportConfig(undefined);
-    }
+  const { columns, rows } = layoutEntries;
+  const expandedColumns = expandColumnDefaults(columns, leadingDefaults);
+  const defaultColumns = expandColumnDefaults([defaultExportEntry], getDefaultLeadingColumns(columns, leadingDefaults));
+  const defaultRows = getDefaultRowBlocks(rows, template);
+  const shiftDisplayRules = effectiveExportData.shiftDisplay ?? [defaultExportEntry];
+  const entriesByKind = {
+    column: columns, row: rows, 'shift display': shiftDisplayRules, style: formattingRules,
   };
-
-  const clearStyleRules = () => {
-    if (confirm(t("Are you sure you want to clear all export style rules?"))) {
-      dismissEditingDraft();
-      updateExportFormatting([]);
+  // A count row can match only one People Display column, so its header must be unique.
+  const getCurrentMatchColumnError = (header: string) =>
+    getMatchColumnError(t, header, peopleDisplayHeaders(expandedColumns).filter(value => value === header).length);
+  const updateExportConfig = (config: ExportConfig) => {
+    const nextLeading = getTemplateLeadingColumns(config.template, peopleData.groups);
+    const nextColumns = expandColumnDefaults(readExportColumns(config, nextLeading), nextLeading);
+    const nextRows = readExportRows(config);
+    const matchError = getExportColumnChangeError(t, expandedColumns, nextColumns, nextRows);
+    const nextDefaults = generateCurrentExportDefaults(
+      shiftTypeData, dateData, config.shiftDisplay, config.template, nextColumns,
+    );
+    const nextRowBlocks = getDefaultRowBlocks(nextRows, config.template ?? 'standard');
+    const nextCountColumns = nextColumns.flatMap(entry => entry.type === 'default counts'
+      ? nextDefaults.extraColumns.map(column => column.header)
+      : entry.type === 'count' ? [entry.header] : []);
+    const nextCountRows = nextRows.flatMap(entry => entry.type === 'defaults' ? nextRowBlocks : [entry])
+      .flatMap(entry => entry.type === 'default counts'
+        ? nextDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
+        : entry.type === 'count' ? [entry.header] : []);
+    const invalidHeader = config.formatting?.find(rule => 'matchHeader' in rule
+      && (rule.type === 'row' ? nextCountRows : nextCountColumns).filter(header => header === rule.matchHeader).length !== 1);
+    const error = matchError ?? (invalidHeader && 'matchHeader' in invalidHeader
+      ? t("Update the style that matches {header} before changing that count.", { header: invalidHeader.matchHeader })
+      : undefined);
+    setColumnChangeError(error);
+    if (error) {
+      return false;
     }
+    storeExportConfig(config);
+    return true;
   };
-
-  const clearExtraColumns = () => {
-    if (confirm(t("Are you sure you want to clear all export extra columns?"))) {
-      dismissEditingDraft();
-      updateExportExtraColumns([]);
-    }
-  };
-
-  const clearExtraRows = () => {
-    if (confirm(t("Are you sure you want to clear all export extra rows?"))) {
-      dismissEditingDraft();
-      updateExportExtraRows([]);
-    }
-  };
+  const isEditingDates = editingTarget?.kind === 'dates';
+  const editedColumn = isEditingDates ? columns[editingTarget.index] : undefined;
+  const editingTargetChanged = editingTarget !== null && (editingTarget.kind === 'dates'
+    // The Dates entry from Defaults can be regenerated on each render.
+    ? editedColumn?.type !== 'dates' || editedColumn.weekdayLabels !== editingTarget.rule.weekdayLabels
+    : entriesByKind[editingTarget.kind][editingTarget.index] !== editingTarget.rule);
+  const weekdayLabelsName = (labels: ExportWeekdayLabels = 'en') => labels === 'zh-TW' ? t("繁體中文") : t("English (3 letters)");
 
   const dismissEditingDraft = () => {
     if (isFormVisible) {
@@ -254,14 +373,23 @@ export default function ExportFormattingPage() {
     updateExportFormatting(formattingRules.filter((_, i) => i !== index));
   };
 
-  const deleteExtraColumn = (index: number) => {
-    dismissEditingDraft();
-    updateExportExtraColumns(extraColumns.filter((_, i) => i !== index));
+  const updateColumns = (entries: ExportColumn[]) => {
+    if (updateExportConfig(withExportColumns(effectiveExportData, entries))) dismissEditingDraft();
   };
 
-  const deleteExtraRow = (index: number) => {
+  const deleteColumn = (index: number) => {
+    if (canDeleteColumn(columns[index])) updateColumns(columns.filter((_, i) => i !== index));
+  };
+
+  const updateRows = (entries: ExportRow[]) => {
     dismissEditingDraft();
-    updateExportExtraRows(extraRows.filter((_, i) => i !== index));
+    updateExportConfig(withExportRows(effectiveExportData, entries));
+  };
+
+  const canDeleteRow = (row: ExportRow) => !['header', 'people', 'defaults', 'freeze'].includes(row.type);
+
+  const deleteRow = (index: number) => {
+    if (canDeleteRow(rows[index])) updateRows(rows.filter((_, i) => i !== index));
   };
 
   const handleDuplicateStyleRule = (index: number) => {
@@ -269,14 +397,27 @@ export default function ExportFormattingPage() {
     duplicateExportFormatting(index);
   };
 
-  const handleDuplicateExtraColumn = (index: number) => {
-    dismissEditingDraft();
-    duplicateExportExtraColumn(index);
+  const duplicateColumn = (index: number) => {
+    const column = columns[index];
+    if (!canDuplicateColumn(column)) return;
+    const next = duplicateEntryWithCopiedDescription(columns, index, 'export column');
+    if (!next) return;
+    const copy = next[index + 1];
+    if (copy.type === 'people display' && rows.some(row => row.type === 'count' && row.countColumnValues?.header === copy.header)) {
+      next[index + 1] = { ...copy, header: getUniqueCopyLabel(copy.header, peopleDisplayHeaders(expandedColumns)) };
+    }
+    updateColumns(next);
   };
 
-  const handleDuplicateExtraRow = (index: number) => {
+  const handleDuplicateShiftDisplayRule = (index: number) => {
     dismissEditingDraft();
-    duplicateExportExtraRow(index);
+    duplicateExportShiftDisplayRule(index);
+  };
+
+  const duplicateRow = (index: number) => {
+    if (rows[index].type !== 'count') return;
+    const next = duplicateEntryWithCopiedDescription(rows, index, 'export extra row');
+    if (next) updateRows(next);
   };
 
   const handleReorderStyleRules = (newItems: typeof formattingRules) => {
@@ -284,20 +425,11 @@ export default function ExportFormattingPage() {
     updateExportFormatting(newItems);
   };
 
-  const handleReorderExtraColumns = (newItems: typeof extraColumns) => {
-    dismissEditingDraft();
-    updateExportExtraColumns(newItems);
-  };
-
-  const handleReorderExtraRows = (newItems: typeof extraRows) => {
-    dismissEditingDraft();
-    updateExportExtraRows(newItems);
-  };
-
   const renderAddDefaults = (
-    entries: { type: string }[],
-    onAdd: () => void
-  ) => entries.some(entry => entry.type === 'defaults') ? null : (
+    entries: object[],
+    onAdd: () => void,
+    type: 'defaults' | 'default counts' = 'defaults',
+  ) => entries.some(entry => 'type' in entry && (entry.type === type || entry.type === 'defaults')) ? null : (
     <button
       type="button"
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -307,16 +439,396 @@ export default function ExportFormattingPage() {
       }}
     >
       <FiPlus aria-hidden="true" />
-      {t("Add Defaults")}
+      {type === 'default counts' ? t("Add Default Counts") : t("Add Defaults")}
     </button>
   );
 
-  const defaultsContent = (
+  const sectionDefaults = {
+    columns: { columns: [defaultExportEntry] },
+    shiftDisplay: { shiftDisplay: [defaultExportEntry] },
+    formatting: { formatting: [defaultExportEntry] },
+    rows: { rows: [defaultExportEntry] },
+  } satisfies Partial<Record<keyof ExportConfig, Partial<ExportConfig>>>;
+
+  const updateTemplate = (value: ExportTemplate) => {
+    const config: ExportConfig = { ...effectiveExportData, template: value };
+    // The standard template is the default, so the Schedule Spec leaves it out.
+    if (value === 'standard') delete config.template;
+    if (updateExportConfig(config)) dismissEditingDraft();
+  };
+
+  const resetSection = (section: keyof typeof sectionDefaults) => {
+    if (section === 'columns') return updateColumns([defaultExportEntry]);
+    if (section === 'rows') return updateRows([defaultExportEntry]);
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, ...sectionDefaults[section] });
+  };
+
+  const renderReset = (title: string, section: keyof typeof sectionDefaults) => usesExportSectionDefaults(layoutEntries, section) ? null : (
+    <button
+      type="button"
+      aria-label={t("Reset {value0}", { value0: title })}
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-900 sm:min-h-0"
+      onClick={() => resetSection(section)}
+    >
+      <FiRefreshCw aria-hidden="true" />
+      {t("Reset")}
+    </button>
+  );
+
+  const renderAddEntry = (kind: RuleKind, kindLabel: string, showKind = false) => (
+    <button
+      type="button"
+      aria-label={t("Add {value0}", { value0: kindLabel })}
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+      onClick={() => handleStartAddInSection(kind)}
+    >
+      <FiPlus aria-hidden="true" />
+      {showKind ? t("Add {value0}", { value0: kindLabel }) : t("Add")}
+    </button>
+  );
+
+
+  const renderSectionActions = (add: ReactNode, addDefaults: ReactNode, reset: ReactNode) => (
+    <div className="flex flex-wrap items-center gap-3">{add}{addDefaults}{reset}</div>
+  );
+
+  const renderStyleRuleContent = (rule: ExportFormatting) => (
     <>
-      <h4 className="font-medium text-gray-900">{t("Defaults")}</h4>
-      <p className="text-sm text-gray-600">{t("Generated from the current Schedule Spec when you export.")}</p>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        {'people' in rule && rule.people.length > 0 && (
+          <div>
+            <span className="font-medium">{t("People:")}</span> {rule.people.join(', ')}
+          </div>
+        )}
+        {'dates' in rule && rule.dates.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Dates:")}</span> {rule.dates.join(', ')}
+          </div>
+        )}
+        {'shiftTypes' in rule && rule.shiftTypes.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Shift Types:")}</span> {rule.shiftTypes.join(', ')}
+          </div>
+        )}
+        {'displayValues' in rule && (
+          <div>
+            <span className="font-medium">{t("Display Values:")}</span>{' '}
+            <span className="whitespace-pre-wrap">{rule.displayValues.join(', ')}</span>
+          </div>
+        )}
+        {rule.backgroundColor && (
+          <div>
+            <span className="font-medium">{t("Background:")}</span>{' '}
+            {rule.backgroundColor === NO_FILL
+              ? <span className="italic text-gray-500">{t("No fill")}</span>
+              : renderColorValue(rule.backgroundColor)}
+          </div>
+        )}
+        {rule.bottomBorderColor && (
+          <div>
+            <span className="font-medium">{t("Bottom Border:")}</span> {renderColorValue(rule.bottomBorderColor)}
+          </div>
+        )}
+        {rule.rightBorderColor && (
+          <div>
+            <span className="font-medium">{t("Right Border:")}</span> {renderColorValue(rule.rightBorderColor)}
+          </div>
+        )}
+        {rule.fontColor && (
+          <div>
+            <span className="font-medium">{t("Font:")}</span> {renderColorValue(rule.fontColor)}
+          </div>
+        )}
+        {'borderColor' in rule && rule.borderColor && (
+          <div>
+            <span className="font-medium">{t("Border:")}</span> {renderColorValue(rule.borderColor)}
+          </div>
+        )}
+        {'patternColor' in rule && rule.patternColor && (
+          <div>
+            <span className="font-medium">{t("Pattern Color:")}</span> {renderColorValue(rule.patternColor)}
+          </div>
+        )}
+        {typeof rule.bold === 'boolean' && (
+          <div>
+            <span className="font-medium">{t("Bold")}</span> {rule.bold ? null : t("Off")}
+          </div>
+        )}
+        {typeof rule.underline === 'boolean' && (
+          <div>
+            <span className="font-medium">{t("Underline")}</span> {rule.underline ? null : t("Off")}
+          </div>
+        )}
+        {'matchHeader' in rule && (
+          <div className="md:col-span-2">
+            <p><span className="font-medium">{t("Match Header")}</span>{' '}{rule.matchHeader}</p>
+            <p>{t(rule.when[0].compare === 'below' ? "Below target" : "Above target")}{' '}
+              {rule.when[0].labels.join(', ')}</p>
+            {rule.when[0].reduction === 'sum' && <p>{t("Sum targets for each count")}</p>}
+          </div>
+        )}
+        {'alert' in rule && rule.alert && (
+          <div>
+            <span className="font-medium">{t("Alert")}</span>
+          </div>
+        )}
+        {'when' in rule && rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent').map(request => (
+          <div key={request.type} className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
+            <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+              <div>
+                <span className="font-medium">{t("Shift Request:")}</span>{' '}
+                {request.status === 'met'
+                  ? t("Met")
+                  : request.status === 'unmet'
+                    ? t("Unmet")
+                    : t("Any status")}
+              </div>
+              {request.labels && (
+                <div>
+                  <span className="font-medium">{t("Labels:")}</span>{' '}
+                  <span>{request.labels.join(', ')}</span>
+                  {request.labels.some(label => !requestLabels.includes(label)) && (
+                    <div className="text-amber-700">
+                      {t("No shift request has {value0}.", {
+                        value0: request.labels.filter(label => !requestLabels.includes(label)).join(', '),
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              {request.requestShape && (
+                <div>
+                  <span className="font-medium">{t("Request Shape:")}</span>{' '}
+                  {request.requestShape.join(', ')}
+                </div>
+              )}
+              {request.weightRange && (
+                <div>
+                  <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
+                  {request.weightRange.join(' to ')}
+                </div>
+              )}
+            </div>
+            {rule.when?.some(condition => condition.type === 'shiftRequest' && condition.presence === 'absent') && (
+              <p className="mt-1">{t("Exceptions check requests for the assigned shift.")}</p>
+            )}
+          </div>
+        ))}
+      </div>
     </>
   );
+
+  const displayLabel = (value: string) => value === '' ? t("Blank cell") : value;
+  const renderCountTargetSummary = (rule: ExportExtraColumn | ExportExtraRow) => {
+    const { values, weights } = getCountTargets(rule, countMapping);
+    return (
+      <>
+        <div>
+          <span className="font-medium">{t("Display Values:")}</span>{' '}
+          <span className="whitespace-pre-wrap">{values.map(displayLabel).join(', ')}</span>
+        </div>
+        {weights.length > 0 && (
+          <div>
+            <span className="font-medium">{t("Coefficients:")}</span>{' '}
+            {weights.map(([value, weight]) => `${displayLabel(value)} × ${weight}`).join(', ')}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const renderExtraColumnContent = (rule: ExportExtraColumn) => (
+    <>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Header:")}</span> {rule.header}
+        </div>
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        {renderCountTargetSummary(rule)}
+        <div>
+          <span className="font-medium">{t("Count Dates:")}</span> {rule.countDates.join(', ')}
+        </div>
+        {rule.rightBorderColor && (
+          <div>
+            <span className="font-medium">{t("Right Border:")}</span> {renderColorValue(rule.rightBorderColor)}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderExtraRowContent = (rule: ExportExtraRow) => (
+    <>
+      {rule.description && (
+        <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
+        <div>
+          <span className="font-medium">{t("Header:")}</span> {rule.header}
+        </div>
+        <div>
+          <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
+        </div>
+        {renderCountTargetSummary(rule)}
+        <div>
+          <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
+        </div>
+        {rule.countColumnValues && (
+          <div className="md:col-span-2">
+            <span className="font-medium">{t("Match Column:")}</span>{' '}
+            {t("{header} shows {values}", {
+              header: rule.countColumnValues.header, values: rule.countColumnValues.values.join(', '),
+            })}
+          </div>
+        )}
+        {rule.bottomBorderColor && (
+          <div>
+            <span className="font-medium">{t("Bottom Border:")}</span> {renderColorValue(rule.bottomBorderColor)}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderShiftDisplayRuleContent = (rule: ExportShiftDisplayRule) => (
+    <div className="break-words text-sm text-gray-700">
+      {rule.description && <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>}
+      {rule.shiftTypes.join(', ')} → {rule.displayValue
+        ? <span className="font-medium whitespace-pre-wrap">{rule.displayValue}</span>
+        : <span className="italic text-gray-500">{t("Blank cell")}</span>}
+    </div>
+  );
+
+  // Count columns and count rows share the count fields of the form.
+  const countKind = draft.kind === 'column' && draft.leadingColumn.type === 'count' ? 'column'
+    : draft.kind === 'row' && draft.rowType === 'count' ? 'row' : null;
+  // Empty, Freeze, and the other row blocks have no description.
+  const draftHasDescription = draft.kind === 'column' ? !['empty', 'freeze'].includes(draft.leadingColumn.type)
+    : draft.kind !== 'row' || draft.rowType === 'count';
+  // Offer a row block only when the layout lacks it.
+  const rowFormTypes = ([
+    ['count', t("Count")],
+    ['optimization results', t("Optimization Results")],
+    ['alert total', t("Alert Total")],
+    ['legends', t("Legends")],
+    ['empty', t("Empty")],
+    ['freeze', t("Freeze")],
+  ] as const).filter(([type]) => type === 'count' || type === 'empty' || !hasEntryType(rows, defaultRows, type));
+
+  const isCompactHistory = (column: { type: string; displayFormat?: string }) => column.type === 'history'
+    && (column.displayFormat ?? DEFAULT_HISTORY_FORMAT) === 'compact';
+  // The draft replaces the column that it edits.
+  const editsColumn = isFormVisible && !isEditingDates && draft.kind === 'column';
+  const editedIndex = editsColumn && editingTarget?.kind === 'column' ? editingTarget.index : -1;
+  const usesCompactHistory = expandColumnDefaults(columns.filter((_, index) => index !== editedIndex), leadingDefaults)
+    .some(isCompactHistory)
+    || (editsColumn && isCompactHistory(draft.leadingColumn));
+  const blankShiftTypeIds = getBlankShiftTypeIds(effectiveExportData.shiftDisplay, shiftTypeData, template);
+  const countMapping = getShiftDisplayValues(effectiveExportData.shiftDisplay, shiftTypeData, template);
+  // History shows display values, so a count before a value that starts with a digit is ambiguous.
+  const numericDisplayValues = usesCompactHistory
+    ? [...new Set(countMapping.labels.values())].filter(value => /^\p{Decimal_Number}/u.test(value))
+    : [];
+  const possibleCountValues = new Set(countMapping.labels.values());
+  const displayValueChoices = [...possibleCountValues].filter(value => value !== '' && isCountDisplayValue(value));
+  const countWarnings = [...columns.filter(column => column.type === 'count'), ...rows].flatMap(rule => {
+    if (rule.type !== 'count') return [];
+    const matchError = 'countPeople' in rule && rule.countColumnValues && getCurrentMatchColumnError(rule.countColumnValues.header);
+    if (matchError) {
+      return [t("{header} cannot export. {error}", { header: rule.header, error: matchError })];
+    }
+    const { values, needsReview } = getCountTargets(rule, countMapping);
+    if (needsReview) {
+      return [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })];
+    }
+    return values.length && values.every(value => !possibleCountValues.has(value))
+      ? [t("{header} will export as 0 because no shift displays these values: {values}.", {
+        header: rule.header, values: values.map(displayLabel).join(', '),
+      })]
+      : [];
+  });
+  const generatedDefaults = generateCurrentExportDefaults(
+    shiftTypeData, dateData, effectiveExportData.shiftDisplay, template, expandedColumns,
+  );
+  const countColumnHeaders = expandedColumns.flatMap(entry => entry.type === 'default counts'
+    ? generatedDefaults.extraColumns.map(column => column.header)
+    : entry.type === 'count' ? [entry.header] : []);
+  const countRowHeaders = rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry])
+    .flatMap(entry => entry.type === 'default counts'
+      ? generatedDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
+      : entry.type === 'count' ? [entry.header] : []);
+  const generatedStyleRules = template === 'nurse-ward-compact'
+    ? [...generatedDefaults.formatting, ...compactCountStyles(countColumnHeaders, countRowHeaders, preferences)]
+    : generatedDefaults.formatting;
+
+  // Replace the Defaults entry of a section with the entries that it generates now.
+  const expandDefaults = <T extends object,>(
+    entries: (T | ExportDefaults)[],
+    generated: T[],
+    update: (entries: (T | ExportDefaults)[]) => void,
+  ) => {
+    dismissEditingDraft();
+    update(entries.flatMap(entry => 'type' in entry && entry.type === 'defaults' ? generated : [entry]));
+  };
+
+  const renderDefaults = <T,>(generated: T[], renderEntry: (entry: T) => ReactNode, onExpand: () => void, title?: string) => (
+    <ExportDefaultsCard
+      title={title}
+      summary={t("Generated from the current Schedule Spec when you export.")}
+      entries={generated}
+      renderEntry={renderEntry}
+      onExpand={onExpand}
+    />
+  );
+
+  const renderColumnSummary = (column: ExportColumn) => {
+    if (column.type === 'count') return renderExtraColumnContent(column);
+    if (column.type === 'empty') return <div className="text-sm font-medium">{t("Empty Column")}</div>;
+    if (column.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
+    if (isPersonColumn(column)) return <LeadingColumnSummary column={column} />;
+    if (column.type === 'dates') return (
+      <div className="text-sm text-gray-700">
+        <div className="font-medium">{t("Dates")}</div>
+        <div><span className="font-medium">{t("Weekday labels")}:</span> {weekdayLabelsName(column.weekdayLabels)}</div>
+        <p className="mt-1 text-xs text-gray-600">{t("All dates stay together in one block.")}</p>
+      </div>
+    );
+    return null;
+  };
+
+  const renderRowSummary = (row: Exclude<ExportRow, ExportDefaults>) => {
+    if (row.type === 'count') return renderExtraRowContent(row);
+    if (row.type === 'default counts') return <div className="text-sm font-medium">{t("Default Counts")}</div>;
+    const labels = {
+      header: [t("Header"), t("Date and weekday header rows.")],
+      people: [t("People"), t("Assignment rows for all people.")],
+      'optimization results': [t("Optimization Results"), t("Score and Status.")],
+      'alert total': [t("Alert Total"), t("Number of alerts when the workbook was exported.")],
+      legends: [t("Legends"), t("Explains shift request and count markings.")],
+      empty: [t("Empty Row"), ""],
+      freeze: [t("Freeze Rows"), t("Rows above stay visible while you scroll.")],
+    } as const;
+    const [label, description] = labels[row.type];
+    return (
+      <div className="text-sm text-gray-700">
+        <div className="font-medium">{label}</div>
+        {description && <p className="mt-1 text-xs text-gray-600">{description}</p>}
+      </div>
+    );
+  };
 
   const peopleOptions = [
     ...peopleData.items.map(person => ({ id: person.id, description: person.description })),
@@ -370,6 +882,7 @@ export default function ExportFormattingPage() {
     setDraft(createEmptyDraft());
     setErrors({});
     setEditingTarget(null);
+    setIsAddingFromSection(false);
   };
 
   const handleStartAdd = () => {
@@ -377,10 +890,20 @@ export default function ExportFormattingPage() {
     setIsFormVisible(true);
   };
 
+  const handleStartAddInSection = (kind: RuleKind) => {
+    resetForm();
+    setDraft({ ...createEmptyDraft(), kind });
+    setIsAddingFromSection(true);
+    setIsFormVisible(true);
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
   const handleStartEditStyle = (index: number) => {
     const rule = formattingRules[index];
     if (rule.type === 'defaults') return;
-    const weightRange = 'when' in rule ? rule.when?.preference.weightRange : undefined;
+    const request = 'when' in rule ? rule.when?.find((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence !== 'absent') : undefined;
+    const weightRange = request?.weightRange;
     const hasValidWeightRange = Array.isArray(weightRange) && weightRange.length === 2;
     setDraft({
       ...createEmptyDraft(),
@@ -390,18 +913,28 @@ export default function ExportFormattingPage() {
       people: 'people' in rule ? rule.people : [],
       dates: 'dates' in rule ? rule.dates : [],
       shiftTypes: 'shiftTypes' in rule ? rule.shiftTypes : [],
+      cellMatch: 'displayValues' in rule ? 'display values' : 'when' in rule && rule.when ? 'shift requests' : 'shift types',
+      displayValuesText: 'displayValues' in rule ? rule.displayValues.join('\n') : '',
       backgroundColor: rule.backgroundColor || '',
       bottomBorderColor: rule.bottomBorderColor || '',
       rightBorderColor: rule.rightBorderColor || '',
       fontColor: rule.fontColor || '',
-      requestShape: 'when' in rule && rule.when?.preference.requestShape ? rule.when.preference.requestShape : [],
-      satisfied: 'when' in rule && rule.when?.preference.satisfied !== undefined
-        ? String(rule.when.preference.satisfied) as 'true' | 'false'
-        : '',
+      borderColor: ('borderColor' in rule && rule.borderColor) || '',
+      patternColor: ('patternColor' in rule && rule.patternColor) || '',
+      bold: rule.bold ?? undefined,
+      underline: rule.underline ?? undefined,
+      requestLabels: request?.labels ?? [],
+      requestShape: request?.requestShape ?? [],
+      requestStatus: request?.status ?? '',
+      requestExceptions: 'when' in rule ? rule.when?.filter((condition): condition is ExportFormattingCondition => condition.type === 'shiftRequest' && condition.presence === 'absent') ?? [] : [],
+      matchHeader: 'matchHeader' in rule ? rule.matchHeader : '',
+      countLabels: 'matchHeader' in rule ? rule.when[0].labels : [],
+      countCompare: 'matchHeader' in rule ? rule.when[0].compare : 'below',
+      countCompareTo: 'matchHeader' in rule ? rule.when[0].compareTo ?? 'preferred' : 'preferred',
+      countSum: 'matchHeader' in rule && rule.when[0].reduction === 'sum',
+      alert: 'alert' in rule && Boolean(rule.alert),
       weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
       weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
-      appendText: 'appendText' in rule ? rule.appendText || '' : '',
-      noteText: 'note' in rule ? rule.note?.text || '' : '',
     });
     setErrors(weightRange !== undefined && !hasValidWeightRange
       ? { weightRangeMin: t("Weight Range must contain exactly two values") }
@@ -413,23 +946,21 @@ export default function ExportFormattingPage() {
   };
 
   const handleStartEditExtraColumn = (index: number) => {
-    const rule = extraColumns[index];
-    if (rule.type === 'defaults') return;
+    const rule = columns[index];
+    if (rule.type !== 'count') return;
+    const { values, weights } = getCountTargets(rule, countMapping);
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
-      kind: 'extra column',
+      kind: 'column',
       header: rule.header,
-      countShiftTypes: rule.countShiftTypes,
-      countShiftTypeCoefficients: syncCoefficientPairs(
-        rule.countShiftTypes,
-        rule.countShiftTypeCoefficients ?? [],
-        shiftTypeData
-      ),
+      countDisplayValuesText: values.filter(value => value !== '').join('\n'),
+      countBlank: values.includes(''),
+      countWeights: new Map(weights),
       countDates: rule.countDates,
       rightBorderColor: rule.rightBorderColor || '',
     });
-    setEditingTarget({ kind: 'extra column', index, rule });
+    setEditingTarget({ kind: 'column', index, rule });
     setIsFormVisible(true);
     setErrors({});
     saveScrollPosition();
@@ -437,29 +968,78 @@ export default function ExportFormattingPage() {
   };
 
   const handleStartEditExtraRow = (index: number) => {
-    const rule = extraRows[index];
-    if (rule.type === 'defaults') return;
+    const rule = rows[index];
+    if (rule.type !== 'count') return;
+    const { values, weights } = getCountTargets(rule, countMapping);
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
-      kind: 'extra row',
+      kind: 'row',
+      rowType: 'count',
       header: rule.header,
-      countShiftTypes: rule.countShiftTypes,
+      countDisplayValuesText: values.filter(value => value !== '').join('\n'),
+      countBlank: values.includes(''),
+      countWeights: new Map(weights),
       countPeople: rule.countPeople,
+      countMatchHeader: rule.countColumnValues?.header ?? '',
+      countMatchValuesText: rule.countColumnValues?.values.join('\n') ?? '',
       bottomBorderColor: rule.bottomBorderColor || '',
     });
-    setEditingTarget({ kind: 'extra row', index, rule });
+    setEditingTarget({ kind: 'row', index, rule });
     setIsFormVisible(true);
     setErrors({});
     saveScrollPosition();
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const handleStartEditShiftDisplay = (index: number) => {
+    const rule = shiftDisplayRules[index];
+    if ('type' in rule) return;
+    setDraft({ ...createEmptyDraft(), ...rule, kind: 'shift display' });
+    setEditingTarget({ kind: 'shift display', index, rule });
+    setIsFormVisible(true);
+    setErrors({});
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleStartEditLeadingColumn = (index: number) => {
+    const column = columns[index];
+    if (!isPersonColumn(column)) return;
+    setDraft({
+      ...createEmptyDraft(),
+      description: column.description || '',
+      kind: 'column',
+      leadingColumn: createLeadingColumnDraft(column),
+    });
+    setEditingTarget({ kind: 'column', index, rule: column });
+    setIsFormVisible(true);
+    setErrors({});
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleStartEditDates = (index: number) => {
+    const rule = columns[index];
+    if (rule.type !== 'dates') return;
+    setDraft({ ...createEmptyDraft(), weekdayLabels: rule.weekdayLabels ?? 'en' });
+    setEditingTarget({ kind: 'dates', index, rule });
+    setErrors({});
+    setIsFormVisible(true);
+    saveScrollPosition();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const updateShiftDisplayRules = (rules: NonNullable<ExportConfig['shiftDisplay']>) => {
+    dismissEditingDraft();
+    updateExportConfig({ ...effectiveExportData, shiftDisplay: rules });
+  };
+
   const handleCancel = () => {
-    const wasEditing = editingTarget !== null;
+    const returnsToSection = editingTarget !== null || isAddingFromSection;
     setIsFormVisible(false);
     resetForm();
-    if (wasEditing) {
+    if (returnsToSection) {
       restoreScrollPosition();
     }
   };
@@ -489,7 +1069,27 @@ export default function ExportFormattingPage() {
     return undefined;
   };
 
+  const canMatchCount = draft.kind === 'style' && (draft.type === 'row' || draft.type === 'column');
+  const usesCountTarget = canMatchCount && draft.matchHeader !== '';
+  const countHeaders = draft.type === 'row' ? countRowHeaders : countColumnHeaders;
+  const countPreferenceType = draft.type === 'row' ? 'shift type requirement' : 'shift count';
+  const countPreferenceLabels = [...new Set(preferences.flatMap(preference =>
+    preference.type === countPreferenceType ? preference.labels ?? [] : []))];
+  const usesDisplayValues = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'display values';
+  const usesShiftRequests = draft.kind === 'style' && draft.type === 'cell' && draft.cellMatch === 'shift requests';
+  // These rules become Excel conditional formats, which support only fill and font here.
+  const usesConditionalFormat = usesCountTarget || usesDisplayValues || (usesShiftRequests && draft.requestStatus !== '');
+  // Alerts count unmet requests during optimization, so they need the Unmet status.
+  const usesAlert = (usesCountTarget || (usesShiftRequests && draft.requestStatus === 'unmet')) && draft.alert;
+
   const addStyleTargetErrors = (nextErrors: ExportLayoutErrors) => {
+    if (usesCountTarget) {
+      if (countHeaders.filter(header => header === draft.matchHeader).length !== 1) {
+        nextErrors.header = t("Select a unique count header.");
+      }
+      if (!draft.countLabels.length) nextErrors.styleFields = t("Select at least one scheduling preference label.");
+      return;
+    }
     if (styleUsesPeople(draft.type)) {
       const error = getSelectedOptionsError('people', draft.people, peopleOptions);
       if (error) nextErrors.people = error;
@@ -498,10 +1098,63 @@ export default function ExportFormattingPage() {
       const error = getSelectedOptionsError('dates', draft.dates, dateOptions);
       if (error) nextErrors.dates = error;
     }
-    if (styleUsesShiftTypes(draft.type)) {
+    if (usesDisplayValues) {
+      const values = parseDisplayValues(draft.displayValuesText);
+      if (values.length === 0) {
+        nextErrors.displayValues = t("Enter at least one display value.");
+      } else if (values.some(value => !isShiftDisplayValue(value) || [...value].length > 255)) {
+        nextErrors.displayValues = t("Enter single-line display values of at most 255 characters.");
+      }
+    } else if (styleUsesShiftTypes(draft.type)) {
       const error = getSelectedOptionsError(t("shift types"), draft.shiftTypes, shiftTypeOptions);
       if (error) nextErrors.shiftTypes = error;
     }
+  };
+
+  // When the Rule Kind changes, remove the edited entry from its old section before the save adds it to the new one.
+  const exportDataWithoutEditedEntry = (): ExportConfig => {
+    if (editingTarget === null || editingTarget.kind === 'dates' || editingTarget.kind === draft.kind) return effectiveExportData;
+    const removeEdited = <T,>(entries: T[]) => entries.filter((_, index) => index !== editingTarget.index);
+    if (editingTarget.kind === 'column') return withExportColumns(effectiveExportData, removeEdited(columns));
+    if (editingTarget.kind === 'row') return withExportRows(effectiveExportData, removeEdited(rows));
+    const sections = {
+      'shift display': { shiftDisplay: removeEdited(shiftDisplayRules) },
+      style: { formatting: removeEdited(formattingRules) },
+    };
+    return { ...effectiveExportData, ...sections[editingTarget.kind] };
+  };
+
+  // Replace the edited entry of this kind, or add the entry at the end of its section.
+  const withSavedEntry = <T,>(entries: T[] | undefined, entry: T, kind: RuleKind) => {
+    const next = [...(entries ?? [])];
+    if (editingTarget?.kind === kind) {
+      next[editingTarget.index] = entry;
+    } else {
+      next.push(entry);
+    }
+    return next;
+  };
+
+  const saveShiftDisplayRule = () => {
+    const nextErrors: ExportLayoutErrors = {
+      shiftTypes: getSelectedOptionsError(t("shift types"), draft.shiftTypes, shiftTypeOptions),
+    };
+    if (!isShiftDisplayRuleValue(draft.displayValue)) {
+      nextErrors.displayValue = t("Enter a single-line display value, or leave it empty for a blank cell.");
+    }
+    if (hasErrors(nextErrors)) {
+      setErrors(nextErrors);
+      return false;
+    }
+    const description = draft.description.trim();
+    const rule = {
+      ...(description ? { description } : {}),
+      shiftTypes: draft.shiftTypes,
+      displayValue: draft.displayValue,
+    };
+    const exportData = exportDataWithoutEditedEntry();
+    const rules = exportData.shiftDisplay ?? [defaultExportEntry];
+    return updateExportConfig({ ...exportData, shiftDisplay: withSavedEntry(rules, rule, 'shift display') });
   };
 
   const parseOptionalWeightRange = (nextErrors: ExportLayoutErrors): [number, number] | undefined | null => {
@@ -537,18 +1190,25 @@ export default function ExportFormattingPage() {
   const saveStyleRule = () => {
     const description = draft.description.trim();
     const backgroundColor = draft.backgroundColor.trim().toLowerCase();
-    const bottomBorderColor = draft.bottomBorderColor.trim().toLowerCase();
-    const rightBorderColor = draft.rightBorderColor.trim().toLowerCase();
+    const bottomBorderColor = usesConditionalFormat ? '' : draft.bottomBorderColor.trim().toLowerCase();
+    const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
     const fontColor = draft.fontColor.trim().toLowerCase();
-    const appendText = draft.appendText;
-    const noteText = draft.noteText.trim();
-    const hasCondition = draft.requestShape.length > 0 || draft.satisfied !== '' || Boolean(String(draft.weightRangeMin).trim() || String(draft.weightRangeMax).trim());
+    // A request status makes the border conditional and enables patterns.
+    const usesRequestStatus = usesShiftRequests && draft.requestStatus !== '';
+    const borderColor = usesShiftRequests || usesCountTarget ? draft.borderColor.trim().toLowerCase() : '';
+    const patternColor = usesRequestStatus ? draft.patternColor.trim().toLowerCase() : '';
     const nextErrors: ExportLayoutErrors = {};
 
     addStyleTargetErrors(nextErrors);
-    const weightRange = parseOptionalWeightRange(nextErrors);
+    const weightRange = usesShiftRequests ? parseOptionalWeightRange(nextErrors) : undefined;
+    if (usesShiftRequests && draft.requestExceptions.length && (draft.requestStatus !== 'unmet' || !weightRange || weightRange[1] >= 0)) {
+      nextErrors.styleFields = t("Request exceptions need Unmet status and a negative weight range.");
+    }
 
-    const backgroundColorError = validateColor(backgroundColor, t("Background Color"));
+    // Excel conditional formats can add a fill but cannot remove a fixed one.
+    const backgroundColorError = backgroundColor === NO_FILL
+      ? (usesConditionalFormat ? t("No fill works only in styles without display values or a request status.") : null)
+      : validateColor(backgroundColor, t("Background Color"));
     if (backgroundColorError) {
       nextErrors.backgroundColor = backgroundColorError;
     }
@@ -564,8 +1224,31 @@ export default function ExportFormattingPage() {
     if (fontColorError) {
       nextErrors.fontColor = fontColorError;
     }
-    if (!backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !appendText && !noteText) {
-      nextErrors.styleFields = t("At least one style or annotation field is required");
+    const borderColorError = validateColor(borderColor, t("Border Color"));
+    if (borderColorError) {
+      nextErrors.borderColor = borderColorError;
+    }
+    const patternColorError = validateColor(patternColor, t("Pattern Color"));
+    if (patternColorError) {
+      nextErrors.patternColor = patternColorError;
+    }
+    const hasFontOverride = draft.bold !== undefined || draft.underline !== undefined;
+    if (
+      usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !hasFontOverride
+      && !usesAlert
+    ) {
+      nextErrors.styleFields = usesCountTarget
+        ? t("At least one style field is required")
+        : !usesRequestStatus
+        ? t("Select a background color, a font color, bold or underline")
+        : draft.requestStatus === 'unmet'
+          ? t("Select a background color, a font color, a border color, a pattern color, bold, underline or Alert")
+          : t("Select a background color, a font color, a border color, a pattern color, bold or underline");
+    } else if (
+      !backgroundColor && !bottomBorderColor && !rightBorderColor && !fontColor && !borderColor && !patternColor
+      && !hasFontOverride && !usesAlert
+    ) {
+      nextErrors.styleFields = t("At least one style field is required");
     }
 
     if (weightRange === null || hasErrors(nextErrors)) {
@@ -579,27 +1262,56 @@ export default function ExportFormattingPage() {
       ...(bottomBorderColor ? { bottomBorderColor } : {}),
       ...(rightBorderColor ? { rightBorderColor } : {}),
       ...(fontColor ? { fontColor } : {}),
+      ...(draft.bold === undefined ? {} : { bold: draft.bold }),
+      ...(draft.underline === undefined ? {} : { underline: draft.underline }),
     };
     let newRule: ExportFormatting;
-    if (draft.type === 'cell') {
+    if (usesCountTarget) {
+      const type = draft.type === 'row' ? 'row' : 'column';
+      newRule = {
+        ...styleFields,
+        type,
+        matchHeader: draft.matchHeader,
+        when: [{
+          type: type === 'row' ? 'shiftTypeRequirement' : 'shiftCount',
+          labels: draft.countLabels,
+          compare: draft.countCompare,
+          ...(type === 'row' ? { compareTo: draft.countCompareTo } : {}),
+          ...(draft.countSum ? { reduction: 'sum' as const } : {}),
+        }],
+        ...(borderColor ? { borderColor } : {}),
+        ...(usesAlert ? { alert: true } : {}),
+      };
+    } else if (usesDisplayValues) {
+      newRule = {
+        ...styleFields,
+        type: 'cell',
+        people: draft.people,
+        dates: draft.dates,
+        displayValues: parseDisplayValues(draft.displayValuesText),
+      };
+    } else if (draft.type === 'cell') {
       newRule = {
         ...styleFields,
         type: draft.type,
-        ...(appendText ? { appendText } : {}),
-        ...(noteText ? { note: { text: noteText } } : {}),
         people: draft.people,
         dates: draft.dates,
         shiftTypes: draft.shiftTypes,
-        ...(hasCondition ? {
-          when: {
-            preference: {
-              types: ['shift request'],
+        ...(usesShiftRequests ? {
+          when: [
+            {
+              type: 'shiftRequest' as const,
+              ...(draft.requestLabels.length > 0 ? { labels: draft.requestLabels } : {}),
               ...(draft.requestShape.length > 0 ? { requestShape: draft.requestShape as ExportRequestShape[] } : {}),
-              ...(draft.satisfied ? { satisfied: draft.satisfied === 'true' } : {}),
-              ...(weightRange ? { weightRange } : {})
-            }
-          }
+              ...(draft.requestStatus ? { status: draft.requestStatus } : {}),
+              ...(weightRange ? { weightRange } : {}),
+            },
+            ...draft.requestExceptions,
+          ],
         } : {}),
+        ...(borderColor ? { borderColor } : {}),
+        ...(patternColor ? { patternColor } : {}),
+        ...(usesAlert ? { alert: true } : {}),
       };
     } else if (draft.type === 'column' || draft.type === 'date header') {
       newRule = {
@@ -620,26 +1332,49 @@ export default function ExportFormattingPage() {
       };
     }
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'style') {
-      nextFormatting[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'extra column') {
-        nextExtraColumns.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra row') {
-        nextExtraRows.splice(editingTarget.index, 1);
+    const exportData = exportDataWithoutEditedEntry();
+    return updateExportConfig({ ...exportData, formatting: withSavedEntry(exportData.formatting, newRule, 'style') });
+  };
+
+  const draftCountValues = [...new Set([
+    ...parseDisplayValues(draft.countDisplayValuesText),
+    ...(draft.countBlank ? [''] : []),
+  ])];
+
+  const displayCountTarget = (nextErrors: ExportLayoutErrors) => {
+    const weights: [string, number][] = [];
+    for (const value of draftCountValues) {
+      const input = draft.countWeights.get(value);
+      if (input === '' || input === undefined) continue;
+      const weight = Number(input);
+      if (!Number.isSafeInteger(weight) || weight < 1) {
+        nextErrors.countWeights = t("Enter positive whole-number weights.");
+      } else if (weight !== 1) {
+        weights.push([value, weight]);
       }
-      nextFormatting.push(newRule);
     }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
-    return true;
+    // A same-kind edit can keep legacy selectors and weights when the targets stay the same.
+    const legacy = editingTarget?.rule;
+    if (editingTarget?.kind === draft.kind && legacy && 'countShiftTypes' in legacy && legacy.countShiftTypes) {
+      const original = getCountTargets(legacy, countMapping);
+      const sameValues = original.values.length === draftCountValues.length &&
+        original.values.every(value => draftCountValues.includes(value));
+      const sameWeights = original.weights.length === weights.length &&
+        original.weights.every(([value, weight]) => weights.some(entry => entry[0] === value && entry[1] === weight));
+      if (sameValues && sameWeights) {
+        return {
+          countShiftTypes: legacy.countShiftTypes,
+          ...('countShiftTypeCoefficients' in legacy && legacy.countShiftTypeCoefficients
+            ? { countShiftTypeCoefficients: legacy.countShiftTypeCoefficients } : {}),
+        };
+      }
+    }
+    if (!draftCountValues.length) {
+      nextErrors.countDisplayValues = t("Enter a display value or select Blank.");
+    } else if (!draftCountValues.every(isCountDisplayValue)) {
+      nextErrors.countDisplayValues = t("Enter a single-line display value, or leave it empty for a blank cell.");
+    }
+    return { countDisplayValues: draftCountValues, ...(weights.length ? { countDisplayValueCoefficients: weights } : {}) };
   };
 
   const saveExtraColumn = () => {
@@ -654,17 +1389,6 @@ export default function ExportFormattingPage() {
     if (rightBorderColorError) {
       nextErrors.rightBorderColor = rightBorderColorError;
     }
-    if (draft.countShiftTypes.length === 0) {
-      nextErrors.countShiftTypes = t("Select at least one shift type to count");
-    } else {
-      const countShiftTypeError = getSelectedOptionsError(
-        t("shift type"),
-        draft.countShiftTypes,
-        shiftTypeOptions,
-        t("Selected shift types are invalid for this extra column")
-      );
-      if (countShiftTypeError) nextErrors.countShiftTypes = countShiftTypeError;
-    }
     if (draft.countDates.length === 0) {
       nextErrors.countDates = t("Select at least one date target to count over");
     } else {
@@ -677,58 +1401,22 @@ export default function ExportFormattingPage() {
       if (countDatesError) nextErrors.countDates = countDatesError;
     }
 
-    let countShiftTypeCoefficients: ShiftCountTypeCoefficient[] = [];
-    if (!nextErrors.countShiftTypes) {
-      const coefficientValidation = validateCoefficientPairs(
-        draft.countShiftTypes,
-        draft.countShiftTypeCoefficients,
-        shiftTypeData
-      );
-      countShiftTypeCoefficients = coefficientValidation.coefficients;
-      if (Object.keys(coefficientValidation.errorsById).length > 0) {
-        nextErrors.countShiftTypeCoefficients = Object.values(coefficientValidation.errorsById).join('\n');
-        nextErrors.countShiftTypeCoefficientsById = coefficientValidation.errorsById;
-      } else if (coefficientValidation.overlapError) {
-        nextErrors.countShiftTypeCoefficients = coefficientValidation.overlapError;
-        nextErrors.countShiftTypeCoefficientsById = {};
-      }
-    }
-
+    const displayTarget = displayCountTarget(nextErrors);
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
       return false;
     }
 
     const newRule: ExportExtraColumn = {
-      description,
+      ...(description ? { description } : {}),
       type: 'count',
       header,
-      countShiftTypes: draft.countShiftTypes,
-      ...(countShiftTypeCoefficients.length > 0 ? { countShiftTypeCoefficients } : {}),
+      ...displayTarget,
       countDates: draft.countDates,
       ...(rightBorderColor ? { rightBorderColor } : {})
     };
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'extra column') {
-      nextExtraColumns[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'style') {
-        nextFormatting.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra row') {
-        nextExtraRows.splice(editingTarget.index, 1);
-      }
-      nextExtraColumns.push(newRule);
-    }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
-    return true;
+    return saveColumnEntry(newRule);
   };
 
   const saveExtraRow = () => {
@@ -743,17 +1431,6 @@ export default function ExportFormattingPage() {
     if (bottomBorderColorError) {
       nextErrors.bottomBorderColor = bottomBorderColorError;
     }
-    if (draft.countShiftTypes.length === 0) {
-      nextErrors.countShiftTypes = t("Select at least one shift type to count");
-    } else {
-      const countShiftTypeError = getSelectedOptionsError(
-        t("shift type"),
-        draft.countShiftTypes,
-        shiftTypeOptions,
-        t("Selected shift types are invalid for this extra row")
-      );
-      if (countShiftTypeError) nextErrors.countShiftTypes = countShiftTypeError;
-    }
     if (draft.countPeople.length === 0) {
       nextErrors.countPeople = t("Select at least one people target to count over");
     } else {
@@ -766,55 +1443,118 @@ export default function ExportFormattingPage() {
       if (countPeopleError) nextErrors.countPeople = countPeopleError;
     }
 
+    const matchValues = [...new Set(parseDisplayValues(draft.countMatchValuesText))];
+    if (draft.countMatchHeader) {
+      const matchError = getCurrentMatchColumnError(draft.countMatchHeader);
+      if (matchError) nextErrors.countMatchHeader = matchError;
+      if (!matchValues.length) {
+        nextErrors.countMatchValues = t("Enter at least one value to match.");
+      } else if (!matchValues.every(isShiftDisplayValue)) {
+        nextErrors.countMatchValues = t("Enter single-line values to match.");
+      }
+    }
+
+    const displayTarget = displayCountTarget(nextErrors);
     if (hasErrors(nextErrors)) {
       setErrors(nextErrors);
       return false;
     }
 
     const newRule: ExportExtraRow = {
-      description,
+      ...(description ? { description } : {}),
       type: 'count',
       header,
-      countShiftTypes: draft.countShiftTypes,
+      ...displayTarget,
       countPeople: draft.countPeople,
+      ...(draft.countMatchHeader ? { countColumnValues: { header: draft.countMatchHeader, values: matchValues } } : {}),
       ...(bottomBorderColor ? { bottomBorderColor } : {})
     };
 
-    const nextFormatting = [...formattingRules];
-    const nextExtraColumns = [...extraColumns];
-    const nextExtraRows = [...extraRows];
-    if (editingTarget?.kind === 'extra row') {
-      nextExtraRows[editingTarget.index] = newRule;
-    } else {
-      if (editingTarget?.kind === 'style') {
-        nextFormatting.splice(editingTarget.index, 1);
-      } else if (editingTarget?.kind === 'extra column') {
-        nextExtraColumns.splice(editingTarget.index, 1);
-      }
-      nextExtraRows.push(newRule);
-    }
-    updateExportConfig({
-      ...effectiveExportData,
-      formatting: nextFormatting,
-      extraColumns: nextExtraColumns,
-      extraRows: nextExtraRows,
-    });
-    return true;
+    return saveRow(newRule);
   };
+
+  const saveColumnEntry = (column: ExportColumn) => {
+    const exportData = exportDataWithoutEditedEntry();
+    const entries = [...columns];
+    if (editingTarget?.kind === 'column') {
+      entries[editingTarget.index] = column;
+    } else if (isPersonColumn(column)) {
+      // Person columns and Freeze go before Dates. Counts and Empty columns go to the end.
+      const index = entries.findIndex(entry => entry.type === 'dates' || entry.type === 'defaults');
+      entries.splice(index === -1 ? entries.length : index, 0, column);
+    } else {
+      entries.push(column);
+    }
+    let next = withExportColumns(exportData, entries);
+    // Count rows that match a renamed People Display column follow the new header.
+    // A blank header cannot replace a count's match.
+    const previous = editingTarget?.kind === 'column' ? editingTarget.rule : undefined;
+    const oldHeader = previous && 'type' in previous && previous.type === 'people display' ? previous.header : undefined;
+    if (oldHeader !== undefined && column.type === 'people display' && column.header.trim() && column.header !== oldHeader
+      && !peopleDisplayHeaders(expandColumnDefaults(entries, leadingDefaults)).includes(oldHeader)) {
+      const renamed = rows.map(row => row.type === 'count' && row.countColumnValues?.header === oldHeader
+        ? { ...row, countColumnValues: { ...row.countColumnValues, header: column.header } }
+        : row);
+      if (renamed.some((row, index) => row !== rows[index])) next = withExportRows(next, renamed);
+    }
+    return updateExportConfig(next);
+  };
+
+  const saveRow = (row: ExportRow) => {
+    const exportData = exportDataWithoutEditedEntry();
+    const entries = [...rows];
+    if (editingTarget?.kind === 'row') {
+      entries[editingTarget.index] = row;
+    } else if (row.type === 'freeze') {
+      // Freeze Rows goes directly after Header. Other rows go to the end.
+      entries.splice(entries.findIndex(entry => entry.type === 'header') + 1, 0, row);
+    } else {
+      entries.push(row);
+    }
+    return updateExportConfig(withExportRows(exportData, entries));
+  };
+
+  const saveRowRule = () => {
+    if (draft.rowType === 'count') return saveExtraRow();
+    return saveRow({ type: draft.rowType });
+  };
+
+  const saveLeadingColumnEntry = () => {
+    const leadingColumnErrors = validateLeadingColumnDraft(draft.leadingColumn, t);
+    if (leadingColumnErrors.header || leadingColumnErrors.rules) {
+      setErrors({ leadingColumn: leadingColumnErrors });
+      return false;
+    }
+    return saveColumnEntry(buildLeadingColumn(draft.leadingColumn, draft.description));
+  };
+
+  const saveColumnRule = () => draft.leadingColumn.type === 'count' ? saveExtraColumn() : saveLeadingColumnEntry();
 
   const handleSave = () => {
     if (editingTargetChanged) return;
-    const wasEditing = editingTarget !== null;
-    const didSave = draft.kind === 'style'
-      ? saveStyleRule()
-      : draft.kind === 'extra column'
-        ? saveExtraColumn()
-        : saveExtraRow();
+    if (editingTarget?.kind === 'dates') {
+      if (draft.weekdayLabels !== (editingTarget.rule.weekdayLabels ?? 'en')) {
+        const dates: ExportDatesColumn = draft.weekdayLabels === 'en'
+          ? { type: 'dates' } : { type: 'dates', weekdayLabels: draft.weekdayLabels };
+        updateColumns(columns.map((column, index) => index === editingTarget.index ? dates : column));
+      } else {
+        handleCancel();
+      }
+      return;
+    }
+    const returnsToSection = editingTarget !== null || isAddingFromSection;
+    const saveByKind: Record<RuleKind, () => boolean> = {
+      column: saveColumnRule,
+      row: saveRowRule,
+      'shift display': saveShiftDisplayRule,
+      style: saveStyleRule,
+    };
+    const didSave = saveByKind[draft.kind]();
     if (!didSave) return;
 
     setIsFormVisible(false);
     resetForm();
-    if (wasEditing) {
+    if (returnsToSection) {
       restoreScrollPosition();
     }
   };
@@ -823,7 +1563,11 @@ export default function ExportFormattingPage() {
     if (!isFormVisible) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e)) {
+      // Let the display pickers handle their own keys.
+      if (e.target instanceof HTMLSelectElement && (isEditingDates || e.target.id === 'history-display-format')) return;
+      // Buttons, links, and pickers run their own Enter action, and Enter adds a line in the text area.
+      const handlesEnter = e.target instanceof Element && e.target.closest('button, a, select, textarea');
+      if (e.key === 'Enter' && !isImeCompositionKeyEvent(e) && !handlesEnter) {
         e.preventDefault();
         handleSave();
       } else if (e.key === 'Escape') {
@@ -838,10 +1582,11 @@ export default function ExportFormattingPage() {
     };
   });
 
-  const renderColorField = (field: ColorField, label: string) => {
+  const renderColorField = (field: ColorField, label: string, allowNoFill = false) => {
     const value = draft[field];
     const error = errors[field];
     const { pickerValue, pickerText, pickerTextColor } = getPickerDisplay(value, t);
+    const noFill = value === NO_FILL;
     return (
       <div className="space-y-1">
         <label className="block text-sm font-medium text-gray-700">{label}</label>
@@ -850,6 +1595,7 @@ export default function ExportFormattingPage() {
             <input
               type="color"
               value={pickerValue}
+              disabled={noFill}
               onChange={(e) => {
                 clearError(field);
                 clearError('styleFields');
@@ -876,12 +1622,27 @@ export default function ExportFormattingPage() {
               setDraft(prev => ({ ...prev, [field]: e.target.value }));
             }}
             placeholder="#RRGGBB"
+            disabled={noFill}
             className={`w-28 px-2 py-1.5 text-sm border rounded-md font-mono ${
               error ? 'border-red-300 focus:border-red-500 focus:ring-red-200' : 'border-gray-300'
             }`}
             title={t("Enter {value0} in hex", { value0: label.toLowerCase() })}
           />
         </div>
+        {(allowNoFill || noFill) && (
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={noFill}
+              onChange={(e) => {
+                clearError(field);
+                clearError('styleFields');
+                setDraft(prev => ({ ...prev, [field]: e.target.checked ? NO_FILL : '' }));
+              }}
+            />
+            {t("No fill")}
+          </label>
+        )}
         {renderErrorMessages(error)}
       </div>
     );
@@ -927,70 +1688,189 @@ export default function ExportFormattingPage() {
 
   const toggleDraftArrayField = (field: DraftArrayField, id: string) => {
     clearError(field);
-    if (field === 'countShiftTypes') {
-      setErrors(prev => ({
-        ...prev,
-        countShiftTypeCoefficients: '',
-        countShiftTypeCoefficientsById: {},
-      }));
-    }
     setDraft(prev => ({
       ...prev,
       [field]: prev[field].includes(id)
         ? prev[field].filter(targetId => targetId !== id)
         : [...prev[field], id],
-      ...(field === 'countShiftTypes' ? {
-        countShiftTypeCoefficients: syncCoefficientPairs(
-          prev.countShiftTypes.includes(id)
-            ? prev.countShiftTypes.filter(targetId => targetId !== id)
-            : [...prev.countShiftTypes, id],
-          prev.countShiftTypeCoefficients,
-          shiftTypeData
-        )
-      } : {})
     }));
   };
 
-  const setCoefficientPairs = (coefficients: DraftShiftCountTypeCoefficient[]) => {
-    setDraft(prev => ({ ...prev, countShiftTypeCoefficients: coefficients }));
-  };
-
-  const clearCoefficientError = (shiftTypeId: string) => {
-    setErrors(prev => {
-      const nextCoefficientErrors = { ...prev.countShiftTypeCoefficientsById };
-      delete nextCoefficientErrors[shiftTypeId];
-
-      return {
-        ...prev,
-        countShiftTypeCoefficients: Object.values(nextCoefficientErrors).join('\n'),
-        countShiftTypeCoefficientsById: nextCoefficientErrors,
-      };
-    });
-  };
-
-  const renderExtraColumnCoefficientFields = () => {
-    if (draft.kind !== 'extra column') {
-      return null;
-    }
-
+  const renderDisplayValueButtons = (
+    values: string[],
+    text: string,
+    onChange: (text: string) => void,
+    blank?: { selected: boolean; onToggle: () => void },
+    label = t("Available display values"),
+  ) => {
+    const choices = blank ? [...values, ''] : values;
+    if (!choices.length) return null;
+    const lines = text.split(/\r?\n/);
     return (
-      <CountShiftTypeCoefficientFields
-        selectedShiftTypeIds={draft.countShiftTypes}
-        coefficients={draft.countShiftTypeCoefficients}
-        shiftTypeEntries={[...shiftTypeData.items, ...shiftTypeData.groups]}
-        shiftTypeData={shiftTypeData}
-        errorsById={errors.countShiftTypeCoefficientsById}
-        onChange={(coefficients, changedShiftTypeId) => {
-          clearCoefficientError(changedShiftTypeId);
-          setCoefficientPairs(coefficients);
-        }}
-      />
+      <div role="group" aria-label={label} className="mb-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+        {choices.map(value => {
+          const isBlank = value === '';
+          const selected = isBlank ? blank?.selected : lines.includes(value);
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={selected}
+              title={isBlank ? t("Blank cell") : value}
+              onClick={isBlank ? blank?.onToggle : () => onChange(selected
+                ? lines.filter(line => line !== value).join('\n')
+                : `${text}${text && !text.endsWith('\n') ? '\n' : ''}${value}`)}
+              className="min-h-11 max-w-full truncate whitespace-pre rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-100 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-800 sm:min-h-8"
+            >
+              {isBlank ? t("Blank") : value}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderMatchColumnFields = () => {
+    const headers = [...new Set(peopleDisplayHeaders(expandedColumns))];
+    // Keep a header that no column has, so that the form can show its error.
+    if (draft.countMatchHeader && !headers.includes(draft.countMatchHeader)) headers.push(draft.countMatchHeader);
+    const choices = [...new Set(expandedColumns.flatMap(column =>
+      column.type === 'people display' && column.header === draft.countMatchHeader
+        ? column.peopleDisplay.map(rule => rule.displayValue)
+        : []))];
+    return (
+      <div className="space-y-4">
+        <div className="w-full min-w-0 sm:max-w-xs">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-match-column">
+            {t("Match Column")}
+          </label>
+          <select
+            id="export-count-match-column"
+            value={draft.countMatchHeader}
+            onChange={(e) => {
+              clearError('countMatchHeader');
+              clearError('countMatchValues');
+              setDraft(prev => ({ ...prev, countMatchHeader: e.target.value }));
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-md w-full"
+          >
+            <option value="">{t("None")}</option>
+            {headers.map(header => <option value={header} key={header}>{header}</option>)}
+          </select>
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Count only the people whose cell in this People Display column shows one of the values.")}
+          </p>
+          {renderErrorMessages(errors.countMatchHeader)}
+        </div>
+        {draft.countMatchHeader && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-match-values">
+              {t("Match Values *")}
+            </label>
+            {renderDisplayValueButtons(
+              choices,
+              draft.countMatchValuesText,
+              (text) => {
+                clearError('countMatchValues');
+                setDraft(prev => ({ ...prev, countMatchValuesText: text }));
+              },
+              undefined,
+              t("Available column values"),
+            )}
+            <textarea
+              id="export-count-match-values"
+              rows={3}
+              className={inputClassName(Boolean(errors.countMatchValues))}
+              value={draft.countMatchValuesText}
+              onChange={(e) => {
+                clearError('countMatchValues');
+                setDraft(prev => ({ ...prev, countMatchValuesText: e.target.value }));
+              }}
+            />
+            <p className="mt-1 text-sm text-gray-600">{t("Enter one value per line.")}</p>
+            {renderErrorMessages(errors.countMatchValues)}
+          </div>
+        )}
+      </div>
     );
   };
 
   const renderStyleTargetRows = () => (
     <div className="space-y-6">
-      {styleUsesPeople(draft.type) && renderCheckboxes(
+      {canMatchCount && (
+        <label className="block max-w-xs text-sm">
+          <span className="block font-medium">{t("Match Header")}</span>
+          <select
+            className={inputClassName(Boolean(errors.header))}
+            value={draft.matchHeader}
+            onChange={event => {
+              const matchHeader = event.target.value;
+              setErrors({});
+              setDraft(prev => ({ ...prev, matchHeader }));
+            }}
+          >
+            <option value="">{draft.type === 'row' ? t("Match people") : t("Match dates")}</option>
+            {[...new Set([...countHeaders, ...(draft.matchHeader ? [draft.matchHeader] : [])])].map(header => (
+              <option value={header} key={header}>{header}</option>
+            ))}
+          </select>
+          {renderErrorMessages(errors.header)}
+        </label>
+      )}
+      {usesCountTarget && (
+        <div className="space-y-4">
+          {renderCheckboxes(
+            t("Scheduling preference labels"),
+            [...new Set([...countPreferenceLabels, ...draft.countLabels])].map(id => ({ id, description: '' })),
+            draft.countLabels,
+            id => setDraft(prev => ({
+              ...prev, countLabels: prev.countLabels.includes(id)
+                ? prev.countLabels.filter(label => label !== id)
+                : [...prev.countLabels, id],
+            })),
+            t("Add labels to scheduling preferences."),
+            draft.type === 'row' ? '/shift-type-requirements' : '/shift-counts',
+            draft.type === 'row' ? t("Shift Type Requirements") : t("Shift Counts"),
+          )}
+          <label className="block text-sm">
+            <span className="block font-medium">{t("Compare")}</span>
+            <select value={draft.countCompare} onChange={event => {
+              const countCompare = event.target.value === 'above' ? 'above' : 'below';
+              setDraft(prev => ({ ...prev, countCompare }));
+            }}>
+              <option value="below">{t("Below target")}</option>
+              <option value="above">{t("Above target")}</option>
+            </select>
+          </label>
+          {draft.type === 'row' && (
+            <label className="block text-sm">
+              <span className="block font-medium">{t("Staffing target")}</span>
+              <select value={draft.countCompareTo} onChange={event => {
+                const countCompareTo = event.target.value as DraftRule['countCompareTo'];
+                setDraft(prev => ({ ...prev, countCompareTo }));
+              }}>
+                <option value="preferred">{t("Preferred, or required when unset")}</option>
+                <option value="required">{t("Required")}</option>
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={draft.countSum} onChange={event => {
+              const countSum = event.target.checked;
+              setDraft(prev => ({ ...prev, countSum }));
+            }} />
+            {t("Sum targets for each count")}
+          </label>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={draft.alert} onChange={event => {
+              const alert = event.target.checked;
+              setDraft(prev => ({ ...prev, alert }));
+            }} />
+            {t("Alert")}
+          </label>
+        </div>
+      )}
+      {!usesCountTarget && styleUsesPeople(draft.type) && renderCheckboxes(
         t("People *"),
         peopleOptions,
         draft.people,
@@ -1002,7 +1882,7 @@ export default function ExportFormattingPage() {
         errors.people
       )}
 
-      {styleUsesDates(draft.type) && renderCheckboxes(
+      {!usesCountTarget && styleUsesDates(draft.type) && renderCheckboxes(
         t("Dates *"),
         dateOptions,
         draft.dates,
@@ -1014,7 +1894,54 @@ export default function ExportFormattingPage() {
         errors.dates
       )}
 
-      {styleUsesShiftTypes(draft.type) && renderCheckboxes(
+      {draft.type === 'cell' && (
+        <div className="w-full min-w-0 sm:w-auto sm:max-w-xs">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-match">{t("Match")}</label>
+          <select
+            id="cell-rule-match"
+            value={draft.cellMatch}
+            onChange={(e) => {
+              setErrors({});
+              setDraft(prev => ({ ...prev, cellMatch: e.target.value as DraftRule['cellMatch'] }));
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-md w-full"
+          >
+            <option value="shift types">{t("Shift types")}</option>
+            <option value="display values">{t("Display values")}</option>
+            <option value="shift requests">{t("Shift requests")}</option>
+          </select>
+        </div>
+      )}
+
+      {usesDisplayValues ? (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-display-values">
+            {t("Display Values *")}
+          </label>
+          {renderDisplayValueButtons(
+            displayValueChoices.filter(value => [...value].length <= 255),
+            draft.displayValuesText,
+            (text) => {
+              clearError('displayValues');
+              setDraft(prev => ({ ...prev, displayValuesText: text }));
+            }
+          )}
+          <textarea
+            id="cell-rule-display-values"
+            rows={3}
+            value={draft.displayValuesText}
+            onChange={(e) => {
+              clearError('displayValues');
+              setDraft(prev => ({ ...prev, displayValuesText: e.target.value }));
+            }}
+            className={inputClassName(Boolean(errors.displayValues))}
+          />
+          {renderErrorMessages(errors.displayValues)}
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Enter one value per line. The color follows edits in the prettified workbook.")}
+          </p>
+        </div>
+      ) : styleUsesShiftTypes(draft.type) && renderCheckboxes(
         t("Shift Types *"),
         shiftTypeOptions,
         draft.shiftTypes,
@@ -1028,69 +1955,88 @@ export default function ExportFormattingPage() {
     </div>
   );
 
-  const renderCellAnnotationActionFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell') {
-      return null;
-    }
-
-    return (
-      <div className="space-y-4 pt-6">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Append Text")}</label>
-          <input
-            type="text"
-            value={draft.appendText}
-            onChange={(e) => {
-              clearError('styleFields');
-              setDraft(prev => ({ ...prev, appendText: e.target.value }));
-            }}
-            placeholder=" [{shiftType}]"
-            className="px-3 py-2 border border-gray-300 rounded-md w-full"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Note Text")}</label>
-          <input
-            type="text"
-            value={draft.noteText}
-            onChange={(e) => {
-              clearError('styleFields');
-              setDraft(prev => ({ ...prev, noteText: e.target.value }));
-            }}
-            placeholder="Weight of unmet single-style request: {totalAbsWeight}"
-            className="px-3 py-2 border border-gray-300 rounded-md w-full"
-          />
-        </div>
-      </div>
-    );
-  };
-
   const renderCellWhenFields = () => {
-    if (draft.kind !== 'style' || draft.type !== 'cell') {
+    if (!usesShiftRequests) {
       return null;
     }
 
     return (
       <div className="space-y-4 border-t border-gray-200 pt-6">
         <div>
-          <h3 className="text-sm font-medium text-gray-700">{t("When (optional)")}</h3>
+          <h3 className="text-sm font-medium text-gray-700">{t("Shift Request")}</h3>
           <p className="text-xs text-gray-500 mt-1">
-            {t("Limits this cell rule to matching shift request preferences. Leave empty to match all selected cells.")}</p>
+            {t("Marks cells with matching shift requests. Shift Types selects the requested shift types.")}</p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">{t("Satisfied")}</label>
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="cell-rule-request-status">
+            {t("Status")}
+          </label>
           <select
-            value={draft.satisfied}
-            onChange={(e) => setDraft(prev => ({ ...prev, satisfied: e.target.value as DraftRule['satisfied'] }))}
+            id="cell-rule-request-status"
+            value={draft.requestStatus}
+            onChange={(e) => {
+              clearError('styleFields');
+              setDraft(prev => ({ ...prev, requestStatus: e.target.value as DraftRule['requestStatus'] }));
+            }}
             className="px-3 py-2 border border-gray-300 rounded-md w-full"
           >
-            <option value="">{t("Any")}</option>
-            <option value="true">{t("true")}</option>
-            <option value="false">{t("false")}</option>
+            <option value="">{t("Any status")}</option>
+            <option value="met">{t("Met")}</option>
+            <option value="unmet">{t("Unmet")}</option>
           </select>
+          <p className="mt-1 text-sm text-gray-600">
+            {t("Met and Unmet compare the cell text with the display values of the requested shift types, so they follow edits in the workbook.")}
+          </p>
+          {draft.requestStatus === 'unmet' && (
+            <>
+              <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={draft.alert}
+                  onChange={(e) => {
+                    clearError('styleFields');
+                    setDraft(prev => ({ ...prev, alert: e.target.checked }));
+                  }}
+                  className="h-4 w-4"
+                />
+                {t("Alert")}
+              </label>
+              <p className="mt-1 text-sm text-gray-600">
+                {t("Optimization progress counts each unmet request that this rule matches in the assigned shifts.")}
+              </p>
+            </>
+          )}
         </div>
+
+        {(draft.requestStatus === 'unmet' || draft.requestExceptions.length > 0) && (
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={draft.requestExceptions.length > 0}
+              onChange={(e) => {
+                const requestExceptions: ExportFormattingCondition[] = e.target.checked ? [{
+                  type: 'shiftRequest', presence: 'absent', matchShift: 'assigned',
+                  requestShape: ['person-item-to-date-item'], weightRange: [1, Infinity],
+                }] : [];
+                setDraft(prev => ({ ...prev, requestExceptions }));
+              }}
+            />
+            {t("Skip when the person requested the assigned shift")}
+          </label>
+        )}
+
+        {renderCheckboxes(
+          t("Request Labels"),
+          [...new Set([...requestLabels, ...draft.requestLabels])].map(label => ({ id: label, label, description: label })),
+          draft.requestLabels,
+          (id) => toggleDraftArrayField('requestLabels', id),
+          t("No request labels yet. Add labels to requests in the cell editor on the"),
+          '/shift-requests',
+          t("Shift Requests"),
+          false,
+          errors.requestLabels
+        )}
 
         {renderCheckboxes(
           t("Request Shape"),
@@ -1154,60 +2100,62 @@ export default function ExportFormattingPage() {
         />
       </div>
 
-      <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-800">{t("Clear Data")}</h3>
+      <section aria-labelledby="export-layout-warning" className="mb-6 bg-amber-50 border border-amber-200 rounded-lg p-4">
+        <h2 id="export-layout-warning" className="text-lg font-medium text-amber-800 mb-3 flex items-center gap-2">
+          <FiAlertCircle className="h-5 w-5" aria-hidden="true" />
+          {t("Warning")}
+        </h2>
+        <p className="text-sm text-amber-700">
+          {t("Please note that most users only need to select a predefined ")}<strong>{t("Template")}</strong>{t(". Changing other export rules is not recommended unless you are 100% confident in what you are doing. Custom rules change how the workbook shows the schedule, and an incorrect rule can hide assignments or produce misleading counts.")}
+        </p>
+      </section>
+
+      {numericDisplayValues.length > 0 && (
+        <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <FiAlertCircle className="h-4 w-4" aria-hidden="true" />{t("Compact history may be ambiguous")}
+          </h2>
+          <p className="mt-1">
+            {t("These display values start with a digit: {value0}. For example, two days that show 2D appear as 22D.", {
+              value0: numericDisplayValues.join(', '),
+            })}{' '}
+            {t("Choose Comma-separated or One column per day if you need clearer labels.")}
+          </p>
         </div>
-        <div className="px-4 py-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <button
-              onClick={clearAllExportLayoutEntries}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export layout entries completely")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear All")}</button>
+      )}
 
-            <button
-              onClick={resetExportLayout}
-              className="px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Replace all export layout entries with Defaults")}
-            >
-              <FiRefreshCw className="h-4 w-4" />
-              {t("Reset to Defaults")}</button>
-
-            <button
-              onClick={clearStyleRules}
-              className="px-4 py-2 text-sm font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export style rules")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Style Rules")}</button>
-
-            <button
-              onClick={clearExtraColumns}
-              className="px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export extra columns")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Extra Columns")}</button>
-
-            <button
-              onClick={clearExtraRows}
-              className="px-4 py-2 text-sm font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-md transition-colors flex items-center gap-2"
-              title={t("Clear all export extra rows")}
-            >
-              <FiTrash2 className="h-4 w-4" />
-              {t("Clear Extra Rows")}</button>
-          </div>
+      {(columnChangeError || countWarnings.length > 0) && (
+        <div role="alert" className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <FiAlertCircle className="h-4 w-4" />{t("Count warnings")}
+          </h2>
+          <ul className="mt-2 list-disc pl-5">
+            {columnChangeError && <li>{columnChangeError}</li>}
+            {countWarnings.map((message, index) => <li key={index}>{message}</li>)}
+          </ul>
         </div>
-      </div>
+      )}
+
+      {blankShiftTypeIds.length > 0 && (
+        <div className="mb-6 bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm text-amber-900">
+          <div className="flex items-center gap-2 font-semibold text-amber-950">
+            <FiAlertCircle className="h-5 w-5" />
+            {t("Shift display warnings")}</div>
+          <p className="mt-2">
+            {t("Blank shift display: these shift types show a blank cell, so their assignments look like days off.")}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {blankShiftTypeIds.map(shiftTypeId => (
+              <li key={shiftTypeId} className="font-medium">{shiftTypeId}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {isFormVisible && (
         <div className="mb-6 bg-white shadow-md rounded-lg overflow-hidden">
           <div className="px-6 py-4">
             <h2 className="text-lg font-semibold mb-4 text-gray-800">
-              {editingTarget !== null ? t("Edit Export Rule") : t("Add Export Rule")}
+              {isEditingDates ? t("Edit Dates") : editingTarget !== null ? t("Edit Export Rule") : t("Add Export Rule")}
             </h2>
             {editingTargetChanged && (
               <p role="alert" className="mb-4 text-sm text-red-700">
@@ -1215,7 +2163,27 @@ export default function ExportFormattingPage() {
               </p>
             )}
             <div className="space-y-6">
-              <div>
+              {isEditingDates ? (
+                <div className="w-full sm:max-w-xs">
+                  <label htmlFor="weekday-labels" className="block mb-2 text-sm font-medium text-gray-700">{t("Weekday labels")}</label>
+                  <select
+                    id="weekday-labels"
+                    value={draft.weekdayLabels}
+                    onChange={e => {
+                      const weekdayLabels = e.target.value === 'zh-TW' ? 'zh-TW' : 'en';
+                      setDraft(prev => ({ ...prev, weekdayLabels }));
+                    }}
+                    className={inputClassName()}
+                    aria-describedby="weekday-labels-preview"
+                  >
+                    <option value="en">{weekdayLabelsName('en')}</option>
+                    <option value="zh-TW" lang="zh-Hant">{weekdayLabelsName('zh-TW')}</option>
+                  </select>
+                  <p id="weekday-labels-preview" className="mt-2 text-sm text-gray-600" lang={draft.weekdayLabels === 'zh-TW' ? 'zh-Hant' : 'en'}>
+                    {draft.weekdayLabels === 'zh-TW' ? '一、二、三、四、五、六、日' : 'Mon, Tue, Wed, Thu, Fri, Sat, Sun'}
+                  </p>
+                </div>
+              ) : draftHasDescription && <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">{t("Description")}</label>
                 <input
                   type="text"
@@ -1224,9 +2192,9 @@ export default function ExportFormattingPage() {
                   placeholder={t("Optional note for this export rule")}
                   className="px-3 py-2 border border-gray-300 rounded-md w-full"
                 />
-              </div>
+              </div>}
 
-              <div className="flex flex-wrap items-start gap-4">
+              {!isEditingDates && <div className="flex flex-wrap items-start gap-4">
                 <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
                   <label className="block text-sm font-medium text-gray-700 mb-2">{t("Rule Kind")}</label>
                   <select
@@ -1239,25 +2207,44 @@ export default function ExportFormattingPage() {
                         people: [],
                         dates: [],
                         shiftTypes: [],
-                        countShiftTypes: [],
-                        countShiftTypeCoefficients: [],
+                        countDisplayValuesText: '',
+                        countBlank: false,
+                        countWeights: new Map(),
                         countDates: [],
-                        countPeople: []
+                        countPeople: [],
+                        leadingColumn: createLeadingColumnDraft(),
+                        rowType: 'count',
                       }));
                     }}
                     className="px-3 py-2 border border-gray-300 rounded-md w-full"
                   >
+                    <option value="column">{t("Column")}</option>
+                    <option value="row">{t("Row")}</option>
+                    <option value="shift display">{t("Shift Display")}</option>
                     <option value="style">{t("Style")}</option>
-                    <option value="extra column">{t("Extra Column")}</option>
-                    <option value="extra row">{t("Extra Row")}</option>
                   </select>
                 </div>
 
-                {draft.kind === 'style' ? (
+                {draft.kind === 'column' ? (
+                  <LeadingColumnFields
+                    draft={draft.leadingColumn}
+                    hasOtherFreeze={hasEntryType(columns, defaultColumns, 'freeze')}
+                    errors={errors.leadingColumn}
+                    onChange={(leadingColumn, changed) => {
+                      setDraft(prev => ({ ...prev, leadingColumn }));
+                      if (changed === 'type') {
+                        setErrors({});
+                      } else if (changed === 'header') {
+                        setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, header: undefined } }));
+                      }
+                    }}
+                  />
+                ) : draft.kind === 'style' ? (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">{t("Type")}</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="style-type">{t("Type")}</label>
                       <select
+                        id="style-type"
                         value={draft.type}
                         onChange={(e) => {
                           setErrors({});
@@ -1266,7 +2253,9 @@ export default function ExportFormattingPage() {
                             type: e.target.value as ExportFormattingType,
                             people: [],
                             dates: [],
-                            shiftTypes: []
+                            shiftTypes: [],
+                            matchHeader: '',
+                            countLabels: [],
                           }));
                         }}
                         className="px-3 py-2 border border-gray-300 rounded-md w-full"
@@ -1280,24 +2269,28 @@ export default function ExportFormattingPage() {
                         <option value="cell">{t("cell")}</option>
                       </select>
                     </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('backgroundColor', t("Background Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('rightBorderColor', t("Right Border Color"))}
-                    </div>
-                    <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {renderColorField('fontColor', t("Font Color"))}
-                    </div>
                   </>
-                ) : (
+                ) : draft.kind === 'row' ? (
+                  <div className="w-full min-w-0 sm:w-auto sm:min-w-[180px]">
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="row-type">{t("Row Type")}</label>
+                    <select
+                      id="row-type"
+                      value={draft.rowType}
+                      onChange={e => {
+                        setErrors({});
+                        setDraft(prev => ({ ...prev, rowType: e.target.value as RowFormType }));
+                      }}
+                      className="px-3 py-2 border border-gray-300 rounded-md w-full"
+                    >
+                      {rowFormTypes.map(([type, label]) => <option value={type} key={type}>{label}</option>)}
+                    </select>
+                  </div>
+                ) : null}
+                {countKind && (
                   <>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[280px]">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {draft.kind === 'extra column' ? t("Column Header") : t("Row Header")}
+                        {countKind === 'column' ? t("Column Header") : t("Row Header")}
                       </label>
                       <input
                         type="text"
@@ -1306,52 +2299,193 @@ export default function ExportFormattingPage() {
                           clearError('header');
                           setDraft(prev => ({ ...prev, header: e.target.value }));
                         }}
-                        placeholder={draft.kind === 'extra column' ? t("OFF (Weekend)") : t("Day Count")}
+                        placeholder={countKind === 'column' ? t("OFF (Weekend)") : t("Day Count")}
                         className={inputClassName(Boolean(errors.header))}
                       />
                       {renderErrorMessages(errors.header)}
                     </div>
                     <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
-                      {draft.kind === 'extra column'
+                      {countKind === 'column'
                         ? renderColorField('rightBorderColor', t("Right Border Color"))
                         : renderColorField('bottomBorderColor', t("Bottom Border Color"))}
                     </div>
                   </>
                 )}
-              </div>
-              {draft.kind === 'style' && renderErrorMessages(errors.styleFields)}
+              </div>}
 
-              {draft.kind === 'style' ? (
+              {isEditingDates ? null : draft.kind === 'column' && !countKind ? (
+                draft.leadingColumn.type === 'people display' ? (
+                  <PeopleDisplayRulesEditor
+                    key={editingTarget === null ? 'new' : editingTarget.index}
+                    rules={draft.leadingColumn.peopleDisplay}
+                    peopleOptions={peopleOptions}
+                    errors={errors.leadingColumn?.rules}
+                    onChange={(updatePeopleDisplay) => {
+                      setDraft(prev => ({
+                        ...prev,
+                        leadingColumn: {
+                          ...prev.leadingColumn,
+                          peopleDisplay: updatePeopleDisplay(prev.leadingColumn.peopleDisplay),
+                        },
+                      }));
+                      setErrors(prev => ({ ...prev, leadingColumn: { ...prev.leadingColumn, rules: undefined } }));
+                    }}
+                  />
+                ) : draft.leadingColumn.type === 'freeze' ? (
+                  <p className="text-sm text-gray-600">{t("Columns above this entry stay visible while you scroll the dates. A layout has at most one freeze entry.")}</p>
+                ) : null
+              ) : draft.kind === 'row' && !countKind ? (
+                draft.rowType === 'freeze'
+                  ? <p className="text-sm text-gray-600">{t("Rows above this entry stay visible while you scroll. A layout has at most one freeze entry.")}</p>
+                  : null
+              ) : draft.kind === 'style' ? (
                 <>
-                  {renderCellAnnotationActionFields()}
                   {renderStyleTargetRows()}
                   {renderCellWhenFields()}
+                  <div className="space-y-4 border-t border-gray-200 pt-6">
+                    <div className="flex flex-wrap items-start gap-4">
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('backgroundColor', t("Background Color"), !usesConditionalFormat)}
+                      </div>
+                      {!usesConditionalFormat && (
+                        <>
+                          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                            {renderColorField('bottomBorderColor', t("Bottom Border Color"))}
+                          </div>
+                          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                            {renderColorField('rightBorderColor', t("Right Border Color"))}
+                          </div>
+                        </>
+                      )}
+                      <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                        {renderColorField('fontColor', t("Font Color"))}
+                      </div>
+                      {(usesShiftRequests || usesCountTarget) && (
+                        <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                          {renderColorField('borderColor', t("Border Color"))}
+                        </div>
+                      )}
+                      {usesShiftRequests && draft.requestStatus !== '' && (
+                        <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
+                          {renderColorField('patternColor', t("Pattern Color"))}
+                        </div>
+                      )}
+                      {(['bold', 'underline'] as const).map(field => (
+                        <label key={field} className="space-y-1 text-sm font-medium text-gray-700">
+                          <span className="block">{field === 'bold' ? t("Bold") : t("Underline")}</span>
+                          <select
+                            className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+                            value={draft[field]?.toString() ?? ''}
+                            onChange={event => {
+                              const value = event.target.value;
+                              clearError('styleFields');
+                              setDraft(prev => ({ ...prev, [field]: value === '' ? undefined : value === 'true' }));
+                            }}
+                          >
+                            <option value="">{t("Inherit")}</option>
+                            <option value="true">{t("On")}</option>
+                            <option value="false">{t("Off")}</option>
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                    {renderErrorMessages(errors.styleFields)}
+                    <p className="text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
+                  </div>
+                </>
+              ) : draft.kind === 'shift display' ? (
+                <>
+                  {renderCheckboxes(
+                    t("Shift Types *"),
+                    shiftTypeOptions,
+                    draft.shiftTypes,
+                    (id) => toggleDraftArrayField('shiftTypes', id),
+                    t("No shift types available. Please set up shift types in the"),
+                    '/shift-types', t("Shift Types"), false, errors.shiftTypes
+                  )}
+                  <div className="w-full min-w-0 sm:max-w-xs">
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="shift-display-value">
+                      {t("Display Value")}
+                    </label>
+                    <input
+                      id="shift-display-value"
+                      type="text"
+                      value={draft.displayValue}
+                      onChange={(e) => {
+                        clearError('displayValue');
+                        setDraft(prev => ({ ...prev, displayValue: e.target.value }));
+                      }}
+                      placeholder={t("Blank cell")}
+                      className={inputClassName(Boolean(errors.displayValue))}
+                    />
+                    {renderErrorMessages(errors.displayValue)}
+                    <p className="mt-1 text-sm text-gray-600">{t("Later rules override earlier rules.")}</p>
+                  </div>
                 </>
               ) : (
                 <div className="space-y-6">
-                  {renderCheckboxes(
-                    t("Count Shift Types *"),
-                    shiftTypeOptions,
-                    draft.countShiftTypes,
-                    (id) => toggleDraftArrayField('countShiftTypes', id),
-                    t("No shift types available. Please set up shift types in the"),
-                    '/shift-types',
-                    t("Shift Types"),
-                    false,
-                    errors.countShiftTypes
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="export-count-display-values">
+                      {t("Display Values *")}
+                    </label>
+                    {renderDisplayValueButtons(
+                      displayValueChoices,
+                      draft.countDisplayValuesText,
+                      (text) => {
+                        clearError('countDisplayValues');
+                        setDraft(prev => ({ ...prev, countDisplayValuesText: text }));
+                      },
+                      {
+                        selected: draft.countBlank,
+                        onToggle: () => {
+                          clearError('countDisplayValues');
+                          setDraft(prev => ({ ...prev, countBlank: !prev.countBlank }));
+                        },
+                      },
+                    )}
+                    <textarea
+                      id="export-count-display-values"
+                      rows={3}
+                      className={inputClassName(Boolean(errors.countDisplayValues))}
+                      value={draft.countDisplayValuesText}
+                      onChange={(e) => {
+                        clearError('countDisplayValues');
+                        setDraft(prev => ({ ...prev, countDisplayValuesText: e.target.value }));
+                      }}
+                    />
+                    <p className="mt-1 text-sm text-gray-600">{t("Enter one workbook label per line.")}</p>
+                    {renderErrorMessages(errors.countDisplayValues)}
+                  </div>
+                  {draftCountValues.length > 0 && (
+                    <fieldset className="min-w-0">
+                      <legend className="mb-2 text-sm font-medium text-gray-700">{t("Count weights")}</legend>
+                      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                        {draftCountValues.map(value => (
+                          <label key={value} className="block w-24 max-w-full">
+                            <span className="mb-1 block truncate whitespace-pre text-xs font-medium text-gray-600" title={displayLabel(value)}>
+                              {displayLabel(value)}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              placeholder="1"
+                              className="block w-full rounded-md border border-gray-300 px-2 py-1 text-sm"
+                              value={draft.countWeights.get(value) ?? ''}
+                              onChange={(e) => {
+                                clearError('countWeights');
+                                setDraft(prev => ({
+                                  ...prev, countWeights: new Map(prev.countWeights).set(value, e.target.value),
+                                }));
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      {renderErrorMessages(errors.countWeights)}
+                    </fieldset>
                   )}
-                  {renderExtraColumnCoefficientFields()}
-                  {draft.kind === 'extra column' && errors.countShiftTypeCoefficients && (
-                    <div className="mt-2 space-y-1">
-                      {errors.countShiftTypeCoefficients.split('\n').map(error => (
-                        <p key={error} className="text-sm text-red-600 flex items-center gap-1">
-                          <FiAlertCircle className="h-4 w-4" />
-                          {error}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                  {draft.kind === 'extra column'
+                  {countKind === 'column'
                     ? renderCheckboxes(
                         t("Count Dates *"),
                         dateOptions,
@@ -1374,6 +2508,7 @@ export default function ExportFormattingPage() {
                         false,
                         errors.countPeople
                       )}
+                  {countKind === 'row' && renderMatchColumnFields()}
                 </div>
               )}
 
@@ -1400,183 +2535,140 @@ export default function ExportFormattingPage() {
       )}
 
       <div className="space-y-6">
+        <div className="bg-white shadow-md rounded-lg px-4 py-3">
+          <label htmlFor="export-template" className="block text-lg font-semibold text-gray-800">{t("Template")}</label>
+          <p id="export-template-hint" className="mt-1 text-sm text-gray-600">
+            {template === 'nurse-ward-compact'
+              ? t("Defaults entries follow a compact nurse ward roster. Each shift display value gets its own fill, and History uses the compact format. Role and Shift columns read ward people groups, such as Senior Nurses and Day People.")
+              : t("Defaults entries follow the standard roster. Days off show a blank cell, History shows one column per day, and weekend columns are shaded.")}
+          </p>
+          <select
+            id="export-template"
+            value={template}
+            onChange={e => updateTemplate(e.target.value === 'nurse-ward-compact' ? 'nurse-ward-compact' : 'standard')}
+            className={`${inputClassName()} mt-2 sm:max-w-xs`}
+            aria-describedby="export-template-hint"
+          >
+            <option value="standard">{t("Standard")}</option>
+            <option value="nurse-ward-compact">{t("Nurse ward (compact)")}</option>
+          </select>
+        </div>
+        <DraggableCardList
+          title={t("Columns")}
+          items={columns}
+          headerAction={(
+            <div className="flex flex-wrap items-center gap-3">
+              {renderAddEntry('column', t("Column"), true)}
+              {renderAddDefaults(columns, () => updateColumns([...columns, { type: 'default counts' }]), 'default counts')}
+              {renderReset(t("Columns"), 'columns')}
+            </div>
+          )}
+          emptyMessage={t("All dates stay together in one block.")}
+          isEditable={column => column.type === 'dates' || column.type === 'count' || (isPersonColumn(column) && column.type !== 'freeze')}
+          isDuplicable={canDuplicateColumn}
+          isDeletable={canDeleteColumn}
+          onEdit={index => {
+            const column = columns[index];
+            if (column.type === 'dates') handleStartEditDates(index);
+            else if (column.type === 'count') handleStartEditExtraColumn(index);
+            else handleStartEditLeadingColumn(index);
+          }}
+          onDelete={deleteColumn}
+          onDuplicate={duplicateColumn}
+          onReorder={updateColumns}
+          renderContent={column => {
+            if (column.type === 'defaults') {
+              return renderDefaults(defaultColumns, renderColumnSummary, () => updateColumns(expandColumnDefaults(columns, leadingDefaults)));
+            }
+            if (column.type === 'default counts') {
+              return renderDefaults(generatedDefaults.extraColumns, renderExtraColumnContent, () => updateColumns(
+                columns.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraColumns : [entry]),
+              ), t("Default Counts"));
+            }
+            return renderColumnSummary(column);
+          }}
+        />
+        <DraggableCardList
+          title={t("Rows")}
+          items={rows}
+          emptyMessage={t("The workbook includes the People block.")}
+          headerAction={(
+            <div className="flex flex-wrap items-center gap-3">
+              {renderAddEntry('row', t("Row"), true)}
+              {renderAddDefaults(rows, () => updateRows([...rows, { type: 'default counts' }]), 'default counts')}
+              {renderReset(t("Rows"), 'rows')}
+            </div>
+          )}
+          isEditable={row => row.type === 'count'}
+          isDuplicable={row => row.type === 'count'}
+          isDeletable={canDeleteRow}
+          onEdit={handleStartEditExtraRow}
+          onDuplicate={duplicateRow}
+          onDelete={deleteRow}
+          onReorder={updateRows}
+          renderContent={row => {
+            if (row.type === 'defaults') {
+              return renderDefaults(defaultRows, renderRowSummary, () => updateRows(
+                rows.flatMap(entry => entry.type === 'defaults' ? defaultRows : [entry]),
+              ));
+            }
+            if (row.type === 'default counts') {
+              return renderDefaults(generatedDefaults.extraRows, renderRowSummary, () => updateRows(
+                rows.flatMap(entry => entry.type === 'default counts' ? generatedDefaults.extraRows : [entry]),
+              ), t("Default Counts"));
+            }
+            return renderRowSummary(row);
+          }}
+        />
+        <DraggableCardList
+          title={t("Shift Display Rules")}
+          headerAction={renderSectionActions(
+            renderAddEntry('shift display', t("Shift Display")),
+            renderAddDefaults(shiftDisplayRules, () => updateShiftDisplayRules([defaultExportEntry, ...shiftDisplayRules])),
+            renderReset(t("Shift Display Rules"), 'shiftDisplay'),
+          )}
+          items={shiftDisplayRules}
+          emptyMessage={t("Without a matching rule, each shift shows its shift ID, and a day off shows OFF.")}
+          isEditable={rule => !('type' in rule)}
+          onEdit={handleStartEditShiftDisplay}
+          onDuplicate={handleDuplicateShiftDisplayRule}
+          onDelete={index => updateShiftDisplayRules(shiftDisplayRules.filter((_, ruleIndex) => ruleIndex !== index))}
+          onReorder={updateShiftDisplayRules}
+          renderContent={(rule) => 'type' in rule
+            ? (
+              <ExportDefaultsCard
+                summary={template === 'nurse-ward-compact'
+                  ? t("The Day, Evening, and Night groups show D, E, and N. Days off show {value0}. Other shifts show their shift IDs.", {
+                    value0: defaultShiftDisplay.at(-1)!.displayValue,
+                  })
+                  : t("Days off show a blank cell. Other shifts show their shift IDs.")}
+                entries={defaultShiftDisplay}
+                renderEntry={renderShiftDisplayRuleContent}
+                onExpand={() => expandDefaults(shiftDisplayRules, defaultShiftDisplay, updateShiftDisplayRules)}
+              />
+            )
+            : renderShiftDisplayRuleContent(rule)}
+        />
         <DraggableCardList
           title={t("Style Rules")}
           items={formattingRules}
-          headerAction={renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules]))}
+          headerAction={renderSectionActions(
+            renderAddEntry('style', t("Style")),
+            renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules])),
+            renderReset(t("Style Rules"), 'formatting'),
+          )}
           isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No style rules defined yet. Click \"Add Export Rule\" to get started.")}
+          emptyMessage={t("Cells use the base workbook style when no style rule applies.")}
           onEdit={handleStartEditStyle}
           onDuplicate={handleDuplicateStyleRule}
           onDelete={deleteStyleRule}
           onReorder={handleReorderStyleRules}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                {'people' in rule && rule.people.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("People:")}</span> {rule.people.join(', ')}
-                  </div>
-                )}
-                {'dates' in rule && rule.dates.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("Dates:")}</span> {rule.dates.join(', ')}
-                  </div>
-                )}
-                {'shiftTypes' in rule && rule.shiftTypes.length > 0 && (
-                  <div>
-                    <span className="font-medium">{t("Shift Types:")}</span> {rule.shiftTypes.join(', ')}
-                  </div>
-                )}
-                {rule.backgroundColor && (
-                  <div>
-                    <span className="font-medium">{t("Background:")}</span> {rule.backgroundColor}
-                  </div>
-                )}
-                {rule.bottomBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
-                  </div>
-                )}
-                {rule.rightBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
-                  </div>
-                )}
-                {rule.fontColor && (
-                  <div>
-                    <span className="font-medium">{t("Font:")}</span> {rule.fontColor}
-                  </div>
-                )}
-                {'appendText' in rule && rule.appendText && (
-                  <div>
-                    <span className="font-medium">{t("Append Text:")}</span> {rule.appendText}
-                  </div>
-                )}
-                {'note' in rule && rule.note && (
-                  <div>
-                    <span className="font-medium">{t("Note:")}</span> {rule.note.text}
-                  </div>
-                )}
-                {'when' in rule && rule.when && (
-                  <div className="md:col-span-2 mt-2 rounded-md bg-gray-50 border-l-2 border-blue-200 px-3 py-2">
-                    <div className="font-bold text-gray-800 mb-1">{t("When:")}</div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-                      <div>
-                        <span className="font-medium">{t("Preference:")}</span>{t(" shift request")}</div>
-                      {rule.when.preference.requestShape && (
-                        <div>
-                          <span className="font-medium">{t("Request Shape:")}</span>{' '}
-                          {rule.when.preference.requestShape.join(', ')}
-                        </div>
-                      )}
-                      {rule.when.preference.satisfied !== undefined && (
-                        <div>
-                          <span className="font-medium">{t("Satisfied:")}</span>{' '}
-                          {String(rule.when.preference.satisfied)}
-                        </div>
-                      )}
-                      {rule.when.preference.weightRange && (
-                        <div>
-                          <span className="font-medium">{t("Weight Range (inclusive):")}</span>{' '}
-                          {rule.when.preference.weightRange.join(' to ')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          renderContent={(rule) => rule.type === 'defaults'
+            ? renderDefaults(generatedStyleRules, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedStyleRules, updateExportFormatting))
+            : renderStyleRuleContent(rule)}
         />
 
-        <DraggableCardList
-          title={t("Extra Columns")}
-          items={extraColumns}
-          headerAction={renderAddDefaults(extraColumns, () => updateExportExtraColumns([defaultExportEntry, ...extraColumns]))}
-          isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No extra columns defined yet. Click \"Add Export Rule\" to get started.")}
-          onEdit={handleStartEditExtraColumn}
-          onDuplicate={handleDuplicateExtraColumn}
-          onDelete={deleteExtraColumn}
-          onReorder={handleReorderExtraColumns}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Header:")}</span> {rule.header}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-                </div>
-                {rule.countShiftTypeCoefficients && (
-                  <div>
-                    <span className="font-medium">{t("Coefficients:")}</span>{' '}
-                    {rule.countShiftTypeCoefficients.map(([id, coefficient]) => `[${id}, ${coefficient}]`).join(', ')}
-                  </div>
-                )}
-                <div>
-                  <span className="font-medium">{t("Count Dates:")}</span> {rule.countDates.join(', ')}
-                </div>
-                {rule.rightBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Right Border:")}</span> {rule.rightBorderColor}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        />
 
-        <DraggableCardList
-          title={t("Extra Rows")}
-          items={extraRows}
-          headerAction={renderAddDefaults(extraRows, () => updateExportExtraRows([defaultExportEntry, ...extraRows]))}
-          isEditable={rule => rule.type !== 'defaults'}
-          emptyMessage={t("No extra rows defined yet. Click \"Add Export Rule\" to get started.")}
-          onEdit={handleStartEditExtraRow}
-          onDuplicate={handleDuplicateExtraRow}
-          onDelete={deleteExtraRow}
-          onReorder={handleReorderExtraRows}
-          renderContent={(rule) => rule.type === 'defaults' ? defaultsContent : (
-            <>
-              {rule.description && (
-                <h4 className="font-medium text-gray-900 mb-3">{rule.description}</h4>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-sm text-gray-600">
-                <div>
-                  <span className="font-medium">{t("Header:")}</span> {rule.header}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Type:")}</span> {t(rule.type)}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count Shift Types:")}</span> {rule.countShiftTypes.join(', ')}
-                </div>
-                <div>
-                  <span className="font-medium">{t("Count People:")}</span> {rule.countPeople.join(', ')}
-                </div>
-                {rule.bottomBorderColor && (
-                  <div>
-                    <span className="font-medium">{t("Bottom Border:")}</span> {rule.bottomBorderColor}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        />
       </div>
     </div>
   );

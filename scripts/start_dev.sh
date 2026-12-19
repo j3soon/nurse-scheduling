@@ -50,7 +50,7 @@ PY
 
 # Give each launcher its own process group, including reload and log processes.
 set -m
-declare -A services=()
+declare -A services=() pending_urls=() deadlines=()
 # The EXIT trap invokes this function.
 # shellcheck disable=SC2329
 cleanup() {
@@ -76,22 +76,34 @@ start_service() {
   ) &
   local pid=$!
   services[$pid]="$name"
+  pending_urls[$pid]="$url"
+  deadlines[$pid]=$((SECONDS + timeout))
+}
 
-  local deadline=$((SECONDS + timeout)) running_pid
-  while ((SECONDS < deadline)); do
-    for running_pid in "${!services[@]}"; do
-      if ! kill -0 "$running_pid" 2>/dev/null; then
-        echo "${services[$running_pid]} exited during startup." >&2
+wait_for_services() {
+  local pid deadline url
+  while ((${#pending_urls[@]})); do
+    for pid in "${!services[@]}"; do
+      if ! kill -0 "$pid" 2>/dev/null; then
+        echo "${services[$pid]} exited during startup." >&2
         return 1
       fi
     done
-    if curl -fs --max-time 2 "$url" >/dev/null; then
-      return 0
+    for pid in "${!pending_urls[@]}"; do
+      deadline=${deadlines[$pid]}
+      url=${pending_urls[$pid]}
+      if ((SECONDS >= deadline)); then
+        echo "${services[$pid]} did not become ready at $url." >&2
+        return 1
+      fi
+      if curl -fs --max-time 2 "$url" >/dev/null; then
+        unset 'pending_urls[$pid]'
+      fi
+    done
+    if ((${#pending_urls[@]})); then
+      sleep 1
     fi
-    sleep 1
   done
-  echo "$name did not become ready at $url." >&2
-  return 1
 }
 
 # Uvicorn waits for open responses before it stops, and a browser tab keeps its
@@ -105,6 +117,7 @@ start_service 'AI backend' "http://$host:$ai_port/health" 600 \
   --host "$host" --port "$ai_port" "${shutdown_timeout[@]}"
 start_service Frontend "http://$host:$frontend_port/ai-assistant" 60 \
   "$script_dir/start_frontend.sh" --hostname "$host" --port "$frontend_port"
+wait_for_services
 
 if [[ $optimizer_port == 8000 ]]; then
   add_optimizer='click Add localhost'

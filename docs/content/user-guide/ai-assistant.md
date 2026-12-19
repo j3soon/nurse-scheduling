@@ -72,8 +72,9 @@ The optimizer runs for up to 300 seconds (five minutes) by default. Ask the
 assistant for a different timeout when needed. A deployment may set another
 default. One chat may start 1,000 optimizer runs by default.
 
-Optimizer completion reports explain when an automatic request audit is unavailable.
-Custom export text outside bracketed annotations can prevent the audit.
+The automatic request audit reads the exact assignments from **Original
+Assignments** when that worksheet is present. The completion report explains
+when the audit is unavailable.
 
 Before submission to the optimizer, the AI service applies the same basic
 anonymization as **Optimize and Export**: it replaces person IDs and removes

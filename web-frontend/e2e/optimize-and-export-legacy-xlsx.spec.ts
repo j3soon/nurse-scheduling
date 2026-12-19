@@ -32,6 +32,7 @@ const execFileAsync = promisify(execFile);
 
 const scheduleSpec = `
 apiVersion: alpha
+appVersion: v0.2.0
 dates:
   range: {startDate: 2026-12-01, endDate: 2026-12-31}
 people:
@@ -41,19 +42,28 @@ shiftTypes:
 preferences:
   - {type: at most one shift per day}
   - {type: shift type requirement, shiftType: D, date: ["01", "02", "31"], requiredNumPeople: 1}
-  - {type: shift request, person: P1, date: "01", shiftType: OFF, weight: 5}
+  - {type: shift request, person: P1, date: "01", shiftType: OFF, weight: 11000000000}
 export:
   formatting:
     - type: cell
+      appendText: ' [{shiftType}]'
       people: [ALL]
       dates: [ALL]
       shiftTypes: [ALL, OFF]
-      note: {text: Unmet request}
+      when:
+        preference: {types: [shift request], requestShape: [person-item-to-date-item]}
+    - type: cell
+      appendText: ' [X]'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, OFF]
+      fontColor: '#c00000'
+      note: {text: 'Weight of unmet single-style request: {totalAbsWeight}'}
       when:
         preference: {types: [shift request], requestShape: [person-item-to-date-item], satisfied: false}
 `;
 
-test('the v0.2.0 exporter restores names in a printable schedule with Notes', async () => {
+test('the v0.2.0 exporter restores names in a printable schedule with notes', async () => {
   test.setTimeout(60_000);
   const inputPath = test.info().outputPath('schedule-spec.yaml');
   const xlsxPath = test.info().outputPath('schedule.xlsx');
@@ -80,9 +90,12 @@ test('the v0.2.0 exporter restores names in a printable schedule with Notes', as
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+  expect(workbook.worksheets.map(worksheet => worksheet.name)).toEqual(['Schedule', 'Notes']);
   const sheet = workbook.worksheets[0];
   expect(sheet.getCell('A3').value).toBe(name);
-  expect(sheet.getCell('AG1').value).toBe(31);
+  expect(sheet.getCell('B2').value).toBe('H-5');
+  expect(sheet.getCell('F2').value).toBe('H-1');
+  expect(sheet.getCell('AK1').value).toBe(31);
   expect(sheet.pageSetup).toMatchObject({
     paperSize: 9,
     orientation: 'landscape',
@@ -91,9 +104,14 @@ test('the v0.2.0 exporter restores names in a printable schedule with Notes', as
     fitToHeight: 0,
     printTitlesRow: '1:2',
   });
-  expect(sheet.pageSetup.printArea).toMatch(/^A1:AG\d+$/);
+  expect(sheet.pageSetup.printArea).toMatch(/^A1:AK\d+$/);
+  expect(sheet.getCell('G3').note).toBeUndefined();
+  expect(sheet.getCell('G3').font?.bold).toBe(true);
   const notes = workbook.getWorksheet('Notes');
-  expect(notes?.getCell('C2').value).toBe('Unmet request');
-  expect(sheet.getCell('C3').hyperlink).toBe("#'Notes'!A2");
-  expect(notes?.getCell('A2').hyperlink).toBe("#'Sheet1'!C3");
+  expect(notes?.getCell('A2').hyperlink).toBe("#'Schedule'!G3");
+  expect(notes?.getCell('B2').value).toBe('D');
+  expect(notes?.getCell('C2').value).toBe('Weight of unmet single-style request: 11000000000');
+
+  // The v0.2.0 restorer rewrites the workbook with ExcelJS. Keep the rules that follow edits.
+  expect(sheetXml).toContain('NOT(EXACT(G3,&quot;&quot;))');
 });

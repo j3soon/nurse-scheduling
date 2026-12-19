@@ -19,19 +19,30 @@
 
 # This code is mostly AI generated.
 
+import re
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
 from zipfile import BadZipFile, ZipFile
 
-from defusedxml.ElementTree import DefusedXMLParser
+from defusedxml.ElementTree import DefusedXMLParser, fromstring
 from openpyxl.reader.excel import ExcelReader
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 from openpyxl.worksheet.cell_range import CellRange
-from openpyxl.xml.constants import SHEET_MAIN_NS
+from openpyxl.xml.constants import ARC_STYLE, SHEET_MAIN_NS
 from openpyxl.xml.functions import DEFUSEDXML
 from ruamel.yaml import YAML
 
-from ..exporter import _content_column_width
+from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
+from ..exporter import (
+    COUNT_REVIEW_SHEET,
+    REQUEST_REVIEW_SHEET,
+    ConditionalFont,
+    _content_column_width,
+    _save_workbook,
+    position_export_columns,
+)
 from ..loader import _load_yaml
 from ..models import (
     SHIFT_AFFINITY,
@@ -39,6 +50,7 @@ from ..models import (
     SHIFT_REQUEST,
     SHIFT_TYPE_REQUIREMENT,
     SHIFT_TYPE_SUCCESSIONS,
+    ScheduleSpec,
 )
 from .validation import validate_frontend_schedule_spec_yaml
 
@@ -50,6 +62,7 @@ class PreparedOptimizerSpec:
     submission_yaml: str
     original_id_by_anonymized_id: dict[str, str]
     people_count: int
+    person_id_columns: tuple[int, ...]
 
 
 class OptimizerResultError(ValueError):
@@ -84,6 +97,15 @@ class _MergedCellBudget:
 
 class _OptimizerWorkbookReader(ExcelReader):
     def read_worksheets(self) -> None:
+        differential_styles = self.wb._differential_styles.styles
+        if not self.data_only and differential_styles:
+            # Preserve explicit font clears before openpyxl binds conditional rules to these styles.
+            stylesheet = fromstring(self.archive.read(ARC_STYLE), forbid_dtd=True)
+            dxf_nodes = stylesheet.findall(f"{{{SHEET_MAIN_NS}}}dxfs/{{{SHEET_MAIN_NS}}}dxf")
+            for style, element in zip(differential_styles, dxf_nodes, strict=True):
+                font = element.find(f"{{{SHEET_MAIN_NS}}}font")
+                if font is not None:
+                    style.font = ConditionalFont.from_tree(font)
         # Use the same worksheet targets as openpyxl. It expands merged ranges
         # while binding cells, so check the total area before binding any sheet.
         budget = _MergedCellBudget()
@@ -98,8 +120,13 @@ class _OptimizerWorkbookReader(ExcelReader):
         super().read_worksheets()
 
 
-def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, str], people_count: int) -> bytes:
-    """Restore first-sheet person IDs before either sandbox inspection or browser download."""
+def restore_people_ids(
+    content: bytes,
+    original_id_by_anonymized_id: dict[str, str],
+    people_count: int,
+    person_id_columns: tuple[int, ...] = (1,),
+) -> bytes:
+    """Restore person IDs in the roster and original assignments."""
     if not DEFUSEDXML:
         raise OptimizerResultError("Safe XLSX parsing is unavailable.")
     if not content.startswith(b"PK\x03\x04"):
@@ -128,20 +155,34 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
             if identity_mapping:
                 return content
             sheet = workbook.worksheets[0]
-            for row_number in range(3, 3 + people_count):
-                cell = sheet.cell(row_number, 1)
-                if isinstance(cell.value, str):
-                    original_id = original_id_by_anonymized_id.get(cell.value)
-                    if original_id is not None:
-                        cell.value = original_id
-                        # Assignment infers formulas and error cells, so restore IDs as literal text.
-                        cell.data_type = "s"
-            if sheet.sheet_properties.pageSetUpPr.fitToPage:
-                name_column = sheet.column_dimensions["A"]
-                people_cells = (sheet.cell(row, 1) for row in range(3, 3 + people_count))
-                name_column.width = max(name_column.width, _content_column_width(people_cells))
+            # The exporter names the first assignment row.
+            people_name = sheet.defined_names.get(ROSTER_PEOPLE_NAME)
+            people_cell = next((cell for _, cell in people_name.destinations), None) if people_name else None
+            first_row = range_boundaries(people_cell)[1] if people_cell else 3
+            for column in person_id_columns:
+                _restore_person_column(
+                    sheet,
+                    first_row + people_count - 1,
+                    original_id_by_anonymized_id,
+                    first_row=first_row,
+                    column=column,
+                )
+                if sheet.sheet_properties.pageSetUpPr.fitToPage:
+                    name_column = sheet.column_dimensions[get_column_letter(column)]
+                    people_cells = (sheet.cell(row, column) for row in range(first_row, first_row + people_count))
+                    name_column.width = max(name_column.width, _content_column_width(people_cells))
+            if ORIGINAL_ASSIGNMENTS_SHEET in workbook.sheetnames:
+                snapshot = workbook[ORIGINAL_ASSIGNMENTS_SHEET]
+                _restore_person_column(snapshot, snapshot.max_row, original_id_by_anonymized_id, first_row=2)
+                person_column = snapshot.column_dimensions["A"]
+                person_cells = snapshot["A"][1:]
+                person_column.width = max(person_column.width, _content_column_width(person_cells))
+            for name in (REQUEST_REVIEW_SHEET, COUNT_REVIEW_SHEET):
+                if name in workbook.sheetnames:
+                    review = workbook[name]
+                    _restore_person_column(review, review.max_row, original_id_by_anonymized_id, first_row=2, column=2)
             output = BytesIO()
-            workbook.save(output)
+            _save_workbook(workbook, output, _formula_caches(workbook, content))
             return output.getvalue()
         finally:
             workbook.close()
@@ -152,6 +193,54 @@ def restore_people_ids(content: bytes, original_id_by_anonymized_id: dict[str, s
         if isinstance(exc.__cause__, OptimizerResultError):
             raise exc.__cause__ from None
         raise OptimizerResultError("The optimizer workbook could not be restored.") from exc
+
+
+# A formula such as ='Schedule'!A3&"" that shows the text of one cell.
+_CELL_TEXT_FORMULA = re.compile(r"^=(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)(?:&\"\")?$")
+
+
+def _formula_caches(workbook, content: bytes) -> dict:
+    """Keep the export-time formula results, which an openpyxl save leaves empty."""
+    reader = _OptimizerWorkbookReader(BytesIO(content), keep_links=False, data_only=True)
+    with reader.archive:
+        reader.read()
+    try:
+        caches = {}
+        for sheet in workbook.worksheets:
+            cached_sheet = reader.wb[sheet.title]
+            cached = {}
+            # The sparse cell map avoids allocating blank cells in the worksheet's used rectangle.
+            for position, cell in sheet._cells.items():
+                if cell.data_type != "f":
+                    continue
+                cached_cell = cached_sheet._cells.get(position)
+                value = cached_cell.value if cached_cell is not None else None
+                # Show the restored name in a cell that repeats a person ID, such as in Request Review.
+                match = _CELL_TEXT_FORMULA.match(cell.value) if isinstance(cell.value, str) else None
+                if match:
+                    title = match[1].replace("''", "'") if match[1] else match[2]
+                    if title in workbook.sheetnames:
+                        source = workbook[title]._cells.get(coordinate_to_tuple(f"{match[3]}{match[4]}"))
+                        if source is not None and source.data_type == "s" and isinstance(source.value, str):
+                            value = source.value
+                if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+                    cached[cell.coordinate] = value
+            if cached:
+                caches[sheet] = cached
+        return caches
+    finally:
+        reader.wb.close()
+
+
+def _restore_person_column(
+    sheet, last_row: int, identities: dict[str, str], *, first_row: int = 3, column: int = 1
+) -> None:
+    for row_number in range(first_row, last_row + 1):
+        cell = sheet._cells.get((row_number, column))
+        if cell is not None and cell.data_type != "f" and isinstance(cell.value, str) and cell.value in identities:
+            cell.value = identities[cell.value]
+            # Assignment infers formulas and error cells, so restore IDs as literal text.
+            cell.data_type = "s"
 
 
 def _map_references(value: Any, anonymized_id_by_original_id: dict[str, str]) -> Any:
@@ -214,13 +303,23 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     for rule in export.get("formatting", []):
         if "people" in rule:
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
-    for rule in export.get("extraRows", []):
+    for column in export.get("columns") or export.get("leadingColumns") or []:
+        for rule in column.get("peopleDisplay", []):
+            rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
+    for rule in export.get("rows") or export.get("extraRows") or []:
         if "countPeople" in rule:
             rule["countPeople"] = _map_references(rule["countPeople"], anonymized_id_by_original_id)
+
+    compiled = ScheduleSpec.model_validate(payload).compiled_schedule_spec
+    history_days = max((len(history or ()) for history in compiled.histories), default=0)
+    positioned, _, _, _ = position_export_columns(compiled.export.columns, len(compiled.dates), history_days)
+    person_id_columns = tuple(span.start + 1 for span, column in positioned if column.rule.type == "person id")
 
     output = BytesIO()
     yaml = YAML(typ="safe")
     yaml.default_flow_style = False
     yaml.representer.sort_base_mapping_type_on_output = False
     yaml.dump(_remove_descriptions(payload), output)
-    return PreparedOptimizerSpec(output.getvalue().decode("utf-8"), original_id_by_anonymized_id, len(items))
+    return PreparedOptimizerSpec(
+        output.getvalue().decode("utf-8"), original_id_by_anonymized_id, len(items), person_id_columns
+    )

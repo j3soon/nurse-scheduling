@@ -34,19 +34,31 @@ export type ExportRequestShape =
   | 'people-group-to-date-group'
   | 'ALL';
 
-export interface ExportPreferenceCondition {
-  types: ['shift request'];
+export type ExportShiftRequestStatus = 'met' | 'unmet';
+
+export interface ExportShiftRequestCondition {
+  // A request matches when it has any of these labels.
+  labels?: string[];
   requestShape?: ExportRequestShape[];
-  satisfied?: boolean;
+  // The workbook checks the status against the displayed cell text, so it follows edits.
+  status?: ExportShiftRequestStatus;
   weightRange?: [number, number];
 }
 
-export interface ExportFormattingCondition {
-  preference: ExportPreferenceCondition;
-}
+export type ExportFormattingCondition = ExportShiftRequestCondition & {
+  type: 'shiftRequest';
+  presence?: 'present' | 'absent';
+  matchShift?: 'assigned';
+};
 
-export interface ExportFormattingNote {
-  text: string;
+export interface ExportCountCondition {
+  type: 'shiftCount' | 'shiftTypeRequirement';
+  labels: string[];
+  compare: 'below' | 'above';
+  // A preferred staffing target falls back to the required count when the preference has no preferred count.
+  compareTo?: 'required' | 'preferred';
+  // Sum the targets that apply to one count. Without it, each count takes at most one target.
+  reduction?: 'sum';
 }
 
 interface BaseExportFormatting {
@@ -55,6 +67,8 @@ interface BaseExportFormatting {
   bottomBorderColor?: string;
   rightBorderColor?: string;
   fontColor?: string;
+  bold?: boolean;
+  underline?: boolean;
 }
 
 export interface ExportPersonFormatting extends BaseExportFormatting {
@@ -67,53 +81,139 @@ export interface ExportDateFormatting extends BaseExportFormatting {
   dates: string[];
 }
 
+export interface ExportCountTargetFormatting extends BaseExportFormatting {
+  type: 'row' | 'column';
+  matchHeader: string;
+  when: ExportCountCondition[];
+  borderColor?: string;
+  alert?: boolean;
+}
+
 export interface ExportHistoryHeaderFormatting extends BaseExportFormatting {
   type: 'history header';
 }
 
-export interface ExportCellFormatting extends BaseExportFormatting {
+export interface ExportShiftCellFormatting extends BaseExportFormatting {
   type: 'cell';
-  appendText?: string;
-  note?: ExportFormattingNote;
   people: string[];
   dates: string[];
   shiftTypes: string[];
-  when?: ExportFormattingCondition;
+  when?: ExportFormattingCondition[];
+  // Outlines a shift request with a thick border.
+  borderColor?: string;
+  // Covers 25% of the cell with dots over backgroundColor or the fill below. Needs a shift request status.
+  patternColor?: string;
+  // Needs an unmet status. Optimization progress counts each unmet request that the rule matches.
+  alert?: boolean;
 }
+
+// Matches the displayed cell text, so the color follows edits in the workbook.
+// The backend accepts only backgroundColor, fontColor, bold and underline here.
+export interface ExportDisplayValueCellFormatting extends BaseExportFormatting {
+  type: 'cell';
+  people: string[];
+  dates: string[];
+  displayValues: string[];
+}
+
+export type ExportCellFormatting = ExportShiftCellFormatting | ExportDisplayValueCellFormatting;
 
 export type ExportFormatting =
   | ExportPersonFormatting
   | ExportDateFormatting
+  | ExportCountTargetFormatting
   | ExportHistoryHeaderFormatting
   | ExportCellFormatting;
 
-export interface ExportExtraColumn {
+type ExportShiftTypeCount = {
+  countShiftTypes: string[];
+  countDisplayValues?: never;
+  countDisplayValueCoefficients?: never;
+};
+
+type ExportDisplayValueCount = {
+  countShiftTypes?: never;
+  countDisplayValues: string[];
+  countDisplayValueCoefficients?: [string, number][];
+};
+
+export type ExportExtraColumn = {
   description?: string;
   rightBorderColor?: string;
   type: 'count';
   header: string;
-  countShiftTypes: string[];
-  countShiftTypeCoefficients?: ShiftCountTypeCoefficient[];
   countDates: string[];
+} & (
+  | (ExportShiftTypeCount & { countShiftTypeCoefficients?: ShiftCountTypeCoefficient[] })
+  | (ExportDisplayValueCount & { countShiftTypeCoefficients?: never })
+);
+
+// Count only the people whose cell in the People Display column with this header shows one of the values.
+export interface ExportCountColumnValues {
+  header: string;
+  values: string[];
 }
 
-export interface ExportExtraRow {
+export type ExportExtraRow = {
   description?: string;
   bottomBorderColor?: string;
   type: 'count';
   header: string;
-  countShiftTypes: string[];
   countPeople: string[];
-}
+  countColumnValues?: ExportCountColumnValues;
+} & (ExportShiftTypeCount | ExportDisplayValueCount);
+
+// Default Counts in Rows can separate groups of count rows with an empty row.
+export type ExportDefaultCountRow = ExportExtraRow | { type: 'empty'; description?: never };
 
 export interface ExportDefaults {
   type: 'defaults';
   description?: never;
 }
 
+export interface ExportShiftDisplayRule {
+  description?: string;
+  shiftTypes: string[];
+  displayValue: string;
+}
+
+export interface ExportPeopleDisplayRule {
+  description?: string;
+  people: string[];
+  displayValue: string;
+}
+
+export type ExportHistoryFormat = 'comma-separated' | 'compact' | 'per-day';
+
+export type ExportLeadingColumn =
+  | { description?: string; type: 'person id'; header?: string }
+  | { description?: string; type: 'people display'; header: string; peopleDisplay: ExportPeopleDisplayRule[] }
+  | { description?: string; type: 'history'; header?: string; displayFormat?: ExportHistoryFormat }
+  // Freeze the columns listed before this entry while the dates scroll.
+  | { type: 'freeze'; description?: never };
+
+export type ExportWeekdayLabels = 'en' | 'zh-TW';
+export type ExportDatesColumn = { type: 'dates'; weekdayLabels?: ExportWeekdayLabels; description?: never };
+export type ExportRowBlockType = 'header' | 'people' | 'optimization results' | 'alert total' | 'legends' | 'empty' | 'freeze';
+export type ExportRow = ExportExtraRow | ExportDefaults | {
+  type: ExportRowBlockType | 'default counts';
+  description?: never;
+};
+
+export type ExportColumn = ExportLeadingColumn | ExportExtraColumn | ExportDefaults | ExportDatesColumn | { type: 'default counts' | 'empty'; description?: never };
+
+export type ExportTemplate = 'standard' | 'nurse-ward-compact';
+
 export interface ExportConfig {
+  // Choose what each Defaults entry stands for. Omit for the standard template.
+  template?: ExportTemplate;
+  columns?: ExportColumn[];
+  shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
+  // Omit to show person IDs and, when any person has history, the History columns.
+  leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
+  rows?: ExportRow[];
   extraRows?: (ExportExtraRow | ExportDefaults)[];
 }
 
@@ -175,6 +275,7 @@ export interface AtMostOneShiftPerDayPreference extends BasePreference {
 export interface ShiftTypeRequirementsPreference extends BasePreference {
   type: typeof SHIFT_TYPE_REQUIREMENT;
   description?: string;
+  labels?: string[];
   shiftType: string[];
   shiftTypeCoefficients?: ShiftCountTypeCoefficient[];
   requiredNumPeople: number;
@@ -196,6 +297,7 @@ export interface ShiftRequestPreference extends BasePreference {
   date: string[];  // Can contain multiple dates
   shiftType: string[];  // Should only contain one shift type
   weight: number;
+  labels?: string[];  // Free text without commas
 }
 
 export interface ShiftTypeSuccessionsPreference extends BasePreference {
@@ -211,6 +313,7 @@ export interface ShiftTypeSuccessionsPreference extends BasePreference {
 export interface ShiftCountPreference extends BasePreference {
   type: typeof SHIFT_COUNT;
   description?: string;
+  labels?: string[];
   person: string[];
   countDates: string[];
   countShiftTypes: string[];

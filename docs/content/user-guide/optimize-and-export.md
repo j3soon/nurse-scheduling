@@ -31,8 +31,9 @@ starts.
    the token for that backend, and select **Save**. Enable **Remember on this
    device** to keep it for later visits, or leave it unchecked to use it only
    until the page is reloaded.
-2. Optional: keep **Prettify XLSX** enabled for history, shift request annotations,
-   and count summaries. Export Layout style rules apply in either mode.
+2. Optional: keep **Prettify XLSX** enabled for history, count summaries, and
+   the **Request Review** worksheet. Style rules for selected cells apply in
+   either mode.
 3. Optional: review **Anonymize Schedule Spec**. Keep it enabled unless there
    is an approved reason to send original people IDs.
 4. Optional: change the timeout when the default is unsuitable.
@@ -55,21 +56,23 @@ asynchronous for a running job. The job first becomes `cancelling`, then
 result can still be useful when the timeout ends first. The optimizer maximizes
 the score, so higher is better. Compare scores only between runs of the same model.
 
-Rows in the workbook are people. Date cells contain shift IDs, and a plain
-blank means `OFF`. For individual-person to individual-date requests, the
-default layout appends `[shift]`. It shows a request for a day off as `[O]`, or
-`[OFF]` if a shift type or group already uses `O`. Red text marks an unmet
-request, and the **Notes** sheet lists its weight.
-Count summaries appear at the edges. **Score** and **Status** appear below the
-schedule.
+The **Schedule** worksheet shows one person per row. Date cells show shift
+IDs by default and leave days off blank. **Shift Display** rules can change
+those values in a prettified workbook. The default layout uses bold text and
+a thick blue border for requests that name one person and one date. A thick red border marks
+an unmet request with a weight of at least 11 billion in absolute value. The
+**Request Review** sheet in the prettified workbook lists each of these requests
+with its weight and status. The **Original Assignments** sheet keeps the exact
+shift IDs at export time. Count summaries appear at the edges. In the Standard
+template, **Score** and **Status** appear below the schedule.
 
-The first sheet prints the schedule grid one page wide on landscape A4 with a
-black outline and 5 mm margins. Date headers repeat on later pages. The first
-column is sized for roster names. Longer entries use smaller text to stay on
+The **Schedule** worksheet prints the grid one page wide on landscape A4 with a
+black outline and 5 mm margins. Date headers repeat on later pages. Person ID
+columns are sized for roster names. Longer entries use smaller text to stay on
 one line, and rows keep their default height. Select the summary columns to
-print them separately. With **Prettify XLSX** enabled, history is shown in order
-as a single comma-separated column. Long histories stay on one line and can
-make the print smaller.
+print them separately. With **Prettify XLSX** enabled, History defaults to one
+column per day. Use [Export Layout](export-layout.md#customize-the-layout)
+to change the History display format. Long histories can make the print smaller.
 
 ## Fix common problems
 

@@ -21,8 +21,10 @@
 
 import { createElement } from 'react';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import yaml from 'js-yaml';
 import { ScheduleSpecProvider, useScheduleSpec } from '@/hooks/useScheduleSpec';
 import { loadStateFromStorage } from '@/hooks/schedulingStorage';
+import { LEGACY_EXPORT_LAYOUT_WARNING } from '@/compat/exportLayout';
 import {
   AT_MOST_ONE_SHIFT_PER_DAY,
   DataType,
@@ -32,12 +34,18 @@ import {
   SHIFT_TYPE_REQUIREMENT,
   SHIFT_TYPE_SUCCESSIONS,
   ShiftRequestPreference,
+  type ExportRow,
 } from '@/types/scheduling';
 import { anonymizeScheduleSpecStateWithMapping } from '@/utils/anonymizeScheduleSpecState';
 import { ALL, OFF } from '@/utils/keywords';
 import { TAIWAN_FREEDAY_GROUP_ID, TAIWAN_WORKDAY_GROUP_ID } from '@/utils/taiwanHolidays';
+import { generateYamlFromState } from '@/utils/yamlGenerator';
 
 const STORAGE_KEY = 'nurse-scheduling-spec';
+const rowsWithCounts = (counts: ExportRow[]): ExportRow[] => [
+  { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' },
+  ...counts, { type: 'empty' }, { type: 'legends' },
+];
 
 function createPopulatedHistoryState() {
   const state = {
@@ -259,7 +267,7 @@ describe('useScheduleSpec', () => {
       screen.getByRole('button', { name: 'Import YAML' }).click();
     });
 
-    expect(screen.getByText('Imported YAML contains advanced backend syntax.')).toBeInTheDocument();
+    expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
     expect(screen.getByText(/preferences\[0\]\.people1/)).toBeInTheDocument();
     expect(screen.getByText(/preferences\[0\]\.shiftTypes/)).toBeInTheDocument();
 
@@ -267,7 +275,7 @@ describe('useScheduleSpec', () => {
       screen.getByRole('button', { name: 'Dismiss' }).click();
     });
 
-    expect(screen.queryByText('Imported YAML contains advanced backend syntax.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Check these Schedule Spec warnings.')).not.toBeInTheDocument();
   });
 
   it('ignores storage events for unrelated keys and storage areas', async () => {
@@ -1827,7 +1835,7 @@ describe('useScheduleSpec', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('allows updateExportFormatting to clear formatting with undefined', async () => {
+  it('restores the formatting defaults on omission and clears them with an empty list', async () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
     act(() => {
@@ -1849,8 +1857,485 @@ describe('useScheduleSpec', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.exportData.formatting).toBeUndefined();
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.effectiveExportData.formatting).toEqual([{ type: 'defaults' }]);
     });
+
+    act(() => {
+      result.current.updateExportFormatting([]);
+    });
+    expect(result.current.exportData.formatting).toEqual([]);
+    expect(result.current.effectiveExportData.formatting).toEqual([]);
+  });
+
+  it('keeps display value cell rules through YAML round trips and rejects mixed targets', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: {
+          formatting: [
+            { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D', 1], backgroundColor: '#fef9c3' },
+            { type: 'defaults' },
+          ],
+          extraColumns: [],
+          extraRows: [],
+        },
+      });
+    });
+    const expected = { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D', '1'], backgroundColor: '#fef9c3' };
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+    act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D'));
+    expect(result.current.exportData?.formatting?.[0]).toEqual(expected);
+
+    for (const rule of [
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], displayValues: ['D'], fontColor: '#000000' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [], fontColor: '#000000' },
+      { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D\nE'], fontColor: '#000000' },
+    ]) {
+      expect(() => result.current.loadFromYaml({ export: { formatting: [rule] } }))
+        .toThrow('needs either shift types or a list of single-line display values');
+    }
+  });
+
+  it('keeps count styles through YAML round trips and rejects unknown comparisons', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const rule = {
+      type: 'row', matchHeader: 'Senior N', fontColor: '#dc2626', bold: true, alert: true,
+      when: [{
+        type: 'shiftTypeRequirement', labels: ['night regular staffing', 'night senior staffing'], compare: 'below',
+        compareTo: 'preferred', reduction: 'sum',
+      }],
+    };
+    act(() => result.current.loadFromYaml({ export: { formatting: [rule] } }));
+    expect(result.current.exportData?.formatting).toEqual([rule]);
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData?.formatting).toEqual([rule]);
+
+    for (const change of [{ compareTo: undefined }, { compareTo: 'preferredOrRequired' }, { reduction: 'max' }]) {
+      const invalid = { ...rule, when: [{ ...rule.when[0], ...change }] };
+      expect(() => result.current.loadFromYaml({ export: { formatting: [invalid] } }))
+        .toThrow('export.formatting[0] needs a count header and a matching count condition.');
+    }
+  });
+
+  it('keeps leading columns through YAML round trips and updates people references', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const leadingColumns = [
+      { type: 'person id', header: '人員' },
+      {
+        type: 'people display',
+        header: '身分',
+        peopleDisplay: [
+          { people: ['ALL'], displayValue: '一般' },
+          { people: ['Senior'], displayValue: '資深' },
+          { people: ['P2'], displayValue: '組長' },
+        ],
+      },
+      { type: 'freeze' },
+      { type: 'history' },
+      // Person ID and History columns can repeat in any order.
+      { type: 'person id', header: 'Again' },
+      { type: 'history', header: 'Past' },
+    ];
+    act(() => {
+      result.current.loadFromYaml({
+        people: {
+          items: [{ id: 'P1', description: '' }, { id: 'P2', description: '' }],
+          groups: [{ id: 'Senior', members: ['P1'], description: '' }],
+        },
+        export: { leadingColumns, formatting: [{ type: 'defaults' }], extraColumns: [], extraRows: [] },
+      });
+    });
+    expect(result.current.exportData?.leadingColumns).toEqual(leadingColumns);
+    const previous = result.current.exportData;
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual(previous);
+
+    act(() => result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Senior', 'Lead'));
+    act(() => result.current.updateItem(DataType.PEOPLE, result.current.peopleData, 'P2', 'P2X'));
+    expect(result.current.exportData?.leadingColumns?.[1]).toEqual({
+      type: 'people display',
+      header: '身分',
+      peopleDisplay: [
+        { people: ['ALL'], displayValue: '一般' },
+        { people: ['Lead'], displayValue: '資深' },
+        { people: ['P2X'], displayValue: '組長' },
+      ],
+    });
+    act(() => result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P2X'));
+    expect(result.current.exportData?.leadingColumns?.[1]).toMatchObject({
+      peopleDisplay: [{ people: ['ALL'], displayValue: '一般' }, { people: ['Lead'], displayValue: '資深' }],
+    });
+
+    for (const [columns, message] of [
+      [[{ type: 'defaults' }, { type: 'defaults' }], 'allows one Defaults entry'],
+      [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'only one freeze entry'],
+      [[{ type: 'person id' }, { type: 'freeze', header: 'F' }], 'Invalid leading column'],
+      [[{ type: 'person id' }, { type: 'freeze', description: 'F' }], 'Invalid leading column'],
+      [[{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
+        { people: ['Missing'], displayValue: 'X' },
+      ] }], 'known people or groups'],
+      [[{ type: 'person id', extra: true }], 'Invalid leading column'],
+    ] as const) {
+      expect(() => result.current.loadFromYaml({ export: { leadingColumns: columns } })).toThrow(message);
+    }
+    expect(result.current.exportData?.leadingColumns?.[0]).toEqual({ type: 'person id', header: '人員' });
+  });
+
+  it('round-trips both ordered Defaults lists and keeps them when shift types change', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const leadingColumns = [{ type: 'defaults' }, { type: 'freeze' }];
+    const shiftDisplay = [{ type: 'defaults' }, { shiftTypes: ['D'], displayValue: 'Day' }];
+    act(() => result.current.loadFromYaml({ shiftTypes: { items: [{ id: 'D' }] }, export: { leadingColumns, shiftDisplay } }));
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toMatchObject({ leadingColumns, shiftDisplay });
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'Day'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }, { shiftTypes: ['Day'], displayValue: 'Day' }]);
+    act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day'));
+    // Only Defaults remain, so the saved layout leaves the list out.
+    expect(result.current.exportData?.shiftDisplay).toBeUndefined();
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, leadingColumns: [] }));
+    expect(result.current.exportData?.leadingColumns).toEqual([]);
+    expect(() => result.current.loadFromYaml({ export: { shiftDisplay: [{ type: 'defaults' }, { type: 'defaults' }] } }))
+      .toThrow('allows one Defaults entry');
+  });
+
+  it('keeps counts and style rules on the cells of a renamed shift type that shows its ID', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'N' }, { id: 'N1' }, { id: 'A' }, { id: 'E' }] },
+      export: {
+        shiftDisplay: [{ shiftTypes: ['N1'], displayValue: 'N' }, { shiftTypes: ['E'], displayValue: 'Eve' }],
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'A', countDisplayValues: ['A'], countDisplayValueCoefficients: [['A', 3]], countDates: ['ALL'] },
+          { type: 'count', header: 'E', countDisplayValues: ['E', 'Eve'], countDates: ['ALL'] },
+        ],
+        rows: [
+          { type: 'defaults' },
+          {
+            type: 'count', header: 'N Count', countDisplayValues: ['N', 'O'],
+            countDisplayValueCoefficients: [['N', 2]], countPeople: ['ALL'],
+          },
+        ],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#dbeafe' }],
+      },
+    }));
+
+    // N1 still shows N, so N stays and NIGHT joins it with the same weight.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'N', 'NIGHT'));
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({
+      countDisplayValues: ['N', 'NIGHT', 'O'], countDisplayValueCoefficients: [['N', 2], ['NIGHT', 2]],
+    });
+    expect(result.current.exportData?.formatting?.[0]).toMatchObject({ displayValues: ['N', 'NIGHT'] });
+
+    // No other shift type shows A, so AM replaces it.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'A', 'AM'));
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({
+      countDisplayValues: ['AM'], countDisplayValueCoefficients: [['AM', 3]],
+    });
+
+    // E shows Eve through its Shift Display rule, so the rename leaves the shown text and the counts alone.
+    act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'E', 'EVE'));
+    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['E', 'Eve'] });
+  });
+
+  it('keeps counts and style rules on the same cells when Shift Display text or the template changes', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'N' }, { id: 'D' }, { id: 'D+' }] },
+      export: {
+        shiftDisplay: [{ type: 'defaults' }, { shiftTypes: ['N'], displayValue: 'N' }],
+        columns: [
+          { type: 'defaults' },
+          { type: 'count', header: 'Day', countDisplayValues: ['D', 'D+'], countDates: ['ALL'] },
+          { type: 'count', header: 'Off', countDisplayValues: [''], countDates: ['ALL'] },
+        ],
+        rows: [
+          { type: 'defaults' },
+          { type: 'count', header: 'N Count', countDisplayValues: ['N'], countDisplayValueCoefficients: [['N', 2]], countPeople: ['ALL'] },
+        ],
+        formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['N'], backgroundColor: '#dbeafe' }],
+      },
+    }));
+    const setShiftDisplay = (...rules: { shiftTypes: string[]; displayValue: string }[]) => act(() => (
+      result.current.updateExportConfig({ ...result.current.exportData, shiftDisplay: [{ type: 'defaults' }, ...rules] })
+    ));
+
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '夜' });
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({
+      countDisplayValues: ['夜'], countDisplayValueCoefficients: [['夜', 2]],
+    });
+    expect(result.current.exportData?.formatting?.[0]).toMatchObject({ displayValues: ['夜'] });
+
+    // D already shows D, so following D+ would make the rules match more shift types.
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '夜' }, { shiftTypes: ['D+'], displayValue: 'D' });
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({ countDisplayValues: ['D', 'D+'] });
+
+    // The nurse ward template shows days off as O instead of a blank cell.
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, template: 'nurse-ward-compact' }));
+    expect(result.current.exportData?.columns?.[2]).toMatchObject({ countDisplayValues: ['O'] });
+
+    // A blank cell can also be another shift type, so a change to a blank is skipped.
+    setShiftDisplay({ shiftTypes: ['N'], displayValue: '' });
+    expect(result.current.exportData?.rows?.[1]).toMatchObject({ countDisplayValues: ['夜'] });
+  });
+
+  it('keeps shift request labels and rejects labels the cell editor cannot edit', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const request = { type: 'shift request', person: 'P1', date: '01', shiftType: 'D', weight: 1 };
+    const base = { people: { items: [{ id: 'P1' }] }, shiftTypes: { items: [{ id: 'D' }] } };
+    act(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels: ['primary shift', 'vacation'] }] }));
+    expect(result.current.savedState.preferences).toEqual([expect.objectContaining({ labels: ['primary shift', 'vacation'] })]);
+    for (const labels of [['a,b'], [' vacation'], ['vacation', 'vacation'], 'vacation']) {
+      expect(() => result.current.loadFromYaml({ ...base, preferences: [{ ...request, labels }] }))
+        .toThrow('preferences[0].labels must list unique labels without commas or surrounding spaces.');
+    }
+  });
+
+  it('round-trips the export template and rejects an unknown one', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual({ template: 'nurse-ward-compact' });
+    expect(() => result.current.loadFromYaml({ export: { template: 'ward' } }))
+      .toThrow('Unknown export template "ward". Use one of: standard, nurse-ward-compact.');
+  });
+
+  it('loads an ordered Columns list and preserves it when a referenced person is renamed', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const columns = [
+      { type: 'dates', weekdayLabels: 'zh-TW' },
+      { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
+      { type: 'history', displayFormat: 'per-day' },
+      { type: 'default counts' },
+    ];
+    act(() => result.current.loadFromYaml({ people: { items: [{ id: 'P1' }] }, export: { columns } }));
+    expect(result.current.exportData?.columns).toEqual(columns);
+    expect(result.current.exportData?.extraColumns).toBeUndefined();
+    expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates' }, { type: 'dates' }] } })).toThrow('one Dates block');
+    expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates', weekdayLabels: 'fr' }] } })).toThrow('weekdayLabels');
+    expect(() => result.current.loadFromYaml({
+      export: { columns: [{ type: 'dates' }, { type: 'history', displayFormat: 'other' }] },
+    })).toThrow('displayFormat');
+    expect(result.current.exportData?.columns).toEqual(columns);
+    act(() => result.current.updateItem(DataType.PEOPLE, result.current.peopleData, 'P1', 'P2'));
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({ peopleDisplay: [{ people: ['P2'], displayValue: 'Lead' }] });
+    const serialized = generateYamlFromState(result.current.savedState);
+    expect(serialized).toContain('columns:');
+    expect(serialized).toContain('weekdayLabels: zh-TW');
+    expect(serialized).toContain('displayFormat: per-day');
+    expect(serialized).not.toContain('extraColumns:');
+  });
+
+  it('duplicates shift display rules under the original', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const roleColumn = { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }] };
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: {
+          shiftDisplay: [{ description: 'Day', shiftTypes: ['D'], displayValue: 'D' }, { shiftTypes: ['OFF'], displayValue: 'O' }],
+          leadingColumns: [{ type: 'person id' }, roleColumn, { type: 'freeze' }, { type: 'history' }],
+          formatting: [], extraColumns: [], extraRows: [],
+        },
+      });
+    });
+
+    act(() => result.current.duplicateExportShiftDisplayRule(0));
+    expect(result.current.exportData?.shiftDisplay).toEqual([
+      { description: 'Day', shiftTypes: ['D'], displayValue: 'D' },
+      { description: 'Day copy', shiftTypes: ['D'], displayValue: 'D' },
+      { shiftTypes: ['OFF'], displayValue: 'O' },
+    ]);
+  });
+
+  it('keeps empty display values and an empty shift display list through YAML round trips', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    // An empty list has no rules, so OFF shows OFF instead of the default blank cell.
+    for (const shiftDisplay of [[{ shiftTypes: ['OFF'], displayValue: '' }, { shiftTypes: ['D'], displayValue: '' }], []]) {
+      act(() => {
+        result.current.loadFromYaml({
+          shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+          export: { shiftDisplay, formatting: [{ type: 'defaults' }], extraColumns: [{ type: 'defaults' }], extraRows: [{ type: 'defaults' }] },
+        });
+      });
+      expect(result.current.exportData?.shiftDisplay).toEqual(shiftDisplay);
+      act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
+      expect(result.current.exportData?.shiftDisplay).toEqual(shiftDisplay);
+    }
+  });
+
+  it('keeps descriptions of shift display rules and leading columns and rejects non-text ones', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const exportConfig = {
+      shiftDisplay: [{ description: 'Day shifts', shiftTypes: ['D'], displayValue: 'D' }],
+      leadingColumns: [
+        { description: 'Staff ID', type: 'person id' },
+        {
+          description: 'Role of each person',
+          type: 'people display',
+          header: 'Role',
+          peopleDisplay: [{ description: 'Fallback', people: ['ALL'], displayValue: 'Nurse' }],
+        },
+        { description: 'Past shifts', type: 'history' },
+      ],
+      formatting: [{ type: 'defaults' }],
+      extraColumns: [],
+      extraRows: [],
+    };
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1', description: '' }], groups: [] },
+        shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+        export: exportConfig,
+      });
+    });
+    expect(result.current.exportData?.shiftDisplay).toEqual(exportConfig.shiftDisplay);
+    expect(result.current.exportData?.leadingColumns).toEqual(exportConfig.leadingColumns);
+    const previous = result.current.exportData;
+    act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
+    expect(result.current.exportData).toEqual(previous);
+
+    for (const [exportPart, message] of [
+      [{ shiftDisplay: [{ description: 1, shiftTypes: ['D'], displayValue: 'D' }] }, 'Invalid shift display rule'],
+      [{ shiftDisplay: [{ shiftTypes: ['D'], displayValue: ' ' }] }, 'or an empty one for a blank cell'],
+      [{ leadingColumns: [{ description: 1, type: 'person id' }] }, 'Invalid leading column'],
+      [{ leadingColumns: [{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
+        { description: 1, people: ['ALL'], displayValue: 'X' },
+      ] }] }, 'Invalid people display rule'],
+    ] as const) {
+      expect(() => result.current.loadFromYaml({ export: exportPart })).toThrow(message);
+    }
+  });
+
+  it('keeps shift display order through YAML round trips and updates group references', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => {
+      result.current.loadFromYaml({
+        shiftTypes: {
+          items: [{ id: 'D', description: '' }, { id: 'E', description: '' }],
+          groups: [{ id: 'Evening', members: ['E'], description: '' }],
+        },
+        export: {
+          shiftDisplay: [
+            { shiftTypes: ['Evening'], displayValue: '01' },
+            { shiftTypes: ['ALL'], displayValue: 'W' },
+          ],
+          formatting: [{ type: 'defaults' }],
+          extraColumns: [{ type: 'defaults' }],
+          extraRows: [{ type: 'defaults' }],
+        },
+      });
+    });
+    const previous = result.current.exportData;
+    act(() => result.current.updateExportConfig(previous));
+    // Saving leaves out the Defaults-only lists, which mean the same as omitted lists.
+    expect(result.current.exportData).toEqual({ shiftDisplay: previous?.shiftDisplay });
+    const serialized = generateYamlFromState(result.current.savedState);
+    act(() => result.current.loadFromYaml(yaml.load(serialized)));
+    expect(result.current.exportData).toEqual({ shiftDisplay: previous?.shiftDisplay });
+    act(() => result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Evening', 'Late'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([
+      { shiftTypes: ['Late'], displayValue: '01' },
+      { shiftTypes: ['ALL'], displayValue: 'W' },
+    ]);
+    act(() => result.current.deleteGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Late'));
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ shiftTypes: ['ALL'], displayValue: 'W' }]);
+    expect(() => result.current.loadFromYaml({
+      export: { shiftDisplay: [{ shiftTypes: ['Missing'], displayValue: 'D' }] },
+    })).toThrow('known shift types or groups');
+    expect(result.current.exportData?.shiftDisplay).toEqual([{ shiftTypes: ['ALL'], displayValue: 'W' }]);
+  });
+
+  it('retains legacy shift selectors and weights across YAML import', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const legacy = { type: 'count', countDates: ['ALL'], header: 'Designated day', countShiftTypes: ['D+'] };
+    act(() => {
+      result.current.loadFromYaml({
+        shiftTypes: { items: [{ id: 'D' }, { id: 'D+' }] },
+        export: {
+          shiftDisplay: [{ shiftTypes: ['D+'], displayValue: 'D' }],
+          extraColumns: [
+            legacy,
+            { ...legacy, header: 'All days', countShiftTypes: ['ALL'], countShiftTypeCoefficients: [['ALL', 2]] },
+          ],
+        },
+      });
+    });
+    expect(result.current.exportData?.extraColumns).toEqual([
+      legacy,
+      { ...legacy, header: 'All days', countShiftTypes: ['ALL'], countShiftTypeCoefficients: [['ALL', 2]] },
+    ]);
+  });
+
+  it('keeps an explicit Role column unambiguous when adding a ward people group', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      people: { items: [{ id: 'P1' }], groups: [] },
+      export: {
+        template: 'nurse-ward-compact',
+        columns: [
+          { type: 'defaults' },
+          { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }] },
+        ],
+        rows: [
+          { type: 'header' }, { type: 'people' },
+          { type: 'count', header: 'Day nurses', countDisplayValues: ['D'], countPeople: ['ALL'],
+            countColumnValues: { header: 'Role', values: ['Nurse'] } },
+        ],
+      },
+    }));
+    const previous = result.current.savedState;
+    act(() => {
+      const { addGroup, peopleData } = result.current;
+      expect(addGroup(DataType.PEOPLE, peopleData, 'Senior Nurses', ['P1']))
+        .toBe('This change would prevent Day nurses from exporting. 2 People Display columns have the header Role. Give them distinct headers.');
+    });
+    expect(result.current.savedState).toEqual(previous);
+  });
+
+  it('preserves literal display-count values across YAML round trips and reference changes', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const column = { type: 'count', header: 'Day labels', countDisplayValues: ['01', 'D'], countDates: ['ALL'] };
+    const row = { type: 'count', header: 'Day duty', countDisplayValues: ['D'], countPeople: ['Team'] };
+    act(() => {
+      result.current.loadFromYaml({
+        people: { items: [{ id: 'P1' }], groups: [{ id: 'Team', members: ['P1'] }] },
+        shiftTypes: { items: [{ id: 'D' }], groups: [] },
+        export: { extraColumns: [column], extraRows: [row] },
+      });
+    });
+    act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
+    expect(result.current.exportData?.extraColumns).toEqual([column]);
+    expect(result.current.exportData?.rows).toEqual(rowsWithCounts([row]));
+
+    act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D'));
+    act(() => result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Team', 'Seniors'));
+    expect(result.current.exportData?.extraColumns).toEqual([column]);
+    expect(result.current.exportData?.rows).toEqual(rowsWithCounts([{ ...row, countPeople: ['Seniors'] }]));
+
+    const previous = result.current.exportData;
+    for (const badColumn of [
+      { ...column, countShiftTypes: ['ALL'] },
+      { ...column, countDisplayValues: [1] },
+      { ...column, countPeople: ['Team'] },
+    ]) {
+      expect(() => result.current.loadFromYaml({ export: { extraColumns: [badColumn] } })).toThrow('export.extraColumns[0]');
+    }
+    expect(() => result.current.loadFromYaml({ export: { extraRows: [{ ...row, countDates: ['ALL'] }] } }))
+      .toThrow('export.extraRows[0] has an unknown field countDates.');
+    expect(result.current.exportData).toEqual(previous);
   });
 
   it('sorts unordered export layout ID arrays without reordering rules', async () => {
@@ -1882,7 +2367,9 @@ describe('useScheduleSpec', () => {
           backgroundColor: '#eeeeee',
         },
       ]);
-      result.current.updateExportExtraColumns([
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, extraColumns: [
         {
           type: 'count',
           header: 'Count',
@@ -1890,15 +2377,17 @@ describe('useScheduleSpec', () => {
           countShiftTypes: ['Night', 'E', 'D'],
           countShiftTypeCoefficients: [['Night', 3], ['D', 2]],
         },
-      ]);
-      result.current.updateExportExtraRows([
+      ] });
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
         {
           type: 'count',
           header: 'People',
           countPeople: ['Group 1', 'Person 2', 'Person 1'],
           countShiftTypes: ['Night', 'E', 'D'],
         },
-      ]);
+      ]) });
     });
 
     await waitFor(() => {
@@ -1917,8 +2406,8 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns?.[0].countDates).toEqual(['01', '03', ALL]);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['D', 2], ['Night', 3]]);
-      expect(result.current.exportData?.extraRows?.[0].countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
-      expect(result.current.exportData?.extraRows?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['D', 'E', 'Night']);
     });
   });
 
@@ -1971,8 +2460,8 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.extraColumns?.[0].countDates).toEqual(['01', '03', ALL]);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['D', 2], ['Night', 3]]);
-      expect(result.current.exportData?.extraRows?.[0].countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
-      expect(result.current.exportData?.extraRows?.[0].countShiftTypes).toEqual(['D', 'E', 'Night']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countPeople).toEqual(['Person 1', 'Person 2', 'Group 1']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['D', 'E', 'Night']);
     });
   });
 
@@ -2014,17 +2503,19 @@ describe('useScheduleSpec', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
     act(() => {
-      result.current.updateExportExtraColumns([
+      result.current.updateExportConfig({ extraColumns: [
         { type: 'count', header: 'Old column', countDates: ['ALL'], countShiftTypes: ['D'] },
-      ]);
-      result.current.updateExportExtraRows([
+      ] });
+    });
+    act(() => {
+      result.current.updateExportConfig({ ...result.current.exportData, rows: rowsWithCounts([
         { type: 'count', header: 'Old row', countPeople: ['ALL'], countShiftTypes: ['D'] },
-      ]);
+      ]) });
     });
 
     await waitFor(() => {
       expect(result.current.exportData?.extraColumns).toHaveLength(1);
-      expect(result.current.exportData?.extraRows).toHaveLength(1);
+      expect(result.current.exportData?.rows?.filter(rule => rule.type === 'count')).toHaveLength(1);
     });
 
     act(() => {
@@ -2101,6 +2592,39 @@ describe('useScheduleSpec', () => {
     }).toThrow(expectedError);
   });
 
+  it('imports the column match of a count row and rejects an incomplete one', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const spec = (countColumnValues: unknown) => ({
+      apiVersion: 'alpha',
+      dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, items: [{ id: '01', description: '' }], groups: [] },
+      people: { items: [{ id: 'P1', description: '', history: [] }], groups: [] },
+      shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+      preferences: [{ type: 'at most one shift per day' }],
+      export: {
+        rows: [
+          { type: 'defaults' },
+          { type: 'count', header: 'Senior D', countDisplayValues: ['D'], countPeople: ['ALL'], countColumnValues },
+        ],
+      },
+    });
+    act(() => {
+      result.current.loadFromYaml(spec({ header: 'Role', values: ['Senior', 1, 'Senior'] }));
+    });
+    expect(result.current.exportData?.rows?.[1]).toEqual(expect.objectContaining({
+      countColumnValues: { header: 'Role', values: ['Senior', '1'] },
+    }));
+    for (const invalid of [
+      { header: 'Role', values: [] },
+      { header: ' ', values: ['Senior'] },
+      { header: 'Role', values: ['Senior'], other: 1 },
+      'Role',
+    ]) {
+      expect(() => act(() => {
+        result.current.loadFromYaml(spec(invalid));
+      })).toThrow('export.rows[1].countColumnValues needs a column header and a list of single-line values to match.');
+    }
+  });
+
   it('cascades entity deletion through export layout rules and extra count rows', async () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
@@ -2162,7 +2686,7 @@ describe('useScheduleSpec', () => {
         { type: 'column', dates: ['01', '02'], backgroundColor: '#222222' },
         { type: 'history header', backgroundColor: '#444444' },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([]);
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([]));
     });
 
     act(() => {
@@ -2176,7 +2700,7 @@ describe('useScheduleSpec', () => {
         { type: 'history header', backgroundColor: '#444444' },
       ]);
       expect(result.current.exportData?.extraColumns).toEqual([]);
-      expect(result.current.exportData?.extraRows).toEqual([]);
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([]));
     });
 
     act(() => {
@@ -2269,9 +2793,9 @@ describe('useScheduleSpec', () => {
           countShiftTypeCoefficients: [['DX', 2]],
         },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([
         { type: 'count', header: 'Person day count', countPeople: ['P1X'], countShiftTypes: ['DX'] },
-      ]);
+      ]));
     });
   });
 
@@ -2814,59 +3338,12 @@ describe('useScheduleSpec', () => {
     });
   });
 
-  it('duplicates export entries under the original with hook-generated copied descriptions', async () => {
-    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-
-    act(() => {
-      result.current.loadFromYaml({
-        apiVersion: 'alpha',
-        description: 'duplicate export entries',
-        dates: {
-          range: { startDate: '2026-01-01', endDate: '2026-01-01' },
-          items: [{ id: '01', description: 'Jan 1' }],
-          groups: [],
-        },
-        people: {
-          items: [{ id: 'P1', description: 'Person 1', history: [] }],
-          groups: [],
-          history: [],
-        },
-        shiftTypes: {
-          items: [{ id: 'D', description: 'Day' }],
-          groups: [],
-        },
-        preferences: [],
-        export: {
-          formatting: [],
-          extraColumns: [{
-            type: 'count',
-            header: 'Existing Score',
-            countShiftTypes: ['D'],
-            countDates: ['01'],
-          }],
-          extraRows: [],
-        },
-      });
-    });
-
-    act(() => {
-      result.current.duplicateExportExtraColumn(0);
-    });
-
-    await waitFor(() => {
-      expect(result.current.effectiveExportData.extraColumns).toMatchObject([
-        { header: 'Existing Score' },
-        { header: 'Existing Score', description: 'Copy' },
-      ]);
-    });
-  });
-
   it('preserves Defaults alongside custom rules across entity changes and history reload', () => {
     const defaults = { type: 'defaults' } as const;
     const layout = {
       formatting: [{ type: 'row' as const, people: ['P1'], backgroundColor: '#ffffff' }, defaults],
-      extraColumns: [{ type: 'count' as const, header: 'Count', countShiftTypes: ['D'], countDates: ['01'] }, defaults],
-      extraRows: [defaults, { type: 'count' as const, header: 'Count', countShiftTypes: ['D'], countPeople: ['P1'] }],
+      extraColumns: [{ type: 'count' as const, header: 'Count', countDisplayValues: ['D'], countDates: ['01'] }, defaults],
+      extraRows: [defaults, { type: 'count' as const, header: 'Count', countDisplayValues: ['D'], countPeople: ['P1'] }],
     };
     const { result, unmount } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({
@@ -2875,18 +3352,22 @@ describe('useScheduleSpec', () => {
       shiftTypes: { items: [{ id: 'D', description: '' }] },
       export: layout,
     }));
-    act(() => result.current.updateExportExtraRows([defaults]));
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, rows: [defaults] }));
     unmount();
 
     const { result: reloaded } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    expect(reloaded.current.savedState.export?.extraRows).toEqual([defaults]);
+    // An omitted Rows list uses its Defaults.
+    expect(reloaded.current.savedState.export).toEqual({ formatting: layout.formatting, extraColumns: layout.extraColumns });
     act(() => reloaded.current.undo());
-    expect(reloaded.current.savedState.export).toEqual(layout);
+    expect(reloaded.current.savedState.export).toEqual({
+      formatting: layout.formatting,
+      extraColumns: layout.extraColumns,
+      rows: rowsWithCounts([{ type: 'default counts' }, { type: 'count', header: 'Count', countDisplayValues: ['D'], countPeople: ['P1'] }]),
+    });
     act(() => reloaded.current.redo());
-    expect(reloaded.current.savedState.export?.extraRows).toEqual([defaults]);
+    expect(reloaded.current.savedState.export?.rows).toBeUndefined();
     act(() => reloaded.current.deleteItem(DataType.PEOPLE, reloaded.current.peopleData, 'P1'));
-    expect(reloaded.current.savedState.export?.formatting).toEqual([defaults]);
-    expect(reloaded.current.savedState.export?.extraColumns).toEqual(layout.extraColumns);
+    expect(reloaded.current.savedState.export).toEqual({ extraColumns: layout.extraColumns });
   });
 
   it.each([
@@ -2899,7 +3380,7 @@ describe('useScheduleSpec', () => {
     const layout = {
       formatting: [defaults, custom],
       extraColumns: keepEmptyColumns ? [] : [defaults],
-      extraRows: [defaults],
+      rows: [defaults],
     };
     act(() => result.current.loadFromYaml({
       people: { items: [{ id: 'P1', description: '' }] },
@@ -2907,7 +3388,8 @@ describe('useScheduleSpec', () => {
     }));
 
     act(() => result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P1'));
-    const expectedLayout = keepEmptyColumns ? { ...layout, formatting: [defaults] } : undefined;
+    // Lists that hold only Defaults are left out of the saved layout.
+    const expectedLayout = keepEmptyColumns ? { extraColumns: [] } : undefined;
     expect(result.current.savedState.export).toEqual(expectedLayout);
     expect(loadStateFromStorage().state.export).toEqual(expectedLayout);
 
@@ -2915,6 +3397,52 @@ describe('useScheduleSpec', () => {
     expect(result.current.savedState.export).toEqual(layout);
     act(() => result.current.redo());
     expect(result.current.savedState.export).toEqual(expectedLayout);
+  });
+
+  it('names the Columns entry in an invalid column error', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    expect(() => result.current.loadFromYaml({ export: { columns: [{ type: 'dates' }, { type: 'bogus' }] } }))
+      .toThrow('Invalid leading column at export.columns[1].');
+  });
+
+  it('saves only the export lists that differ from their Defaults', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    // The Template card spreads the effective layout, which fills in each omitted list with Defaults.
+    act(() => result.current.updateExportConfig({ ...result.current.effectiveExportData, template: 'nurse-ward-compact' }));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact' });
+
+    const rule = { type: 'row' as const, people: ['ALL'], backgroundColor: '#111111' };
+    act(() => result.current.updateExportFormatting([{ type: 'defaults' }, rule]));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact', formatting: [{ type: 'defaults' }, rule] });
+    expect(yaml.load(generateYamlFromState(result.current.savedState))).toMatchObject({
+      export: { template: 'nurse-ward-compact', formatting: [{ type: 'defaults' }, rule] },
+    });
+  });
+
+  it('keeps custom row positions after YAML import and rejects a missing People block', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const rows = [
+      { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' },
+      { type: 'legends' }, { type: 'optimization results' },
+    ];
+    act(() => result.current.loadFromYaml({ export: { rows } }));
+    const saved = result.current.savedState;
+    expect(yaml.load(generateYamlFromState(saved))).toMatchObject({ export: { rows } });
+    expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'legends' }] } })).toThrow(/one People block/);
+    expect(() => result.current.loadFromYaml({ export: { rows: [...rows, { type: 'header' }] } })).toThrow(/at most one/);
+    expect(() => result.current.loadFromYaml({ export: { rows: [{ type: 'people' }, { type: 'legends' }] } }))
+      .toThrow(/one Header block/);
+    const explicitResults = { type: 'optimization results' };
+    const rowsWithDefaults = [{ type: 'defaults' }, explicitResults];
+    expect(() => result.current.loadFromYaml({ export: { rows: [...rowsWithDefaults, explicitResults] } }))
+      .toThrow(/at most one/);
+    expect(() => result.current.loadFromYaml({ export: { rows, extraRows: [] } })).toThrow(/without Extra Rows/);
+    expect(result.current.savedState).toBe(saved);
+
+    act(() => result.current.loadFromYaml({ export: { rows: rowsWithDefaults } }));
+    expect(result.current.savedState.export).toEqual({ rows: rowsWithDefaults });
+    act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact', rows: rowsWithDefaults } }));
+    expect(result.current.savedState.export).toEqual({ template: 'nurse-ward-compact', rows: rowsWithDefaults });
   });
 
   it('rejects an invalid Defaults import without replacing the current Schedule Spec', () => {
@@ -2988,14 +3516,11 @@ describe('useScheduleSpec', () => {
 
     act(() => {
       result.current.duplicatePreferenceByType(SHIFT_COUNT, 9);
-      result.current.duplicateExportExtraColumn(9);
     });
 
     await waitFor(() => {
       expect(result.current.getPreferencesByType(SHIFT_COUNT)).toHaveLength(1);
-      expect(result.current.effectiveExportData.extraColumns).toHaveLength(1);
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Cannot duplicate shift count at index 9'));
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Cannot duplicate export extra column at index 9'));
     });
   });
 
@@ -3912,6 +4437,9 @@ describe('useScheduleSpec', () => {
             shiftType: ['D', 'N'],
             weight: 1,
           },
+          // One date group, or only dates, has a matrix column. A date group with other dates does not.
+          { type: SHIFT_REQUEST, person: ['P1'], date: [ALL], shiftType: ['D'], weight: 1 },
+          { type: SHIFT_REQUEST, person: ['P1'], date: [ALL, '01'], shiftType: ['N'], weight: 1 },
         ],
         export: { formatting: [] },
       });
@@ -3929,6 +4457,7 @@ describe('useScheduleSpec', () => {
       expect(result.current.yamlImportWarnings).toEqual([
         expect.stringContaining('preferences[0].person'),
         expect.stringContaining('preferences[0].shiftType'),
+        expect.stringContaining('preferences[2].date'),
       ]);
     });
   });
@@ -4776,7 +5305,7 @@ describe('useScheduleSpec', () => {
       expect(result.current.exportData?.formatting?.[0]).toMatchObject({ shiftTypes: ['DX'] });
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypes).toEqual(['DX']);
       expect(result.current.exportData?.extraColumns?.[0].countShiftTypeCoefficients).toEqual([['DX', 2]]);
-      expect(result.current.exportData?.extraRows?.[0].countShiftTypes).toEqual(['DX']);
+      expect(result.current.exportData?.rows?.find(rule => rule.type === 'count')?.countShiftTypes).toEqual(['DX']);
     });
   });
 
@@ -4799,10 +5328,10 @@ describe('useScheduleSpec', () => {
             { type: 'row', people: ['P1', 'P2'], backgroundColor: '#111111' },
             { type: 'people header', people: ['P1'], backgroundColor: '#222222' },
           ],
-          extraColumns: [{ type: 'count', header: 'D count', countDates: ['01'], countShiftTypes: ['D'] }],
+          extraColumns: [{ type: 'count', header: 'D count', countDates: ['01'], countDisplayValues: ['D'] }],
           extraRows: [
-            { type: 'count', header: 'Both people', countPeople: ['P1', 'P2'], countShiftTypes: ['D'] },
-            { type: 'count', header: 'P1 only', countPeople: ['P1'], countShiftTypes: ['D'] },
+            { type: 'count', header: 'Both people', countPeople: ['P1', 'P2'], countDisplayValues: ['D'] },
+            { type: 'count', header: 'P1 only', countPeople: ['P1'], countDisplayValues: ['D'] },
           ],
         },
       });
@@ -4817,11 +5346,11 @@ describe('useScheduleSpec', () => {
         { type: 'row', people: ['P2'], backgroundColor: '#111111' },
       ]);
       expect(result.current.exportData?.extraColumns).toEqual([
-        { type: 'count', header: 'D count', countDates: ['01'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'D count', countDates: ['01'], countDisplayValues: ['D'] },
       ]);
-      expect(result.current.exportData?.extraRows).toEqual([
-        { type: 'count', header: 'Both people', countPeople: ['P2'], countShiftTypes: ['D'] },
-      ]);
+      expect(result.current.exportData?.rows).toEqual(rowsWithCounts([
+        { type: 'count', header: 'Both people', countPeople: ['P2'], countDisplayValues: ['D'] },
+      ]));
     });
   });
 
@@ -4845,8 +5374,8 @@ describe('useScheduleSpec', () => {
             { type: 'date header', dates: ['02'], backgroundColor: '#222222' },
           ],
           extraColumns: [
-            { type: 'count', header: 'Both days', countDates: ['01', '02'], countShiftTypes: ['D'] },
-            { type: 'count', header: 'Second day', countDates: ['02'], countShiftTypes: ['D'] },
+            { type: 'count', header: 'Both days', countDates: ['01', '02'], countDisplayValues: ['D'] },
+            { type: 'count', header: 'Second day', countDates: ['02'], countDisplayValues: ['D'] },
           ],
         },
       });
@@ -4864,7 +5393,7 @@ describe('useScheduleSpec', () => {
         { type: 'column', dates: ['01'], backgroundColor: '#111111' },
       ]);
       expect(result.current.exportData?.extraColumns).toEqual([
-        { type: 'count', header: 'Both days', countDates: ['01'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'Both days', countDates: ['01'], countDisplayValues: ['D'] },
       ]);
     });
   });
@@ -5107,4 +5636,86 @@ describe('useScheduleSpec', () => {
     });
   });
 
+  describe('legacy request annotation migration', () => {
+    const style = { type: 'history header', backgroundColor: '#fefce8' };
+    const count = { type: 'count', header: 'Day count', countDates: ['ALL'], countShiftTypes: ['D'] };
+    const legacyExport = {
+      formatting: [
+        { type: 'cell', appendText: ' [{shiftType}]', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
+        style,
+      ],
+      extraColumns: [count],
+      extraRows: [],
+    };
+    const migrated = {
+      formatting: [{ type: 'defaults' }, style],
+      extraColumns: [count],
+      rows: [{ type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' }, { type: 'legends' }],
+    };
+
+    it('keeps the layout of the saved Schedule Spec and Undo states when retiring annotations', async () => {
+      const { state } = createPopulatedHistoryState();
+      const current = { ...state, description: 'current', export: legacyExport };
+      const earlier = {
+        ...state,
+        description: 'earlier',
+        export: {
+          shiftDisplay: [],
+          formatting: [{
+            type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], fontColor: '#c00000',
+            when: { preference: { types: ['shift request'], satisfied: false } },
+          }],
+        },
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: current, history: [earlier, current], currentHistoryIndex: 1 }));
+
+      const warnings: string[] = [];
+      const loaded = loadStateFromStorage(warnings);
+      expect(loaded.state.description).toBe('current');
+      expect(loaded.state.export).toEqual(migrated);
+      expect(loaded.history.map(entry => entry.export)).toEqual([
+        { formatting: [{ type: 'defaults' }], shiftDisplay: [] }, migrated,
+      ]);
+      expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+
+      const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+      await waitFor(() => expect(result.current.descriptionData).toBe('current'));
+      expect(result.current.exportData).toEqual(migrated);
+      expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+      expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
+      expect(screen.getByText(LEGACY_EXPORT_LAYOUT_WARNING)).toBeInTheDocument();
+    });
+
+    it('warns when retired annotations occur only in Undo history', () => {
+      const { state } = createPopulatedHistoryState();
+      const earlier = { ...state, export: legacyExport };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, history: [earlier, state], currentHistoryIndex: 1 }));
+      const warnings: string[] = [];
+
+      const loaded = loadStateFromStorage(warnings);
+      expect(loaded.history[0].export).toEqual(migrated);
+      expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+    });
+
+    it('keeps supported layout rules when importing retired annotations from YAML', async () => {
+      const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+
+      act(() => {
+        result.current.loadFromYaml({
+          apiVersion: 'alpha',
+          description: 'legacy layout',
+          dates: { range: { startDate: '2026-04-01', endDate: '2026-04-01' }, items: [], groups: [] },
+          people: { items: [{ id: 'P1', description: '', history: [] }], groups: [] },
+          shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+          preferences: [{ type: 'at most one shift per day' }],
+          export: legacyExport,
+        });
+      });
+
+      await waitFor(() => expect(result.current.descriptionData).toBe('legacy layout'));
+      expect(result.current.peopleData.items.map(item => item.id)).toEqual(['P1']);
+      expect(result.current.exportData).toEqual(migrated);
+      expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+    });
+  });
 });

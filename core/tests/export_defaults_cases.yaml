@@ -1,0 +1,680 @@
+# This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
+#
+# Copyright (C) 2023-2026 Johnson Sun
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# This file is mostly AI generated.
+# Workbook defaults for sample Schedule Spec entities. Both
+# core/nurse_scheduling/export_defaults.py and the frontend copy in
+# web-frontend/src/hooks/exportDefaults.ts must generate each expected value.
+- shiftTypeIds: []
+  shiftGroupIds: []
+  dateGroups: []
+  expected:
+    formatting:
+    - type: cell
+      description: Personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: ['']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countDisplayValues: ['']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countDisplayValues: ['']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    extraRows: []
+- shiftTypeIds: [D]
+  shiftGroupIds: []
+  dateGroups: [FREEDAY]
+  expected:
+    formatting:
+    - type: cell
+      description: Personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: ['']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (FREEDAY)
+      countDisplayValues: ['']
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countDisplayValues: ['']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countDisplayValues: ['']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    extraRows:
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+- shiftTypeIds: [D, E, N]
+  shiftGroupIds: [WORK]
+  dateGroups: [FREEDAY, WORKDAY]
+  expected:
+    formatting:
+    - type: cell
+      description: Personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [SATURDAY, SUNDAY]
+      backgroundColor: '#dbeafe'
+    - type: column
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    - type: column
+      dates: [WORKDAY]
+      backgroundColor: none
+    - type: column
+      dates: [SATURDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: ['']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (WORKDAY)
+      countDisplayValues: ['']
+      countDates: [WORKDAY]
+    - type: count
+      header: OFF (FREEDAY)
+      countDisplayValues: ['']
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (Weekday)
+      countDisplayValues: ['']
+      countDates: [WEEKDAY]
+    - type: count
+      header: OFF (Weekend)
+      countDisplayValues: ['']
+      countDates: [WEEKEND]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countDates: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: WORK Count
+      countDisplayValues: [WORK]
+      countDates: [ALL]
+    extraRows:
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countPeople: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+    - type: count
+      header: WORK Count
+      countDisplayValues: [WORK]
+      countPeople: [ALL]
+# The nurse ward template reads ward groups and fills each working display value.
+# roleValues lists the values of the Role column, from which the Senior rows count three.
+# The D, E, and N rows leave out Student, because student shifts share their display values.
+- template: nurse-ward-compact
+  shiftTypeIds: [D, E, N, A]
+  shiftGroupIds: [Day, Evening, Night]
+  peopleGroupIds: [Senior Nurses, Admin People, Head Nurses, Students, Day People, Night People]
+  roleValues: [Nurse, Senior, Admin, Head Nurse, Student]
+  dateGroups: [FREEDAY, WORKDAY]
+  expected:
+    shiftDisplay:
+    - shiftTypes: [Day]
+      displayValue: D
+    - shiftTypes: [Evening]
+      displayValue: E
+    - shiftTypes: [Night]
+      displayValue: N
+    - shiftTypes: ['OFF']
+      displayValue: O
+    leadingColumns:
+    - {type: person id}
+    - {type: freeze}
+    - type: people display
+      header: Role
+      peopleDisplay:
+      - people: [ALL]
+        displayValue: Nurse
+      - people: [Senior Nurses]
+        displayValue: Senior
+      - people: [Admin People]
+        displayValue: Admin
+      - people: [Head Nurses]
+        displayValue: Head Nurse
+      - people: [Students]
+        displayValue: Student
+    - type: people display
+      header: Shift
+      peopleDisplay:
+      - people: [Day People]
+        displayValue: D
+      - people: [Night People]
+        displayValue: N
+    - {type: history, displayFormat: compact}
+    formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [E]
+      backgroundColor: '#ffedd5'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [N]
+      backgroundColor: '#e0e7ff'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [A]
+      backgroundColor: '#f3e8ff'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [O]
+      backgroundColor: '#fafafa'
+    - type: cell
+      description: Personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      description: Unmet primary shift
+      alert: true
+      underline: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          labels: [primary shift]
+          status: unmet
+          weightRange: [-.inf, -1]
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          weightRange: [1, .inf]
+          matchShift: assigned
+          presence: absent
+    - type: cell
+      description: Unmet request for D
+      backgroundColor: '#fef7af'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [D]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for E
+      backgroundColor: '#ffe7c7'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [E]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for N
+      backgroundColor: '#d6dfff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [N]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for A
+      backgroundColor: '#efe0ff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [A]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for O
+      backgroundColor: '#f8f8f8'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: ['OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: date header
+      dates: [FREEDAY]
+      backgroundColor: '#dcfce7'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: [O]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: OFF (WORKDAY)
+      countDisplayValues: [O]
+      countDates: [WORKDAY]
+    - type: count
+      header: OFF (FREEDAY)
+      countDisplayValues: [O]
+      countDates: [FREEDAY]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countDates: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countDates: [ALL]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    extraRows:
+    - type: count
+      header: D Count
+      description: Excludes Student.
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
+    - type: count
+      header: E Count
+      description: Excludes Student.
+      countDisplayValues: [E]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
+    - type: count
+      header: N Count
+      description: Excludes Student.
+      countDisplayValues: [N]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Nurse, Senior, Admin, Head Nurse]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
+    - {type: empty}
+    - type: count
+      header: Senior D
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior E
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [E]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior N
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [N]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+    - type: count
+      header: Senior A
+      description: Counts Senior, Admin, and Head Nurse.
+      countDisplayValues: [A]
+      countPeople: [ALL]
+      countColumnValues:
+        header: Role
+        values: [Senior, Admin, Head Nurse]
+# Without any ward group, the nurse ward template adds no Role or Shift column
+# and no shift display letters. The group o makes days off show OFF instead of O.
+- template: nurse-ward-compact
+  shiftTypeIds: [D]
+  shiftGroupIds: [o]
+  peopleGroupIds: [Day Shift]
+  dateGroups: []
+  expected:
+    shiftDisplay:
+    - shiftTypes: ['OFF']
+      displayValue: 'OFF'
+    leadingColumns:
+    - {type: person id}
+    - {type: freeze}
+    - {type: history, displayFormat: compact}
+    formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: ['OFF']
+      backgroundColor: '#fafafa'
+    - type: cell
+      description: Personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+    - type: cell
+      description: Unmet primary shift
+      alert: true
+      underline: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          labels: [primary shift]
+          status: unmet
+          weightRange: [-.inf, -1]
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          weightRange: [1, .inf]
+          matchShift: assigned
+          presence: absent
+    - type: cell
+      description: Unmet request for D
+      backgroundColor: '#fef7af'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [D]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for OFF
+      backgroundColor: '#f8f8f8'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: ['OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: ['OFF']
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    extraRows:
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
