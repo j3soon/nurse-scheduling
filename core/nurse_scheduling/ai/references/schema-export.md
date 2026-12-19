@@ -600,8 +600,8 @@ Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
 expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
 `empty` and `legends`. Nurse ward (compact) leaves out `optimization results`. Its `default counts`
 end with an `empty` entry and Senior rows when the `Role` column shows `Senior`, `Admin` or `Head Nurse`.
-When the `Role` column shows `Student` and has a rule for `ALL`, its `D Count`, `E Count` and `N Count` rows leave out students.
-Without a rule for `ALL`, people can show a blank role, so these rows count everyone.
+With a single `Role` column, the `D Count`, `E Count`, and `N Count` rows count people whose Role shows
+`Nurse`, `Senior`, `Admin`, or `Head Nurse`. With no Role column, these rows count everyone.
 
 Entries:
 - `type: header`: the date and weekday header rows.

@@ -53,7 +53,7 @@ def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
             case["shiftGroupIds"],
             set(case["dateGroups"]),
             template=template,
-            role_values=case.get("roleValues", ()),
+            role_values=case.get("roleValues"),
         )
         == expected
     )
@@ -85,20 +85,12 @@ def test_ward_template_fills_skip_blank_and_long_values_and_stop_after_the_palet
 
 
 @pytest.mark.parametrize(
-    ("role_values", "staff_roles"),
-    [
-        (["Nurse", "Senior", "Student"], ["Nurse", "Senior"]),
-        # A blank value means that some people show no role, so a count limited to role values would leave them out.
-        (["Senior", "Student", ""], None),
-        # No value other than Student remains to count.
-        (["Student"], None),
-        (["Nurse", "Senior"], None),
-    ],
+    "role_values",
+    [["Nurse", "Senior", "Agency"], ["Senior", "Student"], ["Student"], [], None],
 )
-def test_ward_template_leaves_out_students_only_when_everyone_else_shows_a_role(role_values, staff_roles):
+def test_ward_template_uses_fixed_staff_roles_when_the_role_column_exists(role_values):
     rows = generate_export_defaults(["D"], ["Day"], set(), template=NURSE_WARD_COMPACT, role_values=role_values)
     d_count = next(row for row in rows["extraRows"] if row.get("header") == "D Count")
     assert d_count.get("countColumnValues") == (
-        None if staff_roles is None else {"header": "Role", "values": staff_roles}
+        None if role_values is None else {"header": "Role", "values": ["Nurse", "Senior", "Admin", "Head Nurse"]}
     )
-    assert ("description" in d_count) == (staff_roles is not None)

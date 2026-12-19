@@ -39,10 +39,8 @@ WARD_ROLE_GROUPS = (
 )
 WARD_PRIMARY_SHIFT_GROUPS = (("Day People", "D"), ("Evening People", "E"), ("Night People", "N"))
 WARD_ROLE_HEADER = "Role"
-# Senior count rows count the people whose Role cell shows one of these values.
 WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
-# Student shifts share the D, E, and N display values but do not count toward staffing.
-WARD_STUDENT_ROLE = "Student"
+WARD_STAFF_ROLES = ("Nurse", *WARD_SENIOR_ROLES)
 
 # Light fills for working shift display values, in shift type order. FREEDAY
 # headers use green and History uses pale yellow, so the list avoids green.
@@ -106,12 +104,12 @@ def generate_export_defaults(
     *,
     display_values_by_id: dict[str, list[str]] | None = None,
     template: str = STANDARD,
-    role_values: Iterable[str] = (),
+    role_values: Iterable[str] | None = None,
 ) -> dict:
     """Build workbook defaults from the current Schedule Spec entities.
 
-    `role_values` lists the values that the People Display column with the header Role shows. It includes
-    an empty string when some people show a blank cell.
+    `role_values` lists the configured values of the People Display column with the header Role.
+    Use None when there is no unique Role column.
     """
     if display_values_by_id is None:
         off_rule = generate_default_shift_display(template, shift_type_ids, shift_group_ids)[-1]
@@ -257,15 +255,7 @@ def generate_export_defaults(
             ]
         )
     rows = []
-    role_values = list(dict.fromkeys(role_values))
-    staff_roles = [role for role in role_values if role and role != WARD_STUDENT_ROLE]
-    # A count limited to role values leaves out the people with a blank role, so it needs every value.
-    exclude_students = (
-        template == NURSE_WARD_COMPACT
-        and WARD_STUDENT_ROLE in role_values
-        and "" not in role_values
-        and bool(staff_roles)
-    )
+    match_staff_roles = template == NURSE_WARD_COMPACT and role_values is not None
     count_targets = [(label or "Blank", [label]) for label in item_labels]
     if template != NURSE_WARD_COMPACT:
         count_targets.extend((group, values.get(group, [group])) for group in shift_group_ids)
@@ -284,15 +274,16 @@ def generate_export_defaults(
             "countDisplayValues": selected,
             "countPeople": ["ALL"],
         }
-        if exclude_students and label in WARD_SHIFT_VALUES:
-            row["description"] = f"Excludes {WARD_STUDENT_ROLE}."
-            row["countColumnValues"] = {"header": WARD_ROLE_HEADER, "values": staff_roles}
+        if match_staff_roles and label in WARD_SHIFT_VALUES:
+            row["description"] = f"Counts {_join_words(WARD_STAFF_ROLES)}."
+            row["countColumnValues"] = {"header": WARD_ROLE_HEADER, "values": list(WARD_STAFF_ROLES)}
         if index == len(item_labels) - 1:
             column["rightBorderColor"] = "#000000"
             row["bottomBorderColor"] = "#000000"
         columns.append(column)
         rows.append(row)
-    senior_roles = [role for role in WARD_SENIOR_ROLES if role in role_values]
+    shown_roles = set(role_values or ())
+    senior_roles = [role for role in WARD_SENIOR_ROLES if role in shown_roles]
     if template == NURSE_WARD_COMPACT and senior_roles:
         rows.append({"type": "empty"})
         rows.extend(
@@ -309,7 +300,7 @@ def generate_export_defaults(
     return {"formatting": formatting, "extraColumns": columns, "extraRows": rows}
 
 
-def _join_words(words: list[str]) -> str:
+def _join_words(words: list[str] | tuple[str, ...]) -> str:
     if len(words) < 3:
         return " and ".join(words)
     return f"{', '.join(words[:-1])}, and {words[-1]}"

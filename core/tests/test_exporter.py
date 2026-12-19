@@ -743,25 +743,37 @@ def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targ
 
 
 @pytest.mark.parametrize(
-    "role_rules",
+    ("role_rules", "expected"),
     [
-        # P2 shows no role, so a count limited to role values would leave P2 out.
-        [{"people": ["Senior Nurses"], "displayValue": "Senior"}, {"people": ["Students"], "displayValue": "Student"}],
-        # Only the students show a role, so no other value remains to count.
-        [{"people": ["Students"], "displayValue": "Student"}],
+        # P1 is Senior, P2 has a blank Role, and P3 is Student.
+        (
+            [
+                {"people": ["Senior Nurses"], "displayValue": "Senior"},
+                {"people": ["Students"], "displayValue": "Student"},
+            ],
+            (1, 1),
+        ),
+        # Only P1 matches a staffing role. P2 and P3 show Agency.
+        (
+            [{"people": ["ALL"], "displayValue": "Agency"}, {"people": ["Senior Nurses"], "displayValue": "Senior"}],
+            (1, 1),
+        ),
+        ([{"people": ["Students"], "displayValue": "Student"}], (0, 0)),
+        ([], (0, 0)),
+        # Without a Role column, all three people count on the FREEDAY and two on the WORKDAY.
+        (None, (3, 2)),
     ],
+    ids=["blank-and-student", "custom-role", "student-only", "empty-role-column", "no-role-column"],
 )
-def test_compact_day_count_counts_everyone_when_some_people_show_no_role(role_rules):
+def test_compact_day_count_matches_staff_roles_when_the_role_column_exists(role_rules, expected):
     payload = _compact_count_spec()
-    payload["export"]["columns"] = [
-        {"type": "person id"},
-        {"type": "people display", "header": "Role", "peopleDisplay": role_rules},
-        {"type": "dates"},
-    ]
+    columns = [{"type": "person id"}]
+    if role_rules is not None:
+        columns.append({"type": "people display", "header": "Role", "peopleDisplay": role_rules})
+    payload["export"]["columns"] = [*columns, {"type": "dates"}]
     values = _export_compact_count_spec(payload, data_only=True)["Schedule"]
     d_count = next(row for row in values.iter_rows(values_only=True) if row[0] == "D Count")
-    # All three people work a day shift on the FREEDAY, and P1 and P2 on the WORKDAY.
-    assert d_count[2:4] == (3, 2)
+    assert d_count[-2:] == expected
 
 
 @pytest.mark.parametrize("app_version", [None, "v0.2.0"])

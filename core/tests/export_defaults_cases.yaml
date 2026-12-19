@@ -495,7 +495,7 @@
     extraRows:
     - type: count
       header: D Count
-      description: Excludes Student.
+      description: Counts Nurse, Senior, Admin, and Head Nurse.
       countDisplayValues: [D]
       countPeople: [ALL]
       countColumnValues:
@@ -503,7 +503,7 @@
         values: [Nurse, Senior, Admin, Head Nurse]
     - type: count
       header: E Count
-      description: Excludes Student.
+      description: Counts Nurse, Senior, Admin, and Head Nurse.
       countDisplayValues: [E]
       countPeople: [ALL]
       countColumnValues:
@@ -511,7 +511,7 @@
         values: [Nurse, Senior, Admin, Head Nurse]
     - type: count
       header: N Count
-      description: Excludes Student.
+      description: Counts Nurse, Senior, Admin, and Head Nurse.
       countDisplayValues: [N]
       countPeople: [ALL]
       countColumnValues:

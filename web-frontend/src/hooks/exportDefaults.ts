@@ -30,7 +30,6 @@ import type {
 
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
 import { getShiftDisplayValues } from './schedulingExportConfig';
-import { ALL } from '@/utils/keywords';
 
 const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
 const K_FILL_COLOR = '#c7f4f2';
@@ -47,10 +46,8 @@ const CRITICAL_REQUEST_WEIGHT = 11_000_000_000;
 // Compact count styles share one description, so the legend shows them as one entry.
 const COUNT_ALERT_FONT_COLOR = '#dc2626';
 const COUNT_ALERT_DESCRIPTION = 'Count below target';
-// Senior count rows count the people whose Role cell shows one of these values.
 const WARD_SENIOR_ROLES = ['Senior', 'Admin', 'Head Nurse'];
-// Student shifts share the D, E, and N display values but do not count toward staffing.
-const WARD_STUDENT_ROLE = 'Student';
+const WARD_STAFF_ROLES = ['Nurse', ...WARD_SENIOR_ROLES];
 
 export interface GeneratedExportDefaults {
   formatting: ExportFormatting[];
@@ -66,11 +63,10 @@ export function generateExportDefaults(
   shiftTypeIds: string[],
   shiftGroupIds: string[],
   dateGroups: ReadonlySet<string>,
-  // roleValues lists the values that the People Display column with the header Role shows.
-  // It includes an empty string when some people show a blank cell.
+  // roleValues lists the configured Role values and is undefined when there is no unique Role column.
   options: { labelsById?: Map<string, string[]>; template?: ExportTemplate; roleValues?: readonly string[] } = {},
 ): GeneratedExportDefaults {
-  const { template, roleValues = [] } = options;
+  const { template, roleValues } = options;
   const labelsById = options.labelsById ?? new Map([
     ['OFF', [generateDefaultShiftDisplay(template, shiftTypeIds, shiftGroupIds).at(-1)!.displayValue]],
   ]);
@@ -172,10 +168,7 @@ export function generateExportDefaults(
     );
   }
   const rows: ExportDefaultCountRow[] = [];
-  const staffRoles = [...new Set(roleValues)].filter(role => role && role !== WARD_STUDENT_ROLE);
-  // A count limited to role values leaves out the people with a blank role, so it needs every value.
-  const excludeStudents = compact && roleValues.includes(WARD_STUDENT_ROLE) && !roleValues.includes('')
-    && staffRoles.length > 0;
+  const matchStaffRoles = compact && roleValues !== undefined;
   const targets: [string, string[]][] = [
     ...itemLabels.map((label): [string, string[]] => [label || 'Blank', [label]]),
     ...(compact ? [] : shiftGroupIds.map((group): [string, string[]] => [group, labelsById.get(group) ?? [group]])),
@@ -188,9 +181,9 @@ export function generateExportDefaults(
     const row: ExportExtraRow = {
       type: 'count', header: `${label} Count`, countDisplayValues: values, countPeople: ['ALL'],
     };
-    if (excludeStudents && WARD_SHIFT_VALUES.includes(label)) {
-      row.description = `Excludes ${WARD_STUDENT_ROLE}.`;
-      row.countColumnValues = { header: WARD_ROLE_HEADER, values: staffRoles };
+    if (matchStaffRoles && WARD_SHIFT_VALUES.includes(label)) {
+      row.description = `Counts ${joinWords(WARD_STAFF_ROLES)}.`;
+      row.countColumnValues = { header: WARD_ROLE_HEADER, values: [...WARD_STAFF_ROLES] };
     }
     // A border separates the shift type counts from the shift type group counts.
     if (index === itemLabels.length - 1) {
@@ -200,7 +193,7 @@ export function generateExportDefaults(
     columns.push(column);
     rows.push(row);
   });
-  const seniorRoles = WARD_SENIOR_ROLES.filter(role => roleValues.includes(role));
+  const seniorRoles = WARD_SENIOR_ROLES.filter(role => roleValues?.includes(role));
   if (compact && seniorRoles.length) {
     rows.push({ type: 'empty' }, ...itemLabels.map((label): ExportExtraRow => ({
       type: 'count', header: `Senior ${label || 'Blank'}`, description: `Counts ${joinWords(seniorRoles)}.`,
@@ -210,16 +203,12 @@ export function generateExportDefaults(
   return { formatting, extraColumns: columns, extraRows: rows };
 }
 
-/**
- * Return the values that the only People Display column with the header Role shows.
- * Without a rule for ALL, some people can show a blank cell, so the list then includes an empty string.
- */
-export function getRoleColumnValues(columns: readonly ExportColumn[]): string[] {
+/** Return the configured values of the Role column if exactly one exists. */
+export function getRoleColumnValues(columns: readonly ExportColumn[]): string[] | undefined {
   const roleColumns = columns.filter(column => column.type === 'people display' && column.header === WARD_ROLE_HEADER);
   const [roleColumn] = roleColumns;
-  if (roleColumns.length !== 1 || roleColumn.type !== 'people display') return [];
-  const values = roleColumn.peopleDisplay.map(rule => rule.displayValue);
-  return roleColumn.peopleDisplay.some(rule => rule.people.includes(ALL)) ? values : [...values, ''];
+  if (roleColumns.length !== 1 || roleColumn.type !== 'people display') return undefined;
+  return roleColumn.peopleDisplay.map(rule => rule.displayValue);
 }
 
 export function compactCountStyles(

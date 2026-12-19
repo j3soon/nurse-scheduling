@@ -314,10 +314,9 @@ staffing count when set and the required count otherwise. They count people
 whose workbook Role is Senior, Admin, or Head Nurse. Use `day regular staffing`,
 `evening regular staffing`, or `night regular staffing` for the targets of the
 regular shifts. **D Count**, **E Count**, and **N Count** also show senior shifts,
-so they compare against the sum of the regular and senior targets. When the
-Role column shows `Student`, these rows can leave out students, as **Default
-Counts** describes. A count below its target is bold red. These styles share the
-description `Count below target`, so the legend shows them as one entry.
+so they compare against the sum of the regular and senior targets. A count
+below its target is bold red. These styles share the description
+`Count below target`, so the legend shows them as one entry.
 
 ### Templates
 
@@ -344,11 +343,10 @@ The nurse ward template generates these entries:
   Freeze follows Person ID, so only the IDs stay visible while you scroll.
 - **Default Counts** count only the values that cells show. Columns count
   days off in total and on `WORKDAY` and `FREEDAY` dates, then each working
-  display value. Rows count each working display value. When the Role
-  column shows `Student`, the **D Count**, **E Count**, and **N Count** rows
-  leave out students, because student shifts can show the same letters. This
-  needs a Role rule for `ALL`, so that everyone else shows a role. Without
-  it, these rows count everyone.
+  display value. Rows count each working display value. With a single **Role**
+  column, **D Count**, **E Count**, and **N Count** count people whose Role shows
+  `Nurse`, `Senior`, `Admin`, or `Head Nurse`. With no Role column, these rows
+  count everyone.
   After an empty row, Senior rows such as **Senior D** count the same values
   for people whose Role shows `Senior`, `Admin`, or `Head Nurse`. Without a
   Role column, the Senior rows are left out.
