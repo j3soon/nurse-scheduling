@@ -1468,6 +1468,7 @@ def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows
         )
     entry = matches[0]
     checks = {}
+    first_match = None
     for index, (pref, compiled) in enumerate(zip(preferences, compiled_preferences, strict=True)):
         if condition.type == "shiftCount" and isinstance(pref, ShiftCountPreference):
             if not set(condition.labels).intersection(pref.labels or ()):
@@ -1495,6 +1496,8 @@ def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows
             group = compiled.shift_type_groups[0]
         else:
             continue
+        if first_match is None:
+            first_match = index
         for check_index in check_indices:
             if check_index in checks and condition.reduction is None:
                 # A generated Compact style cannot be edited, so its fix changes the preferences.
@@ -1507,6 +1510,12 @@ def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows
                 )
             checks.setdefault(check_index, []).append(CompiledCountCheck(index, check_index, count_target, group))
     if not checks:
+        if first_match is not None:
+            scope = "people" if condition.type == "shiftCount" else "dates"
+            raise ValueError(
+                f"{style} matches {target(first_match)}, but the matching {kind} selections contain no {scope}. "
+                f"Select {scope} in a matching {kind} or change the style rule."
+            )
         labels = " or ".join(f"'{label}'" for label in condition.labels)
         raise ValueError(
             f"{style} needs a {kind} with the label {labels}, but no {kind} has "

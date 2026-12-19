@@ -767,6 +767,22 @@ def _add_style(payload, header, labels):
             ),
         ),
         (
+            lambda payload: payload["preferences"][2].update(person=[]),
+            (
+                "The Nurse ward (compact) style rule for the count column 'OFF (Total)' matches the shift count "
+                "with the label 'total off target' (preferences[2]), but the matching shift count selections "
+                "contain no people."
+            ),
+        ),
+        (
+            lambda payload: payload["preferences"][1].update(date=[]),
+            (
+                "The Nurse ward (compact) style rule for the count row 'Senior D' matches the shift type "
+                "requirement with the label 'day senior staffing' (preferences[1]), but the matching shift type "
+                "requirement selections contain no dates."
+            ),
+        ),
+        (
             lambda payload: payload["preferences"][1].update(shiftType=["D", "D+"]),
             (
                 "The Nurse ward (compact) style rule for the count row 'Senior D' compares it with the shift type "
