@@ -298,7 +298,10 @@ The workbook then compares the count with the sum of those targets. In Schedule
 Spec YAML, this is `reduction: sum`. When a style rule cannot find its count or
 cannot compare it with a target, optimization and export stop with an error.
 The error names the style rule and the preference to change, such as
-`preferences[2]`.
+`preferences[2]`. Before you optimize, **Count style warnings** at the top of
+the page show the style rules whose count or labels are missing. They also show
+a style rule that sums targets when only some of its labels are missing, because
+each count then compares with only part of its target.
 
 The style follows live count formulas, including any Role filter. **Count
 Review** lists alerts from the exact optimizer assignments and links to the

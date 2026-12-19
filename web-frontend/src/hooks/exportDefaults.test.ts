@@ -21,8 +21,10 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import yaml from 'js-yaml';
-import type { ExportDefaultCountRow, ExportExtraRow, ExportTemplate } from '@/types/scheduling';
-import { compactCountStyles, generateCurrentExportDefaults, generateExportDefaults } from './exportDefaults';
+import type { ExportCountTargetFormatting, ExportDefaultCountRow, ExportExtraRow, ExportTemplate, Preference } from '@/types/scheduling';
+import {
+  compactCountStyles, generateCurrentExportDefaults, generateExportDefaults, getCountStyleWarnings,
+} from './exportDefaults';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
 
 interface DefaultsCase {
@@ -160,5 +162,48 @@ describe('compactCountStyles', () => {
         }],
       },
     ]);
+  });
+});
+
+describe('getCountStyleWarnings', () => {
+  const requirement = (label: string): Preference => ({
+    type: 'shift type requirement', labels: [label], shiftType: ['D'], requiredNumPeople: 1, date: ['ALL'], weight: -1,
+  });
+  const style = (matchHeader: string, labels: string[]): ExportCountTargetFormatting => ({
+    type: 'row', matchHeader, fontColor: '#dc2626',
+    when: [{ type: 'shiftTypeRequirement', labels, compare: 'below', compareTo: 'required', reduction: 'sum' }],
+  });
+  const countHeaders = { row: ['D Count', 'Senior D', 'Twice', 'Twice'], column: ['OFF (Total)'] };
+
+  it('lists the style rules whose count or labels the backend cannot find', () => {
+    const preferences = [requirement('day regular staffing'), requirement('day senior staffing')];
+    const formatting = [
+      { type: 'row' as const, people: ['ALL'], bold: true },
+      style('Senior D', ['day senior staffing']),
+      style('Missing', ['day senior staffing']),
+      style('Twice', ['day senior staffing']),
+      style('D Count', ['night senior staffing']),
+      style('D Count', ['day regular staffing', 'evening senior staffing']),
+    ];
+    expect(getCountStyleWarnings(formatting, [], countHeaders, preferences)).toEqual([
+      { type: 'row', matchHeader: 'Missing', generated: false, blocking: true, headerMatches: 0 },
+      { type: 'row', matchHeader: 'Twice', generated: false, blocking: true, headerMatches: 2 },
+      { type: 'row', matchHeader: 'D Count', generated: false, blocking: true, missingLabels: ['night senior staffing'] },
+      {
+        type: 'row', matchHeader: 'D Count', generated: false, blocking: false,
+        missingLabels: ['evening senior staffing'],
+      },
+    ]);
+  });
+
+  it('checks the generated Compact styles where Defaults stands', () => {
+    // D Count also sums the senior target, but no shift type requirement has that label.
+    const preferences = [requirement('day regular staffing')];
+    const generated = compactCountStyles([], countHeaders.row, preferences);
+    expect(generated.map(rule => rule.matchHeader)).toEqual(['D Count']);
+    expect(getCountStyleWarnings([{ type: 'defaults' }], generated, countHeaders, preferences)).toEqual([{
+      type: 'row', matchHeader: 'D Count', generated: true, blocking: false, missingLabels: ['day senior staffing'],
+    }]);
+    expect(getCountStyleWarnings([], generated, countHeaders, preferences)).toEqual([]);
   });
 });

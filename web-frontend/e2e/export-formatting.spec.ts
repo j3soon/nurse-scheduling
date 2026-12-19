@@ -79,3 +79,36 @@ test('export formatting rules can be added, edited, and deleted through the page
   await styleRules.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('Cells use the base workbook style when no style rule applies.')).toBeVisible();
 });
+
+test('warns at the top of Export Layout about count styles with a missing count or label', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'count style warnings',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-07' }, groups: [] },
+    people: { items: [{ id: 'P1', description: '', history: [] }], groups: [], history: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }], groups: [] },
+    preferences: [{
+      type: 'shift type requirement', labels: ['day regular staffing'], shiftType: ['D'], requiredNumPeople: 1,
+      date: ['ALL'], weight: -1,
+    }],
+    export: {
+      template: 'nurse-ward-compact',
+      formatting: [{ type: 'defaults' }, {
+        type: 'row', matchHeader: 'Senior D', fontColor: '#dc2626',
+        when: [{ type: 'shiftTypeRequirement', labels: ['day senior staffing'], compare: 'below', compareTo: 'required' }],
+      }],
+    },
+  });
+
+  await page.goto('/export-layout');
+  const warnings = page.getByRole('region', { name: 'Count style warnings' });
+  await expect(warnings).toContainText('Optimization and export stop with an error until you fix these style rules:');
+  await expect(warnings).toContainText('These style rules compare each count with only some of its targets:');
+  await expect(warnings.getByRole('listitem')).toHaveText([
+    "Style rule for count row 'Senior D': no count row has this header.",
+    "Style rule for count row 'Senior D': no shift type requirement has any of these labels: day senior staffing.",
+    "Style rule for count row 'D Count' from the Nurse ward (compact) defaults: no shift type requirement has any of "
+      + 'these labels: day senior staffing.',
+  ]);
+});

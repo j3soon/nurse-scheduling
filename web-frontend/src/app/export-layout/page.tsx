@@ -34,7 +34,9 @@ import {
 import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
-import { compactCountStyles, generateCurrentExportDefaults } from '@/hooks/exportDefaults';
+import {
+  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountStyleWarnings,
+} from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
   ExportExtraColumn,
@@ -770,9 +772,29 @@ export default function ExportFormattingPage() {
     .flatMap(entry => entry.type === 'default counts'
       ? generatedDefaults.extraRows.flatMap(row => row.type === 'count' ? [row.header] : [])
       : entry.type === 'count' ? [entry.header] : []);
-  const generatedStyleRules = template === 'nurse-ward-compact'
-    ? [...generatedDefaults.formatting, ...compactCountStyles(countColumnHeaders, countRowHeaders, preferences)]
-    : generatedDefaults.formatting;
+  const compactStyles = template === 'nurse-ward-compact'
+    ? compactCountStyles(countColumnHeaders, countRowHeaders, preferences)
+    : [];
+  const generatedStyleRules = [...generatedDefaults.formatting, ...compactStyles];
+  const countStyleWarnings = getCountStyleWarnings(
+    formattingRules, compactStyles, { row: countRowHeaders, column: countColumnHeaders }, preferences,
+  );
+  const describeCountStyleWarning = (warning: CountStyleWarning) => {
+    const row = warning.type === 'row';
+    const style = row
+      ? t("Style rule for count row '{header}'", { header: warning.matchHeader })
+      : t("Style rule for count column '{header}'", { header: warning.matchHeader });
+    const lead = warning.generated ? t("{style} from the Nurse ward (compact) defaults", { style }) : style;
+    const count = warning.headerMatches;
+    const detail = count === undefined
+      ? t(row ? "no shift type requirement has any of these labels: {labels}." : "no shift count has any of these labels: {labels}.", {
+        labels: warning.missingLabels?.join(', ') ?? '',
+      })
+      : count === 0
+        ? t(row ? "no count row has this header." : "no count column has this header.")
+        : t(row ? "{count} count rows have this header." : "{count} count columns have this header.", { count });
+    return <><span className="font-medium">{lead}</span>: {detail}</>;
+  };
 
   // Replace the Defaults entry of a section with the entries that it generates now.
   const expandDefaults = <T extends object,>(
@@ -2134,6 +2156,30 @@ export default function ExportFormattingPage() {
             {countWarnings.map((message, index) => <li key={index}>{message}</li>)}
           </ul>
         </div>
+      )}
+
+      {countStyleWarnings.length > 0 && (
+        <section
+          aria-labelledby="count-style-warnings"
+          className="mb-6 bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm text-amber-900"
+        >
+          <h2 id="count-style-warnings" className="flex items-center gap-2 font-semibold text-amber-950">
+            <FiAlertCircle className="h-5 w-5" aria-hidden="true" />
+            {t("Count style warnings")}</h2>
+          {[true, false].map(blocking => {
+            const warnings = countStyleWarnings.filter(warning => warning.blocking === blocking);
+            return warnings.length > 0 && (
+              <div key={String(blocking)} className="mt-2">
+                <p>{blocking
+                  ? t("Optimization and export stop with an error until you fix these style rules:")
+                  : t("These style rules compare each count with only some of its targets:")}</p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {warnings.map((warning, index) => <li key={index}>{describeCountStyleWarning(warning)}</li>)}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
       )}
 
       {blankShiftTypeIds.length > 0 && (

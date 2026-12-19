@@ -23,7 +23,7 @@
 // core/tests/export_defaults_cases.yaml keeps the two copies in agreement.
 import type {
   ExportColumn, ExportConfig, ExportDefaultCountRow, ExportTemplate, Group, Item, ExportExtraColumn, ExportExtraRow,
-  ExportFormatting,
+  ExportDefaults, ExportFormatting,
   ExportCountTargetFormatting,
   Preference, ExportShiftRequestCondition,
 } from '@/types/scheduling';
@@ -255,6 +255,48 @@ export function compactCountStyles(
         ...(labels.length > 1 ? { reduction: 'sum' as const } : {}),
       }],
     }];
+  });
+}
+
+export interface CountStyleWarning {
+  type: 'row' | 'column';
+  matchHeader: string;
+  // The Nurse ward (compact) template generated the style rule from Defaults.
+  generated: boolean;
+  // The backend rejects the Schedule Spec, so optimization and export stop with an error.
+  blocking: boolean;
+  // The number of counts with the header, when it is not exactly one.
+  headerMatches?: number;
+  // The labels that no scheduling preference of the compared type has.
+  missingLabels?: string[];
+}
+
+/** List the count styles whose count or preference labels are missing, which the backend checks at export. */
+export function getCountStyleWarnings(
+  formatting: readonly (ExportFormatting | ExportDefaults)[],
+  generatedCountStyles: readonly ExportCountTargetFormatting[],
+  countHeaders: Record<'row' | 'column', readonly string[]>,
+  preferences: readonly Preference[],
+): CountStyleWarning[] {
+  return formatting.flatMap(entry => entry.type === 'defaults'
+    ? generatedCountStyles.map(rule => ({ rule, generated: true }))
+    : 'matchHeader' in entry ? [{ rule: entry, generated: false }] : [],
+  ).flatMap(({ rule, generated }) => {
+    const { type, matchHeader } = rule;
+    const condition = rule.when[0];
+    const warnings: CountStyleWarning[] = [];
+    const headerMatches = countHeaders[type].filter(header => header === matchHeader).length;
+    if (headerMatches !== 1) warnings.push({ type, matchHeader, generated, blocking: true, headerMatches });
+    const preferenceType = condition.type === 'shiftCount' ? 'shift count' : 'shift type requirement';
+    const labels = new Set(preferences.flatMap(preference =>
+      preference.type === preferenceType ? preference.labels ?? [] : []));
+    const missingLabels = condition.labels.filter(label => !labels.has(label));
+    if (missingLabels.length) {
+      // A style that sums several targets still works with some of them, but each count then misses a target.
+      const blocking = missingLabels.length === condition.labels.length;
+      warnings.push({ type, matchHeader, generated, blocking, missingLabels });
+    }
+    return warnings;
   });
 }
 
