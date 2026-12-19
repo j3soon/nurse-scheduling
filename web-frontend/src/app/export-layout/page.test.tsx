@@ -518,7 +518,11 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('keeps a count edit open when its style target covers different dates (Compact: %s)', async compact => {
+  it.each([
+    { compact: false, rename: '' },
+    { compact: true, rename: '' },
+    { compact: false, rename: 'Leave' },
+  ])('keeps a count edit open when its style target covers different dates (Compact: $compact, rename: $rename)', async ({ compact, rename }) => {
     const user = userEvent.setup();
     const header = compact ? 'OFF (Total)' : 'Days off';
     const label = compact ? 'total off target' : 'off minimum';
@@ -535,11 +539,15 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }], [second]);
     const count = within(screen.getAllByText(header).find(element => element.closest('[draggable]'))!.closest<HTMLElement>('[draggable]')!);
     await user.click(count.getByRole('button', { name: 'Edit' }));
+    if (rename) {
+      await user.clear(screen.getByPlaceholderText('OFF (Weekend)'));
+      await user.type(screen.getByPlaceholderText('OFF (Weekend)'), rename);
+    }
     await user.click(screen.getByRole('checkbox', { name: second }));
     await user.click(screen.getByRole('button', { name: 'Update' }));
 
     expect(screen.getByRole('heading', { name: 'Edit Export Rule' })).toBeVisible();
-    expect(screen.getByText(`The count column '${header}' must cover the same dates as the shift count 'Monthly minimum' used by its style.`)).toBeVisible();
+    expect(screen.getByText(`The count column '${rename || header}' must cover the same dates as the shift count 'Monthly minimum' used by its style.`)).toBeVisible();
     expect(updateExportConfig).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('checkbox', { name: second }));

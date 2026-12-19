@@ -352,13 +352,14 @@ export default function ExportFormattingPage() {
         if (rule.type !== 'column') continue;
         const before = countColumns.find(column => column.header === rule.matchHeader);
         const after = nextCountColumns.find(column => column.header === rule.matchHeader);
-        if (!before || !after || before === after) continue;
+        // A count that is new to the style, such as a renamed count, has no earlier dates to compare.
+        if (!after || before === after) continue;
         const { labels } = rule.when[0];
         for (const preference of preferences) {
           if (preference.type !== 'shift count' || !preference.labels?.some(label => labels.includes(label))) continue;
           const hasDifferentDates = (dates: string[]) =>
             getCountTargetIssue('column', labels, false, dates, [preference], dateData, peopleData) === 'different dates';
-          if (hasDifferentDates(after.countDates) && !hasDifferentDates(before.countDates)) {
+          if (hasDifferentDates(after.countDates) && !(before && hasDifferentDates(before.countDates))) {
             return t("The count column '{header}' must cover the same dates as the shift count '{target}' used by its style.", {
               header: rule.matchHeader, target: preference.description || preference.labels.filter(label => labels.includes(label)).join(', '),
             });
