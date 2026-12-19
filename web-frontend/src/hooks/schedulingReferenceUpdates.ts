@@ -510,28 +510,29 @@ const applyShiftDisplayValueChanges = (
     changes.set(from, [...new Set([...(changes.get(from) ?? []), to])]);
   }
   if (!changes.size) return next;
-  const shownBefore = new Set(before.values());
-  const shownAfter = new Set(after.values());
+  const unchangedValues = new Set(shiftTypes.filter(({ from, to }) => from === to).map(({ to }) => to));
 
   // Return the values and weights that follow the changes, or nothing when the rule would change its cells.
   const update = (values: string[], weights: Map<string, number>) => {
     if (!values.some(value => changes.has(value))) return undefined;
     const weightOf = (value: string) => weights.get(value) ?? 1;
-    const nextWeights = new Map<string, number>();
+    const selected = new Set(values);
+    const nextValues = new Set<string>();
     for (const value of values) {
       const added = changes.get(value) ?? [];
-      if (!added.length || shownAfter.has(value)) nextWeights.set(value, nextWeights.get(value) ?? weightOf(value));
-      for (const target of added) {
-        // A selected value that no cell showed had no effect, so the moved cells keep their weight.
-        const kept = values.includes(target) && shownBefore.has(target);
-        if (!nextWeights.has(target) || !kept) nextWeights.set(target, kept ? weightOf(target) : weightOf(value));
-      }
+      if (!added.length || unchangedValues.has(value)) nextValues.add(value);
+      for (const target of added) nextValues.add(target);
     }
-    const unchangedCells = shiftTypes.every(({ from, to }) => {
-      const weight = nextWeights.get(to);
-      return weight === undefined || (values.includes(from) && weight === weightOf(from));
-    });
-    return unchangedCells ? nextWeights : undefined;
+    const shownWeights = new Map<string, number>();
+    for (const { from, to } of shiftTypes) {
+      if (!nextValues.has(to)) continue;
+      const weight = weightOf(from);
+      const prior = shownWeights.get(to);
+      if (!selected.has(from) || (prior !== undefined && prior !== weight)) return undefined;
+      shownWeights.set(to, weight);
+    }
+    // A value no shift shows keeps its configured weight.
+    return new Map([...nextValues].map(value => [value, shownWeights.get(value) ?? weightOf(value)]));
   };
 
   type DisplayValueCount = { countDisplayValues?: string[]; countDisplayValueCoefficients?: [string, number][] };

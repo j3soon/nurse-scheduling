@@ -2128,6 +2128,27 @@ describe('useScheduleSpec', () => {
     expect(columns()?.[4]).toMatchObject({ countDisplayValues: ['NIGHT'], countDisplayValueCoefficients: [['NIGHT', 2]] });
   });
 
+  it('carries count weights with shifts when their display values swap', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'A' }, { id: 'B' }] },
+      export: {
+        shiftDisplay: [{ shiftTypes: ['A'], displayValue: 'B' }, { shiftTypes: ['B'], displayValue: 'Z' }],
+        extraColumns: [{
+          type: 'count', header: 'Weighted shifts', countDates: ['ALL'],
+          countDisplayValues: ['B', 'Z'], countDisplayValueCoefficients: [['B', 2], ['Z', 3]],
+        }],
+      },
+    }));
+    act(() => result.current.updateExportConfig({
+      ...result.current.exportData, shiftDisplay: [{ shiftTypes: ['A'], displayValue: 'Z' }],
+    }));
+
+    expect(result.current.exportData.extraColumns?.[0]).toMatchObject({
+      countDisplayValues: ['Z', 'B'], countDisplayValueCoefficients: [['Z', 2], ['B', 3]],
+    });
+  });
+
   it('updates counts but keeps style values valid when a shift display grows past the style limit', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({
