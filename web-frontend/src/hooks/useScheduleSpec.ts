@@ -1053,11 +1053,31 @@ export function useScheduleSpecInternal() {
           throw new Error(t("{value0} needs a count header and a matching count condition.", { value0: path }));
         }
       }
-      // Export Layout reads each condition of a cell style, so another shape would break the page.
+      // Export Layout reads these condition lists when displaying a cell style.
       const conditions: unknown = 'when' in rule && !('matchHeader' in rule) ? rule.when : undefined;
-      if (conditions != null && (!Array.isArray(conditions)
-        || conditions.some(condition => !condition || typeof condition !== 'object'))) {
-        throw new Error(t("{value0} must list conditions.", { value0: `export.formatting[${ruleIndex}].when` }));
+      const whenPath = `export.formatting[${ruleIndex}].when`;
+      if (conditions != null && !Array.isArray(conditions)) {
+        throw new Error(t("{value0} must list conditions.", { value0: whenPath }));
+      }
+      if (Array.isArray(conditions)) {
+        conditions.forEach((condition: unknown, index) => {
+          if (!condition || typeof condition !== 'object' || !('type' in condition) || condition.type !== 'shiftRequest') {
+            throw new Error(t("{value0} must list conditions.", { value0: whenPath }));
+          }
+          const path = `${whenPath}[${index}]`;
+          const { labels, requestShape, weightRange } = condition as Record<string, unknown>;
+          if (labels != null && (!isLabelList(labels) || !labels.length)) {
+            throw new Error(t("{path} must list labels without commas or surrounding spaces.", { path: `${path}.labels` }));
+          }
+          if (requestShape != null && (!Array.isArray(requestShape)
+            || requestShape.some((value: unknown) => typeof value !== 'string'))) {
+            throw new Error(t("{path} must list request shapes.", { path: `${path}.requestShape` }));
+          }
+          if (weightRange != null && (!Array.isArray(weightRange) || weightRange.length !== 2
+            || weightRange.some((value: unknown) => typeof value !== 'number' || Number.isNaN(value)))) {
+            throw new Error(t("{path} must list two numbers.", { path: `${path}.weightRange` }));
+          }
+        });
       }
       if ('displayValues' in rule) {
         const path = `export.formatting[${ruleIndex}]`;
