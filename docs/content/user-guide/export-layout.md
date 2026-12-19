@@ -300,7 +300,10 @@ The error names the style rule and the preference to change, such as
 `preferences[2]`. Before you optimize, **Count style warnings** at the top of
 the page show the style rules whose count or labels are missing. They also show
 a style rule that sums targets when only some of its labels are missing, because
-each count then compares with only part of its target.
+each count then compares with only part of its target. A rename of a shift type
+or group keeps the old **Match Header**, so the warnings show that style rule
+until you select the new header. An edit that removes or duplicates a matched
+count stops with a message. Change or delete the style rule first.
 
 The style follows live count formulas, including any Role filter. **Count
 Review** lists alerts from the exact optimizer assignments and links to the

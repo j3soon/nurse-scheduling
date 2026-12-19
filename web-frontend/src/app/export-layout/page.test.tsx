@@ -1636,6 +1636,23 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).not.toHaveBeenCalled();
   });
 
+  it('saves other layout edits while a style matches no count', async () => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      rows: [{ type: 'header' }, { type: 'people' }, { type: 'count', header: 'Ward D', countPeople: ['ALL'], countDisplayValues: ['D'] }],
+      // A rename can leave a style without its count. The warnings report it, and other edits stay possible.
+      formatting: [{
+        type: 'row', matchHeader: 'Old ward D', alert: true,
+        when: [{ type: 'shiftTypeRequirement', labels: ['ward day staffing'], compareTo: 'preferred', compare: 'below' }],
+      }],
+    });
+    const rows = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+    await user.click(rows.getByRole('button', { name: 'Delete' }));
+
+    expect(screen.queryByText(/before changing that count/)).not.toBeInTheDocument();
+    expect(updateExportConfig).toHaveBeenCalledWith(expect.objectContaining({ rows: [{ type: 'header' }, { type: 'people' }] }));
+  });
+
   it('shows the required header error under the header input with a red border', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();

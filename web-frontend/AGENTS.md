@@ -366,6 +366,14 @@ To test specific source files from the repository root, run:
   **Clear Data**.
 - In an empty list, describe what the empty list does in the result, such as
   the workbook, instead of telling the user which button to select.
+- Prefer user control over safeguards. Let an edit make the Schedule Spec
+  invalid and report the problem with a page warning or a validation error.
+  Never block an edit that the user needs to reach a valid state. Block an
+  edit only when the user can first change the dependent entry and keep
+  their work. Compare the state before and after the edit, so that an entry
+  that is already invalid does not block other edits. Allow renames that a
+  dependent entry cannot follow beforehand. For example, a count style can
+  match only a count header that exists, so it follows a rename afterward.
 
 ## Localization
 

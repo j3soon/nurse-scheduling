@@ -5522,6 +5522,76 @@ describe('useScheduleSpec', () => {
     expect(result.current.exportData.formatting).toEqual(formatting);
   });
 
+  it('blocks adding a shift type that gives a styled count header a second count', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const formatting = [{
+      type: 'column', matchHeader: 'D Count', bold: true, when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }],
+    }];
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D1' }, { id: 'N' }], groups: [{ id: 'D', members: [] }] },
+      export: { formatting, shiftDisplay: [{ shiftTypes: ['D1'], displayValue: 'D' }, { shiftTypes: ['N'], displayValue: 'N' }] },
+    }));
+
+    // The empty group D has no count until it gets a member.
+    act(() => expect(result.current.addItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D2', ['D']))
+      .toBe('Update the style that matches D Count before changing that count.'));
+    expect(result.current.shiftTypeData.items.map(item => item.id)).not.toContain('D2');
+    act(() => expect(result.current.addItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D2', [])).toBeUndefined());
+    expect(result.current.shiftTypeData.items.map(item => item.id)).toContain('D2');
+    act(() => expect(result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D2', 'D2', ['D']))
+      .toBe('Update the style that matches D Count before changing that count.'));
+    expect(result.current.shiftTypeData.groups.find(group => group.id === 'D')?.members).toEqual([]);
+  });
+
+  it('blocks removing the last member of a styled shift group', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const formatting = [{
+      type: 'column', matchHeader: 'Day Count', bold: true, when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }],
+    }];
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D' }, { id: 'E' }, { id: 'N' }], groups: [{ id: 'Day', members: ['D', 'E'] }] },
+      export: { formatting },
+    }));
+
+    act(() => expect(result.current.removeItemFromGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'E', 'Day')).toBeUndefined());
+    act(() => expect(result.current.removeItemFromGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'Day'))
+      .toBe('Update the style that matches Day Count before changing that count.'));
+    act(() => expect(result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'D', []))
+      .toBe('Update the style that matches Day Count before changing that count.'));
+    expect(result.current.shiftTypeData.groups.find(group => group.id === 'Day')?.members).toEqual(['D']);
+  });
+
+  it('lets a rename break a count match, which the Export Layout warnings report', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const style = (matchHeader: string) => ({
+      type: 'column', matchHeader, bold: true, when: [{ type: 'shiftCount', labels: ['coverage'], compare: 'below' }],
+    });
+    const formatting = [style('Day Count'), style('N Count')];
+    act(() => result.current.loadFromYaml({
+      shiftTypes: { items: [{ id: 'D' }, { id: 'N' }], groups: [{ id: 'Day', members: ['D'] }] },
+      export: { formatting },
+    }));
+
+    // A style can match only a count header that exists, so it can follow a rename only afterward.
+    act(() => expect(result.current.updateGroup(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day', 'Days')).toBeUndefined());
+    act(() => expect(result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'N', 'Night')).toBeUndefined());
+    expect(result.current.shiftTypeData.groups.map(group => group.id)).toContain('Days');
+    expect(result.current.shiftTypeData.items.map(item => item.id)).toContain('Night');
+    expect(result.current.exportData.formatting).toEqual(formatting);
+
+    // The renamed people group no longer adds the Role column that the count row matches.
+    const row = { type: 'count', header: 'Senior day', countDisplayValues: ['D'], countPeople: ['ALL'],
+      countColumnValues: { header: 'Role', values: ['Senior'] } };
+    act(() => result.current.loadFromYaml({
+      people: { items: [{ id: 'P1' }], groups: [{ id: 'Senior Nurses', members: ['P1'] }] },
+      export: { template: 'nurse-ward-compact', rows: [{ type: 'header' }, { type: 'people' }, row] },
+    }));
+    act(() => expect(result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Senior Nurses', 'Senior Staff'))
+      .toBeUndefined());
+    expect(result.current.peopleData.groups.map(group => group.id)).toContain('Senior Staff');
+    expect(result.current.exportData.rows).toContainEqual(row);
+  });
+
   it('keeps styled counts when deleting their last selector and still allows pruning other selectors', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const row = { type: 'count', header: 'Ward D', countPeople: ['Ward', 'P2'], countShiftTypes: ['D'] };

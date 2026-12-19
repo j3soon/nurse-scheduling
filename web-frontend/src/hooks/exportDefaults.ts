@@ -301,6 +301,20 @@ export function getCountStyleWarnings(
   });
 }
 
+/**
+ * Find a count style that matched exactly one count before a change and does not after it.
+ * A style that is already broken does not block other edits, so the user can still fix each style in turn.
+ */
+export function findBrokenCountStyle(
+  formatting: ExportConfig['formatting'],
+  before: Record<'row' | 'column', readonly string[]>,
+  after: Record<'row' | 'column', readonly string[]>,
+) {
+  const matches = (headers: readonly string[], header: string) => headers.filter(value => value === header).length;
+  return formatting?.find((rule): rule is ExportCountTargetFormatting => 'matchHeader' in rule
+    && matches(before[rule.type], rule.matchHeader) === 1 && matches(after[rule.type], rule.matchHeader) !== 1);
+}
+
 type CountTargetIssue = 'missing target' | 'empty target scope' | 'different dates' | 'several targets' | 'several shift types' | 'multiple count targets';
 
 function countScope(selectors: readonly string[], data: { items: Item[]; groups: Group[] }): Set<string> | undefined {

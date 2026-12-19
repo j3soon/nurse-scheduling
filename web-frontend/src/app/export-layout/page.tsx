@@ -35,7 +35,7 @@ import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
 import {
-  compactCountStyles, CountStyleWarning, generateCurrentExportDefaults, getCountColumns, getCountRows, getCountStyleWarnings, getCountTargetIssue,
+  compactCountStyles, CountStyleWarning, findBrokenCountStyle, generateCurrentExportDefaults, getCountColumns, getCountRows, getCountStyleWarnings, getCountTargetIssue,
 } from '@/hooks/exportDefaults';
 import { ExportDefaultsCard } from '@/components/ExportDefaultsCard';
 import {
@@ -339,8 +339,9 @@ export default function ExportFormattingPage() {
     const nextCountColumns = getCountColumns(nextColumns, nextDefaults.extraColumns);
     const nextCountColumnHeaders = nextCountColumns.map(column => column.header);
     const nextCountRows = getCountRows(nextRows, config.template ?? 'standard', nextDefaults.extraRows).map(row => row.header);
-    const invalidHeader = config.formatting?.find(rule => 'matchHeader' in rule
-      && (rule.type === 'row' ? nextCountRows : nextCountColumnHeaders).filter(header => header === rule.matchHeader).length !== 1);
+    const brokenStyle = findBrokenCountStyle(
+      config.formatting, { column: countColumnHeaders, row: countRowHeaders }, { column: nextCountColumnHeaders, row: nextCountRows },
+    );
     const getDateScopeError = () => {
       const generated = config.template === 'nurse-ward-compact'
         ? compactCountStyles(nextCountColumnHeaders, nextCountRows, preferences)
@@ -365,8 +366,8 @@ export default function ExportFormattingPage() {
         }
       }
     };
-    const error = matchError ?? (invalidHeader && 'matchHeader' in invalidHeader
-      ? t("Update the style that matches {header} before changing that count.", { header: invalidHeader.matchHeader })
+    const error = matchError ?? (brokenStyle
+      ? t("Update the style that matches {header} before changing that count.", { header: brokenStyle.matchHeader })
       : getDateScopeError());
     setColumnChangeError(error);
     if (error) {
