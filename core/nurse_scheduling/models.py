@@ -39,7 +39,7 @@ from pydantic import (
 from typing_extensions import Self
 
 from . import utils
-from .compat import migrate_legacy_export_layout, resolve_legacy_export_count
+from .compat import discard_legacy_export_layout, resolve_legacy_export_count
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import (
     COUNT_ALERT_DESCRIPTION,
@@ -980,8 +980,8 @@ class ScheduleSpec(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def migrate_export_layout(cls, data):
-        return migrate_legacy_export_layout(data)
+    def fall_back_to_default_export_layout(cls, data):
+        return discard_legacy_export_layout(data)
 
     @model_validator(mode="after")
     def validate_model(self) -> Self:

@@ -2231,7 +2231,7 @@ describe('useScheduleSpec', () => {
     act(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when }] } }));
     expect(result.current.exportData.formatting).toEqual([expect.objectContaining({ when })]);
     // Export Layout reads each condition, so another shape would break the page.
-    for (const value of [{ shiftRequest: { status: 'unmet' } }, [null], 'unmet']) {
+    for (const value of [{ status: 'unmet' }, [null], 'unmet']) {
       expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: value }] } }))
         .toThrow('export.formatting[0].when must list conditions.');
     }
@@ -5807,24 +5807,18 @@ describe('useScheduleSpec', () => {
     });
   });
 
-  describe('legacy request annotation migration', () => {
+  describe('default layout for retired export style rules', () => {
     const style = { type: 'history header', backgroundColor: '#fefce8' };
     const count = { type: 'count', header: 'Day count', countDates: ['ALL'], countShiftTypes: ['D'] };
     const legacyExport = {
       formatting: [
-        { type: 'cell', appendText: ' [{shiftType}]', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
+        { type: 'cell', when: { shiftRequest: { status: 'unmet' } }, people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
         style,
       ],
       extraColumns: [count],
       extraRows: [],
     };
-    const migrated = {
-      formatting: [{ type: 'defaults' }, style],
-      extraColumns: [count],
-      rows: [{ type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' }, { type: 'legends' }],
-    };
-
-    it('keeps the layout of the saved Schedule Spec and Undo states when retiring annotations', async () => {
+    it('uses Defaults for the saved Schedule Spec and affected Undo states', async () => {
       const { state } = createPopulatedHistoryState();
       const current = { ...state, description: 'current', export: legacyExport };
       const earlier = {
@@ -5843,32 +5837,35 @@ describe('useScheduleSpec', () => {
       const warnings: string[] = [];
       const loaded = loadStateFromStorage(warnings);
       expect(loaded.state.description).toBe('current');
-      expect(loaded.state.export).toEqual(migrated);
-      expect(loaded.history.map(entry => entry.export)).toEqual([
-        { formatting: [{ type: 'defaults' }], shiftDisplay: [] }, migrated,
+      expect(loaded.state.export).toBeUndefined();
+      expect(loaded.history.map(entry => [entry.description, entry.export])).toEqual([
+        ['earlier', undefined], ['current', undefined],
       ]);
       expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
 
       const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
       await waitFor(() => expect(result.current.descriptionData).toBe('current'));
-      expect(result.current.exportData).toEqual(migrated);
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.effectiveExportData.formatting).toEqual([{ type: 'defaults' }]);
       expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
       expect(screen.getByText('Check these Schedule Spec warnings.')).toBeInTheDocument();
       expect(screen.getByText(LEGACY_EXPORT_LAYOUT_WARNING)).toBeInTheDocument();
     });
 
-    it('warns when retired annotations occur only in Undo history', () => {
+    it('warns when retired rules occur only in Undo history and keeps the current layout', () => {
       const { state } = createPopulatedHistoryState();
       const earlier = { ...state, export: legacyExport };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, history: [earlier, state], currentHistoryIndex: 1 }));
+      const current = { ...state, export: { formatting: [style] } };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: current, history: [earlier, current], currentHistoryIndex: 1 }));
       const warnings: string[] = [];
 
       const loaded = loadStateFromStorage(warnings);
-      expect(loaded.history[0].export).toEqual(migrated);
+      expect(loaded.history[0].export).toBeUndefined();
+      expect(loaded.state.export?.formatting).toEqual([style]);
       expect(warnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
     });
 
-    it('keeps supported layout rules when importing retired annotations from YAML', async () => {
+    it('uses Defaults when importing YAML with a retired style rule', async () => {
       const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
 
       act(() => {
@@ -5885,7 +5882,8 @@ describe('useScheduleSpec', () => {
 
       await waitFor(() => expect(result.current.descriptionData).toBe('legacy layout'));
       expect(result.current.peopleData.items.map(item => item.id)).toEqual(['P1']);
-      expect(result.current.exportData).toEqual(migrated);
+      expect(result.current.exportData).toBeUndefined();
+      expect(result.current.effectiveExportData.formatting).toEqual([{ type: 'defaults' }]);
       expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
     });
   });

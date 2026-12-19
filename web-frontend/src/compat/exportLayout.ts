@@ -82,49 +82,17 @@ export function withExportRows(config: ExportConfig, rows: ExportRow[]): ExportC
 }
 
 export const LEGACY_EXPORT_LAYOUT_WARNING =
-  'The app uses Defaults for retired request annotations and keeps the other Export Layout entries.';
+  'The app uses Defaults for any Export Layout with retired style rules.';
 
-function isRetiredRequestAnnotation(rule: unknown): boolean {
+function isRetiredStyleRule(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false;
   const when = (rule as { when?: unknown }).when;
-  return 'appendText' in rule || (when !== null && typeof when === 'object' && 'preference' in when);
+  return 'appendText' in rule || 'note' in rule
+    || (when !== null && typeof when === 'object' && ('preference' in when || 'shiftRequest' in when));
 }
 
-/** Detect request annotations that the workbook no longer supports. */
+/** Detect retired style rules so the caller can discard the entire Export Layout. */
 export function hasLegacyExportLayout(config: unknown): boolean {
   const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  return Array.isArray(formatting) && formatting.some(isRetiredRequestAnnotation);
-}
-
-/** Remove the Excel note of each rule, because workbooks no longer contain notes. */
-function dropExportNotes<T>(config: T): T {
-  const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  if (!Array.isArray(formatting) || !formatting.some(rule => rule && typeof rule === 'object' && 'note' in rule)) {
-    return config;
-  }
-  return {
-    ...config,
-    formatting: formatting.map((rule: unknown) => {
-      if (!rule || typeof rule !== 'object' || !('note' in rule)) return rule;
-      const { note: _note, ...rest } = rule as Record<string, unknown>;
-      void _note;
-      return rest;
-    }),
-  };
-}
-
-/** Keep supported layout entries and put Defaults in the place of retired annotations. */
-export function migrateLegacyExportLayout<T>(config: T): T {
-  const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  if (!Array.isArray(formatting) || !formatting.some(isRetiredRequestAnnotation)) {
-    return dropExportNotes(config);
-  }
-  let hasDefaults = formatting.some((rule: unknown) => (rule as { type?: string } | null)?.type === 'defaults');
-  const entries = formatting.flatMap((rule: unknown) => {
-    if (!isRetiredRequestAnnotation(rule)) return [rule];
-    if (hasDefaults) return [];
-    hasDefaults = true;
-    return [{ type: 'defaults' }];
-  });
-  return dropExportNotes({ ...config, formatting: entries });
+  return Array.isArray(formatting) && formatting.some(isRetiredStyleRule);
 }

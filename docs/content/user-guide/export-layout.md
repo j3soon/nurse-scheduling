@@ -168,10 +168,10 @@ Select the cell address to open the roster cell.
 If the app reports that a Request Review or conditional formatting formula
 exceeds Excel's length limit, shorten the display values or match fewer values.
 
-Export Layouts from v0.2.0 and earlier can use `appendText` or `when.preference`.
-The app uses Defaults for those rules and keeps the other layout entries,
-including in Undo and Redo history. It shows a warning when it loads these
-rules. It removes the `note` field of other rules and keeps the rest of each rule.
+If an Export Layout contains retired style rules, the app replaces the entire
+layout with Defaults. This applies to `appendText`, `note`, and the older
+`when.preference` and `when.shiftRequest` mappings. The app warns when it
+loads an affected Schedule Spec or Undo/Redo entry.
 
 ### Alerts during optimization
 

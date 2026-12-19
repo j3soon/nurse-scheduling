@@ -511,36 +511,34 @@ def _request_rule(**fields) -> dict:
     "legacy_rule",
     [
         _request_rule(appendText=" [{shiftType}]"),
+        _request_rule(bold=True, note={"text": "Requested: {shiftType}"}),
         _request_rule(fontColor="#c00000", when={"preference": {"types": ["shift request"], "satisfied": False}}),
+        _request_rule(fontColor="#c00000", when={"shiftRequest": {"status": "unmet"}}),
     ],
-    ids=["appendText", "when.preference"],
+    ids=["appendText", "note", "when.preference", "when.shiftRequest"],
 )
-def test_legacy_request_annotation_migrates_without_replacing_other_layout_entries(legacy_rule):
-    # Tagged frontends send these rules with every export, so the backend must still accept them.
+def test_export_layout_uses_defaults_when_any_style_is_retired(legacy_rule):
     payload = _base_payload()
-    early_rule = {"type": "history header", "backgroundColor": "#ffffff"}
-    late_rule = {"type": "history header", "fontColor": "#112233"}
+    current_rule = _request_rule(bold=True, when=[{"type": "shiftRequest", "status": "unmet"}])
     count = {"type": "count", "header": "Days", "countDates": ["ALL"], "countShiftTypes": ["D"]}
-    payload["export"] = {"formatting": [early_rule, legacy_rule, late_rule], "extraColumns": [count], "extraRows": []}
-    spec = ScheduleSpec.model_validate(payload)
-    assert spec.model_dump(exclude_unset=True)["export"] == {
-        "formatting": [early_rule, {"type": "defaults"}, late_rule],
+    payload["export"] = {
+        "template": "nurse-ward-compact",
+        "formatting": [current_rule, legacy_rule],
         "extraColumns": [count],
         "extraRows": [],
     }
+    spec = ScheduleSpec.model_validate(payload)
+    assert spec.export == ScheduleSpec.model_validate(_base_payload()).export
+    assert spec.people.items[0].id == payload["people"]["items"][0]["id"]
     assert payload["export"]["formatting"][1] == legacy_rule
 
 
-def test_export_layout_drops_notes_and_keeps_the_other_rules():
-    # Workbooks no longer contain Excel notes. Tagged frontends can still send them.
+def test_export_layout_keeps_current_request_condition_lists():
     rule = _request_rule(bold=True, when=[{"type": "shiftRequest"}])
     payload = _base_payload()
-    payload["export"] = {"formatting": [{**rule, "note": {"text": "Requested: {shiftType}"}}]}
+    payload["export"] = {"formatting": [rule]}
     spec = ScheduleSpec.model_validate(payload)
-    [compiled] = spec.export.formatting
-    assert compiled.bold is True
-    assert compiled.when is not None
-    assert "note" in payload["export"]["formatting"][0]
+    assert spec.model_dump(exclude_unset=True)["export"]["formatting"] == [rule]
 
 
 @pytest.mark.parametrize(

@@ -564,7 +564,7 @@ export const en = {
   "Expression *": "Expression *",
   "Expression:": "Expression:",
   "Rows": "Rows",
-  "The app uses Defaults for retired request annotations and keeps the other Export Layout entries.": "The app uses Defaults for retired request annotations and keeps the other Export Layout entries.",
+  "The app uses Defaults for any Export Layout with retired style rules.": "The app uses Defaults for any Export Layout with retired style rules.",
   "Exceptions check requests for the assigned shift.": "Exceptions check requests for the assigned shift.",
   "Request exceptions need Unmet status and a negative weight range.": "Request exceptions need Unmet status and a negative weight range.",
   "Skip when the person requested the assigned shift": "Skip when the person requested the assigned shift",

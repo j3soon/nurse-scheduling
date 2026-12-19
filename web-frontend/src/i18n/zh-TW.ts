@@ -521,7 +521,7 @@ export const zhTW: Catalog = {
   "Expression *": "運算式 *",
   "Expression:": "運算式：",
   "Rows": "列",
-  "The app uses Defaults for retired request annotations and keeps the other Export Layout entries.": "系統會以預設項目取代已停用的班別請求註記，並保留其他匯出版面項目。",
+  "The app uses Defaults for any Export Layout with retired style rules.": "如果匯出版面含有已停用的樣式規則，系統會改用預設版面。",
   "Exceptions check requests for the assigned shift.": "例外條件會檢查對已分配班別的排班請求。",
   "Request exceptions need Unmet status and a negative weight range.": "使用排班請求例外時，狀態須為未滿足，且權重範圍須為負數。",
   "Skip when the person requested the assigned shift": "若此人已請求分配到的班別則略過",

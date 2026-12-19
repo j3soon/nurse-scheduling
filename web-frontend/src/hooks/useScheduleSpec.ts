@@ -20,7 +20,7 @@
 // React hook for Schedule Spec management with localStorage
 'use client';
 
-import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING, migrateLegacyExportLayout, readExportColumns, readExportRows } from '@/compat/exportLayout';
+import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING, readExportColumns, readExportRows } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
 import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow, ExportRow } from '@/types/scheduling';
@@ -791,6 +791,8 @@ export function useScheduleSpecInternal() {
         throw new Error(dateReferenceIssueMessage({ path: `dates.range.${field}`, kind: 'non-ascii-digits' }, t));
       }
     }
+    const legacyExportLayout = hasLegacyExportLayout(data.export);
+    if (legacyExportLayout) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
     let newState: ScheduleSpecState = applyEntityDefaults({
       apiVersion: data.apiVersion || API_VERSION,
       description: data.description || '',
@@ -808,10 +810,8 @@ export function useScheduleSpecInternal() {
       },
       shiftTypes: data.shiftTypes || { items: [], groups: [] },
       preferences: data.preferences || [],
-      ...(data.export ? { export: migrateLegacyExportLayout(data.export) } : {})
+      ...(data.export && !legacyExportLayout ? { export: data.export } : {})
     });
-
-    if (hasLegacyExportLayout(data.export)) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
 
     const dateIssue = findDateReferenceIssue(newState);
     if (dateIssue) throw new Error(dateReferenceIssueMessage(dateIssue, t));

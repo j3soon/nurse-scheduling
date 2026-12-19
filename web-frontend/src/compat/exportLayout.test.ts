@@ -19,12 +19,16 @@
 
 // This test is mostly AI generated.
 
-import { hasLegacyExportLayout, migrateLegacyExportLayout } from '@/compat/exportLayout';
+import { hasLegacyExportLayout } from '@/compat/exportLayout';
 
 describe('legacy Export Layout detection', () => {
-  it('detects appendText and when.preference rules', () => {
-    expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', appendText: ' [X]' }] })).toBe(true);
-    expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', when: { preference: {} } }] })).toBe(true);
+  it.each([
+    { appendText: ' [X]' },
+    { note: { text: 'Requested shift: {shiftType}' } },
+    { when: { preference: {} } },
+    { when: { shiftRequest: { status: 'unmet' } } },
+  ])('detects retired style fields %j', fields => {
+    expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', ...fields }] })).toBe(true);
   });
 
   it('keeps current rules and malformed values', () => {
@@ -33,30 +37,5 @@ describe('legacy Export Layout detection', () => {
     expect(hasLegacyExportLayout({ formatting: [null, 'text', { type: 'defaults' }] })).toBe(false);
     expect(hasLegacyExportLayout({ formatting: 'text' })).toBe(false);
     expect(hasLegacyExportLayout(undefined)).toBe(false);
-  });
-
-  it('replaces retired annotations in place and keeps the supported layout', () => {
-    const early = { type: 'history header', backgroundColor: '#ffffff' };
-    const late = { type: 'history header', fontColor: '#112233' };
-    const annotation = { type: 'cell', appendText: ' [X]' };
-    const config = { formatting: [early, annotation, late, annotation], extraColumns: [] };
-    expect(migrateLegacyExportLayout(config)).toEqual({
-      formatting: [early, { type: 'defaults' }, late], extraColumns: [],
-    });
-    const current = { formatting: [] };
-    expect(migrateLegacyExportLayout(current)).toBe(current);
-  });
-
-  it('keeps an existing Defaults marker in its saved position', () => {
-    const rule = { type: 'history header', backgroundColor: '#ffffff' };
-    const config = { formatting: [{ type: 'cell', when: { preference: {} } }, rule, { type: 'defaults' }] };
-    expect(migrateLegacyExportLayout(config).formatting).toEqual([rule, { type: 'defaults' }]);
-  });
-
-  it('drops only the notes of current rules', () => {
-    const rule = { type: 'cell', fontColor: '#c00000', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] };
-    const config = { shiftDisplay: [], formatting: [{ ...rule, note: { text: 'Requested shift: {shiftType}' } }, null] };
-    expect(migrateLegacyExportLayout(config)).toEqual({ shiftDisplay: [], formatting: [rule, null] });
-    expect(migrateLegacyExportLayout(undefined)).toBeUndefined();
   });
 });

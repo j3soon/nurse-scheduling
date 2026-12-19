@@ -19,7 +19,6 @@
 
 # This file is mostly AI generated.
 
-import logging
 from typing import TYPE_CHECKING, Any
 
 from openpyxl.utils.cell import quote_sheetname
@@ -29,49 +28,29 @@ if TYPE_CHECKING:
     from openpyxl.worksheet.worksheet import Worksheet
     from pandas import DataFrame
 
-logger = logging.getLogger(__name__)
 _TAGGED_APP_VERSION = "v0.2.0"
 
 
-def _uses_removed_request_annotations(rule) -> bool:
-    return isinstance(rule, dict) and (
-        "appendText" in rule or (isinstance(rule.get("when"), dict) and "preference" in rule["when"])
+def _is_retired_style_rule(rule) -> bool:
+    if not isinstance(rule, dict):
+        return False
+    when = rule.get("when")
+    return (
+        "appendText" in rule
+        or "note" in rule
+        or (isinstance(when, dict) and ("preference" in when or "shiftRequest" in when))
     )
 
 
-def migrate_legacy_export_layout(data):
-    """Use Defaults for retired request annotations and keep supported Export Layout entries."""
+def discard_legacy_export_layout(data):
+    """Use the default Export Layout if the supplied layout contains retired style rules."""
     export = data.get("export") if isinstance(data, dict) else None
     if not isinstance(export, dict):
         return data
     formatting = export.get("formatting")
-    if isinstance(formatting, list) and any(_uses_removed_request_annotations(rule) for rule in formatting):
-        has_defaults = any(isinstance(rule, dict) and rule.get("type") == "defaults" for rule in formatting)
-        rules = []
-        for rule in formatting:
-            if not _uses_removed_request_annotations(rule):
-                rules.append(rule)
-            elif not has_defaults:
-                rules.append({"type": "defaults"})
-                has_defaults = True
-        data = {**data, "export": {**export, "formatting": rules}}
-        logger.info("Migrated retired request annotation rules in an Export Layout")
-    return _drop_export_notes(data)
-
-
-def _drop_export_notes(data):
-    """Remove the Excel note of each rule, because workbooks no longer contain notes."""
-    export = data.get("export") if isinstance(data, dict) else None
-    if not isinstance(export, dict):
-        return data
-    formatting = export.get("formatting")
-    if not isinstance(formatting, list) or not any(isinstance(rule, dict) and "note" in rule for rule in formatting):
-        return data
-    rules = [
-        {key: value for key, value in rule.items() if key != "note"} if isinstance(rule, dict) else rule
-        for rule in formatting
-    ]
-    return {**data, "export": {**export, "formatting": rules}}
+    if isinstance(formatting, list) and any(_is_retired_style_rule(rule) for rule in formatting):
+        return {key: value for key, value in data.items() if key != "export"}
+    return data
 
 
 def keep_page_setup_readable_by_exceljs(worksheet) -> None:
