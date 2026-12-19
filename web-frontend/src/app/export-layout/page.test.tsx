@@ -1558,6 +1558,28 @@ describe('ExportLayoutPage extra column coefficients', () => {
   });
 
 
+  it.each(['Delete', 'Reset Rows'])('keeps the open draft when %s would remove a count used by a style', async action => {
+    const user = userEvent.setup();
+    renderExportLayoutPage({
+      rows: [
+        { type: 'header' }, { type: 'people' },
+        { type: 'count', header: 'Ward D', countPeople: ['ALL'], countDisplayValues: ['D'] },
+      ],
+      formatting: [{
+        type: 'row', matchHeader: 'Ward D', alert: true,
+        when: [{ type: 'shiftTypeRequirement', labels: ['ward day staffing'], compareTo: 'preferred', compare: 'below' }],
+      }],
+    });
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.type(screen.getByPlaceholderText('Optional note for this export rule'), 'Unsaved rule');
+    const rows = within(screen.getByRole('heading', { name: 'Rows' }).parentElement!.parentElement!);
+    await user.click(rows.getByRole('button', { name: action }));
+
+    expect(screen.getByDisplayValue('Unsaved rule')).toBeVisible();
+    expect(screen.getByText('Update the style that matches Ward D before changing that count.')).toBeVisible();
+    expect(updateExportConfig).not.toHaveBeenCalled();
+  });
+
   it('shows the required header error under the header input with a red border', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();

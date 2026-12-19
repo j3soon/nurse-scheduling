@@ -384,8 +384,7 @@ export default function ExportFormattingPage() {
   };
 
   const updateRows = (entries: ExportRow[]) => {
-    dismissEditingDraft();
-    updateExportConfig(withExportRows(effectiveExportData, entries));
+    if (updateExportConfig(withExportRows(effectiveExportData, entries))) dismissEditingDraft();
   };
 
   const canDeleteRow = (row: ExportRow) => !['header', 'people', 'defaults', 'freeze'].includes(row.type);
@@ -435,10 +434,7 @@ export default function ExportFormattingPage() {
     <button
       type="button"
       className="flex min-h-11 items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
-      onClick={() => {
-        dismissEditingDraft();
-        onAdd();
-      }}
+      onClick={onAdd}
     >
       <FiPlus aria-hidden="true" />
       {type === 'default counts' ? t("Add Default Counts") : t("Add Defaults")}
@@ -462,8 +458,7 @@ export default function ExportFormattingPage() {
   const resetSection = (section: keyof typeof sectionDefaults) => {
     if (section === 'columns') return updateColumns([defaultExportEntry]);
     if (section === 'rows') return updateRows([defaultExportEntry]);
-    dismissEditingDraft();
-    updateExportConfig({ ...effectiveExportData, ...sectionDefaults[section] });
+    if (updateExportConfig({ ...effectiveExportData, ...sectionDefaults[section] })) dismissEditingDraft();
   };
 
   const renderReset = (title: string, section: keyof typeof sectionDefaults) => usesExportSectionDefaults(layoutEntries, section) ? null : (
@@ -802,7 +797,6 @@ export default function ExportFormattingPage() {
     generated: T[],
     update: (entries: (T | ExportDefaults)[]) => void,
   ) => {
-    dismissEditingDraft();
     update(entries.flatMap(entry => 'type' in entry && entry.type === 'defaults' ? generated : [entry]));
   };
 
@@ -1053,8 +1047,7 @@ export default function ExportFormattingPage() {
   };
 
   const updateShiftDisplayRules = (rules: NonNullable<ExportConfig['shiftDisplay']>) => {
-    dismissEditingDraft();
-    updateExportConfig({ ...effectiveExportData, shiftDisplay: rules });
+    if (updateExportConfig({ ...effectiveExportData, shiftDisplay: rules })) dismissEditingDraft();
   };
 
   const handleCancel = () => {
@@ -2700,7 +2693,7 @@ export default function ExportFormattingPage() {
           items={formattingRules}
           headerAction={renderSectionActions(
             renderAddEntry('style', t("Style")),
-            renderAddDefaults(formattingRules, () => updateExportFormatting([defaultExportEntry, ...formattingRules])),
+            renderAddDefaults(formattingRules, () => handleReorderStyleRules([defaultExportEntry, ...formattingRules])),
             renderReset(t("Style Rules"), 'formatting'),
           )}
           isEditable={rule => rule.type !== 'defaults'}
@@ -2710,7 +2703,7 @@ export default function ExportFormattingPage() {
           onDelete={deleteStyleRule}
           onReorder={handleReorderStyleRules}
           renderContent={(rule) => rule.type === 'defaults'
-            ? renderDefaults(generatedStyleRules, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedStyleRules, updateExportFormatting))
+            ? renderDefaults(generatedStyleRules, renderStyleRuleContent, () => expandDefaults(formattingRules, generatedStyleRules, handleReorderStyleRules))
             : renderStyleRuleContent(rule)}
         />
 
