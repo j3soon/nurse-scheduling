@@ -519,6 +519,7 @@ export const zhTW: Catalog = {
   "Above target": "高於目標",
   "Staffing target": "人力目標",
   "Preferred, or required when unset": "優先使用偏好人數，未設定時使用要求人數",
+  "Sum targets for each count": "加總每個計數的目標",
   "Labels (comma-separated)": "標籤（以逗號分隔）",
   "Update the style that matches {header} before changing that count.": "變更計數之前，請先更新比對 {header} 的樣式。",
   "Required": "要求",

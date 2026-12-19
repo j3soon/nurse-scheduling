@@ -289,11 +289,16 @@ export:
 In **Style Rules**, choose **row** or **column** and select a **Match Header**
 to style a count already in the workbook. Select the labels of the scheduling
 preferences that supply the target and choose whether to flag values above or
-below it. Keep each matching count header unique on its axis.
+below it. Keep each matching count header unique on its axis. When several
+selected targets apply to the same count, select **Sum targets for each count**.
+The workbook then compares the count with the sum of those targets. In Schedule
+Spec YAML, this is `reduction: sum`.
 
 The style follows live count formulas, including any Role filter. **Count
 Review** lists alerts from the exact optimizer assignments and links to the
-corresponding cells. Both reviews contribute to **Alert Total**.
+corresponding cells. Both reviews contribute to **Alert Total**. Each alert
+checks one target. A target that several styles select gives one alert, which
+Count Review lists under a style that does not sum targets when there is one.
 
 In **Nurse ward (compact)**, label a shift count `total off target` or
 `freeday off target` to connect it to the corresponding OFF column. Use

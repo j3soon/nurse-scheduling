@@ -494,6 +494,36 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }));
   });
 
+  it('adds a Style Rule that sums the staffing targets of an existing count row', async () => {
+    const user = userEvent.setup();
+    const rows: NonNullable<ExportConfig['rows']> = [
+      { type: 'header' }, { type: 'people' },
+      { type: 'count', header: 'Day total', countPeople: ['ALL'], countDisplayValues: ['D'] },
+    ];
+    const requirement = { type: 'shift type requirement', shiftType: ['D'], requiredNumPeople: 1, date: ['ALL'], weight: -1 } as const;
+    renderExportLayoutPage({ rows, formatting: [] }, [], [], [
+      { ...requirement, labels: ['day regular staffing'] },
+      { ...requirement, labels: ['day senior staffing'] },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type', exact: true }), 'row');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Match Header' }), 'Day total');
+    await user.click(screen.getByRole('checkbox', { name: 'day regular staffing' }));
+    await user.click(screen.getByRole('checkbox', { name: 'day senior staffing' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Sum targets for each count' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Bold' }), 'true');
+    await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
+    expect(updateExportConfig).toHaveBeenLastCalledWith(expect.objectContaining({
+      formatting: [{
+        type: 'row', matchHeader: 'Day total', bold: true,
+        when: [{
+          type: 'shiftTypeRequirement', labels: ['day regular staffing', 'day senior staffing'],
+          compare: 'below', compareTo: 'preferred', reduction: 'sum',
+        }],
+      }],
+    }));
+  });
+
   it('adds a people display column before Defaults using keyboard selection', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({});

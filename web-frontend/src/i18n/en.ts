@@ -562,6 +562,7 @@ export const en = {
   "Above target": "Above target",
   "Staffing target": "Staffing target",
   "Preferred, or required when unset": "Preferred, or required when unset",
+  "Sum targets for each count": "Sum targets for each count",
   "Labels (comma-separated)": "Labels (comma-separated)",
   "Update the style that matches {header} before changing that count.": "Update the style that matches {header} before changing that count.",
   "Required": "Required",

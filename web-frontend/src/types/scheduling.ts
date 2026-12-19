@@ -57,6 +57,8 @@ export interface ExportCountCondition {
   compare: 'below' | 'above';
   // A preferred staffing target falls back to the required count when the preference has no preferred count.
   compareTo?: 'required' | 'preferred';
+  // Sum the targets that apply to one count. Without it, each count takes at most one target.
+  reduction?: 'sum';
 }
 
 interface BaseExportFormatting {

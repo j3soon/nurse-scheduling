@@ -170,6 +170,8 @@ class ExportCountCondition(BaseModel):
     compare: Literal["below", "above"]
     # A preferred staffing target falls back to the required count when the preference has no preferred count.
     compareTo: Literal["required", "preferred"] | None = None
+    # Sum the targets that apply to one count cell. Without it, each cell takes at most one target.
+    reduction: Literal["sum"] | None = None
 
 
 class ExportCountTargetFormattingRule(BaseExportFormattingRule):
@@ -1469,12 +1471,15 @@ def _compile_count_checks(rule, preferences, compiled_preferences, columns, rows
         else:
             continue
         for check_index in check_indices:
-            if check_index in checks:
-                raise ValueError(f"More than one scheduling target applies to a count cell in '{header}'")
-            checks[check_index] = CompiledCountCheck(index, check_index, target, group)
+            if check_index in checks and condition.reduction is None:
+                raise ValueError(
+                    f"More than one scheduling target applies to a count cell in '{header}'. "
+                    "Set 'reduction: sum' to add them."
+                )
+            checks.setdefault(check_index, []).append(CompiledCountCheck(index, check_index, target, group))
     if not checks:
         raise ValueError(f"No scheduling target matches the count {rule.type} '{header}'")
-    return tuple(checks.values())
+    return tuple(check for cell_checks in checks.values() for check in cell_checks)
 
 
 def _compile_export(data, people_map, shift_map, date_map, preferences):

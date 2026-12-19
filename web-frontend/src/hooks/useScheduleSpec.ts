@@ -1020,6 +1020,7 @@ export function useScheduleSpecInternal() {
           || condition.type !== (rule.type === 'row' ? 'shiftTypeRequirement' : 'shiftCount')
           || !Array.isArray(condition.labels) || !condition.labels.length
           || !['below', 'above'].includes(condition.compare)
+          || (condition.reduction !== undefined && condition.reduction !== 'sum')
           || (rule.type === 'row'
             ? !condition.compareTo || !['required', 'preferred'].includes(condition.compareTo)
             : condition.compareTo !== undefined)) {

@@ -543,11 +543,12 @@ Fields:
 - required `labels`: flat list of scheduling preference labels
 - required `compare`: `below` or `above`
 - optional `compareTo`: `required` or `preferred`. Required for staffing targets. `preferred` uses the required count when the requirement has no preferred count.
+- optional `reduction`: `sum`. Adds the selected targets that apply to the same count cell.
 
 Rules:
 - Apply the style to the count selected by `matchHeader`. The format compares the live workbook count with the selected target.
 - Export alerts count exact solved assignments.
-- At most one distinct selected target can apply to each count cell.
+- Without `reduction`, at most one selected target can apply to each count cell. With `reduction: sum`, the format compares each cell with the sum of its targets. Export alerts still check each target alone and count a target once when several styles select it.
 
 Related paths:
 - export.formatting.row

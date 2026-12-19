@@ -599,6 +599,56 @@ def test_compact_count_styles_use_bold_red_text_and_share_a_legend_entry():
     assert (sample.font.color.rgb, sample.font.b, sample.border.left.style) == ("FFDC2626", True, None)
 
 
+def _summed_day_staffing_spec(reduction="sum"):
+    payload = _compact_count_spec()
+    payload["preferences"][1]["preferredNumPeople"] = 2
+    payload["preferences"].append(
+        {
+            "type": "shift type requirement",
+            "shiftType": ["D"],
+            "requiredNumPeople": 1,
+            "preferredNumPeople": 2,
+            "weight": -1,
+            "labels": ["day regular staffing"],
+        }
+    )
+    condition = {
+        "type": "shiftTypeRequirement",
+        "labels": ["day regular staffing", "day senior staffing"],
+        "compare": "below",
+        "compareTo": "preferred",
+        **({"reduction": reduction} if reduction else {}),
+    }
+    # The summing style comes first, but the Senior D default still reports the senior shortfalls.
+    payload["export"]["formatting"] = [
+        {"type": "row", "matchHeader": "D Count", "fontColor": "#dc2626", "alert": True, "when": [condition]},
+        {"type": "defaults"},
+    ]
+    return payload
+
+
+def test_count_style_sums_targets_and_reports_each_shortfall_once():
+    book = _export_compact_count_spec(_summed_day_staffing_spec())
+    sheet = book["Schedule"]
+    d_count = next(row for row in sheet.iter_rows() if row[0].value == "D Count")
+    # Each date needs 2 regular and 2 senior nurses, and the live total compares with 4.
+    assert {formula for _, formula in _count_formats(sheet)} >= {f"{d_count[2].coordinate}<4"}
+    review = [(row[3], row[2], row[4], row[5]) for row in list(book["Count Review"].values)[1:]]
+    assert review == [
+        ("OFF (Total)", None, 0, 1),
+        ("OFF (Total)", None, 0, 1),
+        ("Senior D", "2025-01-01", 1, 2),
+        ("Senior D", "2025-01-02", 1, 2),
+        ("D Count", "2025-01-01", 1, 2),
+        ("D Count", "2025-01-02", 1, 2),
+    ]
+
+
+def test_count_style_needs_reduction_for_several_targets_on_one_cell():
+    with pytest.raises(ValidationError, match="Set 'reduction: sum' to add them"):
+        models.ScheduleSpec.model_validate(_summed_day_staffing_spec(reduction=None))
+
+
 def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):
     original = load_workbook(count_alert_workbook, data_only=True)
     assert original["Schedule"]["D7"].value == 1

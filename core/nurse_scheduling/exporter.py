@@ -630,12 +630,14 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
     solver = ctx.solver
     assert solver is not None
     alerts = {}
-    configured = False
+    alert_styles = []
     for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
         rule = compiled_rule.rule
-        if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.alert or not rule.when:
-            continue
-        configured = True
+        if isinstance(rule, models.ExportCountTargetFormattingRule) and rule.alert and rule.when:
+            alert_styles.append((compiled_rule, rule, rule.when[0]))
+    # A target that several styles select counts once. A style that sums targets reports it last,
+    # so Count Review lists a target under the count that compares with it alone, when one exists.
+    for compiled_rule, rule, condition in sorted(alert_styles, key=lambda style: style[2].reduction is not None):
         for check in compiled_rule.count_checks:
             key = (check.preference_index, check.index)
             if key in alerts:
@@ -663,10 +665,10 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
                 )
                 person = ""
                 day = ctx.compiled_schedule_spec.dates[check.index].isoformat()
-            below = rule.when[0].compare == "below"
+            below = condition.compare == "below"
             if (below and actual < check.target) or (not below and actual > check.target):
                 alerts[key] = {
-                    "type": rule.when[0].type,
+                    "type": condition.type,
                     "axis": rule.type,
                     "header": rule.matchHeader,
                     "index": check.index,
@@ -675,7 +677,7 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
                     "actual": int(actual),
                     "target": check.target,
                 }
-    return list(alerts.values()) if configured else None
+    return list(alerts.values()) if alert_styles else None
 
 
 def _combined_alerts(request_alerts, count_alerts) -> list[dict[str, Any]] | None:
@@ -1118,13 +1120,17 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 continue
             axis_index = count_index[(rule.type, rule.matchHeader)]
             comparison = "<" if rule.when[0].compare == "below" else ">"
-            targets: dict[int, set[tuple[int, int]]] = {}
+            # A summing style compares each cell with the sum of its targets.
+            cell_targets: dict[tuple[int, int], int] = {}
             for check in compiled_style.count_checks:
                 if rule.type == "row":
                     cell = (axis_index + 1, first_date_col + check.index + 1)
                 else:
                     cell = (people_row + check.index + 1, axis_index + 1)
-                targets.setdefault(check.target, set()).add(cell)
+                cell_targets[cell] = cell_targets.get(cell, 0) + check.target
+            targets: dict[int, set[tuple[int, int]]] = {}
+            for cell, target in cell_targets.items():
+                targets.setdefault(target, set()).add(cell)
             for target, cells in targets.items():
                 count_styles.append(
                     ConditionalCellStyle(

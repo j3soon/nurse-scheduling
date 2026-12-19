@@ -1902,11 +1902,14 @@ describe('useScheduleSpec', () => {
     }
   });
 
-  it('keeps count styles through YAML round trips and rejects unknown staffing targets', () => {
+  it('keeps count styles through YAML round trips and rejects unknown comparisons', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const rule = {
       type: 'row', matchHeader: 'Senior N', fontColor: '#dc2626', bold: true, alert: true,
-      when: [{ type: 'shiftTypeRequirement', labels: ['night senior staffing'], compare: 'below', compareTo: 'preferred' }],
+      when: [{
+        type: 'shiftTypeRequirement', labels: ['night regular staffing', 'night senior staffing'], compare: 'below',
+        compareTo: 'preferred', reduction: 'sum',
+      }],
     };
     act(() => result.current.loadFromYaml({ export: { formatting: [rule] } }));
     expect(result.current.exportData?.formatting).toEqual([rule]);
@@ -1914,8 +1917,8 @@ describe('useScheduleSpec', () => {
     act(() => result.current.loadFromYaml(yaml.load(serialized)));
     expect(result.current.exportData?.formatting).toEqual([rule]);
 
-    for (const compareTo of [undefined, 'preferredOrRequired']) {
-      const invalid = { ...rule, when: [{ ...rule.when[0], compareTo }] };
+    for (const change of [{ compareTo: undefined }, { compareTo: 'preferredOrRequired' }, { reduction: 'max' }]) {
+      const invalid = { ...rule, when: [{ ...rule.when[0], ...change }] };
       expect(() => result.current.loadFromYaml({ export: { formatting: [invalid] } }))
         .toThrow('export.formatting[0] needs a count header and a matching count condition.');
     }

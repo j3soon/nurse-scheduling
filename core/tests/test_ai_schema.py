@@ -223,7 +223,10 @@ BACKEND_FIELD_REQUIREMENTS = {
         "required": ("type",),
         "optional": ("labels", "requestShape", "status", "weightRange", "matchShift", "presence"),
     },
-    "export.formatting.condition.count": {"required": ("type", "labels", "compare"), "optional": ("compareTo",)},
+    "export.formatting.condition.count": {
+        "required": ("type", "labels", "compare"),
+        "optional": ("compareTo", "reduction"),
+    },
     "export.columns.count": {
         "required": ("type", "header", "countDates"),
         "optional": (

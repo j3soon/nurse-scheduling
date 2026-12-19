@@ -129,6 +129,7 @@ interface DraftRule {
   countLabels: string[];
   countCompare: ExportCountCondition['compare'];
   countCompareTo: NonNullable<ExportCountCondition['compareTo']>;
+  countSum: boolean;
   alert: boolean;
   weightRangeMin: number | string;
   weightRangeMax: number | string;
@@ -255,6 +256,7 @@ const createEmptyDraft = (): DraftRule => ({
   countLabels: [],
   countCompare: 'below',
   countCompareTo: 'preferred',
+  countSum: false,
   alert: false,
   weightRangeMin: '',
   weightRangeMax: '',
@@ -569,6 +571,7 @@ export default function ExportFormattingPage() {
             <p><span className="font-medium">{t("Match Header")}</span>{' '}{rule.matchHeader}</p>
             <p>{t(rule.when[0].compare === 'below' ? "Below target" : "Above target")}{' '}
               {rule.when[0].labels.join(', ')}</p>
+            {rule.when[0].reduction === 'sum' && <p>{t("Sum targets for each count")}</p>}
           </div>
         )}
         {'alert' in rule && rule.alert && (
@@ -928,6 +931,7 @@ export default function ExportFormattingPage() {
       countLabels: 'matchHeader' in rule ? rule.when[0].labels : [],
       countCompare: 'matchHeader' in rule ? rule.when[0].compare : 'below',
       countCompareTo: 'matchHeader' in rule ? rule.when[0].compareTo ?? 'preferred' : 'preferred',
+      countSum: 'matchHeader' in rule && rule.when[0].reduction === 'sum',
       alert: 'alert' in rule && Boolean(rule.alert),
       weightRangeMin: hasValidWeightRange ? weightRange[0] ?? '' : '',
       weightRangeMax: hasValidWeightRange ? weightRange[1] ?? '' : '',
@@ -1273,6 +1277,7 @@ export default function ExportFormattingPage() {
           labels: draft.countLabels,
           compare: draft.countCompare,
           ...(type === 'row' ? { compareTo: draft.countCompareTo } : {}),
+          ...(draft.countSum ? { reduction: 'sum' as const } : {}),
         }],
         ...(borderColor ? { borderColor } : {}),
         ...(usesAlert ? { alert: true } : {}),
@@ -1849,6 +1854,13 @@ export default function ExportFormattingPage() {
               </select>
             </label>
           )}
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={draft.countSum} onChange={event => {
+              const countSum = event.target.checked;
+              setDraft(prev => ({ ...prev, countSum }));
+            }} />
+            {t("Sum targets for each count")}
+          </label>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={draft.alert} onChange={event => {
               const alert = event.target.checked;
