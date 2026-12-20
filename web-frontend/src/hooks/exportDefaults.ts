@@ -47,6 +47,8 @@ const CRITICAL_REQUEST_WEIGHT = 11_000_000_000;
 const COUNT_ALERT_FONT_COLOR = '#dc2626';
 const COUNT_ALERT_DESCRIPTION = 'Count below target';
 const WARD_SENIOR_ROLES = ['Senior', 'Admin', 'Head Nurse'];
+// Ward counts include only these Role values. A ward can add roles that it does not count, such as
+// Student, and countColumnValues can only include values. Do not exclude Student instead.
 const WARD_STAFF_ROLES = ['Nurse', ...WARD_SENIOR_ROLES];
 
 export interface GeneratedExportDefaults {

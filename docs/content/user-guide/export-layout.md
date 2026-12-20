@@ -379,8 +379,9 @@ The nurse ward template generates these entries:
   days off in total and on `WORKDAY` and `FREEDAY` dates, then each working
   display value. Rows count each working display value. With a single **Role**
   column, **D Count**, **E Count**, and **N Count** count people whose Role shows
-  `Nurse`, `Senior`, `Admin`, or `Head Nurse`. With no Role column, these rows
-  count everyone.
+  `Nurse`, `Senior`, `Admin`, or `Head Nurse`. Other Role values, such as
+  `Student` or a role that you add, are not counted. With no Role column, these
+  rows count everyone.
   After an empty row, Senior rows such as **Senior D** count the same values
   for people whose Role shows `Senior`, `Admin`, or `Head Nurse`. Without a
   Role column, the Senior rows are left out.

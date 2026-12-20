@@ -355,6 +355,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   Layout check in `core/nurse_scheduling/models.py` together with the importer
   in `web-frontend/src/hooks/`, and add a case to
   `core/tests/export_import_cases.yaml`.
+- The nurse ward template's staff counts include only the Role values
+  `Nurse`, `Senior`, `Admin`, and `Head Nurse`. A ward can add roles that it
+  does not count, such as `Student`, and `countColumnValues` has no exclusion.
+  Keep this inclusion list in both Defaults generators. Do not count every
+  Role value except `Student` instead.
 - Change Python dependencies with `uv add`, `uv remove`, or
   `uv lock --upgrade-package NAME` in the module directory. Commit
   `pyproject.toml` with its `uv.lock`. Installers read the lock, so a version

@@ -40,6 +40,8 @@ WARD_ROLE_GROUPS = (
 WARD_PRIMARY_SHIFT_GROUPS = (("Day People", "D"), ("Evening People", "E"), ("Night People", "N"))
 WARD_ROLE_HEADER = "Role"
 WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
+# Ward counts include only these Role values. A ward can add roles that it does not count, such as
+# Student, and countColumnValues can only include values. Do not exclude Student instead.
 WARD_STAFF_ROLES = ("Nurse", *WARD_SENIOR_ROLES)
 
 # Light fills for working shift display values, in shift type order. FREEDAY
