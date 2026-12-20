@@ -57,7 +57,8 @@ their purpose and scope.
 ## Triage each unresolved finding
 
 Check the finding against the current PR head, not only the diff context shown
-by the reviewer. Classify it as:
+by the reviewer. Decide whether it is worth fixing with
+[triage-review-findings](../triage-review-findings/SKILL.md). Classify it as:
 
 - valid and worth fixing because it affects correctness, security, supported
   behavior, maintainability enforced by the repository, or useful coverage;

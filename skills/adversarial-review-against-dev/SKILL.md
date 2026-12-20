@@ -73,7 +73,8 @@ Verify every finding before you report it. Reproduce it with a concrete input,
 a focused failing test, or a code trace through all callers. Drop a finding
 that you cannot support.
 
-Classify each verified finding:
+Classify each verified finding. Apply the rules and defaults in
+[triage-review-findings](../triage-review-findings/SKILL.md):
 
 - Fix: a clear defect or leftover with one reasonable fix.
 - Ask: a behavior, product, or policy choice, or a finding that can be
@@ -84,7 +85,8 @@ Rank the findings by impact. For each finding, give `path:line`, the failure
 scenario, and the proposed fix.
 
 If the user asked only for a review, stop and report. Otherwise fix the Fix
-findings, and ask about all Ask findings in one question.
+findings, and ask about the open boundaries in one short message, as
+[triage-review-findings](../triage-review-findings/SKILL.md) describes.
 
 ## Fix and commit along the way
 
