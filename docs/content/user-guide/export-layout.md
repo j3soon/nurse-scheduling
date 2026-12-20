@@ -2,6 +2,11 @@
 
 [Open Export Layout](https://nursescheduling.org/export-layout){ .md-button .md-button--primary }
 
+!!! warning "Beta"
+    Export Layout can change in later versions. After an update, a layout that
+    the new version can't read can return to the default layout. Keep a copy of
+    the Schedule Spec YAML if you need to recreate a custom layout.
+
 Export Layout controls workbook styles, shift display, columns, rows, and
 count summaries. Style rules for selected cells apply with **Prettify XLSX**
 on or off. **Prettify XLSX** enables the custom layout and adds **Original

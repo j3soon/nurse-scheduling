@@ -15,10 +15,12 @@ backends. An already-open development tab can require a reload after an update.
 | --- | --- |
 | Tagged frontend → newer optimizer | Preserve the optimizer requests, responses, job controls, events, and downloads used by tagged release frontends. |
 | Browser Schedule Specs and settings | Automatically migrate Schedule Specs, Undo/Redo history, settings, and saved backend selections when their stored format changes. |
+| Beta Schedule Spec sections | Export Layout is beta. A change can break its YAML. Keep simple migrations, such as a renamed key, but do not convert or reinterpret values. A layout that no longer validates falls back to the default layout. |
 | AI Assistant conversations | Client and server upgrade together. AI APIs, browser conversations, backend sessions, and chat history have no compatibility guarantee across updates or restarts. |
 
 The current development frontend uses the current optimizer API. It does not
-need to support an older optimizer backend. Python imports, sandbox filenames,
+need to support an older optimizer backend, and the backends do not need to
+support an older development frontend. Python imports, sandbox filenames,
 and developer-tool export formats can change with the same deployment.
 
 Keep existing Schedule Spec YAML valid when only terminology changes. Schema

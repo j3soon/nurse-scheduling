@@ -319,6 +319,15 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   current names and formats. Keep legacy fixtures in their original format.
   Test migration failure and preservation of user content. Avoid adapters for
   unsupported Python imports, AI protocols, or developer-tool export formats.
+- Add compatibility code only for a tagged release, such as `v0.2.0`, and for
+  browser state. The development frontend and backends deploy together, so
+  they need no compatibility with each other's earlier versions.
+- Export Layout is a beta feature. A change can break its Schedule Spec YAML.
+  Keep a simple migration, such as a renamed key. Do not add a migration that
+  must convert or reinterpret values, because it is hard to maintain and easy
+  to get wrong. Where an earlier layout no longer validates, use the default
+  layout instead. The optimizer still accepts the Schedule Spec of a tagged
+  frontend and replaces only the beta section.
 - When reporting validation, lead with what passed. Separate correctness checks
   from performance measurements, and limit each caveat to the claim it affects.
   If test input changed, say which checks were repeated and which measurements
