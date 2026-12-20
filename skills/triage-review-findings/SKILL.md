@@ -92,8 +92,9 @@ Apply this rule after each round. Do not ask the user whether to continue.
 - **Continue** when the round found at least one blocking finding. Fix those
   findings, then start the next round.
 - **Stop** when the round found no blocking finding. Fix pending minor findings
-  from this and earlier rounds if each fits one small commit. Report the rest
-  and end the loop. Do not start another round.
+  from this and earlier rounds if each fits one small commit. Leave a finding
+  that an approved follow-up covers to that follow-up. Report the rest and end
+  the loop. Do not start another round.
 - **Stop and ask** when the loop does not converge. That is the case when a
   round finds at least as many blocking findings as the round before, and most
   of them are in code that the previous round's fixes added. The fixes then add
