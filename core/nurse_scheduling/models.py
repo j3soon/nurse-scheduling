@@ -246,15 +246,19 @@ class ExportShiftRequestCondition(BaseModel):
     type: Literal["shiftRequest"]
     presence: Literal["present", "absent"] = "present"
     matchShift: Literal["assigned"] | None = None
+    # An omitted filter matches any request, so an empty list is rejected.
     requestShape: (
-        list[
-            Literal[
-                "person-item-to-date-item",
-                "people-group-to-date-item",
-                "person-item-to-date-group",
-                "people-group-to-date-group",
-                "ALL",
-            ]
+        Annotated[
+            list[
+                Literal[
+                    "person-item-to-date-item",
+                    "people-group-to-date-item",
+                    "person-item-to-date-group",
+                    "people-group-to-date-group",
+                    "ALL",
+                ]
+            ],
+            Field(min_length=1),
         ]
         | None
     ) = None

@@ -2270,7 +2270,10 @@ describe('useScheduleSpec', () => {
       expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: value }] } }))
         .toThrow('export.formatting[0].when must list conditions.');
     }
-    for (const [field, value] of [['labels', 'primary'], ['requestShape', 'ALL'], ['weightRange', 1], ['weightRange', [1]]] as const) {
+    for (const [field, value] of [
+      ['labels', 'primary'], ['labels', []], ['requestShape', 'ALL'], ['requestShape', []],
+      ['weightRange', 1], ['weightRange', [1]],
+    ] as const) {
       expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: [{ ...when[0], [field]: value }] }] } }))
         .toThrow(`export.formatting[0].when[0].${field}`);
     }

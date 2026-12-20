@@ -1080,7 +1080,7 @@ export function useScheduleSpecInternal() {
           if (labels != null && (!isLabelList(labels) || !labels.length)) {
             throw new Error(t("{path} must list labels without commas or surrounding spaces.", { path: `${path}.labels` }));
           }
-          if (requestShape != null && (!Array.isArray(requestShape)
+          if (requestShape != null && (!Array.isArray(requestShape) || !requestShape.length
             || requestShape.some((value: unknown) => typeof value !== 'string'))) {
             throw new Error(t("{path} must list request shapes.", { path: `${path}.requestShape` }));
           }

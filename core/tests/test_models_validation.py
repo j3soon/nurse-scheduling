@@ -541,6 +541,15 @@ def test_export_layout_keeps_current_request_condition_lists():
     assert spec.model_dump(exclude_unset=True)["export"]["formatting"] == [rule]
 
 
+@pytest.mark.parametrize("field", ["labels", "requestShape"])
+def test_shift_request_conditions_reject_empty_filter_lists(field):
+    # An omitted filter matches any request, so an empty list would be a second, opposite spelling.
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(bold=True, when=[{"type": "shiftRequest", field: []}])]}
+    with pytest.raises(ValidationError, match="at least 1 item"):
+        ScheduleSpec.model_validate(payload)
+
+
 @pytest.mark.parametrize(
     ("fields", "message"),
     [
