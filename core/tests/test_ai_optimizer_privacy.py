@@ -206,17 +206,30 @@ def test_optimizer_workbook_restores_description_placeholders() -> None:
     review = workbook.create_sheet(REQUEST_REVIEW_SHEET)
     review.append(["Cell", "Person", "Date", "Description"])
     review.append(["B3", "P1", "2026-05-01", "\u20632\u2063"])
+    review.append(["B4", "P1", "2026-05-02", "\u20633\u2063"])
     before = BytesIO()
     workbook.save(before)
     workbook.close()
 
-    descriptions = {"\u20631\u2063": "Vacation request", "\u20632\u2063": "=Wedding"}
+    # The exporter removes control characters that XLSX cannot store, so the restored text does too.
+    descriptions = {"\u20631\u2063": "Vacation request", "\u20632\u2063": "=Wedding", "\u20633\u2063": "Day\x01 off"}
     restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "P1"}, 1, (1,), descriptions)))
     assert restored.active["A6"].value == "Vacation request"
     # The restored text stays text, even when it looks like a formula.
     assert restored[REQUEST_REVIEW_SHEET]["D2"].value == "=Wedding"
     assert restored[REQUEST_REVIEW_SHEET]["D2"].data_type == "s"
+    assert restored[REQUEST_REVIEW_SHEET]["D3"].value == "Day off"
     restored.close()
+
+
+def test_optimizer_workbook_restores_descriptions_without_adding_blank_cells() -> None:
+    # The returned workbook sets the used range, so restoration visits only the cells that it stores.
+    sheet = Workbook().active
+    sheet["A1"] = "\u20631\u2063"
+    sheet["CV100"] = "End"
+    optimizer_privacy._restore_descriptions(sheet, {"\u20631\u2063": "Vacation request"})
+    assert sheet["A1"].value == "Vacation request"
+    assert len(sheet._cells) == 2
 
 
 def test_optimizer_workbook_restores_ids_before_download_and_attachment() -> None:

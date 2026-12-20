@@ -41,6 +41,7 @@ from ..exporter import (
     REQUEST_REVIEW_SHEET,
     ConditionalFont,
     _content_column_width,
+    _sanitize_excel_text,
     _save_workbook,
     position_export_columns,
 )
@@ -260,12 +261,13 @@ def _map_references(value: Any, anonymized_id_by_original_id: dict[str, str]) ->
 
 def _restore_descriptions(worksheet, original_description_by_placeholder: dict[str, str]) -> None:
     """Replace placeholders, such as legend labels and Request Review descriptions."""
-    for row in worksheet.iter_rows():
-        for cell in row:
-            if isinstance(cell.value, str) and cell.value in original_description_by_placeholder:
-                cell.value = original_description_by_placeholder[cell.value]
-                # Keep text that starts with "=" as text.
-                cell.data_type = "s"
+    # The sparse cell map avoids allocating blank cells in the worksheet's used rectangle.
+    for cell in worksheet._cells.values():
+        if isinstance(cell.value, str) and cell.value in original_description_by_placeholder:
+            # The exporter removes control characters that XLSX cannot store.
+            cell.value = _sanitize_excel_text(original_description_by_placeholder[cell.value])
+            # Keep text that starts with "=" as text.
+            cell.data_type = "s"
 
 
 def _replace_workbook_descriptions(payload: dict) -> dict[str, str]:
