@@ -24,7 +24,7 @@ import { translator, type Translator } from '@/i18n/messages';
 import { useI18n } from '@/i18n/I18nProvider';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { FiAlertCircle, FiPlus, FiRefreshCw } from 'react-icons/fi';
+import { FiAlertCircle, FiChevronDown, FiChevronUp, FiPlus, FiRefreshCw } from 'react-icons/fi';
 import { useScheduleSpec } from '@/hooks/useScheduleSpec';
 import {
   DEFAULT_HISTORY_FORMAT, defaultExportEntry, expandColumnDefaults, getBlankShiftTypeIds, getDefaultRowBlocks, getDefaultShiftDisplay,
@@ -96,7 +96,8 @@ type DraftArrayField = 'people' | 'dates' | 'shiftTypes' | 'countDates' | 'count
 
 // One item of a cell rule's `when` list. Each field edits the YAML key of the same name.
 interface DraftRequestCondition {
-  presence: NonNullable<ExportFormattingCondition['presence']>;
+  // A new condition has no presence, so that saving asks the user to choose one.
+  presence: '' | NonNullable<ExportFormattingCondition['presence']>;
   labels: string[];
   requestShape: ExportRequestShape[];
   status: '' | ExportShiftRequestStatus;
@@ -106,6 +107,7 @@ interface DraftRequestCondition {
 }
 
 type RequestConditionErrors = {
+  presence?: string;
   weightRangeMin?: string;
   weightRangeMax?: string;
 };
@@ -193,16 +195,15 @@ interface SelectOption {
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 // A fixed style can remove a fill that an earlier rule set.
 const NO_FILL = 'none';
-// A new rule starts with one present condition. A later condition starts as the exception that
-// skips a cell when the person also requested the assigned shift.
-const createRequestCondition = (isFirst: boolean): DraftRequestCondition => ({
-  presence: isFirst ? 'present' : 'absent',
+// Every other key starts empty, so the condition matches any request until the user narrows it.
+const createRequestCondition = (): DraftRequestCondition => ({
+  presence: '',
   labels: [],
-  requestShape: isFirst ? [] : ['person-item-to-date-item'],
+  requestShape: [],
   status: '',
-  matchShift: isFirst ? '' : 'assigned',
-  weightRangeMin: isFirst ? '' : 1,
-  weightRangeMax: isFirst ? '' : Infinity,
+  matchShift: '',
+  weightRangeMin: '',
+  weightRangeMax: '',
 });
 
 const REQUEST_SHAPE_OPTIONS: SelectOption[] = [
@@ -321,6 +322,8 @@ export default function ExportFormattingPage() {
   const [errors, setErrors] = useState<ExportLayoutErrors>({});
   const [columnChangeError, setColumnChangeError] = useState<string>();
   const [draft, setDraft] = useState<DraftRule>(createEmptyDraft);
+  // The checkbox list open in a `when` card. Only one list is open at a time.
+  const [openConditionList, setOpenConditionList] = useState<{ index: number; key: 'labels' | 'requestShape' } | null>(null);
   useTabSwitchWarning(isFormVisible);
 
   const template = effectiveExportData.template ?? 'standard';
@@ -954,6 +957,7 @@ export default function ExportFormattingPage() {
   const resetForm = () => {
     setDraft(createEmptyDraft());
     setErrors({});
+    setOpenConditionList(null);
     setEditingTarget(null);
     setIsAddingFromSection(false);
   };
@@ -1020,6 +1024,7 @@ export default function ExportFormattingPage() {
       alert: 'alert' in rule && Boolean(rule.alert),
     });
     setErrors(Object.keys(conditionErrors).length ? { requestConditions: conditionErrors } : {});
+    setOpenConditionList(null);
     setEditingTarget({ kind: 'style', index, rule });
     setIsFormVisible(true);
     saveScrollPosition();
@@ -1305,11 +1310,13 @@ export default function ExportFormattingPage() {
     const weightRanges = (usesShiftRequests ? draft.requestConditions : []).map((condition, conditionIndex) => {
       const errors: RequestConditionErrors = {};
       const weightRange = parseOptionalWeightRange(condition, errors);
+      if (!condition.presence) errors.presence = t("Select a Presence.");
       if (Object.keys(errors).length) conditionErrors[conditionIndex] = errors;
       return weightRange;
     });
     if (Object.keys(conditionErrors).length) nextErrors.requestConditions = conditionErrors;
-    if (usesShiftRequests) {
+    // A missing presence already shows its own error.
+    if (usesShiftRequests && draft.requestConditions.every(condition => condition.presence)) {
       const presentIndex = draft.requestConditions.findIndex(condition => condition.presence === 'present');
       const presentWeightRange = weightRanges[presentIndex];
       const absentConditions = draft.requestConditions.filter(condition => condition.presence === 'absent');
@@ -1792,18 +1799,14 @@ export default function ExportFormattingPage() {
     );
   };
 
-  const renderCheckboxes = (
-    label: string,
+  const renderCheckboxContent = (
     options: SelectOption[],
     selectedIds: string[],
     onToggle: (id: string) => void,
     emptyText: string,
     href: string,
     hrefLabel: string,
-    scrollable = false,
-    error?: string
-  ) => {
-    const content = options.length === 0 ? (
+  ) => options.length === 0 ? (
         <div className="text-sm text-gray-500 italic p-4 text-center border border-gray-200 rounded-lg bg-gray-50">
           {emptyText}{' '}
           <Link href={href} className="text-blue-600 hover:text-blue-800 underline">
@@ -1818,6 +1821,19 @@ export default function ExportFormattingPage() {
           label=""
         />
       );
+
+  const renderCheckboxes = (
+    label: string,
+    options: SelectOption[],
+    selectedIds: string[],
+    onToggle: (id: string) => void,
+    emptyText: string,
+    href: string,
+    hrefLabel: string,
+    scrollable = false,
+    error?: string
+  ) => {
+    const content = renderCheckboxContent(options, selectedIds, onToggle, emptyText, href, hrefLabel);
 
     return (
       <div>
@@ -2117,35 +2133,86 @@ export default function ExportFormattingPage() {
   const renderRequestCondition = (condition: DraftRequestCondition, conditionIndex: number) => {
     const id = `request-condition-${conditionIndex}`;
     const conditionErrors = errors.requestConditions?.[conditionIndex];
+    const labelClass = 'mt-1 block text-sm font-medium text-gray-700 first:mt-0 sm:mt-0';
+    const controlClass = 'h-10 px-3 border rounded-md w-full sm:max-w-xs';
+    const renderSelect = <T extends string,>(
+      key: string, label: string, value: T, options: [T, string][], onChange: (value: T) => void, error?: string,
+    ) => (
+      <>
+        <label className={labelClass} htmlFor={`${id}-${key}`}>{label}</label>
+        <select
+          id={`${id}-${key}`}
+          value={value}
+          onChange={event => onChange(event.target.value as T)}
+          className={`${controlClass} bg-white ${error ? 'border-red-300' : 'border-gray-300'}`}
+        >
+          {options.map(([optionValue, optionLabel]) => <option value={optionValue} key={optionValue}>{optionLabel}</option>)}
+        </select>
+        {error && <p className="text-sm text-red-600 sm:col-start-2">{error}</p>}
+      </>
+    );
+    // Show the selected YAML values, and open the checkboxes on request, as People Display Rules do.
+    const renderList = (
+      key: 'labels' | 'requestShape', label: string, chooseLabel: string, hideLabel: string, content: ReactNode,
+    ) => {
+      const isOpen = openConditionList?.index === conditionIndex && openConditionList.key === key;
+      const listId = `${id}-${key}`;
+      return (
+        <>
+          <span className={labelClass}>{label}</span>
+          <div className="flex flex-wrap items-center gap-x-3 text-sm">
+            {condition[key].length > 0
+              ? <span className="min-w-0 break-words text-gray-700">{condition[key].join(', ')}</span>
+              : <span className="text-gray-500 italic">{t("Any")}</span>}
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls={listId}
+              onClick={() => setOpenConditionList(isOpen ? null : { index: conditionIndex, key })}
+              className="flex min-h-11 items-center gap-1 font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
+            >
+              {isOpen ? <FiChevronUp aria-hidden="true" /> : <FiChevronDown aria-hidden="true" />}
+              {isOpen ? hideLabel : chooseLabel}
+            </button>
+          </div>
+          {isOpen && <div id={listId} data-card-no-drag className="cursor-default sm:col-start-2">{content}</div>}
+        </>
+      );
+    };
     return (
-      <div className="space-y-4 py-2">
-        <div className="flex flex-wrap items-start gap-4">
-          {renderReadOnlyField(`${id}-type`, t("Type"), 'shiftRequest')}
-          {renderSelectField(`${id}-presence`, t("Presence"), condition.presence, [
-            ['present', t("present")],
-            ['absent', t("absent")],
-          ], presence => updateRequestCondition(conditionIndex, { presence }))}
-          {renderSelectField(`${id}-status`, t("Status"), condition.status, [
-            ['', t("Any")],
-            ['met', t("met")],
-            ['unmet', t("unmet")],
-          ], status => updateRequestCondition(conditionIndex, { status }))}
-          {renderSelectField(`${id}-match-shift`, t("Match Shift"), condition.matchShift, [
-            ['', t("Any")],
-            ['assigned', t("assigned")],
-          ], matchShift => updateRequestCondition(conditionIndex, { matchShift }))}
-        </div>
-        {renderCheckboxes(
-          t("Labels"),
+      // Put labels beside the fields on wider screens, as People Display Rules do.
+      <div className="grid gap-x-3 gap-y-1 py-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center sm:gap-y-2">
+        <label className={labelClass} htmlFor={`${id}-type`}>{t("Type")}</label>
+        <input
+          id={`${id}-type`}
+          type="text"
+          readOnly
+          value="shiftRequest"
+          className={`${controlClass} border-gray-300 bg-gray-50 text-gray-700`}
+        />
+        {renderSelect('presence', t("Presence *"), condition.presence, [
+          ['', t("Choose {value0}", { value0: t("Presence") })],
+          ['present', t("present")],
+          ['absent', t("absent")],
+        ], presence => updateRequestCondition(conditionIndex, { presence }), conditionErrors?.presence)}
+        {renderSelect('status', t("Status"), condition.status, [
+          ['', t("Any")],
+          ['met', t("met")],
+          ['unmet', t("unmet")],
+        ], status => updateRequestCondition(conditionIndex, { status }))}
+        {renderSelect('match-shift', t("Match Shift"), condition.matchShift, [
+          ['', t("Any")],
+          ['assigned', t("assigned")],
+        ], matchShift => updateRequestCondition(conditionIndex, { matchShift }))}
+        {renderList('labels', t("Labels"), t("Choose Labels"), t("Hide Labels"), renderCheckboxContent(
           [...new Set([...requestLabels, ...condition.labels])].map(label => ({ id: label, label, description: label })),
           condition.labels,
           label => updateRequestCondition(conditionIndex, { labels: toggleListValue(condition.labels, label) }),
           t("No request labels yet. Add labels to requests in the cell editor on the"),
           '/shift-requests',
           t("Shift Requests"),
-        )}
-        {renderCheckboxes(
-          t("Request Shape"),
+        ))}
+        {renderList('requestShape', t("Request Shape"), t("Choose Request Shape"), t("Hide Request Shape"), renderCheckboxContent(
           REQUEST_SHAPE_OPTIONS.map(option => ({
             ...option,
             label: t(option.description),
@@ -2158,20 +2225,22 @@ export default function ExportFormattingPage() {
           t("No request shape options available."),
           '/shift-requests',
           t("Shift Requests"),
-        )}
-        <div className="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2">
+        ))}
+        {/* The two inputs are the minimum and maximum of the inclusive `weightRange` list. */}
+        <span className={labelClass}>{t("Weight Range")}</span>
+        <div className="grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2">
           <WeightInput
             value={condition.weightRangeMin}
             onChange={weightRangeMin => updateRequestCondition(conditionIndex, { weightRangeMin })}
             error={conditionErrors?.weightRangeMin}
-            label={t("Minimum Weight (inclusive)")}
+            label=""
             placeholder={t("-Infinity")}
           />
           <WeightInput
             value={condition.weightRangeMax}
             onChange={weightRangeMax => updateRequestCondition(conditionIndex, { weightRangeMax })}
             error={conditionErrors?.weightRangeMax}
-            label={t("Maximum Weight (inclusive)")}
+            label=""
             placeholder={t("Infinity")}
           />
         </div>
@@ -2198,7 +2267,7 @@ export default function ExportFormattingPage() {
                 setErrors(prev => ({ ...prev, when: '', styleFields: '' }));
                 setDraft(prev => ({
                   ...prev,
-                  requestConditions: [...prev.requestConditions, createRequestCondition(prev.requestConditions.length === 0)],
+                  requestConditions: [...prev.requestConditions, createRequestCondition()],
                 }));
               }}
               className="flex min-h-11 shrink-0 whitespace-nowrap items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 sm:min-h-0"
@@ -2211,10 +2280,16 @@ export default function ExportFormattingPage() {
           emptyMessage={t("No conditions. The rule styles each selected cell whose assigned shift is a selected shift type.")}
           onDelete={conditionIndex => {
             setErrors(prev => ({ ...prev, when: '', styleFields: '', requestConditions: undefined }));
+            setOpenConditionList(null);
             setDraft(prev => ({
               ...prev,
               requestConditions: prev.requestConditions.filter((_, index) => index !== conditionIndex),
             }));
+          }}
+          onReorder={next => {
+            setErrors(prev => ({ ...prev, when: '', requestConditions: undefined }));
+            setOpenConditionList(null);
+            setDraft(prev => ({ ...prev, requestConditions: next }));
           }}
           renderContent={renderRequestCondition}
         />

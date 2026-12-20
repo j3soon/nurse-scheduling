@@ -371,6 +371,16 @@ To test specific source files from the repository root, run:
   its own editable card. Do not combine several keys into one option or hide a
   value behind a checkbox. Show a value that the form sets from other fields,
   such as the `type` of a count style condition, as a read-only field.
+- Build a new form section from the closest existing pattern on the same page.
+  Use a pattern from another page only when the page has none. Reuse its
+  component and classes. For example, show a list of items with
+  `DraggableCardList` and the label grid of People Display Rules. Render the
+  section in the preview at 1280 px and 390 px wide, and compare the
+  screenshots with that pattern. Check alignment, gaps, padding, margins, and
+  control heights before committing.
+- Give a new list item safe defaults. Leave a required choice empty, with a
+  `Choose …` option, so that an item added by mistake can't be saved. Leave
+  optional keys empty, so that the YAML omits them.
 - Show an add or edit form above the data management panels of a page, such as
   **Clear Data**.
 - In an empty list, describe what the empty list does in the result, such as

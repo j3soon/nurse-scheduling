@@ -418,6 +418,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     renderExportLayoutPage();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.click(screen.getByRole('button', { name: 'Add Condition' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Presence *' }), 'present');
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
@@ -432,6 +433,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.click(screen.getByRole('button', { name: 'Add Condition' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Presence *' }), 'present');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'unmet');
     expect(screen.queryByText('Bottom Border Color')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
@@ -456,6 +458,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     expect(screen.queryByRole('checkbox', { name: 'Alert' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add Condition' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Presence *' }), 'present');
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
@@ -496,10 +499,16 @@ describe('ExportLayoutPage extra column coefficients', () => {
 
     expect(screen.getAllByRole('textbox', { name: 'Type' }).map(input => (input as HTMLInputElement).value))
       .toEqual(['shiftRequest', 'shiftRequest']);
-    expect(values(screen.getAllByRole('combobox', { name: 'Presence' }))).toEqual(['present', 'absent']);
+    expect(values(screen.getAllByRole('combobox', { name: 'Presence *' }))).toEqual(['present', 'absent']);
     expect(values(screen.getAllByRole('combobox', { name: 'Status' }))).toEqual(['unmet', '']);
     expect(values(screen.getAllByRole('combobox', { name: 'Match Shift' }))).toEqual(['', 'assigned']);
-    expect(screen.getAllByRole('checkbox', { name: 'vacation' }).map(box => (box as HTMLInputElement).checked)).toEqual([false, true]);
+    const selected = (name: string) => screen.getAllByRole('button', { name })
+      .map(button => button.parentElement!.firstChild!.textContent);
+    expect(selected('Choose Labels')).toEqual(['primary shift', 'vacation']);
+    expect(selected('Choose Request Shape')).toEqual(['Any', 'person-item-to-date-item']);
+    await user.click(screen.getAllByRole('button', { name: 'Choose Labels' })[1]);
+    expect(screen.getByRole('checkbox', { name: 'vacation' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'primary shift' })).not.toBeChecked();
     expect(values(screen.getAllByPlaceholderText('Infinity'))).toEqual(['-1', '5']);
     await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([rule]);
@@ -511,36 +520,47 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenCalledOnce();
   });
 
-  it('adds a second condition that starts as the exception for a requested assigned shift', async () => {
+  it('blocks a new condition until its Presence is chosen and leaves the other keys empty', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
     await user.click(screen.getByRole('button', { name: 'Add Export Rule' }));
     await user.click(screen.getByRole('button', { name: 'Add Condition' }));
-    await user.click(screen.getByRole('button', { name: 'Add Condition' }));
-    expect(screen.getAllByRole('combobox', { name: 'Presence' }).map(select => (select as HTMLSelectElement).value))
-      .toEqual(['present', 'absent']);
+    expect(screen.getByRole('combobox', { name: 'Presence *' })).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Choose Presence' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Match Shift' })).toHaveValue('');
+    expect(screen.getByPlaceholderText('-Infinity')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Infinity')).toHaveValue('');
     await user.click(screen.getByRole('checkbox', { name: 'P1' }));
     await user.click(screen.getByRole('checkbox', { name: '2026-01-01' }));
     await user.click(screen.getByRole('checkbox', { name: 'D' }));
     await user.type(screen.getByTitle('Enter font color in hex'), '#C00000');
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
-    expect(screen.getByText('An absent condition needs Match Shift assigned. The present condition then needs Status unmet and a negative weight range.')).toBeVisible();
+    expect(screen.getByText('Select a Presence.')).toBeVisible();
     expect(updateExportConfig).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Status' })[0], 'unmet');
-    await user.click(screen.getAllByTitle('Set to negative infinity (-∞)')[0]);
-    await user.type(screen.getAllByPlaceholderText('Infinity')[0], '-1');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Presence *' }), 'present');
+    expect(screen.queryByText('Select a Presence.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].formatting).toEqual([{
       type: 'cell', fontColor: '#c00000', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'],
-      when: [
-        { type: 'shiftRequest', status: 'unmet', weightRange: [-Infinity, -1] },
-        {
-          type: 'shiftRequest', presence: 'absent', requestShape: ['person-item-to-date-item'],
-          weightRange: [1, Infinity], matchShift: 'assigned',
-        },
-      ],
+      when: [{ type: 'shiftRequest' }],
     }]);
+  });
+
+  it('reorders the conditions of a when list', async () => {
+    const user = userEvent.setup();
+    const present = { type: 'shiftRequest', status: 'unmet', weightRange: [-Infinity, -1] } as const;
+    const absent = { type: 'shiftRequest', presence: 'absent', matchShift: 'assigned' } as const;
+    renderExportLayoutPage({ formatting: [{
+      type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], fontColor: '#c00000', when: [present, absent],
+    }] });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Move When item 2 up' }));
+    expect(screen.getAllByRole('combobox', { name: 'Presence *' }).map(select => (select as HTMLSelectElement).value))
+      .toEqual(['absent', 'present']);
+    await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+    expect(updateExportConfig.mock.lastCall![0].formatting[0].when).toEqual([absent, present]);
   });
 
   it.each([{ target: 1 }, { target: [1] }])('adds a Style Rule to an existing count column with target $target', async ({ target }) => {
@@ -1542,6 +1562,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
     const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
     await user.click(style.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Choose Request Shape' }));
     expect(screen.getByRole('checkbox', { name: 'Person item to date item' })).toBeChecked();
     localStorage.setItem(LOCALE_STORAGE_KEY, 'zh-TW');
     fireEvent(window, new StorageEvent('storage', { key: LOCALE_STORAGE_KEY }));
@@ -1568,6 +1589,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(style.getByText('vacation, typo')).toBeInTheDocument();
     expect(style.getByText('No shift request has typo.')).toBeInTheDocument();
     await user.click(style.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Choose Labels' }));
     expect(screen.getByRole('checkbox', { name: 'vacation' })).toBeChecked();
     await user.click(screen.getByRole('checkbox', { name: 'vacation' }));
     await user.click(screen.getByRole('checkbox', { name: 'typo' }));

@@ -145,15 +145,17 @@ YAML, and each field edits the key of the same name. With conditions,
 condition to met or unmet requests. **Labels** limits it to requests that have
 any of the selected [labels](shift-requests.md#add-requests). **Request Shape**
 limits it to requests that select people and dates in that way, whatever their
-labels. **Minimum Weight** and **Maximum Weight** set `weightRange`.
+labels. The two **Weight Range** inputs set the minimum and maximum of
+`weightRange`. Select **Choose Labels** or **Choose Request Shape** to change a
+list. Drag the cards to change the order of the `when` list.
 
 A rule has exactly one condition whose **Presence** is `present`. It selects
 the requests that the rule marks. A condition whose **Presence** is `absent`
 is an exception. With **Match Shift** set to `assigned`, it skips a cell when
 the person also has a matching request for the assigned shift. An exception
 needs a present condition with **Status** `unmet` and a negative weight range.
-A second condition starts as the exception that Nurse ward (compact) uses:
-personal requests with a weight from 1 to infinity.
+A new condition has no **Presence**, and the rule can't be saved until you
+choose one. Its other fields start empty, so it matches any request.
 
 The workbook checks the status when someone edits a cell. It compares the cell
 text with the display values of the requested shift types. For example, if
