@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// This file is mostly AI generated.
+// This code is mostly AI generated.
 
 // Reject the style rules that the backend rejects, so an imported Export Layout can be optimized.
 // The checks copy the style rule validators in core/nurse_scheduling/models.py.
@@ -40,6 +40,15 @@ const COUNT_CONDITION_FIELDS = ['type', 'labels', 'compare', 'compareTo', 'reduc
 const COLOR_FIELDS = ['bottomBorderColor', 'rightBorderColor', 'fontColor', 'borderColor', 'patternColor'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const isColor = (value: unknown) => typeof value === 'string' && COLOR.test(value);
+// Pydantic reads these words in any case as booleans, so the backend accepts them. Python's YAML
+// parser also reads unquoted yes and no as booleans, while js-yaml keeps them as text.
+const BOOLEAN_TEXT = new Map(Object.entries({
+  0: false, off: false, f: false, false: false, n: false, no: false,
+  1: true, on: true, t: true, true: true, y: true, yes: true,
+}));
+const readBoolean = (value: unknown) => typeof value === 'boolean' ? value
+  : value === 0 || value === 1 ? value === 1
+    : typeof value === 'string' ? BOOLEAN_TEXT.get(value.toLowerCase()) : undefined;
 
 type Rule = Record<string, unknown>;
 type RequestCondition = { presence?: string; matchShift?: string; status?: string; weightRange?: number[] };
@@ -54,6 +63,14 @@ function validateFields(rule: Rule, path: string, t: Translator): void {
     ?? fail(t("{path} must be one of {values}.", { path: `${path}.type`, values: [...Object.keys(FIELDS_BY_TYPE), 'defaults'].join(', ') }));
   const unknownField = Object.keys(rule).find(field => !fields.includes(field));
   if (unknownField) fail(t("{path} has an unknown field {field}.", { path, field: unknownField }));
+  if (rule.description !== undefined && typeof rule.description !== 'string') {
+    fail(t("{path} must be text.", { path: `${path}.description` }));
+  }
+  // Store the boolean that the backend reads, so the editor shows the same format.
+  for (const field of ['bold', 'underline', 'alert']) {
+    if (rule[field] === undefined) continue;
+    rule[field] = readBoolean(rule[field]) ?? fail(t("{path} must be true or false.", { path: `${path}.${field}` }));
+  }
   if (rule.backgroundColor !== undefined && rule.backgroundColor !== 'none' && !isColor(rule.backgroundColor)) {
     fail(t("{path} must be a color such as #2563eb, or none.", { path: `${path}.backgroundColor` }));
   }

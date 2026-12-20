@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// This file is mostly AI generated.
+// This test is mostly AI generated.
 
 import { readFileSync } from 'fs';
 import { resolve } from 'path';

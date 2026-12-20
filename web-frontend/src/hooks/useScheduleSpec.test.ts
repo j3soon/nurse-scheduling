@@ -2340,6 +2340,22 @@ export:
     expect(result.current.exportData).toEqual(quoted);
   });
 
+  it('stores the boolean that the backend reads from a style format', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const cell = { type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] };
+    // js-yaml keeps unquoted yes as text, and Python's YAML parser and Pydantic read it as true.
+    act(() => result.current.loadFromYaml(yaml.load(`
+export:
+  formatting:
+    - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: yes, underline: 0}
+    - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: 'No', underline: 1}
+`)));
+    expect(result.current.exportData?.formatting).toEqual([
+      { ...cell, bold: true, underline: false },
+      { ...cell, bold: false, underline: true },
+    ]);
+  });
+
   it('uses Defaults for a retired style field set to null, as the backend does', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({

@@ -70,6 +70,8 @@ export const zhTW: Catalog = {
   "{path} needs the shift request status unmet for an alert.": "{path} 需要排班請求狀態 unmet 才能使用警示。",
   "{path} with a shift request status supports only a background color, a font color, bold, underline, a border color, a pattern color and an alert, and needs one of them.": "{path} 使用排班請求狀態時，只支援背景顏色、文字顏色、粗體、底線、框線顏色、圖樣顏色和警示，且至少需要其中一項。",
   "{path} must be a list.": "{path} 必須是清單。",
+  "{path} must be text.": "{path} 必須是文字。",
+  "{path} must be true or false.": "{path} 必須是 true 或 false。",
   "{path} must be one of {values}.": "{path} 必須是以下其中之一：{values}。",
   "{path} must list request shapes.": "{path} 必須列出請求類型。",
   "{path} must list two numbers.": "{path} 必須列出兩個數字。",

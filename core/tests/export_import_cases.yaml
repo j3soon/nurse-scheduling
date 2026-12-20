@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# This file is mostly AI generated.
+# This test is mostly AI generated.
 # Export Layouts that the browser importer and the backend must judge alike.
 # core/tests/test_export_import_cases.py checks that the AI Assistant's validator
 # accepts each accepted case and that the backend rejects each other case.
@@ -354,6 +354,24 @@ cases:
     accepted: false
     export:
       rows: abc
+  - name: bold as a number other than 0 or 1
+    accepted: false
+    export:
+      formatting:
+        - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: 2}
+  - name: alert as text that is not a boolean
+    accepted: false
+    export:
+      formatting:
+        - type: column
+          matchHeader: Days
+          alert: maybe
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  - name: description as a number
+    accepted: false
+    export:
+      formatting:
+        - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, description: 123}
   - name: null template
     accepted: false
     export:

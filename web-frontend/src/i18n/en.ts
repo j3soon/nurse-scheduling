@@ -67,6 +67,8 @@ export const en = {
   "{path} needs the shift request status unmet for an alert.": "{path} needs the shift request status unmet for an alert.",
   "{path} with a shift request status supports only a background color, a font color, bold, underline, a border color, a pattern color and an alert, and needs one of them.": "{path} with a shift request status supports only a background color, a font color, bold, underline, a border color, a pattern color and an alert, and needs one of them.",
   "{path} must be a list.": "{path} must be a list.",
+  "{path} must be text.": "{path} must be text.",
+  "{path} must be true or false.": "{path} must be true or false.",
   "{path} must be one of {values}.": "{path} must be one of {values}.",
   "{path} must list request shapes.": "{path} must list request shapes.",
   "{path} must list two numbers.": "{path} must list two numbers.",
