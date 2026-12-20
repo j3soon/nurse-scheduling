@@ -19,13 +19,11 @@
 
 # This test is mostly AI generated.
 
-import json
-
 import pytest
 
 import nurse_scheduling
 
-from .assignment_fixture import deserialize_assignment_fixture
+from .assignment_fixture import read_assignment_fixture
 from .schedule_real_helper import (
     EXPECTED_SOLUTION_SIZE,
     REAL_TESTCASE,
@@ -33,7 +31,9 @@ from .schedule_real_helper import (
     critical_request_alerts,
 )
 
-ASSIGNMENT_FIXTURES = sorted(REAL_TESTCASE.parent.glob(f"{REAL_TESTCASE.stem}.assignment-*.json"))
+ASSIGNMENT_FIXTURES = sorted(REAL_TESTCASE.parent.glob(f"{REAL_TESTCASE.stem}.assignment-*.csv"))
+if not ASSIGNMENT_FIXTURES:
+    raise FileNotFoundError(f"No assignment CSV fixtures found for {REAL_TESTCASE.name}")
 REPLAY_TIMEOUT_SECONDS = 60
 
 
@@ -44,8 +44,7 @@ REPLAY_TIMEOUT_SECONDS = 60
 )
 def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     file_content = REAL_TESTCASE.read_bytes()
-    fixture = json.loads(assignment_fixture.read_text(encoding="utf-8"))
-    forced_solution, expected_score = deserialize_assignment_fixture(file_content, fixture)
+    forced_solution, expected_score = read_assignment_fixture(assignment_fixture, file_content)
 
     result = nurse_scheduling.schedule(
         add_critical_request_alert_rules(file_content),

@@ -176,7 +176,11 @@ assert_line "$output" 'tests: primary core suite (CP-SAT and CBC)'
 write_fixture core/tests/test_scheduler.py
 
 # The ordinary pytest discovery omits the fixed assignment replay.
-for path in core/tests/testcases/real/ward.yaml core/tests/testcases/real/ward.assignment-01.json core/tests/real/assignment_fixture.py; do
+for path in \
+  core/tests/testcases/real/ward.yaml \
+  core/tests/testcases/real/ward.assignment-01.csv \
+  core/tests/testcases/real/ward.assignment-01.meta.json \
+  core/tests/real/assignment_fixture.py; do
   write_fixture "$path"
   output="$("$fixture_root/scripts/test_core_affected.sh" --list)"
   assert_line "$output" 'test: tests/real/schedule_score_ground_truth.py'

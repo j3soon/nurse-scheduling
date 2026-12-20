@@ -8,8 +8,12 @@ prefix so that the default test suite does not collect them.
 
 Routine CI replays a saved assignment with
 `pytest tests/real/schedule_score_ground_truth.py` to verify its exact score.
-Assignment fixtures hash Schedule Spec text with LF line endings so that Windows
-checkouts can replay them. Other content changes invalidate the fixture.
+The assignment CSV uses the Original Assignments layout. Each row starts with a
+person ID, and each ISO date column contains the original shift ID or `OFF`.
+Keep the matching `.meta.json` file next to the CSV. It records the score and
+a hash of the Schedule Spec with LF line endings so Windows checkouts can
+replay it. Other changes to the Schedule Spec invalidate the fixture.
+The benchmark writes both files alongside its display schedule.
 
 Run real-world checks explicitly:
 

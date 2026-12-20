@@ -27,7 +27,7 @@ import pytest
 
 from nurse_scheduling.solver_interface import SchedulePhaseProgress, SolverProgress
 from tests.real import performance_benchmark
-from tests.real.assignment_fixture import deserialize_assignment_fixture, serialize_assignment_fixture
+from tests.real.assignment_fixture import read_assignment_fixture, write_assignment_fixture
 
 VALID_SCENARIO = b"""\
 apiVersion: alpha
@@ -211,27 +211,58 @@ def test_write_schedule_artifacts_keeps_replayable_assignment(tmp_path):
 
     assert artifact_fields == {
         "scheduleArtifact": "schedule.csv",
-        "assignmentArtifact": "assignment.json",
+        "assignmentArtifact": "assignment.csv",
+        "assignmentMetadataArtifact": "assignment.meta.json",
     }
     assert (tmp_path / "schedule.csv").read_text(encoding="utf-8") == "schedule\n"
-    fixture = json.loads((tmp_path / "assignment.json").read_text(encoding="utf-8"))
-    assert fixture["capturedScore"] == 123
-    assert "expectedScore" not in fixture
-    replay_solution, expected_score = deserialize_assignment_fixture(VALID_SCENARIO, fixture)
-    assert replay_solution == solution
-    assert expected_score == 123
+    fixture_path = tmp_path / "assignment.csv"
+    assert fixture_path.read_bytes() == b"Person ID,2026-01-01,2026-01-02\nnurse,D,OFF\n"
+    assert read_assignment_fixture(fixture_path, VALID_SCENARIO) == (solution, 123)
 
 
 @pytest.mark.parametrize("source_newline", [b"\n", b"\r\n"], ids=["source-lf", "source-crlf"])
 @pytest.mark.parametrize("replay_newline", [b"\n", b"\r\n"], ids=["replay-lf", "replay-crlf"])
-def test_assignment_fixture_accepts_checkout_line_endings(source_newline, replay_newline):
+def test_assignment_fixture_accepts_checkout_line_endings(tmp_path, source_newline, replay_newline):
     solution = {(0, 0, 0): 1, (1, 0, 0): 0}
-    fixture = serialize_assignment_fixture(VALID_SCENARIO.replace(b"\n", source_newline), solution, 123)
+    fixture_path = tmp_path / "assignment.csv"
+    write_assignment_fixture(fixture_path, VALID_SCENARIO.replace(b"\n", source_newline), solution, 123)
+    fixture_path.write_bytes(fixture_path.read_bytes().replace(b"\n", replay_newline))
     replay_content = VALID_SCENARIO.replace(b"\n", replay_newline)
 
-    assert deserialize_assignment_fixture(replay_content, fixture) == (solution, 123)
+    assert read_assignment_fixture(fixture_path, replay_content) == (solution, 123)
     with pytest.raises(ValueError, match="does not match the scenario content"):
-        deserialize_assignment_fixture(replay_content.replace(b"id: nurse", b"id: another-nurse"), fixture)
+        read_assignment_fixture(fixture_path, replay_content.replace(b"id: nurse", b"id: another-nurse"))
+
+
+def test_assignment_csv_round_trips_numeric_and_quoted_ids(tmp_path):
+    scenario = VALID_SCENARIO.replace(b"id: nurse", b"id: 123").replace(b"id: D", b"""id: 'D, "night"'""")
+    solution = {(0, 0, 0): 1, (1, 0, 0): 0}
+    fixture_path = tmp_path / "assignment.csv"
+
+    write_assignment_fixture(fixture_path, scenario, solution, 123)
+
+    assert read_assignment_fixture(fixture_path, scenario) == (solution, 123)
+
+
+@pytest.mark.parametrize(
+    ("csv_content", "message"),
+    [
+        pytest.param("Person ID,2026-01-02,2026-01-01\nnurse,OFF,D\n", "scenario dates in order", id="dates"),
+        pytest.param("Person ID,2026-01-01,2026-01-02\nnurse,D\n", "contain one person ID and 2 shifts", id="width"),
+        pytest.param(
+            "Person ID,2026-01-01,2026-01-02\nnurse,D,OFF\nnurse,D,OFF\n", "Duplicate assignment", id="duplicate"
+        ),
+        pytest.param("Person ID,2026-01-01,2026-01-02\n", "people must exactly match", id="missing-person"),
+        pytest.param("Person ID,2026-01-01,2026-01-02\nnurse,X,OFF\n", "Unknown shift type", id="shift"),
+    ],
+)
+def test_assignment_csv_rejects_invalid_grid(tmp_path, csv_content, message):
+    fixture_path = tmp_path / "assignment.csv"
+    write_assignment_fixture(fixture_path, VALID_SCENARIO, {(0, 0, 0): 1, (1, 0, 0): 0}, 123)
+    fixture_path.write_text(csv_content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        read_assignment_fixture(fixture_path, VALID_SCENARIO)
 
 
 def test_summarize_compute_runs_scores_median_target_time():
