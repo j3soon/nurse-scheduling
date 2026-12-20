@@ -5636,8 +5636,8 @@ describe('useScheduleSpec', () => {
     const row = { type: 'count', header: 'Ward D', countPeople: ['Ward', 'P2'], countDisplayValues: ['D'] };
     const column = { type: 'count', header: 'Days', countDates: ['01'], countDisplayValues: ['D'] };
     const formatting = [
-      { type: 'row', matchHeader: 'Ward D', when: [{ type: 'shiftTypeRequirement', labels: ['staffing'], compare: 'below', compareTo: 'required' }] },
-      { type: 'column', matchHeader: 'Days', when: [{ type: 'shiftCount', labels: ['days'], compare: 'below' }] },
+      { type: 'row', matchHeader: 'Ward D', bold: true, when: [{ type: 'shiftTypeRequirement', labels: ['staffing'], compare: 'below', compareTo: 'required' }] },
+      { type: 'column', matchHeader: 'Days', bold: true, when: [{ type: 'shiftCount', labels: ['days'], compare: 'below' }] },
     ];
     act(() => result.current.loadFromYaml({
       dates: { range: { startDate: '2026-09-01', endDate: '2026-09-02' }, groups: [] },

@@ -350,6 +350,11 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   Person ID columns are optional in the prettified roster.
   Original Assignments retains the IDs for workbook review and name restoration.
 - When renaming or deleting frontend people, dates, or shift types, sync all references, including preferences and export layout entries.
+- The browser importer rejects each Export Layout that the backend rejects and
+  loads each one that the AI Assistant's validator accepts. Change an Export
+  Layout check in `core/nurse_scheduling/models.py` together with the importer
+  in `web-frontend/src/hooks/`, and add a case to
+  `core/tests/export_import_cases.yaml`.
 - Change Python dependencies with `uv add`, `uv remove`, or
   `uv lock --upgrade-package NAME` in the module directory. Commit
   `pyproject.toml` with its `uv.lock`. Installers read the lock, so a version

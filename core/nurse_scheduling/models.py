@@ -140,6 +140,7 @@ class DateContainer(BaseModel):
     groups: list[DateGroup] = Field(default_factory=list)
 
 
+# web-frontend/src/hooks/exportFormattingImport.ts copies the style rule checks for the browser importer.
 class BaseExportFormattingRule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     description: str | None = None

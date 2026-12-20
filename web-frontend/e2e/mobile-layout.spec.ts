@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
       { type: 'shift type successions', person: ['Alice'], pattern: ['N', 'D'], date: ['01'], weight: -1, description: 'Night to day' },
       { type: 'shift affinity', date: ['01'], people1: ['Alice'], people2: ['Bob'], shiftTypes: ['D'], weight: 1, description: 'Day pair' },
     ],
-    export: { formatting: [{ type: 'cell', targets: ['D'], backgroundColor: '#00ff00' }], extraColumns: [], extraRows: [] },
+    export: { formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['D'], backgroundColor: '#00ff00' }], extraColumns: [], extraRows: [] },
   });
   await mockOptimizeAndExport(page);
 });

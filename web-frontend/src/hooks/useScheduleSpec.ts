@@ -27,6 +27,7 @@ import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSucce
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
 import { isLabelList, isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
 import { isReservedKeyword, API_VERSION, ALL, OFF, AUTO_GENERATED_GROUPS } from '@/utils/keywords';
+import { validateFormattingRuleForImport } from '@/hooks/exportFormattingImport';
 import { hasNonAsciiDateDigits, isDateSelectorShape } from '@/utils/calendar';
 import { setLatestScheduleSpecStateForSentry } from '@/utils/sentryScheduleSpecState';
 import { buildTaiwanHolidayGroups, isTaiwanHolidayRangeSupported } from '@/utils/taiwanHolidays';
@@ -1131,6 +1132,7 @@ export function useScheduleSpecInternal() {
         }
         rule.displayValues = values.map(String);
       }
+      validateFormattingRuleForImport(rule as unknown as Record<string, unknown>, `export.formatting[${ruleIndex}]`, t);
       if ('people' in rule) {
         rule.people = normalizeReferenceIdsForImport(rule.people, 'export.formatting[].people') as typeof rule.people;
       }
