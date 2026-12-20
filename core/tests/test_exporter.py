@@ -538,7 +538,7 @@ def test_alert_only_group_request_with_long_text_still_has_live_status(tmp_path,
     payload = _display_count_spec()
     label = "D" * 9000
     payload["export"].update(
-        extraColumns=[],
+        columns=[{"type": "person id"}, {"type": "dates"}],
         extraRows=[],
         formatting=[
             {
