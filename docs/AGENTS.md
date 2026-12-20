@@ -45,9 +45,10 @@
 - Recapture the app screenshots with `bun run docs:screenshots` in
   `web-frontend/`. It builds the app, serves the build as the production site
   with mocked backends, and overwrites the PNG files under
-  `docs/content/assets/images/user-guide/`. Add or change captures in
-  `web-frontend/docs-screenshots/user-guide.spec.ts`. Render workbook images,
-  such as `09-workbook.png`, with `skills/screenshot-xlsx`.
+  `docs/content/assets/images/user-guide/` and `docs/content/assets/images/readme/`.
+  Add or change captures in `web-frontend/docs-screenshots/user-guide.spec.ts` or
+  `web-frontend/docs-screenshots/readme.spec.ts`. Render workbook images,
+  such as `09-workbook.png` and `schedule-workbook.png`, with `skills/screenshot-xlsx`.
   A rerun can change a few shadow pixels by one color level. Commit only the
   images whose content changed.
 - Introduce technical concepts in this order: schema or example, description,

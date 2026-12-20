@@ -13,6 +13,8 @@ An open-source web app for automated nurse schedule optimization, with a flexibl
 - Documentation hosted at [nursescheduling.org/docs](https://nursescheduling.org/docs/).
 - Source code hosted on [GitHub](https://github.com/j3soon/nurse-scheduling).
 
+![Optimize and Export showing a 90-second CP-SAT run of the bundled 87-person ward Schedule Spec with incumbent score and alert progress charts and a downloadable XLSX result](https://dev.nursescheduling.org/docs/assets/images/readme/optimize-and-export.png)
+
 ## Introduction
 
 The nurse scheduling (or employee scheduling) problem is a well-known problem in the field of operations research (OR) and can be (approximately) solved efficiently by constrained optimization.
@@ -26,6 +28,10 @@ Development builds may introduce breaking changes. Use the stable or versioned d
 A **Schedule Spec** defines the people, dates, shift types, constraints, preferences,
 and export settings. The app imports and exports it as YAML. A **Schedule**
 contains the actual shift assignments produced by the optimizer or entered manually.
+
+The rendered XLSX preview below shows the first 15 people and 14 days of a schedule generated from the bundled 87-person ward Schedule Spec using the compact ward export template. It includes role, monthly primary shift, compact previous-month history, color-coded shifts, underlined assignments outside a nurse's primary shift, and red or blue borders marking unmet strong or moderate personal requests.
+
+![Rendered XLSX preview of the first 15 people and 14 days from an optimized 87-person ward schedule](https://dev.nursescheduling.org/docs/assets/images/readme/schedule-workbook.png)
 
 ## Project Scope
 
@@ -53,6 +59,8 @@ boundaries of [Pi v1.0.0](https://github.com/earendil-works/pi/releases/tag/v1.0
 (`a13d35a`) and uses ports of its default tools.
 See the [architectural comparison](https://dev.nursescheduling.org/docs/developer-guide/ai-assistant/#mapping-to-pi)
 for the sandbox, optimizer, and browser-specific differences.
+
+![AI Assistant answering a night-shift staffing question and applying a validated Schedule Spec update to the browser](https://dev.nursescheduling.org/docs/assets/images/readme/ai-assistant.png)
 
 During the evaluation period, the hosted AI Assistant is gated by an API key by default.
 
