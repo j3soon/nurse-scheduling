@@ -37,7 +37,7 @@ from ruamel.yaml import YAML
 from ..compat import discard_legacy_export_layout
 from ..constants import ORIGINAL_ASSIGNMENTS_SHEET, ROSTER_PEOPLE_NAME
 from ..exporter import (
-    COUNT_REVIEW_SHEET,
+    COUNT_REVIEW_SHEETS,
     REQUEST_REVIEW_SHEET,
     ConditionalFont,
     _content_column_width,
@@ -159,10 +159,12 @@ def restore_people_ids(
             if identity_mapping and not original_description_by_placeholder:
                 return content
             sheet = workbook.worksheets[0]
+            review_sheets = (REQUEST_REVIEW_SHEET, *COUNT_REVIEW_SHEETS.values())
             if original_description_by_placeholder:
                 _restore_descriptions(sheet, original_description_by_placeholder)
-                if REQUEST_REVIEW_SHEET in workbook.sheetnames:
-                    _restore_descriptions(workbook[REQUEST_REVIEW_SHEET], original_description_by_placeholder)
+                for name in review_sheets:
+                    if name in workbook.sheetnames:
+                        _restore_descriptions(workbook[name], original_description_by_placeholder)
             # The exporter names the first assignment row.
             people_name = sheet.defined_names.get(ROSTER_PEOPLE_NAME)
             people_cell = next((cell for _, cell in people_name.destinations), None) if people_name else None
@@ -185,8 +187,8 @@ def restore_people_ids(
                 person_column = snapshot.column_dimensions["A"]
                 person_cells = snapshot["A"][1:]
                 person_column.width = max(person_column.width, _content_column_width(person_cells))
-            for name in (REQUEST_REVIEW_SHEET, COUNT_REVIEW_SHEET):
-                if name in workbook.sheetnames:
+            for name in review_sheets:
+                if name != COUNT_REVIEW_SHEETS["row"] and name in workbook.sheetnames:
                     review = workbook[name]
                     _restore_person_column(review, review.max_row, original_id_by_anonymized_id, first_row=2, column=2)
             output = BytesIO()
@@ -273,13 +275,17 @@ def _restore_descriptions(worksheet, original_description_by_placeholder: dict[s
 def _replace_workbook_descriptions(payload: dict) -> dict[str, str]:
     """Send each description that the workbook shows as a placeholder and return the originals.
 
-    Style rule descriptions label the legend, and shift request descriptions appear in Request
-    Review. The same text gets the same placeholder, so the legend still merges equal labels.
+    Style rule descriptions label the legend, and preference descriptions appear in the review
+    sheets. The same text gets the same placeholder, so the legend still merges equal labels.
     """
     placeholder_by_description: dict[str, str] = {}
     export = payload.get("export") or {}
     entries = [rule for rule in export.get("formatting") or [] if rule.get("type") != "defaults"]
-    entries += [preference for preference in payload["preferences"] if preference["type"] == SHIFT_REQUEST]
+    entries += [
+        preference
+        for preference in payload["preferences"]
+        if preference["type"] in {SHIFT_REQUEST, SHIFT_COUNT, SHIFT_TYPE_REQUIREMENT}
+    ]
     for entry in entries:
         description = entry.get("description")
         if isinstance(description, str) and description:

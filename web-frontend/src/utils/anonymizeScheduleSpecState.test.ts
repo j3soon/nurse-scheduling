@@ -185,7 +185,11 @@ describe('anonymizeScheduleSpecState', () => {
   it('replaces the descriptions that the workbook shows with placeholders', () => {
     const withLabels = {
       ...state,
-      preferences: [...state.preferences, { ...state.preferences[0], description: 'Alice wants day' }],
+      preferences: state.preferences.map((pref) => {
+        if (pref.type === 'shift type requirement') return { ...pref, description: 'Staffing note' };
+        if (pref.type === 'shift count') return { ...pref, description: 'Count note' };
+        return pref;
+      }).concat(state.preferences[0]),
       export: {
         ...state.export,
         formatting: [...state.export!.formatting!, { type: 'defaults' as const }, { ...state.export!.formatting![0], description: 'Other' }],
@@ -199,13 +203,15 @@ describe('anonymizeScheduleSpecState', () => {
     });
 
     // The same text gets the same placeholder. Other descriptions stay removed.
-    expect(result.state.preferences.map(pref => pref.description)).toEqual(['\u20631\u2063', ...Array(4), '\u20631\u2063']);
+    expect(result.state.preferences.map(pref => pref.description))
+      .toEqual(['\u20631\u2063', '\u20632\u2063', undefined, '\u20633\u2063', undefined, '\u20631\u2063']);
     expect(result.state.export?.formatting?.map(rule => 'description' in rule ? rule.description : undefined))
-      .toEqual(['\u20632\u2063', undefined, '\u20633\u2063']);
+      .toEqual(['\u20634\u2063', undefined, '\u20635\u2063']);
     expect(result.state.export?.extraRows?.[0]).not.toHaveProperty('description');
     expect(result.state.people.groups[0]).not.toHaveProperty('description');
     expect(result.originalDescriptionByPlaceholder).toEqual(new Map([
-      ['\u20631\u2063', 'Alice wants day'], ['\u20632\u2063', 'Highlight Alice'], ['\u20633\u2063', 'Other'],
+      ['\u20631\u2063', 'Alice wants day'], ['\u20632\u2063', 'Staffing note'], ['\u20633\u2063', 'Count note'],
+      ['\u20634\u2063', 'Highlight Alice'], ['\u20635\u2063', 'Other'],
     ]));
   });
 });

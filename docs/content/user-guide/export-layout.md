@@ -334,11 +334,27 @@ type or group keeps the old **Match Header**, so the warnings show that style
 rule until you select the new header. An edit that removes or duplicates a
 matched count stops with a message. Change or delete the style rule first.
 
-The style follows live count formulas, including any Role filter. **Count
-Review** lists alerts from the exact optimizer assignments and links to the
-corresponding cells. Both reviews contribute to **Alert Total**. Each alert
-checks one target. A target that several styles select gives one alert, which
-Count Review links to a count that checks the same threshold on its own when one exists.
+The style follows live count formulas, including any Role filter. **Row Count
+Review** uses a **Date** column for staffing targets. **Column Count Review**
+uses a **Person** column for shift count targets. Both sheets include targets
+selected by alert rules, including those that were met. The workbook includes
+each sheet when it has targets to review.
+Select the cell address to open the count in **Schedule**. Each row shows the
+description, the threshold (for example `≥ 9`), the exact count at export, and
+whether the target is hard or soft. **Weight** shows the objective weight when
+it applies to the target. **Hardness** stays empty for a staffing upper limit
+that the optimizer does not enforce. An example is an upper limit at the
+required count when the requirement also has a preferred count. The optimizer
+can then staff up to the preferred count.
+**Current count** and **Status** update with the matching Schedule count. If the
+Schedule has only a combined count or a count that measures different shifts or
+people, **Current count** shows **N/A** and **Status** shows **Met at export** or
+**Unmet at export**. If a live count stops returning a number after an edit,
+**Current count** shows **N/A** and **Status** shows **Unavailable**.
+
+Filter **Alert at export** to find the original alerts. This column and the
+roster's **Alerts at export** total stay fixed after edits. When several styles
+alert on the same preference for a person or date, only the first alert counts.
 
 In **Nurse ward (compact)**, label a shift count `total off target` or
 `freeday off target` to connect it to the corresponding OFF column. Use

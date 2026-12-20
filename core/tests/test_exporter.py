@@ -463,6 +463,7 @@ def _count_alert_spec():
     payload["preferences"] += [
         {
             "type": "shift count",
+            "description": "Minimum days off",
             "person": "ALL",
             "countDates": "ALL",
             "countShiftTypes": "OFF",
@@ -473,10 +474,11 @@ def _count_alert_spec():
         },
         {
             "type": "shift type requirement",
+            "description": "Senior coverage",
             "shiftType": "D+",
             "requiredNumPeople": 1,
             "preferredNumPeople": 2,
-            "weight": -1,
+            "weight": -1000000000000,
             "labels": ["senior coverage"],
         },
     ]
@@ -605,14 +607,78 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
     assert sheet["A6"].value == "Alerts at export"
     assert 5 in [cell.value for cell in sheet[6]]
     assert sheet["C7"].value == 2
-    assert list(book["Count Review"].values)[1:] == [
-        ("C7", None, "2025-01-01", "Senior D", 1, 2),
-        ("D7", None, "2025-01-02", "Senior D", 1, 2),
-        ("E7", None, "2025-01-03", "Senior D", 1, 2),
-        ("F4", "P2", None, "OFF (Total)", 0, 1),
-        ("F5", "P3", None, "OFF (Total)", 0, 1),
+    row_review = book["Row Count Review"]
+    column_review = book["Column Count Review"]
+    headers, *rows = row_review.values
+    column_headers, *columns = column_review.values
+    assert headers == (
+        "Cell",
+        "Date",
+        "Description",
+        "Count",
+        "Request",
+        "Actual at export",
+        "Current count",
+        "Status",
+        "Hardness",
+        "Weight",
+        "Alert at export",
+    )
+    assert rows == [
+        (
+            "C7",
+            "2025-01-01",
+            "Senior coverage",
+            "Senior D",
+            "≥ 2",
+            1,
+            "N/A",
+            "Unmet at export",
+            "Soft",
+            -1000000000000,
+            "Yes",
+        ),
+        (
+            "D7",
+            "2025-01-02",
+            "Senior coverage",
+            "Senior D",
+            "≥ 2",
+            1,
+            "N/A",
+            "Unmet at export",
+            "Soft",
+            -1000000000000,
+            "Yes",
+        ),
+        (
+            "E7",
+            "2025-01-03",
+            "Senior coverage",
+            "Senior D",
+            "≥ 2",
+            1,
+            "N/A",
+            "Unmet at export",
+            "Soft",
+            -1000000000000,
+            "Yes",
+        ),
     ]
-    assert book["Count Review"]["A2"].hyperlink.target == "#'Schedule'!C7"
+    assert column_headers == ("Cell", "Person", *headers[2:])
+    assert columns == [
+        ("F3", "P1", "Minimum days off", "OFF (Total)", "≥ 1", 1, 1, "Met", "Soft", 1, "No"),
+        ("F4", "P2", "Minimum days off", "OFF (Total)", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
+        ("F5", "P3", "Minimum days off", "OFF (Total)", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
+    ]
+    assert row_review["A2"].hyperlink.target == "#'Schedule'!C7"
+    assert column_review["A2"].hyperlink.target == "#'Schedule'!F3"
+    for review in (row_review, column_review):
+        assert review.auto_filter.ref == "A1:K4"
+        assert review.freeze_panes == "B2"
+        assert review["J2"].data_type == "n"
+        assert review["J2"].number_format == "0"
+        assert review.column_dimensions["J"].width >= len("-1000000000000")
     samples = {
         cell.value: cell.border.left.color.rgb
         for cell in sheet["A"]
@@ -626,6 +692,26 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
         for entry in formula_book["Schedule"].conditional_formatting
         for rule in entry.rules
     } == {("C7:E7", ("C7<2",)), ("F3:F5", ("F3<1",))}
+
+
+def test_count_review_shows_an_upper_limit_and_links_an_exact_staffing_count(tmp_path):
+    payload = _count_alert_spec()
+    payload["preferences"][-2].update(expression="x <= T", target=0)
+    payload["export"]["formatting"][1]["when"][0]["compare"] = "above"
+    payload["export"]["shiftDisplay"].append({"shiftTypes": ["D+"], "displayValue": "D+"})
+    staffing_count = payload["export"]["rows"][3]
+    staffing_count.pop("countColumnValues")
+    staffing_count["countDisplayValues"] = ["D+"]
+    output = tmp_path / "exact counts.xlsx"
+    _export_display_count_spec(payload, output)
+
+    book = load_workbook(output, data_only=True)
+    assert [row[4:8] for row in list(book["Row Count Review"].values)[1:]] == [("≥ 2", 1, 1, "Unmet")] * 3
+    assert [row[4:8] for row in list(book["Column Count Review"].values)[1:]] == [
+        ("≤ 0", 1, 1, "Unmet"),
+        ("≤ 0", 0, 0, "Met"),
+        ("≤ 0", 0, 0, "Met"),
+    ]
 
 
 def _compact_count_spec():
@@ -727,19 +813,20 @@ def _summed_day_staffing_spec(reduction="sum"):
 
 
 def test_count_style_sums_targets_and_reports_each_shortfall_once():
-    book = _export_compact_count_spec(_summed_day_staffing_spec())
+    book = _export_compact_count_spec(_summed_day_staffing_spec(), data_only=True)
     sheet = book["Schedule"]
     d_count = next(row for row in sheet.iter_rows() if row[0].value == "D Count")
     # Each date needs 2 regular and 2 senior nurses, and the live total compares with 4.
     assert {formula for _, formula in _count_formats(sheet)} >= {f"{d_count[2].coordinate}<4"}
-    review = [(row[3], row[2], row[4], row[5]) for row in list(book["Count Review"].values)[1:]]
+    rows = list(book["Column Count Review"].values)[1:] + list(book["Row Count Review"].values)[1:]
+    review = [(row[3], row[1], row[5], row[4]) for row in rows if row[-1] == "Yes"]
     assert review == [
-        ("OFF (Total)", None, 0, 1),
-        ("OFF (Total)", None, 0, 1),
-        ("Senior D", "2025-01-01", 1, 2),
-        ("Senior D", "2025-01-02", 1, 2),
-        ("D Count", "2025-01-01", 1, 2),
-        ("D Count", "2025-01-02", 1, 2),
+        ("OFF (Total)", "P1", 0, "≥ 1"),
+        ("OFF (Total)", "P2", 0, "≥ 1"),
+        ("Senior D", "2025-01-01", 1, "≥ 2"),
+        ("Senior D", "2025-01-02", 1, "≥ 2"),
+        ("D Count", "2025-01-01", 1, "≥ 2"),
+        ("D Count", "2025-01-02", 1, "≥ 2"),
     ]
 
 
@@ -764,7 +851,8 @@ def test_count_review_links_to_one_target_even_without_its_own_alert():
     book = _export_compact_count_spec(payload)
     sheet = book["Schedule"]
     senior_row = next(row for row in sheet.iter_rows() if row[0].value == "Senior D")
-    review = book["Count Review"]
+    assert "Column Count Review" not in book.sheetnames
+    review = book["Row Count Review"]
     hits = [row for row in review.iter_rows(min_row=2) if row[3].value == "Senior D"]
     assert len(hits) == 2
     assert hits[0][0].hyperlink.target == f"#'Schedule'!{senior_row[2].coordinate}"
@@ -955,13 +1043,50 @@ def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targ
     assert '"Student"' not in d_count[2].value.text and '"Nurse"' in d_count[2].value.text
     # The day needs 2 regular nurses and 1 senior nurse.
     assert (f"{d_count[2].coordinate}:{d_count[3].coordinate}", f"{d_count[2].coordinate}<3") in _count_formats(sheet)
-    review = [(row[3], row[2], row[4], row[5]) for row in list(book["Count Review"].values)[1:]]
-    assert review == [
-        ("OFF (Total)", None, 0, 1),
-        ("OFF (Total)", None, 0, 1),
-        ("D Count", "2025-01-01", 1, 2),
-        ("D Count", "2025-01-02", 1, 2),
+    review = list(values["Column Count Review"].values)[1:] + list(values["Row Count Review"].values)[1:]
+    assert [(row[3], row[1], row[5], row[4]) for row in review if row[-1] == "Yes"] == [
+        ("OFF (Total)", "P1", 0, "≥ 1"),
+        ("OFF (Total)", "P2", 0, "≥ 1"),
+        ("D Count", "2025-01-01", 1, "≥ 2"),
+        ("D Count", "2025-01-02", 1, "≥ 2"),
     ]
+    assert [row[6:] for row in review if row[3] == "Senior D"] == [("N/A", "Met at export", "Hard", None, "No")] * 2
+
+
+def test_row_count_review_marks_only_the_staffing_limits_that_the_optimizer_enforces():
+    payload = _compact_count_spec()
+    payload["preferences"].append(
+        {
+            "type": "shift type requirement",
+            "shiftType": ["D"],
+            "requiredNumPeople": 1,
+            "preferredNumPeople": 2,
+            "weight": -3,
+            "labels": ["day regular staffing"],
+        }
+    )
+    payload["export"]["formatting"] = [
+        {
+            "type": "row",
+            "matchHeader": "D Count",
+            "alert": True,
+            "when": [
+                {
+                    "type": "shiftTypeRequirement",
+                    "labels": ["day regular staffing"],
+                    "compare": compare,
+                    "compareTo": compare_to,
+                }
+            ],
+        }
+        for compare in ("below", "above")
+        for compare_to in ("required", "preferred")
+    ]
+    book = _export_compact_count_spec(payload, data_only=True)
+    review = {(row[4], row[8], row[9]) for row in list(book["Row Count Review"].values)[1:]}
+    # Staffing stays between 1 and 2 people, and a shortfall below 2 costs the weight.
+    # Staffing above the required count is allowed, so that limit has no hardness.
+    assert review == {("≥ 1", "Hard", None), ("≥ 2", "Soft", -3), ("≤ 2", "Hard", None), ("≤ 1", None, None)}
 
 
 @pytest.mark.parametrize(
@@ -1018,6 +1143,11 @@ preferences:
     target: 1
     weight: 1
     labels: [total off target]
+  - type: shift type requirement
+    shiftType: [D]
+    requiredNumPeople: 2
+    weight: -1
+    labels: [day regular staffing]
 export: {template: nurse-ward-compact}
 """)
     if app_version:
@@ -1028,24 +1158,36 @@ export: {template: nurse-ward-compact}
     output = BytesIO()
     exporter.export_to_excel(result.dataframe, output, result.cell_export_info)
     # The v0.2.0 frontend restores names only on the first worksheet, so a review sheet would keep the IDs.
-    assert ("Count Review" in load_workbook(output).sheetnames) == (app_version is None)
+    review_sheets = {"Row Count Review", "Column Count Review"}
+    assert review_sheets & set(load_workbook(output).sheetnames) == (set() if app_version else review_sheets)
 
 
-def test_count_alert_review_stays_fixed_when_role_changes_in_calc(tmp_path, soffice, count_alert_workbook):
+def test_count_review_updates_matching_counts_and_keeps_alerts_at_export_in_calc(
+    tmp_path, soffice, count_alert_workbook
+):
     original = load_workbook(count_alert_workbook, data_only=True)
     assert original["Schedule"]["D7"].value == 1
+    assert [original["Column Count Review"][cell].value for cell in ("F3", "G3", "H3", "K3")] == [0, 0, "Unmet", "Yes"]
     original.close()
     edited = tmp_path / "edited coverage.xlsx"
     workbook = load_workbook(count_alert_workbook)
     workbook["Schedule"]["B4"] = "Senior"
+    workbook["Schedule"]["A4"] = "Renamed"
+    workbook["Schedule"]["C4"] = None
+    workbook["Schedule"]["E3"] = "D"
+    workbook["Schedule"]["F5"] = None
     workbook.save(edited)
     workbook.close()
     recalculated = _convert_with_calc(soffice, tmp_path, [edited])
     result = load_workbook(recalculated / edited.name, data_only=True)
     assert result["Schedule"]["D7"].value == 2
     assert 5 in [cell.value for cell in result["Schedule"][6]]
-    assert result["Count Review"]["E3"].value == 1
-    assert result["Count Review"]["F3"].value == 2
+    row_review = result["Row Count Review"]
+    assert [row_review[cell].value for cell in ("F3", "G3", "H3", "K3")] == [1, "N/A", "Unmet at export", "Yes"]
+    column_review = result["Column Count Review"]
+    assert [column_review[cell].value for cell in ("F2", "G2", "H2", "K2")] == [1, 0, "Unmet", "No"]
+    assert [column_review[cell].value for cell in ("B3", "F3", "G3", "H3", "K3")] == ["Renamed", 0, 1, "Met", "Yes"]
+    assert [column_review[cell].value for cell in ("F4", "G4", "H4", "K4")] == [0, "N/A", "Unavailable", "Yes"]
     result.close()
 
 
@@ -2666,6 +2808,8 @@ export:
         "Soft",
         -10,
     ]
+    assert review["K2"].number_format == "0"
+    assert review.column_dimensions["K"].width >= len("-1000000000000")
     # Formulas read the roster, so restored names and edits appear on this sheet.
     assert review["B2"].value == f"='{ws.title}'!A{row}&\"\""
     assert review["H2"].value == f"='{ws.title}'!{coordinate}&\"\""

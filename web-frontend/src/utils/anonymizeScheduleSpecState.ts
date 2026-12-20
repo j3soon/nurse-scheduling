@@ -95,7 +95,7 @@ export function removeDescriptionFields<T>(value: T): T {
   ) as T;
 }
 
-// Style rule descriptions label the workbook legend, and shift request descriptions appear in Request Review.
+// Style rule descriptions label the workbook legend, and preference descriptions appear in the review sheets.
 // The same text gets the same placeholder, so the legend still merges equal labels.
 function withWorkbookDescriptionPlaceholders(
   source: ScheduleSpecState,
@@ -117,7 +117,8 @@ function withWorkbookDescriptionPlaceholders(
   return {
     ...target,
     preferences: target.preferences.map((pref, index) =>
-      pref.type === SHIFT_REQUEST ? { ...pref, ...placeholderOf(source.preferences[index]) } : pref),
+      pref.type === SHIFT_REQUEST || pref.type === SHIFT_COUNT || pref.type === SHIFT_TYPE_REQUIREMENT
+        ? { ...pref, ...placeholderOf(source.preferences[index]) } : pref),
     ...(target.export && {
       export: {
         ...target.export,

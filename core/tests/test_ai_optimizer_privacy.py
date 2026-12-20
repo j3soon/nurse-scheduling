@@ -82,7 +82,21 @@ def named_schedule() -> str:
 
 
 def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
-    prepared = prepare_optimizer_spec(named_schedule(), 1_000_000)
+    payload = parse_schedule(named_schedule())
+    payload["preferences"][2]["description"] = "Staffing note"
+    payload["preferences"].append(
+        {
+            "type": "shift count",
+            "description": "Count note",
+            "person": ["ALL"],
+            "countDates": ["ALL"],
+            "countShiftTypes": ["OFF"],
+            "expression": "x >= T",
+            "target": 1,
+            "weight": 1,
+        }
+    )
+    prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
     outbound = parse_schedule(prepared.submission_yaml)
 
     assert prepared.original_id_by_anonymized_id == {"P2": "Alice", "P3": "Bob"}
@@ -100,10 +114,14 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     # Only the descriptions that the workbook shows travel, as placeholders.
     assert outbound["export"]["formatting"][0]["description"] == "\u20631\u2063"
     assert outbound["preferences"][1]["description"] == "\u20632\u2063"
-    assert prepared.submission_yaml.count("description") == 2
+    assert outbound["preferences"][2]["description"] == "\u20633\u2063"
+    assert outbound["preferences"][4]["description"] == "\u20634\u2063"
+    assert prepared.submission_yaml.count("description") == 4
     assert prepared.original_description_by_placeholder == {
         "\u20631\u2063": "Private formatting note",
         "\u20632\u2063": "Alice's wedding",
+        "\u20633\u2063": "Staffing note",
+        "\u20634\u2063": "Count note",
     }
     assert "wedding" not in prepared.submission_yaml
     assert "Alice" not in prepared.submission_yaml
@@ -207,18 +225,30 @@ def test_optimizer_workbook_restores_description_placeholders() -> None:
     review.append(["Cell", "Person", "Date", "Description"])
     review.append(["B3", "P1", "2026-05-01", "\u20632\u2063"])
     review.append(["B4", "P1", "2026-05-02", "\u20633\u2063"])
+    rows = workbook.create_sheet("Row Count Review")
+    rows.append(["Cell", "Date", "Description"])
+    rows.append(["C5", "2026-05-01", "\u20632\u2063"])
+    columns = workbook.create_sheet("Column Count Review")
+    columns.append(["Cell", "Person", "Description"])
+    columns.append(["F3", "P1", "\u20632\u2063"])
     before = BytesIO()
     workbook.save(before)
     workbook.close()
 
     # The exporter removes control characters that XLSX cannot store, so the restored text does too.
     descriptions = {"\u20631\u2063": "Vacation request", "\u20632\u2063": "=Wedding", "\u20633\u2063": "Day\x01 off"}
-    restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "P1"}, 1, (1,), descriptions)))
+    identities = {"P1": "Alice", "2026-05-01": "Bob"}
+    restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), identities, 1, (1,), descriptions)))
     assert restored.active["A6"].value == "Vacation request"
     # The restored text stays text, even when it looks like a formula.
     assert restored[REQUEST_REVIEW_SHEET]["D2"].value == "=Wedding"
     assert restored[REQUEST_REVIEW_SHEET]["D2"].data_type == "s"
     assert restored[REQUEST_REVIEW_SHEET]["D3"].value == "Day off"
+    assert restored["Row Count Review"]["B2"].value == "2026-05-01"
+    assert restored["Column Count Review"]["B2"].value == "Alice"
+    for name in ("Row Count Review", "Column Count Review"):
+        assert restored[name]["C2"].value == "=Wedding"
+        assert restored[name]["C2"].data_type == "s"
     restored.close()
 
 
@@ -345,7 +375,7 @@ def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_name
     review = workbook.create_sheet("Request Review")
     review.append(["Cell", "Person", "Date", "Description"])
     review.append(["A3", "P1", "2026-05-01", "P1"])
-    count_review = workbook.create_sheet("Count Review")
+    count_review = workbook.create_sheet("Column Count Review")
     count_review.append(["Cell", "Person"])
     count_review.append(["C3", "P1"])
     before = BytesIO()
@@ -359,7 +389,7 @@ def test_optimizer_workbook_without_roster_ids_restores_snapshot_and_review_name
         assert workbook["Original Assignments"]["A2"].value == "Alice"
         assert workbook["Request Review"]["B2"].value == "Alice"
         assert workbook["Request Review"]["D2"].value == "P1"
-        assert workbook["Count Review"]["B2"].value == "Alice"
+        assert workbook["Column Count Review"]["B2"].value == "Alice"
     finally:
         workbook.close()
 

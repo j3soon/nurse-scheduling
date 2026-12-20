@@ -19,10 +19,12 @@
 
 import json
 import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import cache
 from io import BytesIO, StringIO
 from itertools import batched, groupby
 from math import ceil
@@ -68,7 +70,7 @@ def _date_labels(dates: Sequence[date]) -> list[int | str]:
 
 
 REQUEST_REVIEW_SHEET = "Request Review"
-COUNT_REVIEW_SHEET = "Count Review"
+COUNT_REVIEW_SHEETS = {"row": "Row Count Review", "column": "Column Count Review"}
 REQUEST_REVIEW_HEADERS = [
     "Cell",
     "Person",
@@ -82,6 +84,18 @@ REQUEST_REVIEW_HEADERS = [
     "Hardness",
     "Weight",
 ]
+COUNT_REVIEW_DETAIL_HEADERS = [
+    "Description",
+    "Count",
+    "Request",
+    "Actual at export",
+    "Current count",
+    "Status",
+    "Hardness",
+    "Weight",
+    "Alert at export",
+]
+_REVIEW_WEIGHT_WIDTH = 20
 _SIDE_BORDER_FIELDS = ("rightBorderColor", "bottomBorderColor")
 
 
@@ -708,15 +722,16 @@ def _find_request_alerts(ctx: Context) -> dict[tuple[int, int, int], dict[str, A
     return dict(sorted(alerts.items(), key=lambda item: (item[0][1], item[0][0])))
 
 
-def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
+def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None) -> list[dict[str, Any]] | None:
     solver = ctx.solver
     assert solver is not None
     alerts = {}
     alert_styles = []
-    single_target_styles: dict[tuple[int, int, int, str], tuple[str, str | None]] = {}
+    single_target_styles: dict[tuple[int, int, int, str], list[tuple[str, str]]] = {}
+    single_target_sums: dict[tuple[int, int, int, str], list[tuple[str, str]]] = {}
     for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
         rule = compiled_rule.rule
-        if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.when:
+        if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.when or rule.matchHeader is None:
             continue
         condition = rule.when[0]
         if rule.alert:
@@ -724,13 +739,21 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
         if condition.reduction is None:
             for check in compiled_rule.count_checks:
                 key = (check.preference_index, check.index, check.target, condition.compare)
-                single_target_styles.setdefault(key, (rule.type, rule.matchHeader))
+                single_target_styles.setdefault(key, []).append((rule.type, rule.matchHeader))
+        elif review is not None:
+            targets_per_cell = Counter(check.index for check in compiled_rule.count_checks)
+            for check in compiled_rule.count_checks:
+                if targets_per_cell[check.index] == 1:
+                    key = (check.preference_index, check.index, check.target, condition.compare)
+                    single_target_sums.setdefault(key, []).append((rule.type, rule.matchHeader))
     # A target that several styles select counts once. A style that sums targets reports it last,
-    # so Count Review lists a target under the count that compares with it alone, when one exists.
+    # so the review lists a target under the count that compares with it alone, when one exists.
+    reviewed = set()
     for compiled_rule, rule, condition in sorted(alert_styles, key=lambda style: style[2].reduction is not None):
         for check in compiled_rule.count_checks:
             key = (check.preference_index, check.index)
-            if key in alerts:
+            target_key = (*key, check.target, condition.compare)
+            if (review is None and key in alerts) or target_key in reviewed:
                 continue
             preference = ctx.compiled_schedule_spec.preferences[check.preference_index]
             if isinstance(preference, models.CompiledShiftCount):
@@ -756,20 +779,51 @@ def _find_count_alerts(ctx: Context) -> list[dict[str, Any]] | None:
                 person = ""
                 day = ctx.compiled_schedule_spec.dates[check.index].isoformat()
             below = condition.compare == "below"
-            if (below and actual < check.target) or (not below and actual > check.target):
-                axis, header = single_target_styles.get(
-                    (*key, check.target, condition.compare), (rule.type, rule.matchHeader)
+            missed = actual < check.target if below else actual > check.target
+            alert = missed and key not in alerts
+            if review is None and not alert:
+                continue
+            single_targets = single_target_styles.get(target_key, [])
+            axis, header = single_targets[0] if single_targets else (rule.type, rule.matchHeader)
+            entry = {
+                "type": condition.type,
+                "axis": axis,
+                "header": header,
+                "index": check.index,
+                "person": person,
+                "date": day,
+                "actual": int(actual),
+                "target": check.target,
+            }
+            if alert:
+                alerts[key] = entry
+            if review is not None:
+                pref = ctx.scenario.preferences[check.preference_index]
+                if isinstance(pref, models.ShiftCountPreference):
+                    hardness, weight = "Hard" if math.isinf(pref.weight) else "Soft", pref.weight
+                else:
+                    assert isinstance(pref, models.ShiftTypeRequirementsPreference)
+                    # The solver keeps staffing between the required and preferred counts and only penalizes a
+                    # shortfall below the preferred count. It does not limit staffing to the required count.
+                    if below:
+                        hardness = "Hard" if check.target <= pref.requiredNumPeople else "Soft"
+                    else:
+                        upper = pref.requiredNumPeople if pref.preferredNumPeople is None else pref.preferredNumPeople
+                        hardness = "Hard" if check.target >= upper else None
+                    weight = pref.weight if hardness == "Soft" else None
+                review.append(
+                    {
+                        **entry,
+                        "check": check,
+                        "single_targets": [*single_targets, *single_target_sums.get(target_key, ())],
+                        "compare": "<" if below else ">",
+                        "description": pref.description or "",
+                        "hardness": hardness,
+                        "weight": weight,
+                        "alert": alert,
+                    }
                 )
-                alerts[key] = {
-                    "type": condition.type,
-                    "axis": axis,
-                    "header": header,
-                    "index": check.index,
-                    "person": person,
-                    "date": day,
-                    "actual": int(actual),
-                    "target": check.target,
-                }
+                reviewed.add(target_key)
     return list(alerts.values()) if alert_styles else None
 
 
@@ -863,6 +917,68 @@ def _fill_display_counts(
         )
 
 
+def _locate_count_review_cells(ctx, df, entries, layout, count_columns, count_rows, info_columns, person_id_cols):
+    if not entries:
+        return
+    counts = {
+        **{("column", count.rule.header): (index, count) for index, count in count_columns},
+        **{("row", count.rule.header): (index, count) for index, count in count_rows},
+    }
+    display = ctx.compiled_schedule_spec.export.shift_display
+    labels = {
+        **{
+            s: _sanitize_excel_text(display.get(s, str(shift.id)))[:32767]
+            for s, shift in enumerate(ctx.scenario.shiftTypes.items)
+        },
+        constants.OFF_sid: _sanitize_excel_text(display.get(constants.OFF_sid, constants.OFF))[:32767],
+    }
+    role_values = {
+        column.rule.header: tuple(map(_sanitize_excel_text, column.values))
+        for _, column in info_columns
+        if column.rule.type == "people display"
+    }
+
+    @cache
+    def matches_preference(axis, header, preference_index, staffing_group):
+        _, count = counts[(axis, header)]
+        preference = ctx.compiled_schedule_spec.preferences[preference_index]
+        if isinstance(preference, models.CompiledShiftCount):
+            if set(count.dates) != set(preference.dates):
+                return False
+            weights = dict(preference.coefficients)
+        else:
+            assert isinstance(preference, models.CompiledShiftTypeRequirements)
+            people = set(count.people)
+            if match := count.rule.countColumnValues:
+                values = role_values[match.header]
+                people = {p for p in people if values[p] in match.values}
+            qualified = preference.qualified_people
+            if people != set(range(ctx.n_people) if qualified is None else qualified):
+                return False
+            weights = {s: weight for s, weight in preference.coefficients if s in staffing_group}
+        # A shared display label can hide shifts that have different weights in the preference.
+        display_weights = dict(count.display_counts)
+        return all(display_weights.get(label, 0) == weights.get(s, 0) for s, label in labels.items())
+
+    def cell_at(axis, header, index):
+        axis_index, _ = counts[(axis, header)]
+        if axis == "row":
+            return axis_index + 1, layout.first_date_col + index
+        return layout.people_row + index + 1, axis_index + 1
+
+    for entry in entries:
+        check = entry.pop("check")
+        entry["cell"] = cell_at(entry["axis"], entry["header"], check.index)
+        entry["live"] = False
+        for axis, header in entry.pop("single_targets"):
+            if matches_preference(axis, header, check.preference_index, check.staffing_group):
+                row, col = cell_at(axis, header, check.index)
+                if df.iat[row - 1, col - 1] == entry["actual"]:
+                    entry.update(cell=(row, col), header=header, live=True)
+                    break
+        entry["person_col"] = person_id_cols[0] + 1 if entry["axis"] == "column" and person_id_cols else None
+
+
 def position_export_columns(columns, date_count: int, history_days: int):
     """Resolve the date block, freeze marker and visible column spans to workbook positions."""
     placed = []
@@ -893,7 +1009,8 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
     export = ctx.compiled_schedule_spec.export
 
     alerts = _find_request_alerts(ctx)
-    count_alerts = _find_count_alerts(ctx)
+    count_review = []
+    count_alerts = _find_count_alerts(ctx, count_review if prettify else None)
     all_alerts = _combined_alerts(alerts, count_alerts)
     row_rules = export.rows if prettify else models.PLAIN_EXPORT_ROWS
     request_matches = {}
@@ -1194,20 +1311,15 @@ def get_people_versus_date_dataframe(ctx: Context, prettify: bool = False):
                 match = (display_cols[rule.countColumnValues.header], tuple(rule.countColumnValues.values))
             _fill_display_counts(df, rule.header, compiled_rule.display_counts, sources, formulas, match)
 
-    count_review = []
     count_index = {}
     if prettify:
         count_index = {
             **{("column", compiled.rule.header): index for index, compiled in count_columns},
             **{("row", compiled.rule.header): index for index, compiled in count_rows},
         }
-        for alert in count_alerts or ():
-            axis_index = count_index[(alert["axis"], alert["header"])]
-            if alert["axis"] == "row":
-                cell = (axis_index + 1, first_date_col + alert["index"] + 1)
-            else:
-                cell = (people_row + alert["index"] + 1, axis_index + 1)
-            count_review.append({**alert, "cell": cell})
+        _locate_count_review_cells(
+            ctx, df, count_review, layout, count_columns, count_rows, info_columns, person_id_cols
+        )
 
     # Apply default styling and borders if prettify is enabled
     if prettify:
@@ -1537,7 +1649,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
 
     # Request Review reads live roster values and any visible Person ID column.
     request_review = (cell_export_info or {}).get("request_review") or []
-    review_formulas: dict[str, tuple[str | ArrayFormula, str]] = {}
+    review_formulas: dict[str, tuple[str | ArrayFormula, int | str]] = {}
     review_ws = None
     if request_review:
         review_ws = wb.create_sheet(REQUEST_REVIEW_SHEET)
@@ -1545,7 +1657,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         headers = [*REQUEST_REVIEW_HEADERS, *(["Alert at export"] if show_alerts else [])]
         review_ws.append(headers)
         review_ws.freeze_panes = "B2"
-        widths = (10, 14, 12, 24, 8, 14, 14, 14, 10, 8, 14, *((18,) if show_alerts else ()))
+        widths = (10, 14, 12, 24, 8, 14, 14, 14, 10, 8, _REVIEW_WEIGHT_WIDTH, *((18,) if show_alerts else ()))
         for index, width in enumerate(widths, 1):
             letter = get_column_letter(index)
             review_ws.column_dimensions[letter].width = width
@@ -1588,6 +1700,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 ]
             )
             review_row = review_ws.max_row
+            review_ws.cell(review_row, 11).number_format = "0"
             link = review_ws.cell(row=review_row, column=1)
             link.hyperlink = f"#{roster_ref}"
             link.style = "Hyperlink"
@@ -1621,28 +1734,61 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         review_ws.auto_filter.ref = review_ws.dimensions
 
     count_review = (cell_export_info or {}).get("count_review") or []
-    if count_review:
-        count_ws = wb.create_sheet(COUNT_REVIEW_SHEET)
-        count_ws.append(["Cell", "Person", "Date", "Count", "Actual at export", "Target"])
+    review_formula_sheets = [(review_ws, review_formulas)]
+    for axis, sheet_name in COUNT_REVIEW_SHEETS.items():
+        entries = [entry for entry in count_review if entry["axis"] == axis]
+        if not entries:
+            continue
+        count_ws = wb.create_sheet(sheet_name)
+        count_review_formulas: dict[str, tuple[str | ArrayFormula, int | str]] = {}
+        count_ws.append(["Cell", "Date" if axis == "row" else "Person", *COUNT_REVIEW_DETAIL_HEADERS])
         count_ws.freeze_panes = "B2"
-        for letter, width in zip("ABCDEF", (10, 18, 14, 26, 18, 12), strict=True):
-            count_ws.column_dimensions[letter].width = width
-        for alert in count_review:
-            roster_cell = ws.cell(*alert["cell"])
+        widths = (10, 14, 24, 26, 10, 18, 16, 19, 10, _REVIEW_WEIGHT_WIDTH, 18)
+        for index, width in enumerate(widths, 1):
+            count_ws.column_dimensions[get_column_letter(index)].width = width
+        for entry in entries:
+            roster_cell = ws.cell(*entry["cell"])
+            roster_ref = f"{quote_sheetname(ws.title)}!{roster_cell.coordinate}"
+            compare, target, actual = entry["compare"], entry["target"], entry["actual"]
+            below = compare == "<"
+            status = "Unmet" if (actual < target if below else actual > target) else "Met"
+            weight = entry["weight"]
+            if weight is not None and math.isinf(weight):
+                weight = "Infinity" if weight > 0 else "-Infinity"
             count_ws.append(
                 [
                     roster_cell.coordinate,
-                    alert["person"],
-                    alert["date"],
-                    _sanitize_excel_text(alert["header"]),
-                    alert["actual"],
-                    alert["target"],
+                    entry["date"] if axis == "row" else entry["person"],
+                    _sanitize_excel_text(entry["description"]),
+                    _sanitize_excel_text(entry["header"]),
+                    f"{'≥' if below else '≤'} {target}",
+                    actual,
+                    None if entry["live"] else "N/A",
+                    None if entry["live"] else f"{status} at export",
+                    entry["hardness"],
+                    weight,
+                    "Yes" if entry["alert"] else "No",
                 ]
             )
-            link = count_ws.cell(count_ws.max_row, 1)
-            link.hyperlink = f"#{quote_sheetname(ws.title)}!{roster_cell.coordinate}"
+            review_row = count_ws.max_row
+            count_ws.cell(review_row, 10).number_format = "0"
+            link = count_ws.cell(review_row, 1)
+            link.hyperlink = f"#{roster_ref}"
             link.style = "Hyperlink"
+            if entry["person_col"] is not None:
+                person_cell = ws.cell(roster_cell.row, entry["person_col"])
+                person_ref = f"{quote_sheetname(ws.title)}!{person_cell.coordinate}"
+                person = "" if person_cell.value is None else str(person_cell.value)
+                count_review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person)
+            if entry["live"]:
+                current = f"G{review_row}"
+                count_review_formulas[current] = (f'IF(ISNUMBER({roster_ref}),{roster_ref},"N/A")', actual)
+                count_review_formulas[f"H{review_row}"] = (
+                    f'IF(ISNUMBER({current}),IF({current}{compare}{target},"Unmet","Met"),"Unavailable")',
+                    status,
+                )
         count_ws.auto_filter.ref = count_ws.dimensions
+        review_formula_sheets.append((count_ws, count_review_formulas))
 
     # Apply custom export formatting styles.
     if style_info:
@@ -1791,12 +1937,13 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 raise ValueError(f"Expected an integer count at {cell.coordinate}")
             cached_counts[cell.coordinate] = cell.value
             cell.value = formula
-    if review_formulas:
-        assert review_ws is not None
-        cached_texts = caches.setdefault(review_ws, {})
-        for address, (formula, cached) in review_formulas.items():
-            review_ws[address] = f"={formula}" if isinstance(formula, str) else formula
-            cached_texts[address] = cached
+    for sheet, sheet_formulas in review_formula_sheets:
+        if sheet_formulas:
+            assert sheet is not None
+            cached_values = caches.setdefault(sheet, {})
+            for address, (formula, cached) in sheet_formulas.items():
+                sheet[address] = f"={formula}" if isinstance(formula, str) else formula
+                cached_values[address] = cached
     if caches:
         wb.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)
     _save_workbook(wb, output_buffer, caches)

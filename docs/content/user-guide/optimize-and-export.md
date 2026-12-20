@@ -41,7 +41,7 @@ starts.
 
 Anonymization applies to YAML sent to the server. Dates, groups, shifts, and
 rules may remain sensitive. The browser removes descriptions, but sends
-placeholders for style rule and shift request descriptions, which the workbook
+placeholders for style rule and review sheet descriptions, which the workbook
 shows. It restores the original people IDs and these descriptions in the
 downloaded workbook.
 

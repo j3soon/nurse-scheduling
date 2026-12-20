@@ -25,7 +25,7 @@ const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/r
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 const PACKAGE_ROOT = 'https://xlsx.invalid/';
 const ORIGINAL_ASSIGNMENTS_SHEET = 'Original Assignments';
-const REVIEW_SHEETS = ['Request Review', 'Count Review'];
+const REVIEW_SHEETS = ['Request Review', 'Row Count Review', 'Column Count Review'];
 // A formula such as 'Schedule'!A3&"" that shows the text of one cell.
 const CELL_TEXT_FORMULA = /^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)(?:&"")?$/;
 const ROSTER_PEOPLE_NAME = 'RosterPeople';
@@ -289,8 +289,8 @@ export async function restorePeopleIdsInXlsx(
     const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === name));
     if (!reviewPath) continue;
     const review = await readXmlPart(zip, reviewPath);
-    // Both reviews can store literal person IDs in column B.
-    const names = restoresPeople
+    // Column B is the date in Row Count Review and the person ID in the other reviews.
+    const names = restoresPeople && name !== 'Row Count Review'
       ? restorePersonColumns(review, namespace, sharedStrings, originalIdByAnonymizedId, 2, Infinity, new Set([2]))
       : new Map<string, string>();
     const refreshed = refreshCellTextCaches(review, namespace, restoredNames);
