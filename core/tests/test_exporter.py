@@ -617,6 +617,7 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
         "Description",
         "Count",
         "Request",
+        "Requested",
         "Actual at export",
         "Current count",
         "Status",
@@ -630,6 +631,7 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
             "2025-01-01",
             "Senior coverage",
             "Senior D",
+            "Want",
             "≥ 2",
             1,
             "N/A",
@@ -643,6 +645,7 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
             "2025-01-02",
             "Senior coverage",
             "Senior D",
+            "Want",
             "≥ 2",
             1,
             "N/A",
@@ -656,6 +659,7 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
             "2025-01-03",
             "Senior coverage",
             "Senior D",
+            "Want",
             "≥ 2",
             1,
             "N/A",
@@ -667,18 +671,18 @@ def test_count_alerts_record_exact_assignments_and_style_existing_totals(count_a
     ]
     assert column_headers == ("Cell", "Person", *headers[2:])
     assert columns == [
-        ("F3", "P1", "Minimum days off", "OFF (Total)", "≥ 1", 1, 1, "Met", "Soft", 1, "No"),
-        ("F4", "P2", "Minimum days off", "OFF (Total)", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
-        ("F5", "P3", "Minimum days off", "OFF (Total)", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
+        ("F3", "P1", "Minimum days off", "OFF (Total)", "Want", "≥ 1", 1, 1, "Met", "Soft", 1, "No"),
+        ("F4", "P2", "Minimum days off", "OFF (Total)", "Want", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
+        ("F5", "P3", "Minimum days off", "OFF (Total)", "Want", "≥ 1", 0, 0, "Unmet", "Soft", 1, "Yes"),
     ]
     assert row_review["A2"].hyperlink.target == "#'Schedule'!C7"
     assert column_review["A2"].hyperlink.target == "#'Schedule'!F3"
     for review in (row_review, column_review):
-        assert review.auto_filter.ref == "A1:K4"
+        assert review.auto_filter.ref == "A1:L4"
         assert review.freeze_panes == "B2"
-        assert review["J2"].data_type == "n"
-        assert review["J2"].number_format == "0"
-        assert review.column_dimensions["J"].width >= len("-1000000000000")
+        assert review["K2"].data_type == "n"
+        assert review["K2"].number_format == "0"
+        assert review.column_dimensions["K"].width >= len("-1000000000000")
     samples = {
         cell.value: cell.border.left.color.rgb
         for cell in sheet["A"]
@@ -706,11 +710,11 @@ def test_count_review_shows_an_upper_limit_and_links_an_exact_staffing_count(tmp
     _export_display_count_spec(payload, output)
 
     book = load_workbook(output, data_only=True)
-    assert [row[4:8] for row in list(book["Row Count Review"].values)[1:]] == [("≥ 2", 1, 1, "Unmet")] * 3
-    assert [row[4:8] for row in list(book["Column Count Review"].values)[1:]] == [
-        ("≤ 0", 1, 1, "Unmet"),
-        ("≤ 0", 0, 0, "Met"),
-        ("≤ 0", 0, 0, "Met"),
+    assert [row[4:9] for row in list(book["Row Count Review"].values)[1:]] == [("Want", "≥ 2", 1, 1, "Unmet")] * 3
+    assert [row[4:9] for row in list(book["Column Count Review"].values)[1:]] == [
+        ("Want", "≤ 0", 1, 1, "Unmet"),
+        ("Want", "≤ 0", 0, 0, "Met"),
+        ("Want", "≤ 0", 0, 0, "Met"),
     ]
 
 
@@ -819,7 +823,7 @@ def test_count_style_sums_targets_and_reports_each_shortfall_once():
     # Each date needs 2 regular and 2 senior nurses, and the live total compares with 4.
     assert {formula for _, formula in _count_formats(sheet)} >= {f"{d_count[2].coordinate}<4"}
     rows = list(book["Column Count Review"].values)[1:] + list(book["Row Count Review"].values)[1:]
-    review = [(row[3], row[1], row[5], row[4]) for row in rows if row[-1] == "Yes"]
+    review = [(row[3], row[1], row[6], row[5]) for row in rows if row[-1] == "Yes"]
     assert review == [
         ("OFF (Total)", "P1", 0, "≥ 1"),
         ("OFF (Total)", "P2", 0, "≥ 1"),
@@ -1044,16 +1048,18 @@ def test_compact_day_count_leaves_out_students_and_compares_with_the_summed_targ
     # The day needs 2 regular nurses and 1 senior nurse.
     assert (f"{d_count[2].coordinate}:{d_count[3].coordinate}", f"{d_count[2].coordinate}<3") in _count_formats(sheet)
     review = list(values["Column Count Review"].values)[1:] + list(values["Row Count Review"].values)[1:]
-    assert [(row[3], row[1], row[5], row[4]) for row in review if row[-1] == "Yes"] == [
+    assert [(row[3], row[1], row[6], row[5]) for row in review if row[-1] == "Yes"] == [
         ("OFF (Total)", "P1", 0, "≥ 1"),
         ("OFF (Total)", "P2", 0, "≥ 1"),
         ("D Count", "2025-01-01", 1, "≥ 2"),
         ("D Count", "2025-01-02", 1, "≥ 2"),
     ]
-    assert [row[6:] for row in review if row[3] == "Senior D"] == [("N/A", "Met at export", "Hard", None, "No")] * 2
+    assert [row[5:] for row in review if row[3] == "Senior D"] == [
+        ("= 1", 1, "N/A", "Met at export", "Hard", None, "No")
+    ] * 2
 
 
-def test_row_count_review_marks_only_the_staffing_limits_that_the_optimizer_enforces():
+def test_row_count_review_shows_the_staffing_target_that_each_style_selects():
     payload = _compact_count_spec()
     payload["preferences"].append(
         {
@@ -1083,10 +1089,58 @@ def test_row_count_review_marks_only_the_staffing_limits_that_the_optimizer_enfo
         for compare_to in ("required", "preferred")
     ]
     book = _export_compact_count_spec(payload, data_only=True)
-    review = {(row[4], row[8], row[9]) for row in list(book["Row Count Review"].values)[1:]}
-    # Staffing stays between 1 and 2 people, and a shortfall below 2 costs the weight.
-    # Staffing above the required count is allowed, so that limit has no hardness.
-    assert review == {("≥ 1", "Hard", None), ("≥ 2", "Soft", -3), ("≤ 2", "Hard", None), ("≤ 1", None, None)}
+    review = [(row[1], *row[4:7], *row[8:]) for row in list(book["Row Count Review"].values)[1:]]
+    # The required count is a hard minimum. Each person below the preferred count costs the weight.
+    # Styles that compare in the other direction select the same targets, so they add no rows.
+    assert review == [
+        ("2025-01-01", "Want", "≥ 1", 1, "Met at export", "Hard", None, "No"),
+        ("2025-01-02", "Want", "≥ 1", 1, "Met at export", "Hard", None, "No"),
+        ("2025-01-01", "Want", "≥ 2", 1, "Unmet at export", "Soft", -3, "Yes"),
+        ("2025-01-02", "Want", "≥ 2", 1, "Unmet at export", "Soft", -3, "Yes"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("expression", "target", "weight", "direction", "requested", "formula", "statuses", "hardness"),
+    [
+        ("x >= T", 2, -math.inf, "Avoid", "≥ 2", "H2<2", ["Met", "Met", "Met"], ("Hard", "-Infinity")),
+        ("x >= T", 1, -2, "Avoid", "≥ 1", "H2<1", ["Unmet", "Met", "Met"], ("Soft", -2)),
+        ("x < T", 1, -2, "Avoid", "< 1", "H2>=1", ["Met", "Unmet", "Unmet"], ("Soft", -2)),
+        ("x = T", 1, 3, "Want", "= 1", "H2=1", ["Met", "Unmet", "Unmet"], ("Soft", 3)),
+        ("|x - T|^2", 1, -1, "Avoid", "|x - 1|²", "H2=1", ["Met", "Unmet", "Unmet"], ("Soft", -1)),
+    ],
+)
+def test_column_count_review_shows_the_shift_count_expression_and_its_direction(
+    tmp_path, expression, target, weight, direction, requested, formula, statuses, hardness
+):
+    payload = _count_alert_spec()
+    payload["preferences"][-2].update(expression=expression, target=target, weight=weight)
+    output = tmp_path / "expression.xlsx"
+    _export_display_count_spec(payload, output)
+
+    # P1 has one day off, and P2 and P3 have none.
+    rows = list(load_workbook(output, data_only=True)["Column Count Review"].values)[1:]
+    assert [(row[4], row[5], row[6]) for row in rows] == [(direction, requested, count) for count in (1, 0, 0)]
+    assert [row[8] for row in rows] == statuses
+    assert {row[9:11] for row in rows} == {hardness}
+    status = load_workbook(output)["Column Count Review"]["I2"].value
+    assert status == f'=IF(ISNUMBER(H2),IF({formula},"Met","Unmet"),"Unavailable")'
+
+
+def test_column_count_review_status_follows_the_preference_and_the_alert_follows_the_style(tmp_path):
+    payload = _count_alert_spec()
+    payload["preferences"][-2].update(target=0, weight=math.inf)
+    payload["export"]["formatting"][1]["when"][0]["compare"] = "above"
+    output = tmp_path / "alert above.xlsx"
+    _export_display_count_spec(payload, output)
+
+    rows = list(load_workbook(output, data_only=True)["Column Count Review"].values)[1:]
+    # The style alerts on the day off of P1, but every count meets the hard minimum of 0.
+    assert [row[4:] for row in rows] == [
+        ("Want", "≥ 0", 1, 1, "Met", "Hard", "Infinity", "Yes"),
+        ("Want", "≥ 0", 0, 0, "Met", "Hard", "Infinity", "No"),
+        ("Want", "≥ 0", 0, 0, "Met", "Hard", "Infinity", "No"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1167,7 +1221,7 @@ def test_count_review_updates_matching_counts_and_keeps_alerts_at_export_in_calc
 ):
     original = load_workbook(count_alert_workbook, data_only=True)
     assert original["Schedule"]["D7"].value == 1
-    assert [original["Column Count Review"][cell].value for cell in ("F3", "G3", "H3", "K3")] == [0, 0, "Unmet", "Yes"]
+    assert [original["Column Count Review"][cell].value for cell in ("G3", "H3", "I3", "L3")] == [0, 0, "Unmet", "Yes"]
     original.close()
     edited = tmp_path / "edited coverage.xlsx"
     workbook = load_workbook(count_alert_workbook)
@@ -1183,11 +1237,29 @@ def test_count_review_updates_matching_counts_and_keeps_alerts_at_export_in_calc
     assert result["Schedule"]["D7"].value == 2
     assert 5 in [cell.value for cell in result["Schedule"][6]]
     row_review = result["Row Count Review"]
-    assert [row_review[cell].value for cell in ("F3", "G3", "H3", "K3")] == [1, "N/A", "Unmet at export", "Yes"]
+    assert [row_review[cell].value for cell in ("G3", "H3", "I3", "L3")] == [1, "N/A", "Unmet at export", "Yes"]
     column_review = result["Column Count Review"]
-    assert [column_review[cell].value for cell in ("F2", "G2", "H2", "K2")] == [1, 0, "Unmet", "No"]
-    assert [column_review[cell].value for cell in ("B3", "F3", "G3", "H3", "K3")] == ["Renamed", 0, 1, "Met", "Yes"]
-    assert [column_review[cell].value for cell in ("F4", "G4", "H4", "K4")] == [0, "N/A", "Unavailable", "Yes"]
+    assert [column_review[cell].value for cell in ("G2", "H2", "I2", "L2")] == [1, 0, "Unmet", "No"]
+    assert [column_review[cell].value for cell in ("B3", "G3", "H3", "I3", "L3")] == ["Renamed", 0, 1, "Met", "Yes"]
+    assert [column_review[cell].value for cell in ("G4", "H4", "I4", "L4")] == [0, "N/A", "Unavailable", "Yes"]
+    result.close()
+
+
+def test_count_review_recalculates_an_avoided_expression_in_calc(tmp_path, soffice):
+    payload = _count_alert_spec()
+    payload["preferences"][-2]["weight"] = -2
+    original = tmp_path / "avoid.xlsx"
+    _export_display_count_spec(payload, original)
+    edited = tmp_path / "edited avoid.xlsx"
+    workbook = load_workbook(original)
+    # P1 works on the only day off.
+    workbook["Schedule"]["E3"] = "D"
+    workbook.save(edited)
+    workbook.close()
+    recalculated = _convert_with_calc(soffice, tmp_path, [edited])
+    result = load_workbook(recalculated / edited.name, data_only=True)
+    review = result["Column Count Review"]
+    assert [review[cell].value for cell in ("E2", "F2", "G2", "H2", "I2", "L2")] == ["Avoid", "≥ 1", 1, 0, "Met", "No"]
     result.close()
 
 

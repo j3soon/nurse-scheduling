@@ -19,6 +19,7 @@
 
 import json
 import math
+import operator
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from copy import copy
@@ -88,6 +89,7 @@ COUNT_REVIEW_DETAIL_HEADERS = [
     "Description",
     "Count",
     "Request",
+    "Requested",
     "Actual at export",
     "Current count",
     "Status",
@@ -748,12 +750,12 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
                     single_target_sums.setdefault(key, []).append((rule.type, rule.matchHeader))
     # A target that several styles select counts once. A style that sums targets reports it last,
     # so the review lists a target under the count that compares with it alone, when one exists.
-    reviewed = set()
+    reviewed: dict[tuple[int, int, int], dict[str, Any]] = {}
     for compiled_rule, rule, condition in sorted(alert_styles, key=lambda style: style[2].reduction is not None):
         for check in compiled_rule.count_checks:
             key = (check.preference_index, check.index)
             target_key = (*key, check.target, condition.compare)
-            if (review is None and key in alerts) or target_key in reviewed:
+            if review is None and key in alerts:
                 continue
             preference = ctx.compiled_schedule_spec.preferences[check.preference_index]
             if isinstance(preference, models.CompiledShiftCount):
@@ -797,34 +799,68 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
             }
             if alert:
                 alerts[key] = entry
+            # The review row describes the preference, so styles that compare in either direction share it.
+            if (reviewed_entry := reviewed.get((*key, check.target))) is not None:
+                reviewed_entry["alert"] = reviewed_entry["alert"] or alert
+                continue
             if review is not None:
                 pref = ctx.scenario.preferences[check.preference_index]
                 if isinstance(pref, models.ShiftCountPreference):
-                    hardness, weight = "Hard" if math.isinf(pref.weight) else "Soft", pref.weight
+                    assert isinstance(preference, models.CompiledShiftCount)
+                    wanted, weight = pref.weight > 0, pref.weight
+                    hardness = "Hard" if math.isinf(weight) else "Soft"
+                    symbol, holds = _SHIFT_COUNT_EXPRESSIONS[preference.expressions[0]]
+                    requested = symbol.replace("T", str(check.target))
+                    met_when = holds if wanted else _NEGATED_COMPARISONS[holds]
                 else:
                     assert isinstance(pref, models.ShiftTypeRequirementsPreference)
-                    # The solver keeps staffing between the required and preferred counts and only penalizes a
-                    # shortfall below the preferred count. It does not limit staffing to the required count.
-                    if below:
-                        hardness = "Hard" if check.target <= pref.requiredNumPeople else "Soft"
+                    # The solver keeps staffing between the required and preferred counts. It penalizes each
+                    # person below the preferred count, so the staffing weight is negative but asks for staff.
+                    required = pref.requiredNumPeople
+                    upper = required if pref.preferredNumPeople is None else pref.preferredNumPeople
+                    wanted = True
+                    if check.target > required:
+                        hardness, weight, met_when = "Soft", pref.weight, ">="
                     else:
-                        upper = pref.requiredNumPeople if pref.preferredNumPeople is None else pref.preferredNumPeople
-                        hardness = "Hard" if check.target >= upper else None
-                    weight = pref.weight if hardness == "Soft" else None
-                review.append(
-                    {
-                        **entry,
-                        "check": check,
-                        "single_targets": [*single_targets, *single_target_sums.get(target_key, ())],
-                        "compare": "<" if below else ">",
-                        "description": pref.description or "",
-                        "hardness": hardness,
-                        "weight": weight,
-                        "alert": alert,
-                    }
-                )
-                reviewed.add(target_key)
+                        hardness, weight, met_when = "Hard", None, "=" if check.target >= upper else ">="
+                    requested = f"{_COMPARISON_SYMBOLS[met_when]} {check.target}"
+                row = {
+                    **entry,
+                    "check": check,
+                    "single_targets": [*single_targets, *single_target_sums.get(target_key, ())],
+                    "description": pref.description or "",
+                    "wanted": wanted,
+                    "requested": requested,
+                    "met_when": met_when,
+                    "hardness": hardness,
+                    "weight": weight,
+                    "alert": alert,
+                }
+                review.append(row)
+                reviewed[(*key, check.target)] = row
     return list(alerts.values()) if alert_styles else None
+
+
+# Each shift count expression shows as written, with the comparison under which it holds.
+# A squared deviation holds, and costs its weight, when the count differs from the target.
+_SHIFT_COUNT_EXPRESSIONS = {
+    "x >= T": ("≥ T", ">="),
+    "x <= T": ("≤ T", "<="),
+    "x > T": ("> T", ">"),
+    "x < T": ("< T", "<"),
+    "x = T": ("= T", "="),
+    "|x - T|^2": ("|x - T|²", "<>"),
+}
+_NEGATED_COMPARISONS = {">=": "<", "<=": ">", ">": "<=", "<": ">=", "=": "<>", "<>": "="}
+_COMPARISON_SYMBOLS = {">=": "≥", "<=": "≤", ">": ">", "<": "<", "=": "=", "<>": "≠"}
+_COMPARISONS = {
+    ">=": operator.ge,
+    "<=": operator.le,
+    ">": operator.gt,
+    "<": operator.lt,
+    "=": operator.eq,
+    "<>": operator.ne,
+}
 
 
 def _combined_alerts(request_alerts, count_alerts) -> list[dict[str, Any]] | None:
@@ -1743,15 +1779,14 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
         count_review_formulas: dict[str, tuple[str | ArrayFormula, int | str]] = {}
         count_ws.append(["Cell", "Date" if axis == "row" else "Person", *COUNT_REVIEW_DETAIL_HEADERS])
         count_ws.freeze_panes = "B2"
-        widths = (10, 14, 24, 26, 10, 18, 16, 19, 10, _REVIEW_WEIGHT_WIDTH, 18)
+        widths = (10, 14, 24, 26, 10, 12, 18, 16, 19, 10, _REVIEW_WEIGHT_WIDTH, 18)
         for index, width in enumerate(widths, 1):
             count_ws.column_dimensions[get_column_letter(index)].width = width
         for entry in entries:
             roster_cell = ws.cell(*entry["cell"])
             roster_ref = f"{quote_sheetname(ws.title)}!{roster_cell.coordinate}"
-            compare, target, actual = entry["compare"], entry["target"], entry["actual"]
-            below = compare == "<"
-            status = "Unmet" if (actual < target if below else actual > target) else "Met"
+            met_when, target, actual = entry["met_when"], entry["target"], entry["actual"]
+            status = "Met" if _COMPARISONS[met_when](actual, target) else "Unmet"
             weight = entry["weight"]
             if weight is not None and math.isinf(weight):
                 weight = "Infinity" if weight > 0 else "-Infinity"
@@ -1761,7 +1796,8 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                     entry["date"] if axis == "row" else entry["person"],
                     _sanitize_excel_text(entry["description"]),
                     _sanitize_excel_text(entry["header"]),
-                    f"{'≥' if below else '≤'} {target}",
+                    "Want" if entry["wanted"] else "Avoid",
+                    entry["requested"],
                     actual,
                     None if entry["live"] else "N/A",
                     None if entry["live"] else f"{status} at export",
@@ -1771,7 +1807,7 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 ]
             )
             review_row = count_ws.max_row
-            count_ws.cell(review_row, 10).number_format = "0"
+            count_ws.cell(review_row, 11).number_format = "0"
             link = count_ws.cell(review_row, 1)
             link.hyperlink = f"#{roster_ref}"
             link.style = "Hyperlink"
@@ -1781,10 +1817,10 @@ def export_to_excel(df, output_buffer, cell_export_info=None):
                 person = "" if person_cell.value is None else str(person_cell.value)
                 count_review_formulas[f"B{review_row}"] = (f'{person_ref}&""', person)
             if entry["live"]:
-                current = f"G{review_row}"
+                current = f"H{review_row}"
                 count_review_formulas[current] = (f'IF(ISNUMBER({roster_ref}),{roster_ref},"N/A")', actual)
-                count_review_formulas[f"H{review_row}"] = (
-                    f'IF(ISNUMBER({current}),IF({current}{compare}{target},"Unmet","Met"),"Unavailable")',
+                count_review_formulas[f"I{review_row}"] = (
+                    f'IF(ISNUMBER({current}),IF({current}{met_when}{target},"Met","Unmet"),"Unavailable")',
                     status,
                 )
         count_ws.auto_filter.ref = count_ws.dimensions

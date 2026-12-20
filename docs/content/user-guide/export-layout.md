@@ -340,12 +340,26 @@ uses a **Person** column for shift count targets. Both sheets include targets
 selected by alert rules, including those that were met. The workbook includes
 each sheet when it has targets to review.
 Select the cell address to open the count in **Schedule**. Each row shows the
-description, the threshold (for example `≥ 9`), the exact count at export, and
-whether the target is hard or soft. **Weight** shows the objective weight when
-it applies to the target. **Hardness** stays empty for a staffing upper limit
-that the optimizer does not enforce. An example is an upper limit at the
-required count when the requirement also has a preferred count. The optimizer
-can then staff up to the preferred count.
+description, the preference, the exact count at export, and whether the
+preference is hard or soft.
+
+- For a shift count, **Requested** shows the expression with its target, such
+  as `≥ 9` for `x >= T` or `|x - 9|²` for `|x - T|^2`. **Request** shows
+  **Want** for a positive weight and **Avoid** for zero or a negative weight, as
+  in **Request Review**. **Status** is **Met** when a wanted expression holds or
+  an avoided expression does not. A squared deviation holds when the count
+  differs from the target.
+- For staffing, the style's **Compare To** selects the target. The required
+  count is hard. It shows as `≥ 2`, or as `= 2` when the requirement has no
+  preferred count, because the optimizer then assigns exactly that count. The
+  preferred count shows as `≥ 3`, and each missing person costs the weight.
+  Staffing rows always show **Want**, because a negative staffing weight
+  penalizes missing staff.
+
+**Weight** shows the objective weight of a soft preference and of a hard shift
+count. **Status** follows the preference, and **Alert at export** follows the
+style. A style that alerts above a minimum can therefore show **Met** with an
+alert.
 **Current count** and **Status** update with the matching Schedule count. If the
 Schedule has only a combined count or a count that measures different shifts or
 people, **Current count** shows **N/A** and **Status** shows **Met at export** or
