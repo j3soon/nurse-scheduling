@@ -181,4 +181,31 @@ describe('anonymizeScheduleSpecState', () => {
     });
     expect(state.description).toBe('schedule');
   });
+
+  it('replaces the descriptions that the workbook shows with placeholders', () => {
+    const withLabels = {
+      ...state,
+      preferences: [...state.preferences, { ...state.preferences[0], description: 'Alice wants day' }],
+      export: {
+        ...state.export,
+        formatting: [...state.export!.formatting!, { type: 'defaults' as const }, { ...state.export!.formatting![0], description: 'Other' }],
+      },
+    };
+    const result = anonymizeScheduleSpecStateWithMapping(withLabels, {
+      anonymizePeopleItems: true,
+      anonymizePeopleGroups: false,
+      removeDescriptions: true,
+      useWorkbookDescriptionPlaceholders: true,
+    });
+
+    // The same text gets the same placeholder. Other descriptions stay removed.
+    expect(result.state.preferences.map(pref => pref.description)).toEqual(['\u20631\u2063', ...Array(4), '\u20631\u2063']);
+    expect(result.state.export?.formatting?.map(rule => 'description' in rule ? rule.description : undefined))
+      .toEqual(['\u20632\u2063', undefined, '\u20633\u2063']);
+    expect(result.state.export?.extraRows?.[0]).not.toHaveProperty('description');
+    expect(result.state.people.groups[0]).not.toHaveProperty('description');
+    expect(result.originalDescriptionByPlaceholder).toEqual(new Map([
+      ['\u20631\u2063', 'Alice wants day'], ['\u20632\u2063', 'Highlight Alice'], ['\u20633\u2063', 'Other'],
+    ]));
+  });
 });

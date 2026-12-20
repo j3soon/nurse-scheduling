@@ -35,11 +35,14 @@ export interface SchedulingAnonymizationOptions {
   anonymizePeopleItems: boolean;
   anonymizePeopleGroups: boolean;
   removeDescriptions?: boolean;
+  // Replace the descriptions that the workbook shows with placeholders that the browser restores.
+  useWorkbookDescriptionPlaceholders?: boolean;
 }
 
 export interface SchedulingAnonymizationResult {
   state: ScheduleSpecState;
   originalIdByAnonymizedId: Map<string, string>;
+  originalDescriptionByPlaceholder: Map<string, string>;
 }
 
 function buildIdMap(ids: string[], prefix: string, usedIds: Set<string>): Map<string, string> {
@@ -90,6 +93,39 @@ export function removeDescriptionFields<T>(value: T): T {
       .filter(([key]) => key !== 'description')
       .map(([key, item]) => [key, removeDescriptionFields(item)])
   ) as T;
+}
+
+// Style rule descriptions label the workbook legend, and shift request descriptions appear in Request Review.
+// The same text gets the same placeholder, so the legend still merges equal labels.
+function withWorkbookDescriptionPlaceholders(
+  source: ScheduleSpecState,
+  target: ScheduleSpecState,
+  originalDescriptionByPlaceholder: Map<string, string>,
+): ScheduleSpecState {
+  const placeholderByDescription = new Map<string, string>();
+  const placeholderOf = (entry: object | undefined) => {
+    const description = entry && 'description' in entry ? entry.description : undefined;
+    if (typeof description !== 'string' || !description) return {};
+    let placeholder = placeholderByDescription.get(description);
+    if (placeholder === undefined) {
+      placeholder = `\u2063${placeholderByDescription.size + 1}\u2063`;
+      placeholderByDescription.set(description, placeholder);
+      originalDescriptionByPlaceholder.set(placeholder, description);
+    }
+    return { description: placeholder };
+  };
+  return {
+    ...target,
+    preferences: target.preferences.map((pref, index) =>
+      pref.type === SHIFT_REQUEST ? { ...pref, ...placeholderOf(source.preferences[index]) } : pref),
+    ...(target.export && {
+      export: {
+        ...target.export,
+        formatting: target.export.formatting?.map((rule, index) =>
+          rule.type === 'defaults' ? rule : { ...rule, ...placeholderOf(source.export?.formatting?.[index]) }),
+      },
+    }),
+  };
 }
 
 export function anonymizeScheduleSpecStateWithMapping(
@@ -155,11 +191,16 @@ export function anonymizeScheduleSpecStateWithMapping(
       : {})
   };
 
+  const originalDescriptionByPlaceholder = new Map<string, string>();
+  const strippedState = options.removeDescriptions ? removeDescriptionFields(anonymizedState) : anonymizedState;
   return {
-    state: options.removeDescriptions ? removeDescriptionFields(anonymizedState) : anonymizedState,
+    state: options.removeDescriptions && options.useWorkbookDescriptionPlaceholders
+      ? withWorkbookDescriptionPlaceholders(anonymizedState, strippedState, originalDescriptionByPlaceholder)
+      : strippedState,
     originalIdByAnonymizedId: new Map(
       [...idMap].map(([originalId, anonymizedId]) => [anonymizedId, originalId])
-    )
+    ),
+    originalDescriptionByPlaceholder,
   };
 }
 

@@ -40,7 +40,9 @@ starts.
 5. Select **Optimize and Download**.
 
 Anonymization applies to YAML sent to the server. Dates, groups, shifts, and
-rules may remain sensitive. The browser restores original people IDs in the
+rules may remain sensitive. The browser removes descriptions, but sends
+placeholders for style rule and shift request descriptions, which the workbook
+shows. It restores the original people IDs and these descriptions in the
 downloaded workbook.
 
 Stay on the page until download or cancellation. **Get Results Now** is

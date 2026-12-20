@@ -20,7 +20,7 @@
 # This code is mostly AI generated.
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Any
 from zipfile import BadZipFile, ZipFile
@@ -64,6 +64,7 @@ class PreparedOptimizerSpec:
     original_id_by_anonymized_id: dict[str, str]
     people_count: int
     person_id_columns: tuple[int, ...]
+    original_description_by_placeholder: dict[str, str] = field(default_factory=dict)
 
 
 class OptimizerResultError(ValueError):
@@ -126,8 +127,9 @@ def restore_people_ids(
     original_id_by_anonymized_id: dict[str, str],
     people_count: int,
     person_id_columns: tuple[int, ...] = (1,),
+    original_description_by_placeholder: dict[str, str] | None = None,
 ) -> bytes:
-    """Restore person IDs in the roster and original assignments."""
+    """Restore person IDs in the roster and original assignments, and the descriptions that the workbook shows."""
     if not DEFUSEDXML:
         raise OptimizerResultError("Safe XLSX parsing is unavailable.")
     if not content.startswith(b"PK\x03\x04"):
@@ -153,9 +155,13 @@ def restore_people_ids(
         try:
             if not workbook.worksheets:
                 raise OptimizerResultError("The optimizer workbook has no worksheet.")
-            if identity_mapping:
+            if identity_mapping and not original_description_by_placeholder:
                 return content
             sheet = workbook.worksheets[0]
+            if original_description_by_placeholder:
+                _restore_descriptions(sheet, original_description_by_placeholder)
+                if REQUEST_REVIEW_SHEET in workbook.sheetnames:
+                    _restore_descriptions(workbook[REQUEST_REVIEW_SHEET], original_description_by_placeholder)
             # The exporter names the first assignment row.
             people_name = sheet.defined_names.get(ROSTER_PEOPLE_NAME)
             people_cell = next((cell for _, cell in people_name.destinations), None) if people_name else None
@@ -252,11 +258,43 @@ def _map_references(value: Any, anonymized_id_by_original_id: dict[str, str]) ->
     return value
 
 
-def _remove_descriptions(value: Any) -> Any:
+def _restore_descriptions(worksheet, original_description_by_placeholder: dict[str, str]) -> None:
+    """Replace placeholders, such as legend labels and Request Review descriptions."""
+    for row in worksheet.iter_rows():
+        for cell in row:
+            if isinstance(cell.value, str) and cell.value in original_description_by_placeholder:
+                cell.value = original_description_by_placeholder[cell.value]
+                # Keep text that starts with "=" as text.
+                cell.data_type = "s"
+
+
+def _replace_workbook_descriptions(payload: dict) -> dict[str, str]:
+    """Send each description that the workbook shows as a placeholder and return the originals.
+
+    Style rule descriptions label the legend, and shift request descriptions appear in Request
+    Review. The same text gets the same placeholder, so the legend still merges equal labels.
+    """
+    placeholder_by_description: dict[str, str] = {}
+    export = payload.get("export") or {}
+    entries = [rule for rule in export.get("formatting") or [] if rule.get("type") != "defaults"]
+    entries += [preference for preference in payload["preferences"] if preference["type"] == SHIFT_REQUEST]
+    for entry in entries:
+        description = entry.get("description")
+        if isinstance(description, str) and description:
+            placeholder = f"\u2063{len(placeholder_by_description) + 1}\u2063"
+            entry["description"] = placeholder_by_description.setdefault(description, placeholder)
+    return {placeholder: description for description, placeholder in placeholder_by_description.items()}
+
+
+def _remove_descriptions(value: Any, placeholders: dict[str, str]) -> Any:
     if isinstance(value, list):
-        return [_remove_descriptions(item) for item in value]
+        return [_remove_descriptions(item, placeholders) for item in value]
     if isinstance(value, dict):
-        return {key: _remove_descriptions(item) for key, item in value.items() if key != "description"}
+        return {
+            key: _remove_descriptions(item, placeholders)
+            for key, item in value.items()
+            if key != "description" or item in placeholders
+        }
     return value
 
 
@@ -321,7 +359,12 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     yaml = YAML(typ="safe")
     yaml.default_flow_style = False
     yaml.representer.sort_base_mapping_type_on_output = False
-    yaml.dump(_remove_descriptions(payload), output)
+    original_description_by_placeholder = _replace_workbook_descriptions(payload)
+    yaml.dump(_remove_descriptions(payload, original_description_by_placeholder), output)
     return PreparedOptimizerSpec(
-        output.getvalue().decode("utf-8"), original_id_by_anonymized_id, len(items), person_id_columns
+        output.getvalue().decode("utf-8"),
+        original_id_by_anonymized_id,
+        len(items),
+        person_id_columns,
+        original_description_by_placeholder,
     )

@@ -31,7 +31,7 @@ from openpyxl.workbook.defined_name import DefinedName
 from nurse_scheduling import schedule
 from nurse_scheduling.ai import optimizer_privacy
 from nurse_scheduling.ai.optimizer_privacy import OptimizerResultError, prepare_optimizer_spec, restore_people_ids
-from nurse_scheduling.exporter import _save_workbook, export_to_excel
+from nurse_scheduling.exporter import REQUEST_REVIEW_SHEET, _save_workbook, export_to_excel
 
 from .ai_test_helper import base_schedule_payload, optimizer_workbook_bytes, parse_schedule, schedule_spec_yaml
 
@@ -48,6 +48,7 @@ def named_schedule() -> str:
         {"id": "STAFF", "description": "Group note", "members": ["Alice"]},
     ]
     payload["preferences"][1]["person"] = ["Alice"]
+    payload["preferences"][1]["description"] = "Alice's wedding"
     payload["preferences"].extend(
         [
             {
@@ -96,7 +97,15 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     assert outbound["export"]["columns"][1]["peopleDisplay"][0]["people"] == ["P3"]
     assert outbound["export"]["extraRows"][0] == {"type": "defaults"}
     assert outbound["export"]["extraRows"][1]["countPeople"] == ["P3"]
-    assert "description" not in prepared.submission_yaml
+    # Only the descriptions that the workbook shows travel, as placeholders.
+    assert outbound["export"]["formatting"][0]["description"] == "\u20631\u2063"
+    assert outbound["preferences"][1]["description"] == "\u20632\u2063"
+    assert prepared.submission_yaml.count("description") == 2
+    assert prepared.original_description_by_placeholder == {
+        "\u20631\u2063": "Private formatting note",
+        "\u20632\u2063": "Alice's wedding",
+    }
+    assert "wedding" not in prepared.submission_yaml
     assert "Alice" not in prepared.submission_yaml
     assert "Bob" not in prepared.submission_yaml
 
@@ -188,6 +197,25 @@ def test_optimizer_workbook_restores_people_from_the_named_first_row() -> None:
 
     restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "Alice"}, 1)))
     assert [restored.active[cell].value for cell in ("A1", "A5", "A6")] == ["P1", "P1", "Alice"]
+    restored.close()
+
+
+def test_optimizer_workbook_restores_description_placeholders() -> None:
+    workbook = load_workbook(BytesIO(optimizer_workbook_bytes(("P1",))))
+    workbook.active["A6"] = "\u20631\u2063"
+    review = workbook.create_sheet(REQUEST_REVIEW_SHEET)
+    review.append(["Cell", "Person", "Date", "Description"])
+    review.append(["B3", "P1", "2026-05-01", "\u20632\u2063"])
+    before = BytesIO()
+    workbook.save(before)
+    workbook.close()
+
+    descriptions = {"\u20631\u2063": "Vacation request", "\u20632\u2063": "=Wedding"}
+    restored = load_workbook(BytesIO(restore_people_ids(before.getvalue(), {"P1": "P1"}, 1, (1,), descriptions)))
+    assert restored.active["A6"].value == "Vacation request"
+    # The restored text stays text, even when it looks like a formula.
+    assert restored[REQUEST_REVIEW_SHEET]["D2"].value == "=Wedding"
+    assert restored[REQUEST_REVIEW_SHEET]["D2"].data_type == "s"
     restored.close()
 
 

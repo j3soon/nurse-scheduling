@@ -78,8 +78,10 @@ when the audit is unavailable.
 
 Before submission to the optimizer, the AI service applies the same basic
 anonymization as **Optimize and Export**: it replaces person IDs and removes
-description fields. It restores person IDs in the downloaded workbook. Dates,
-shifts, groups, and rules can still reveal sensitive information.
+description fields. Style rule and shift request descriptions travel as
+placeholders. It restores person IDs and these descriptions in the downloaded
+workbook. Dates, shifts, groups, and rules can still reveal sensitive
+information.
 
 Each run uses a server-side Schedule Spec snapshot. Editing or undoing the browser
 Schedule Spec does not interrupt the assistant. Send passes the current browser

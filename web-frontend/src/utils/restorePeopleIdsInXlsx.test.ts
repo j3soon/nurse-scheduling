@@ -83,6 +83,30 @@ describe('restorePeopleIdsInXlsx', () => {
     expect(outputWorkbook.getWorksheet('Version')!.getCell('A1').value).toBe('v0.2.0-1462-g90212328');
   });
 
+  it('restores description placeholders in the legend and Request Review', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Schedule');
+    worksheet.getCell('A3').value = 'P1';
+    worksheet.getCell('A6').value = '\u20631\u2063';
+    worksheet.getCell('A7').value = 'Shift request';
+    const review = workbook.addWorksheet('Request Review');
+    review.addRow(['Cell', 'Person', 'Date', 'Description']);
+    review.addRow(['B3', 'P1', '2026-05-01', '\u20632\u2063']);
+    const inputBytes = Uint8Array.from(await workbook.xlsx.writeBuffer() as unknown as ArrayLike<number>);
+
+    const outputBlob = await restorePeopleIdsInXlsx(
+      new Blob([inputBytes.buffer]), new Map([['P1', 'Alice']]), 1, [0],
+      new Map([['\u20631\u2063', 'Vacation request'], ['\u20632\u2063', '=Wedding']]),
+    );
+    const output = new ExcelJS.Workbook();
+    await output.xlsx.load(await outputBlob.arrayBuffer() as unknown as Parameters<typeof output.xlsx.load>[0]);
+    expect(output.getWorksheet('Schedule')!.getCell('A6').value).toBe('Vacation request');
+    expect(output.getWorksheet('Schedule')!.getCell('A7').value).toBe('Shift request');
+    // The restored text stays text, even when it looks like a formula.
+    expect(output.getWorksheet('Request Review')!.getCell('D2').value).toBe('=Wedding');
+    expect(output.getWorksheet('Request Review')!.getCell('B2').value).toBe('Alice');
+  });
+
   it('caches restored names in Request Review formulas that repeat a restored cell', async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Schedule');

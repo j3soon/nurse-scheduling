@@ -33,7 +33,8 @@ Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
 section header to start with the **Rule Kind** of that section.
 
 Most entries and each people display rule can have a **Description**. It
-appears in the editor and the Schedule Spec YAML, but not in the workbook.
+appears in the editor and the Schedule Spec YAML. In the workbook, only style
+rule descriptions appear, as legend labels.
 Dates, Empty, Freeze, and the Rows entries other than counts have no description.
 
 By default, the workbook shows person IDs and, when any person has history,

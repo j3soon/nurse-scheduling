@@ -1762,7 +1762,7 @@ describe('OptimizeAndExportPage error handling', () => {
     );
     expect(submittedState).not.toHaveProperty('description');
     expect(submittedState.people.items[0]).not.toHaveProperty('description');
-    expect(mockRestorePeopleIdsInXlsx).toHaveBeenCalledWith(xlsxBlob, new Map([['P1', 'Alice']]), 1, [0]);
+    expect(mockRestorePeopleIdsInXlsx).toHaveBeenCalledWith(xlsxBlob, new Map([['P1', 'Alice']]), 1, [0], new Map());
   });
 
   it('sends and downloads original people IDs when anonymization is disabled', async () => {

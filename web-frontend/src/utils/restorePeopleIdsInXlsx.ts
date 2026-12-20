@@ -98,6 +98,37 @@ function parseCellReference(reference: string | null): [number, number] | undefi
   return [column, Number(match[2])];
 }
 
+function writeInlineString(worksheet: Document, namespace: string | null, cell: Element, value: string) {
+  const inlineString = worksheet.createElementNS(namespace, 'is');
+  const text = worksheet.createElementNS(namespace, 't');
+  if (value.trim() !== value) {
+    text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+  }
+  text.textContent = escapeSpreadsheetText(value);
+  inlineString.append(text);
+  cell.firstElementChild?.replaceWith(inlineString);
+  cell.setAttribute('t', 'inlineStr');
+}
+
+// Replace description placeholders, such as legend labels and Request Review descriptions.
+function restoreDescriptionCells(
+  worksheet: Document,
+  namespace: string | null,
+  sharedStrings: HTMLCollectionOf<Element> | Element[],
+  originalDescriptionByPlaceholder: ReadonlyMap<string, string>,
+): boolean {
+  let restored = false;
+  for (const cell of Array.from(worksheet.getElementsByTagNameNS(namespace, 'c'))) {
+    const text = textCellValue(cell, sharedStrings);
+    const description = text === undefined ? undefined : originalDescriptionByPlaceholder.get(text);
+    if (description !== undefined) {
+      writeInlineString(worksheet, namespace, cell, description);
+      restored = true;
+    }
+  }
+  return restored;
+}
+
 function restorePersonColumns(
   worksheet: Document,
   namespace: string | null,
@@ -130,15 +161,7 @@ function restorePersonColumns(
         continue;
       }
 
-      const inlineString = worksheet.createElementNS(namespace, 'is');
-      const text = worksheet.createElementNS(namespace, 't');
-      if (originalId.trim() !== originalId) {
-        text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-      }
-      text.textContent = escapeSpreadsheetText(originalId);
-      inlineString.append(text);
-      cell.firstElementChild?.replaceWith(inlineString);
-      cell.setAttribute('t', 'inlineStr');
+      writeInlineString(worksheet, namespace, cell, originalId);
       restoredNames.set(cell.getAttribute('r')!, originalId);
 
       for (const line of originalId.split(/\r?\n/)) {
@@ -199,9 +222,11 @@ export async function restorePeopleIdsInXlsx(
   originalIdByAnonymizedId: ReadonlyMap<string, string>,
   peopleCount: number,
   // 0-based schedule worksheet columns that hold person IDs.
-  personIdColumns: readonly number[]
+  personIdColumns: readonly number[],
+  originalDescriptionByPlaceholder: ReadonlyMap<string, string> = new Map(),
 ): Promise<Blob> {
-  if (originalIdByAnonymizedId.size === 0 || peopleCount === 0) {
+  const restoresPeople = originalIdByAnonymizedId.size > 0 && peopleCount > 0;
+  if (!restoresPeople && originalDescriptionByPlaceholder.size === 0) {
     return xlsxBlob;
   }
 
@@ -232,6 +257,7 @@ export async function restorePeopleIdsInXlsx(
   const rosterStartRow = peopleCell ? Number(peopleCell[1]) : 3;
   const snapshot = sheets.find(sheet => sheet.getAttribute('name') === ORIGINAL_ASSIGNMENTS_SHEET);
   const restoredNames = new Map<string, string>();
+  let changed = false;
   const sheetPathOf = (sheet: Element | undefined) => {
     const sheetId = sheet?.getAttributeNS(RELATIONSHIP_NS, 'id');
     return partTarget(workbookPath, relationships.find(relation => relation.getAttribute('Id') === sheetId));
@@ -247,23 +273,29 @@ export async function restorePeopleIdsInXlsx(
     const columns = new Set(isSnapshot ? [1] : personIdColumns.map(column => column + 1));
     const firstRow = isSnapshot ? 2 : rosterStartRow;
     const endRow = isSnapshot ? Infinity : firstRow + peopleCount;
-    const names = restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, firstRow, endRow, columns, isSnapshot);
-    if (names.size > 0) {
+    const names = restoresPeople
+      ? restorePersonColumns(worksheet, namespace, sharedStrings, originalIdByAnonymizedId, firstRow, endRow, columns, isSnapshot)
+      : new Map<string, string>();
+    const descriptions = !isSnapshot && restoreDescriptionCells(worksheet, namespace, sharedStrings, originalDescriptionByPlaceholder);
+    if (names.size > 0 || descriptions) {
+      changed = true;
       zip.file(sheetPath, new XMLSerializer().serializeToString(worksheet), { createFolders: false });
       for (const [address, name] of names) {
         restoredNames.set(`${sheet.getAttribute('name')}!${address}`, name);
       }
     }
   }
-  let changed = restoredNames.size > 0;
   for (const name of REVIEW_SHEETS) {
     const reviewPath = sheetPathOf(sheets.find(sheet => sheet.getAttribute('name') === name));
     if (!reviewPath) continue;
     const review = await readXmlPart(zip, reviewPath);
     // Both reviews can store literal person IDs in column B.
-    const names = restorePersonColumns(review, namespace, sharedStrings, originalIdByAnonymizedId, 2, Infinity, new Set([2]));
+    const names = restoresPeople
+      ? restorePersonColumns(review, namespace, sharedStrings, originalIdByAnonymizedId, 2, Infinity, new Set([2]))
+      : new Map<string, string>();
     const refreshed = refreshCellTextCaches(review, namespace, restoredNames);
-    if (names.size > 0 || refreshed) {
+    const descriptions = restoreDescriptionCells(review, namespace, sharedStrings, originalDescriptionByPlaceholder);
+    if (names.size > 0 || refreshed || descriptions) {
       zip.file(reviewPath, new XMLSerializer().serializeToString(review), { createFolders: false });
       changed = true;
     }

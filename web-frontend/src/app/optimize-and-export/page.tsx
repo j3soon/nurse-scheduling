@@ -1304,6 +1304,7 @@ export default function OptimizeAndExportPage() {
             anonymizePeopleItems: true,
             anonymizePeopleGroups: false,
             removeDescriptions: true,
+            useWorkbookDescriptionPlaceholders: true,
           })
         : null;
 
@@ -1378,7 +1379,8 @@ export default function OptimizeAndExportPage() {
             workbookPersonIdColumns(anonymizationResult.state, prettifyArg, generateCurrentExportDefaults(
               anonymizationResult.state.shiftTypes, anonymizationResult.state.dates, anonymizationResult.state.export?.shiftDisplay,
               anonymizationResult.state.export?.template,
-            ).extraColumns)
+            ).extraColumns),
+            anonymizationResult.originalDescriptionByPlaceholder,
           )
         : downloadedBlob;
 
