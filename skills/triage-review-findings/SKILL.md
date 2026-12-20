@@ -29,14 +29,16 @@ more. The implementer decides what is worth fixing and when to stop.
    the backend default may differ. For a beta feature, the backend accepts only
    keys that the form can edit. Fix a violation.
 2. **Frontend subset.** The web frontend supports a subset of the backend
-   Schedule Spec format on purpose. A shape that the backend accepts and the
-   browser rejects is not a defect for that reason alone.
+   Schedule Spec format. The AI Assistant's validator for that subset and the
+   browser importer must agree on which Schedule Specs they accept.
 3. **Transparent anonymization.** A privacy transform sends a placeholder for
    data that the result shows and restores the original in the result, as the
    person ID restoration does. Removing data that the result shows is a
    defect.
 4. **Unreleased formats.** A format that existed only in an unmerged branch
-   gets no compatibility code. Remove that code before the merge.
+   gets no compatibility code. Remove that code before the merge. If a released
+   beta Export Layout needs its values reinterpreted, use Defaults and warn
+   when loading it, as with retired style and count rules.
 
 ## Working defaults
 

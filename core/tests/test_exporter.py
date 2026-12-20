@@ -85,7 +85,7 @@ export:
     - {type: dates}
     - {type: empty}
     - {type: count, header: Days worked, countDisplayValues: [D, D], countDates: ['01', '03']}
-    - {type: count, header: Designated D+, countShiftTypes: [D+], countDates: [ALL]}
+    - {type: count, header: Designated D+, countDisplayValues: [D+], countDates: [ALL]}
     - {type: count, header: Literal text, countDisplayValues: ['1', 'Q"*?'], countDates: [ALL]}
     - {type: count, header: Blank cells, countDisplayValues: [''], countDisplayValueCoefficients: [['', 2]], countDates: [ALL]}
     - {type: count, header: Day or blank, countDisplayValues: [D, ''], countDates: [ALL]}
@@ -278,7 +278,7 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path, s
 
     assert totals(original) == [1, 2, 1, 0, 0, 2, 2, 3]
     # Case, unexpected text, numeric cells, and wildcard-lookalikes contribute zero.
-    # The legacy D+ target can count an explicitly typed D+ and the blank count drops.
+    # The D+ display value target can count an explicitly typed D+ and the blank count drops.
     assert totals(edited) == [2, 1, 0, 1, 1, 0, 0, 2]
 
 
@@ -1159,13 +1159,13 @@ def test_display_count_formula_length_limit_reports_an_input_error(tmp_path):
 @pytest.mark.parametrize(
     ("selection", "message"),
     [
-        ({}, "either 'countShiftTypes' or 'countDisplayValues'"),
-        ({"countShiftTypes": ["D"], "countDisplayValues": ["D"]}, "either 'countShiftTypes' or 'countDisplayValues'"),
+        ({}, "Field required"),
+        ({"countShiftTypes": ["D"], "countDisplayValues": ["D"]}, "Extra inputs are not permitted"),
         ({"countDisplayValues": []}, "at least 1 item"),
         ({"countDisplayValues": ["  "]}, "single-line"),
         ({"countDisplayValues": ["D"], "countDisplayValueCoefficients": [["N", 2]]}, "distinct selected"),
         ({"countDisplayValues": ["D" * 32768]}, "32767 characters"),
-        ({"countDisplayValues": ["D"], "countShiftTypeCoefficients": [["D", 2]]}, "needs 'countShiftTypes'"),
+        ({"countDisplayValues": ["D"], "countShiftTypeCoefficients": [["D", 2]]}, "Extra inputs are not permitted"),
     ],
 )
 def test_export_count_target_validation(selection, message):
@@ -1197,7 +1197,7 @@ export:
     - {shiftTypes: ["D+"], displayValue: "=D"}
     - {shiftTypes: [OFF], displayValue: O}
   extraColumns:
-    - {type: count, header: "Raw D+", countShiftTypes: ["D+"], countDates: [ALL]}
+    - {type: count, header: "Raw D+", countDisplayValues: ["=D"], countDates: [ALL]}
 """
     selected = {0: 0, 1: 1, 3: 2}
     solution = {(day, shift, 0): int(selected.get(day) == shift) for day in range(4) for shift in range(3)}
@@ -3549,11 +3549,11 @@ export:
     - {type: defaults}
     - {type: column, dates: [SATURDAY], backgroundColor: "#ede9fe"}
   extraColumns:
-    - {type: count, header: Custom off total, countShiftTypes: ["OFF"], countDates: [ALL]}
+    - {type: count, header: Custom off total, countDisplayValues: [""], countDates: [ALL]}
     - {type: defaults}
   extraRows:
     - {type: defaults}
-    - {type: count, header: People off, countShiftTypes: ["OFF"], countPeople: [ALL]}
+    - {type: count, header: People off, countDisplayValues: [""], countPeople: [ALL]}
 """)
     first = schedule(yaml.safe_dump(payload).encode(), prettify=True)
     assert list(first.dataframe.data.iloc[1, -2:]) == ["OFF (Weekend)", "D Count"]
@@ -3635,16 +3635,16 @@ export:
   extraColumns:
     - type: count
       header: OFF (WORKDAY)
-      countShiftTypes: [OFF]
+      countDisplayValues: [""]
       countDates: [WORKDAY]
     - type: count
       header: OFF (FREEDAY)
-      countShiftTypes: [OFF]
+      countDisplayValues: [""]
       countDates: [FREEDAY]
   extraRows:
     - type: count
       header: OFF Count
-      countShiftTypes: [OFF]
+      countDisplayValues: [""]
       countPeople: [ALL]
 """
     styled_df, _solution, _score, _status, cell_export_info = schedule(yaml_content, prettify=True)
@@ -3694,8 +3694,8 @@ export:
   extraColumns:
     - type: count
       header: Weighted Score
-      countShiftTypes: [D, A]
-      countShiftTypeCoefficients:
+      countDisplayValues: [D, A]
+      countDisplayValueCoefficients:
         - [D, 2]
         - [A, 3]
       countDates: [ALL]
@@ -3739,14 +3739,14 @@ export:
   extraColumns:
     - type: count
       header: Default Count
-      countShiftTypes: [D, OFF]
+      countDisplayValues: [D, ""]
       countDates: [ALL]
     - type: count
       header: Weighted Count
-      countShiftTypes: [D, OFF]
-      countShiftTypeCoefficients:
+      countDisplayValues: [D, ""]
+      countDisplayValueCoefficients:
         - [D, 2]
-        - [OFF, 4]
+        - ["", 4]
       countDates: [ALL]
 """
     styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
@@ -3754,80 +3754,6 @@ export:
 
     assert df.iloc[2, 4] == 2
     assert df.iloc[2, 5] == 6
-
-
-def test_export_extra_column_applies_group_coefficient_to_expanded_shift_type():
-    yaml_content = b"""
-apiVersion: alpha
-dates:
-  range:
-    startDate: 2025-01-01
-    endDate: 2025-01-01
-people:
-  items:
-    - id: n1
-shiftTypes:
-  items:
-    - id: D
-    - id: A
-  groups:
-    - id: WORK
-      members: [D, A]
-preferences:
-  - type: at most one shift per day
-  - type: shift type requirement
-    shiftType: D
-    requiredNumPeople: 1
-export:
-  extraColumns:
-    - type: count
-      header: Work Score
-      countShiftTypes: [WORK]
-      countShiftTypeCoefficients:
-        - [WORK, 7]
-      countDates: [ALL]
-"""
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
-    df = styled_df.data
-
-    assert df.iloc[2, 3] == 7
-
-
-def test_export_extra_column_applies_member_coefficient_covered_by_selected_group():
-    yaml_content = b"""
-apiVersion: alpha
-dates:
-  range:
-    startDate: 2025-01-01
-    endDate: 2025-01-01
-people:
-  items:
-    - id: n1
-shiftTypes:
-  items:
-    - id: D
-    - id: A
-  groups:
-    - id: WORK
-      members: [D, A]
-preferences:
-  - type: at most one shift per day
-  - type: shift type requirement
-    shiftType: D
-    requiredNumPeople: 1
-export:
-  extraColumns:
-    - type: count
-      header: Work Score
-      countShiftTypes: [WORK]
-      countShiftTypeCoefficients:
-        - [D, 7]
-      countDates: [ALL]
-"""
-    styled_df, _solution, _score, _status, _cell_export_info = schedule(yaml_content, prettify=True)
-    df = styled_df.data
-
-    assert df.iloc[2, 3] == 7
 
 
 def test_build_custom_export_style_info_ignores_out_of_bounds_targets():
@@ -3979,7 +3905,7 @@ preferences:
             {
                 "type": "count",
                 "header": "A long summary label below the roster",
-                "countShiftTypes": ["D"],
+                "countDisplayValues": ["D"],
                 "countPeople": ["ALL"],
             }
         ],

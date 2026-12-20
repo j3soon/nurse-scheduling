@@ -31,7 +31,6 @@ import {
   getExportColumnChangeError, getMatchColumnError, getShiftDisplayValues, getTemplateLeadingColumns, isCountDisplayValue,
   isShiftDisplayRuleValue, isShiftDisplayValue, isStyleDisplayValue, peopleDisplayHeaders, usesExportSectionDefaults,
 } from '@/hooks/schedulingExportConfig';
-import { getCountTargets } from '@/compat/exportCounts';
 import { getDefaultLeadingColumns, readExportColumns, readExportRows, withExportColumns, withExportRows } from '@/compat/exportLayout';
 import { duplicateEntryWithCopiedDescription } from '@/hooks/schedulingEntryDuplication';
 import {
@@ -670,12 +669,12 @@ export default function ExportFormattingPage() {
 
   const displayLabel = (value: string) => value === '' ? t("Blank cell") : value;
   const renderCountTargetSummary = (rule: ExportExtraColumn | ExportExtraRow) => {
-    const { values, weights } = getCountTargets(rule, countMapping);
+    const weights = rule.countDisplayValueCoefficients ?? [];
     return (
       <>
         <div>
           <span className="font-medium">{t("Display Values:")}</span>{' '}
-          <span className="whitespace-pre-wrap">{values.map(displayLabel).join(', ')}</span>
+          <span className="whitespace-pre-wrap">{rule.countDisplayValues.map(displayLabel).join(', ')}</span>
         </div>
         {weights.length > 0 && (
           <div>
@@ -792,10 +791,7 @@ export default function ExportFormattingPage() {
     if (matchError) {
       return [t("{header} cannot export. {error}", { header: rule.header, error: matchError })];
     }
-    const { values, needsReview } = getCountTargets(rule, countMapping);
-    if (needsReview) {
-      return [t("{header} needs review because its original shift count cannot be expressed by the current display values.", { header: rule.header })];
-    }
+    const values = rule.countDisplayValues;
     return values.length && values.every(value => !possibleCountValues.has(value))
       ? [t("{header} will export as 0 because no shift displays these values: {values}.", {
         header: rule.header, values: values.map(displayLabel).join(', '),
@@ -1034,7 +1030,7 @@ export default function ExportFormattingPage() {
   const handleStartEditExtraColumn = (index: number) => {
     const rule = columns[index];
     if (rule.type !== 'count') return;
-    const { values, weights } = getCountTargets(rule, countMapping);
+    const values = rule.countDisplayValues;
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
@@ -1042,7 +1038,7 @@ export default function ExportFormattingPage() {
       header: rule.header,
       countDisplayValuesText: values.filter(value => value !== '').join('\n'),
       countBlank: values.includes(''),
-      countWeights: new Map(weights),
+      countWeights: new Map(rule.countDisplayValueCoefficients),
       countDates: rule.countDates,
       rightBorderColor: rule.rightBorderColor || '',
     });
@@ -1056,7 +1052,7 @@ export default function ExportFormattingPage() {
   const handleStartEditExtraRow = (index: number) => {
     const rule = rows[index];
     if (rule.type !== 'count') return;
-    const { values, weights } = getCountTargets(rule, countMapping);
+    const values = rule.countDisplayValues;
     setDraft({
       ...createEmptyDraft(),
       description: rule.description || '',
@@ -1065,7 +1061,7 @@ export default function ExportFormattingPage() {
       header: rule.header,
       countDisplayValuesText: values.filter(value => value !== '').join('\n'),
       countBlank: values.includes(''),
-      countWeights: new Map(weights),
+      countWeights: new Map(rule.countDisplayValueCoefficients),
       countPeople: rule.countPeople,
       countMatchHeader: rule.countColumnValues?.header ?? '',
       countMatchValuesText: rule.countColumnValues?.values.join('\n') ?? '',
@@ -1488,22 +1484,6 @@ export default function ExportFormattingPage() {
         nextErrors.countWeights = t("Enter positive whole-number weights.");
       } else if (weight !== 1) {
         weights.push([value, weight]);
-      }
-    }
-    // A same-kind edit can keep legacy selectors and weights when the targets stay the same.
-    const legacy = editingTarget?.rule;
-    if (editingTarget?.kind === draft.kind && legacy && 'countShiftTypes' in legacy && legacy.countShiftTypes) {
-      const original = getCountTargets(legacy, countMapping);
-      const sameValues = original.values.length === draftCountValues.length &&
-        original.values.every(value => draftCountValues.includes(value));
-      const sameWeights = original.weights.length === weights.length &&
-        original.weights.every(([value, weight]) => weights.some(entry => entry[0] === value && entry[1] === weight));
-      if (sameValues && sameWeights) {
-        return {
-          countShiftTypes: legacy.countShiftTypes,
-          ...('countShiftTypeCoefficients' in legacy && legacy.countShiftTypeCoefficients
-            ? { countShiftTypeCoefficients: legacy.countShiftTypeCoefficients } : {}),
-        };
       }
     }
     if (!draftCountValues.length) {

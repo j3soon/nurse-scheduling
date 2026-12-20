@@ -39,7 +39,7 @@ from pydantic import (
 from typing_extensions import Self
 
 from . import utils
-from .compat import discard_legacy_export_layout, resolve_legacy_export_count
+from .compat import discard_legacy_export_layout
 from .constants import ALL, MAP_DATE_KEYWORD_TO_FILTER, MAP_WEEKDAY_TO_STR, OFF, OFF_sid
 from .export_defaults import (
     COUNT_ALERT_DESCRIPTION,
@@ -376,14 +376,13 @@ class BaseExportCount(BaseModel):
     description: str | None = None
     type: Annotated[str, Field(pattern=r"^count$")]
     header: str
-    countShiftTypes: list[int | str] | None = None
-    countDisplayValues: Annotated[list[str], Field(min_length=1)] | None = None
+    countDisplayValues: Annotated[list[str], Field(min_length=1)]
     countDisplayValueCoefficients: list[tuple[str, Annotated[int, Field(ge=1)]]] | None = None
 
     @field_validator("countDisplayValues")
     @classmethod
-    def validate_count_display_values(cls, values: list[str] | None) -> list[str] | None:
-        for value in values or ():
+    def validate_count_display_values(cls, values: list[str]) -> list[str]:
+        for value in values:
             _validate_workbook_id(value)
             if (value and not value.strip()) or "\n" in value or "\r" in value or len(value) > 32767:
                 raise ValueError("Use blank or single-line count display values of at most 32767 characters.")
@@ -391,10 +390,8 @@ class BaseExportCount(BaseModel):
 
     @model_validator(mode="after")
     def validate_count_target(self) -> Self:
-        if (self.countShiftTypes is None) == (self.countDisplayValues is None):
-            raise ValueError("Export counts need either 'countShiftTypes' or 'countDisplayValues'")
         if self.countDisplayValueCoefficients is not None:
-            selected = set(self.countDisplayValues or ())
+            selected = set(self.countDisplayValues)
             seen = set()
             for label, _ in self.countDisplayValueCoefficients:
                 if label not in selected or label in seen:
@@ -405,14 +402,7 @@ class BaseExportCount(BaseModel):
 
 class ExportExtraColumn(BaseExportCount):
     rightBorderColor: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
-    countShiftTypeCoefficients: list[tuple[str, int]] | None = None
     countDates: list[int | str]
-
-    @model_validator(mode="after")
-    def validate_count_coefficients(self) -> Self:
-        if self.countDisplayValues is not None and self.countShiftTypeCoefficients is not None:
-            raise ValueError("'countShiftTypeCoefficients' needs 'countShiftTypes'")
-        return self
 
 
 class ExportCountColumnValues(BaseModel):
@@ -1570,18 +1560,8 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
         defaults = ExportConfig.model_validate(generated)
 
     def display_counts(rule: ExportExtraColumn | ExportExtraRow) -> tuple[tuple[str, int], ...]:
-        if rule.countDisplayValues is not None:
-            weights = dict(rule.countDisplayValueCoefficients or ())
-            return tuple((value, weights.get(value, 1)) for value in dict.fromkeys(rule.countDisplayValues))
-        selected = set(utils.parse_sids(rule.countShiftTypes or [], shift_map))
-        weights = _compile_coefficients(
-            getattr(rule, "countShiftTypeCoefficients", None),
-            selected,
-            shift_map,
-            "Export extra column coefficient",
-            "countShiftTypes",
-        )
-        return resolve_legacy_export_count(dict(weights), labels, original_ids)
+        weights = dict(rule.countDisplayValueCoefficients or ())
+        return tuple((value, weights.get(value, 1)) for value in dict.fromkeys(rule.countDisplayValues))
 
     def compile_column(column):
         if isinstance(column, ExportExtraColumn):

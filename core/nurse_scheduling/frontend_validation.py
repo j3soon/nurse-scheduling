@@ -193,15 +193,11 @@ class _FrontendScheduleSpec(ScheduleSpec):
         for rule_index, rule in enumerate(getattr(self.export, count_column_path)):
             if rule.type != "count":
                 continue
-            if rule.countShiftTypes is not None:
-                strings(rule.countShiftTypes, f"export.{count_column_path}[{rule_index}].countShiftTypes")
             strings(rule.countDates, f"export.{count_column_path}[{rule_index}].countDates")
         rows_path = "rows" if self.export.rows is not None else "extraRows"
         for rule_index, rule in enumerate(getattr(self.export, rows_path)):
             if rule.type != "count":
                 continue
-            if rule.countShiftTypes is not None:
-                strings(rule.countShiftTypes, f"export.{rows_path}[{rule_index}].countShiftTypes")
             strings(rule.countPeople, f"export.{rows_path}[{rule_index}].countPeople")
         if errors:
             raise ValidationError.from_exception_data(type(self).__name__, errors)

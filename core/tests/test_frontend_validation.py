@@ -197,7 +197,7 @@ preferences:
         ),
         (
             lambda spec: spec["export"]["extraColumns"].append(
-                {"type": "count", "header": "Days", "countDates": ["01~02"], "countShiftTypes": ["D"]}
+                {"type": "count", "header": "Days", "countDates": ["01~02"], "countDisplayValues": ["D"]}
             ),
             ("export", "extraColumns", 0, "countDates", 0),
         ),
@@ -214,12 +214,20 @@ def test_date_range_expressions_are_backend_only(change, path):
     assert error.value.errors()[0]["loc"] == path
 
 
-def test_frontend_validation_ignores_dates_in_a_discarded_export_layout():
-    # The browser replaces a layout with retired style rules by Defaults before it checks dates.
+@pytest.mark.parametrize(
+    ("section", "rule"),
+    [
+        ("formatting", {"type": "column", "dates": ["01~02"], "backgroundColor": "#ffffff", "note": "retired"}),
+        (
+            "extraColumns",
+            {"type": "count", "header": "Legacy count", "countDates": ["01~02"], "countShiftTypes": ["D"]},
+        ),
+    ],
+)
+def test_frontend_validation_ignores_dates_in_a_discarded_export_layout(section, rule):
+    # The browser replaces a layout with retired rules by Defaults before it checks dates.
     payload = _base_payload()
-    payload["export"]["formatting"] = [
-        {"type": "column", "dates": ["01~02"], "backgroundColor": "#ffffff", "note": "retired"},
-    ]
+    payload["export"][section] = [rule]
     spec = load_frontend_data(json.dumps(payload).encode())
     assert spec.export == ScheduleSpec.model_validate({**payload, "export": {}}).export
 

@@ -109,7 +109,7 @@ test('new schedule reset clears custom people history and export layout', async 
     preferences: [{ type: 'at most one shift per day' }],
     export: {
       formatting: [{ type: 'row', people: ['P1'], backgroundColor: '#111111' }],
-      extraColumns: [{ type: 'count', header: 'Custom count', countDates: ['01'], countShiftTypes: ['D'] }],
+      extraColumns: [{ type: 'count', header: 'Custom count', countDates: ['01'], countDisplayValues: ['D'] }],
     },
   });
 

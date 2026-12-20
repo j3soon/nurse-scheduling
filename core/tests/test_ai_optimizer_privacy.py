@@ -76,7 +76,7 @@ def named_schedule() -> str:
     ]
     payload["export"]["extraRows"] = [
         {"type": "defaults"},
-        {"type": "count", "header": "Count", "countShiftTypes": ["D"], "countPeople": ["Bob"]},
+        {"type": "count", "header": "Count", "countDisplayValues": ["D"], "countPeople": ["Bob"]},
     ]
     return schedule_spec_yaml(payload)
 

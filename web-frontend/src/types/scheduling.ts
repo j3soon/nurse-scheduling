@@ -125,16 +125,9 @@ export type ExportFormatting =
   | ExportHistoryHeaderFormatting
   | ExportCellFormatting;
 
-type ExportShiftTypeCount = {
-  countShiftTypes: string[];
-  countDisplayValues?: never;
-  countDisplayValueCoefficients?: never;
-};
-
 type ExportDisplayValueCount = {
-  countShiftTypes?: never;
   countDisplayValues: string[];
-  countDisplayValueCoefficients?: [string, number][];
+  countDisplayValueCoefficients?: [string, number][] | null;
 };
 
 export type ExportExtraColumn = {
@@ -143,10 +136,7 @@ export type ExportExtraColumn = {
   type: 'count';
   header: string;
   countDates: string[];
-} & (
-  | (ExportShiftTypeCount & { countShiftTypeCoefficients?: ShiftCountTypeCoefficient[] })
-  | (ExportDisplayValueCount & { countShiftTypeCoefficients?: never })
-);
+} & ExportDisplayValueCount;
 
 // Count only the people whose cell in the People Display column with this header shows one of the values.
 export interface ExportCountColumnValues {
@@ -161,7 +151,7 @@ export type ExportExtraRow = {
   header: string;
   countPeople: string[];
   countColumnValues?: ExportCountColumnValues;
-} & (ExportShiftTypeCount | ExportDisplayValueCount);
+} & ExportDisplayValueCount;
 
 // Default Counts in Rows can separate groups of count rows with an empty row.
 export type ExportDefaultCountRow = ExportExtraRow | { type: 'empty'; description?: never };

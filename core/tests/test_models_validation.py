@@ -88,7 +88,7 @@ def test_model_compiles_reusable_schedule_indices_for_runtime_phases():
             {
                 "type": "count",
                 "header": "Work",
-                "countShiftTypes": ["work"],
+                "countDisplayValues": ["D", "E"],
                 "countDates": ["firstTwo"],
             }
         ],
@@ -519,7 +519,7 @@ def _request_rule(**fields) -> dict:
 def test_export_layout_uses_defaults_when_any_style_is_retired(legacy_rule):
     payload = _base_payload()
     current_rule = _request_rule(bold=True, when=[{"type": "shiftRequest", "status": "unmet"}])
-    count = {"type": "count", "header": "Days", "countDates": ["ALL"], "countShiftTypes": ["D"]}
+    count = {"type": "count", "header": "Days", "countDates": ["ALL"], "countDisplayValues": ["D"]}
     payload["export"] = {
         "template": "nurse-ward-compact",
         "formatting": [current_rule, legacy_rule],

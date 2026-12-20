@@ -104,8 +104,8 @@ test('editing sparse export YAML replaces old formatting and extra layout entrie
     preferences: [{ type: 'at most one shift per day' }],
     export: {
       formatting: [{ type: 'row', people: ['P1'], backgroundColor: '#111111' }],
-      extraColumns: [{ type: 'count', header: 'Old column', countDates: ['01'], countShiftTypes: ['D'] }],
-      extraRows: [{ type: 'count', header: 'Old row', countPeople: ['P1'], countShiftTypes: ['D'] }],
+      extraColumns: [{ type: 'count', header: 'Old column', countDates: ['01'], countDisplayValues: ['D'] }],
+      extraRows: [{ type: 'count', header: 'Old row', countPeople: ['P1'], countDisplayValues: ['D'] }],
     },
   });
 

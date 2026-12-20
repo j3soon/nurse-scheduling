@@ -63,8 +63,8 @@ interface UpdateDateRangeOptions {
 }
 
 const SHIFT_DISPLAY_RULE_FIELDS = ['description', 'shiftTypes', 'displayValue'];
-const COUNT_FIELDS = ['type', 'header', 'description', 'countShiftTypes', 'countDisplayValues', 'countDisplayValueCoefficients'];
-const COUNT_COLUMN_FIELDS = [...COUNT_FIELDS, 'countDates', 'countShiftTypeCoefficients', 'rightBorderColor'];
+const COUNT_FIELDS = ['type', 'header', 'description', 'countDisplayValues', 'countDisplayValueCoefficients'];
+const COUNT_COLUMN_FIELDS = [...COUNT_FIELDS, 'countDates', 'rightBorderColor'];
 const COUNT_ROW_FIELDS = [...COUNT_FIELDS, 'countPeople', 'countColumnValues', 'bottomBorderColor'];
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
 
@@ -1108,23 +1108,15 @@ export function useScheduleSpecInternal() {
       if (unknownField) {
         throw new Error(t("{path} has an unknown field {field}.", { path, field: unknownField }));
       }
-      if (rule.countDisplayValues != null) {
-        if (rule.countShiftTypes != null || ('countShiftTypeCoefficients' in rule && rule.countShiftTypeCoefficients != null)
-          || !Array.isArray(rule.countDisplayValues) || !rule.countDisplayValues.length
-          || !rule.countDisplayValues.every(isCountDisplayValue)) {
-          throw new Error(t("{value0} needs either shift types or a list of single-line count display values.", { value0: path }));
-        }
-        const weights = rule.countDisplayValueCoefficients;
-        if (weights != null && (!Array.isArray(weights) || new Set(weights.map(pair => pair?.[0])).size !== weights.length ||
-          weights.some(pair => !Array.isArray(pair) || pair.length !== 2 || !rule.countDisplayValues.includes(pair[0]) ||
-            !Number.isSafeInteger(pair[1]) || pair[1] < 1))) {
-          throw new Error(t("{value0} needs one positive whole-number weight per selected display value.", { value0: path }));
-        }
-        delete rule.countShiftTypes;
-        if ('countShiftTypeCoefficients' in rule) delete rule.countShiftTypeCoefficients;
-      } else {
-        rule.countShiftTypes = normalizeRequiredReferenceIdsForImport(rule.countShiftTypes, `${path}.countShiftTypes`) as string[];
-        delete rule.countDisplayValues;
+      if (!Array.isArray(rule.countDisplayValues) || !rule.countDisplayValues.length
+        || !rule.countDisplayValues.every(isCountDisplayValue)) {
+        throw new Error(t("{value0} needs a list of single-line count display values.", { value0: path }));
+      }
+      const weights = rule.countDisplayValueCoefficients;
+      if (weights != null && (!Array.isArray(weights) || new Set(weights.map(pair => pair?.[0])).size !== weights.length ||
+        weights.some(pair => !Array.isArray(pair) || pair.length !== 2 || !rule.countDisplayValues.includes(pair[0]) ||
+          !Number.isSafeInteger(pair[1]) || pair[1] < 1))) {
+        throw new Error(t("{value0} needs one positive whole-number weight per selected display value.", { value0: path }));
       }
     };
     const columnKey = newState.export?.columns ? 'columns' : 'extraColumns';
@@ -1132,12 +1124,6 @@ export function useScheduleSpecInternal() {
       if (rule.type !== 'count') return;
       const path = `export.${columnKey}[${ruleIndex}]`;
       normalizeCountTarget(rule, path, COUNT_COLUMN_FIELDS);
-      if (rule.countShiftTypeCoefficients) {
-        rule.countShiftTypeCoefficients = rule.countShiftTypeCoefficients.map(([id, coefficient]) => [
-          String(id),
-          coefficient
-        ]);
-      }
       rule.countDates = normalizeRequiredReferenceIdsForImport(rule.countDates, `${path}.countDates`, true) as string[];
     });
     if (newState.export?.rows !== undefined) {

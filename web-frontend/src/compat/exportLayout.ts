@@ -80,7 +80,7 @@ export function withExportRows(config: ExportConfig, rows: ExportRow[]): ExportC
 }
 
 export const LEGACY_EXPORT_LAYOUT_WARNING =
-  'The app uses Defaults for any Export Layout with retired style rules.';
+  'The app uses Defaults for any Export Layout with retired style or count rules.';
 
 function isRetiredStyleRule(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false;
@@ -89,8 +89,12 @@ function isRetiredStyleRule(rule: unknown): boolean {
     || (when !== null && typeof when === 'object' && 'preference' in when);
 }
 
-/** Detect retired style rules so the caller can discard the entire Export Layout. */
+/** Detect retired rules so the caller can discard the entire Export Layout. */
 export function hasLegacyExportLayout(config: unknown): boolean {
-  const formatting = (config as { formatting?: unknown } | null | undefined)?.formatting;
-  return Array.isArray(formatting) && formatting.some(isRetiredStyleRule);
+  if (!config || typeof config !== 'object') return false;
+  const { formatting, columns, rows, extraColumns, extraRows } = config as Record<string, unknown>;
+  return (Array.isArray(formatting) && formatting.some(isRetiredStyleRule))
+    || [columns, rows, extraColumns, extraRows].some(entries => Array.isArray(entries)
+      && entries.some((rule: unknown) => rule !== null && typeof rule === 'object'
+        && 'type' in rule && rule.type === 'count' && ('countShiftTypes' in rule || 'countShiftTypeCoefficients' in rule)));
 }

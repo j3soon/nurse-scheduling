@@ -19,7 +19,10 @@
 
 # This test is mostly AI generated.
 
+from io import BytesIO
+
 import pytest
+from openpyxl import load_workbook
 
 from nurse_scheduling.server.jobs.runner import OptimizationRunner
 
@@ -28,6 +31,11 @@ from .test_serve import _client, _wait_for_terminal
 
 
 def test_tagged_v020_frontend_can_optimize_and_download():
+    payload = base_schedule_payload()
+    payload["export"] = {
+        "extraColumns": [{"type": "count", "header": "Legacy column", "countDates": ["ALL"], "countShiftTypes": ["D"]}],
+        "extraRows": [{"type": "count", "header": "Legacy row", "countPeople": ["ALL"], "countShiftTypes": ["D"]}],
+    }
     # Keep the release's request fields and strict API version check unchanged.
     with _client(runner=OptimizationRunner()) as client:
         info = client.get("/info").json()
@@ -35,7 +43,7 @@ def test_tagged_v020_frontend_can_optimize_and_download():
         assert info["api_version"] == "0.2.0"
         response = client.post(
             "/optimize",
-            files={"file": ("schedule.yaml", schedule_spec_yaml().encode(), "application/x-yaml")},
+            files={"file": ("schedule.yaml", schedule_spec_yaml(payload).encode(), "application/x-yaml")},
             data={"prettify": "true", "timeout": "300"},
         )
         assert response.status_code == 202
@@ -43,7 +51,13 @@ def test_tagged_v020_frontend_can_optimize_and_download():
         assert {"id", "state", "terminal", "queue_position", "result", "error", "controls", "links"} <= job.keys()
         completed = _wait_for_terminal(client, job["id"])
         assert completed["state"] == "completed"
-        assert client.get(completed["links"]["schedule"]).status_code == 200
+        download = client.get(completed["links"]["schedule"])
+        assert download.status_code == 200
+        workbook = load_workbook(BytesIO(download.content), data_only=True)
+        cells = {cell.value for row in workbook.active.iter_rows() for cell in row}
+        assert "D Count" in cells
+        assert "Legacy column" not in cells
+        assert "Legacy row" not in cells
 
 
 def test_legacy_optimizer_submission():

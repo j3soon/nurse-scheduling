@@ -38,13 +38,26 @@ def _is_retired_style_rule(rule) -> bool:
     return "appendText" in rule or "note" in rule or (isinstance(when, dict) and "preference" in when)
 
 
+def _is_retired_count_rule(rule) -> bool:
+    return (
+        isinstance(rule, dict)
+        and rule.get("type") == "count"
+        and ("countShiftTypes" in rule or "countShiftTypeCoefficients" in rule)
+    )
+
+
 def discard_legacy_export_layout(data):
-    """Use the default Export Layout if the supplied layout contains retired style rules."""
+    """Use the default Export Layout if the supplied layout contains retired rules."""
     export = data.get("export") if isinstance(data, dict) else None
     if not isinstance(export, dict):
         return data
     formatting = export.get("formatting")
-    if isinstance(formatting, list) and any(_is_retired_style_rule(rule) for rule in formatting):
+    retired_styles = isinstance(formatting, list) and any(_is_retired_style_rule(rule) for rule in formatting)
+    retired_counts = any(
+        isinstance(entries := export.get(section), list) and any(_is_retired_count_rule(rule) for rule in entries)
+        for section in ("columns", "rows", "extraColumns", "extraRows")
+    )
+    if retired_styles or retired_counts:
         return {key: value for key, value in data.items() if key != "export"}
     return data
 
@@ -106,25 +119,3 @@ def write_tagged_notes_sheet(
 def tagged_progress_fields(cell_export_info: Any) -> dict[str, int]:
     weights = cell_export_info.get("tagged_request_notes") if isinstance(cell_export_info, dict) else None
     return {"commentCount": len(weights)} if isinstance(weights, dict) else {}
-
-
-def resolve_legacy_export_count(
-    coefficients: dict[int, int], labels: dict[int, str], original_ids: dict[int, str]
-) -> tuple[tuple[str, int], ...]:
-    """Keep counts that can be expressed with visible labels.
-
-    A label shared by assignments with different weights cannot represent the
-    original count. Keep an original ID as an editable target when that ID is
-    absent from the display mapping. Leave other ambiguous labels for review.
-    """
-    weights_by_label: dict[str, set[int]] = {}
-    for shift, label in labels.items():
-        weights_by_label.setdefault(label, set()).add(coefficients.get(shift, 0))
-    targets = {}
-    for shift, weight in coefficients.items():
-        label = labels[shift]
-        if len(weights_by_label[label]) == 1:
-            targets[label] = weight
-        elif original_ids[shift] not in weights_by_label:
-            targets[original_ids[shift]] = weight
-    return tuple(targets.items())

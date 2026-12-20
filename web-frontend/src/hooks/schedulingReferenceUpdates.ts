@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColumn, type ExportRow, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
+import { DataType, type ExportColumn, type ExportDefaults, type ExportExtraColumn, type ExportExtraRow, type ExportRow, ShiftAffinityPreference, ShiftCountPreference, ShiftRequestPreference, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, SHIFT_AFFINITY, SHIFT_COUNT, SHIFT_REQUEST, SHIFT_TYPE_REQUIREMENT, SHIFT_TYPE_SUCCESSIONS } from '@/types/scheduling';
 import { truncateHistoryAfterUnusable } from '@/utils/personHistory';
 import { filterReferenceIdTree, mapReferenceIdTree, ReferenceIdTree } from '@/utils/referenceIds';
 import { ScheduleSpecState } from './scheduleSpecState';
@@ -321,14 +321,6 @@ export const applyExportLayoutForIdDeletion = (
       const countDates = filterIds(rule.countDates);
       return countDates.length ? { ...rule, countDates } : undefined;
     }
-    if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
-      const { countShiftTypeCoefficients, ...countRule } = rule;
-      const countShiftTypes = filterIds(rule.countShiftTypes);
-      const remaining = countShiftTypeCoefficients?.filter(([id]) => !deletedIdsSet.has(id));
-      return countShiftTypes.length ? {
-        ...countRule, countShiftTypes, ...(remaining?.length ? { countShiftTypeCoefficients: remaining } : {}),
-      } : undefined;
-    }
     return rule;
   };
   const deletePeopleTargets = <T extends ExportColumn>(columns: T[] | undefined) =>
@@ -339,10 +331,7 @@ export const applyExportLayoutForIdDeletion = (
   const deleteRowTargets = <T extends ExportRow>(rows?: T[]) => rows?.flatMap<T>(row => {
     if (row.type !== 'count') return [row];
     const countPeople = dataType === DataType.PEOPLE ? filterIds(row.countPeople) : row.countPeople;
-    const countShiftTypes = dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined
-      ? filterIds(row.countShiftTypes) : row.countShiftTypes;
-    if (countPeople.length === 0 || countShiftTypes?.length === 0) return [];
-    return [{ ...row, countPeople, ...(countShiftTypes && { countShiftTypes }) }];
+    return countPeople.length ? [{ ...row, countPeople }] : [];
   });
   const updatedState = {
     ...state,
@@ -400,21 +389,11 @@ export const applyExportLayoutForIdChange = (
 
   const renameCountTargets = (rule: ExportExtraColumn): ExportExtraColumn => {
     if (dataType === DataType.DATES) return { ...rule, countDates: renameIds(rule.countDates) };
-    if (dataType === DataType.SHIFT_TYPES && rule.countShiftTypes !== undefined) {
-      return {
-        ...rule,
-        countShiftTypes: renameIds(rule.countShiftTypes),
-        countShiftTypeCoefficients: rule.countShiftTypeCoefficients?.map(([id, coefficient]) => [renameId(id), coefficient]),
-      };
-    }
     return rule;
   };
   const renameRowTargets = <T extends ExportRow>(row: T): T => {
     if (row.type !== 'count') return row;
     if (dataType === DataType.PEOPLE) return { ...row, countPeople: renameIds(row.countPeople) };
-    if (dataType === DataType.SHIFT_TYPES && row.countShiftTypes !== undefined) {
-      return { ...row, countShiftTypes: renameIds(row.countShiftTypes) };
-    }
     return row;
   };
   const columns = dataType === DataType.PEOPLE
@@ -530,9 +509,8 @@ const applyShiftDisplayValueChanges = (
     return new Map([...nextValues].map(value => [value, shownWeights.get(value) ?? weightOf(value)]));
   };
 
-  type DisplayValueCount = { countDisplayValues?: string[]; countDisplayValueCoefficients?: [string, number][] };
-  const updateCount = <T extends DisplayValueCount>(rule: T): T => {
-    const nextWeights = rule.countDisplayValues && update(rule.countDisplayValues, new Map(rule.countDisplayValueCoefficients));
+  const updateCount = <T extends ExportExtraColumn | ExportExtraRow>(rule: T): T => {
+    const nextWeights = update(rule.countDisplayValues, new Map(rule.countDisplayValueCoefficients));
     if (!nextWeights) return rule;
     const coefficients = [...nextWeights].filter(([, weight]) => weight !== 1);
     const updated: T = { ...rule, countDisplayValues: [...nextWeights.keys()], countDisplayValueCoefficients: coefficients };

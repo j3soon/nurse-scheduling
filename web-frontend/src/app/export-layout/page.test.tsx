@@ -296,18 +296,18 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(warning).not.toHaveTextContent('Days off');
   });
 
-  it('edits a legacy count using display labels and carries its weight', async () => {
+  it.each([2, null])('edits a display count with weight %s and validates the new weight', async (initialWeight) => {
     const user = userEvent.setup();
     renderExportLayoutPage({
       shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'Day' }],
-      extraColumns: [{ type: 'count', header: 'Day score', countShiftTypes: ['D'],
-        countShiftTypeCoefficients: [['D', 2]], countDates: ['2026-01-01'] }],
+      extraColumns: [{ type: 'count', header: 'Day score', countDisplayValues: ['Day'],
+        countDisplayValueCoefficients: initialWeight === null ? null : [['Day', initialWeight]], countDates: ['2026-01-01'] }],
     });
     const count = within(screen.getByText('Day score').closest<HTMLElement>('[draggable]')!);
     await user.click(count.getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('textbox', { name: 'Display Values *' })).toHaveValue('Day');
     const weight = screen.getByRole('spinbutton', { name: 'Day' });
-    expect(weight).toHaveValue(2);
+    expect(weight).toHaveValue(initialWeight);
     await user.clear(weight);
     await user.type(weight, '0');
     await user.click(screen.getByRole('button', { name: 'Update' }));
@@ -322,35 +322,12 @@ describe('ExportLayoutPage extra column coefficients', () => {
     }]);
   });
 
-  it('keeps the shift types of a legacy count when an edit leaves its targets unchanged', async () => {
-    const user = userEvent.setup();
-    renderExportLayoutPage({
-      shiftDisplay: [{ shiftTypes: ['D', 'N'], displayValue: 'W' }],
-      extraColumns: [{ type: 'count', header: 'Day count', countShiftTypes: ['D'], countDates: ['2026-01-01'] }],
-      extraRows: [{ type: 'count', header: 'Day total', countShiftTypes: ['D'], countPeople: ['P1'] }],
-    });
-    expect(screen.getByRole('alert')).toHaveTextContent('Day count needs review');
-    for (const header of ['Day count', 'Day total']) {
-      const count = within(screen.getByText(header).closest<HTMLElement>('[draggable]')!);
-      await user.click(count.getByRole('button', { name: 'Edit' }));
-      await user.type(screen.getByPlaceholderText('Optional note for this export rule'), 'Note');
-      await user.click(screen.getByRole('button', { name: 'Update' }));
-    }
-    const [{ columns }, { rows }] = updateExportConfig.mock.calls.map(([config]) => config);
-    expect(columns.at(-1)).toEqual({
-      description: 'Note', type: 'count', header: 'Day count', countShiftTypes: ['D'], countDates: ['2026-01-01'],
-    });
-    expect(rows.find((row: { header?: string }) => row.header === 'Day total')).toEqual({
-      description: 'Note', type: 'count', header: 'Day total', countShiftTypes: ['D'], countPeople: ['P1'],
-    });
-  });
-
-  it('saves supported display weights when moving a legacy count column to Rows', async () => {
+  it('saves supported display weights when moving a count column to Rows', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
       shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'Day' }],
-      extraColumns: [{ type: 'count', header: 'Day score', countShiftTypes: ['D'],
-        countShiftTypeCoefficients: [['D', 2]], countDates: ['2026-01-01'] }],
+      extraColumns: [{ type: 'count', header: 'Day score', countDisplayValues: ['Day'],
+        countDisplayValueCoefficients: [['Day', 2]], countDates: ['2026-01-01'] }],
       extraRows: [],
     });
     const column = within(screen.getByText('Day score').closest<HTMLElement>('[draggable]')!);
@@ -1620,7 +1597,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
       extraColumns: [{
         type: 'count',
         header: 'Existing Score',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countDates: ['2026-01-01'],
       }],
       extraRows: [],
@@ -1723,13 +1700,13 @@ describe('ExportLayoutPage extra column coefficients', () => {
       extraColumns: [{
         type: 'count',
         header: 'Existing Score',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countDates: ['2026-01-01'],
       }],
       extraRows: [{
         type: 'count',
         header: 'Existing Total',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countPeople: ['P1'],
       }],
     });

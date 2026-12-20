@@ -227,23 +227,18 @@ BACKEND_FIELD_REQUIREMENTS = {
         "optional": ("compareTo", "reduction"),
     },
     "export.columns.count": {
-        "required": ("type", "header", "countDates"),
+        "required": ("type", "header", "countDates", "countDisplayValues"),
         "optional": (
             "description",
             "rightBorderColor",
-            "countShiftTypes",
-            "countDisplayValues",
             "countDisplayValueCoefficients",
-            "countShiftTypeCoefficients",
         ),
     },
     "export.rows": {
-        "required": ("type", "header", "countPeople"),
+        "required": ("type", "header", "countPeople", "countDisplayValues"),
         "optional": (
             "description",
             "bottomBorderColor",
-            "countShiftTypes",
-            "countDisplayValues",
             "countDisplayValueCoefficients",
             "countColumnValues",
         ),
@@ -268,8 +263,8 @@ FRONTEND_FLAT_LIST_FIELDS = {
     "export.formatting.column": ("dates",),
     "export.formatting.date header": ("dates",),
     "export.formatting.cell": ("people", "dates", "shiftTypes", "displayValues"),
-    "export.columns.count": ("countShiftTypes", "countDisplayValues", "countDates"),
-    "export.rows": ("countShiftTypes", "countDisplayValues", "countPeople"),
+    "export.columns.count": ("countDisplayValues", "countDates"),
+    "export.rows": ("countDisplayValues", "countPeople"),
     "export.rows.countColumnValues": ("values",),
 }
 

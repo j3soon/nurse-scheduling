@@ -562,18 +562,15 @@ Add a per-person column that counts selected display values over selected dates.
 Fields:
 - required `type`: count
 - required `header`: string
-- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
-- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- required `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
 - required `countDates`: flat list of date or group IDs. Use ALL for the entire schedule range
-- optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs covered by `countShiftTypes`
 - optional `description`: string and `rightBorderColor`: #RRGGBB string
 
 Rules:
 - Include one Dates or Defaults entry in `export.columns`.
-- Write `countDisplayValues` for all new counts. Each count recalculates from the edited roster, including empty cells if selected.
+- Each count recalculates from the edited roster, including empty cells if selected.
 - Compare complete cell values as exact, case-sensitive text. Each selected value can have one weight, which defaults to 1.
-- A `countShiftTypes` rule keeps its selectors and weights when the browser loads it. The workbook counts matching display values where the mapping preserves the count. Shared labels with different weights require review in Export Layout. Editing the targets in Export Layout saves a list of display values.
 
 Minimal frontend-compatible YAML:
 
@@ -622,15 +619,14 @@ To hide an optional block supplied by Defaults, expand Defaults into individual 
 Fields:
 - required `type`: one of the entries above or `defaults`
 - required `header`: string for a count row
-- optional `countShiftTypes`: legacy flat list of shift-type or group IDs
-- optional `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
+- required `countDisplayValues`: flat list of single-line strings. Use an empty string to count blank cells
 - optional `countDisplayValueCoefficients`: [selected display value, positive integer] pairs
 - required `countPeople`: flat list of person or group IDs. Use ALL to count every person
 - optional `countColumnValues`: count only the selected people whose People Display cell shows a listed value. See export.rows.countColumnValues
 - optional `description`: string and `bottomBorderColor`: #RRGGBB string
 
 Rules:
-- Write `countDisplayValues` for all new counts. The same live count and weight rules as `export.columns.count` apply. People selectors use Schedule Spec IDs and groups.
+- The same live count and weight rules as `export.columns.count` apply. People selectors use Schedule Spec IDs and groups.
 
 Minimal frontend-compatible YAML:
 

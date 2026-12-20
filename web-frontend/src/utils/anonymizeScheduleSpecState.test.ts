@@ -43,7 +43,7 @@ const state: ScheduleSpecState = {
   ],
   export: {
     formatting: [{ type: 'row', description: 'Highlight Alice', people: ['ALL', 'Alice', 'Team'], backgroundColor: '#ffffff' }],
-    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }],
+    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countDisplayValues: ['D'] }],
     columns: [
       { type: 'person id' },
       { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['Team', 'Bob'], displayValue: 'Lead' }] },
@@ -177,7 +177,7 @@ describe('anonymizeScheduleSpecState', () => {
       type: 'count',
       header: 'People',
       countPeople: ['ALL', 'P2', 'Team'],
-      countShiftTypes: ['D']
+      countDisplayValues: ['D']
     });
     expect(state.description).toBe('schedule');
   });

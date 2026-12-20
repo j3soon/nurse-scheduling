@@ -118,7 +118,7 @@ test('extra column coefficients persist through Save and Load YAML and page navi
   await expect(resetButtons).toHaveCount(0);
 });
 
-test('a legacy count with no distinct display value keeps its shift selector on edit', async ({ page }) => {
+test('a legacy count resets the Export Layout and warns the user', async ({ page }) => {
   await disableModalDialogs(page);
   await seedScheduleSpecState(page, {
     apiVersion: 'test',
@@ -134,17 +134,12 @@ test('a legacy count with no distinct display value keeps its shift selector on 
   });
 
   await page.goto('/export-layout');
-  await expect(page.getByRole('alert').filter({ hasText: 'Day count needs review' })).toBeVisible();
-  const count = page.locator('[draggable="true"]').filter({ hasText: 'Header: Day count' });
-  await count.getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Display Values *' })).toHaveValue('');
-  await page.getByPlaceholder('Optional note for this export rule').fill('Review day count');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(count).toContainText('Review day count');
+  await expect(page.getByText('The app uses Defaults for any Export Layout with retired style or count rules.')).toBeVisible();
+  await expect(page.locator('[draggable="true"]').filter({ hasText: 'Header: Day count' })).toHaveCount(0);
 
   await page.goto('/save-and-load');
   const yamlPreview = page.locator('pre');
-  await expect(yamlPreview).toContainText('description: Review day count');
-  await expect(yamlPreview).toContainText('countShiftTypes:');
-  await expect(yamlPreview).not.toContainText('countDisplayValues:');
+  await expect(yamlPreview).toContainText('description: legacy count seed');
+  await expect(yamlPreview).not.toContainText('countShiftTypes:');
+  await expect(yamlPreview).not.toContainText('export:');
 });

@@ -56,10 +56,10 @@ test('export layout references cascade through entity rename, delete, undo, and 
         { type: 'cell', people: ['P1'], dates: ['01'], shiftTypes: ['D'], backgroundColor: '#222222' },
       ],
       extraRows: [
-        { type: 'count', header: 'P1 day count', countPeople: ['P1'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'P1 day count', countPeople: ['P1'], countDisplayValues: ['D'] },
       ],
       extraColumns: [
-        { type: 'count', header: 'Day count', countDates: ['01'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'Day count', countDates: ['01'], countDisplayValues: ['D'] },
       ],
     },
   });
@@ -83,9 +83,8 @@ test('export layout references cascade through entity rename, delete, undo, and 
   await page.goto('/save-and-load');
   await expect(page.locator('pre')).toContainText('P1X');
   await expect(page.locator('pre')).toContainText('DX');
-  await expect(page.locator('pre')).toContainText('countShiftTypes: [DX]');
+  await expect(page.locator('pre')).toContainText('countDisplayValues: [DX]');
   await expect(page.locator('pre')).not.toContainText('countPeople: [P1]');
-  await expect(page.locator('pre')).not.toContainText('countShiftTypes: [D]');
 
   await page.goto('/people');
   await peopleTable.locator('tr').filter({ has: page.getByText('1. P1X', { exact: true }) }).getByRole('button', { name: 'Delete' }).click();
@@ -170,7 +169,7 @@ test('display-value counts keep their literal targets when a shift type is delet
   await expect(yamlPreview).toContainText('Night only');
   await expect(yamlPreview).not.toContainText('P1 only');
   await expect(yamlPreview).not.toContainText('countPeople: [P1]');
-  await expect(yamlPreview).not.toContainText('countShiftTypes: [N]');
+  await expect(yamlPreview).toContainText('countDisplayValues: [N]');
 });
 
 test('optimize payload stays free of stale IDs after delete cascade', async ({ page }) => {
@@ -211,7 +210,7 @@ test('optimize payload stays free of stale IDs after delete cascade', async ({ p
         { type: 'cell', people: ['P1'], dates: ['01'], shiftTypes: ['N'], backgroundColor: '#222222' },
       ],
       extraRows: [
-        { type: 'count', header: 'P1 nights', countPeople: ['P1'], countShiftTypes: ['N'] },
+        { type: 'count', header: 'P1 nights', countPeople: ['P1'], countDisplayValues: ['N'] },
       ],
     },
   });
@@ -242,6 +241,6 @@ test('optimize payload stays free of stale IDs after delete cascade', async ({ p
   expect(submittedBody).not.toContain('id: N');
   expect(submittedBody).not.toContain('shiftType: [N]');
   expect(submittedBody).not.toContain('shiftTypes: [N]');
-  expect(submittedBody).not.toContain('countShiftTypes: [N]');
+  expect(submittedBody).not.toContain('countDisplayValues: [N]');
   expect(submittedBody).not.toContain('P1 nights');
 });

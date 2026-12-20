@@ -23,7 +23,7 @@ import {
 } from '@/types/scheduling';
 import { getExpandedShiftTypeIdsById } from '@/utils/countShiftTypeCoefficients';
 import { ALL, OFF } from '@/utils/keywords';
-import { getOrderedEntries, sortIdsByEntryOrder, sortPairsByFirstIdEntryOrder } from '@/utils/entityOrdering';
+import { getOrderedEntries, sortIdsByEntryOrder } from '@/utils/entityOrdering';
 import { ScheduleSpecState } from './scheduleSpecState';
 import { DEFAULT_LEADING_COLUMNS, getDefaultLeadingColumns, readExportColumns, readExportRows, withExportRows } from '@/compat/exportLayout';
 import { generateDefaultLeadingColumns, generateDefaultShiftDisplay } from './exportTemplates';
@@ -113,34 +113,18 @@ export function normalizeExportFormattingOrder(formatting: ExportConfig['formatt
 
 export function normalizeExportExtraColumnsOrder<T extends ExportColumn>(columns: T[] | undefined, state: ScheduleSpecState) {
   if (!columns) return columns;
-
-  const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
   const dateEntries = getOrderedEntries(state.dates);
-  return columns.map(rule => {
-    if (rule.type !== 'count') return rule;
-    const countRule: ExportExtraColumn = rule;
-    return {
-      ...rule,
-      countDates: sortIdsByEntryOrder(countRule.countDates, dateEntries),
-      ...(countRule.countShiftTypes !== undefined && {
-        countShiftTypes: sortIdsByEntryOrder(countRule.countShiftTypes, shiftTypeEntries),
-        countShiftTypeCoefficients: sortPairsByFirstIdEntryOrder(countRule.countShiftTypeCoefficients, shiftTypeEntries),
-      }),
-    };
-  });
+  return columns.map(rule => rule.type === 'count'
+    ? { ...rule, countDates: sortIdsByEntryOrder(rule.countDates, dateEntries) }
+    : rule);
 }
 
 function normalizeExportRowsOrder(rows: ExportConfig['rows'], state: ScheduleSpecState) {
   if (!rows) return rows;
-
   const peopleEntries = getOrderedEntries(state.people);
-  const shiftTypeEntries = getOrderedEntries(state.shiftTypes);
-  return rows.map(rule => {
-    if (rule.type !== 'count') return rule;
-    const normalized = { ...rule, countPeople: sortIdsByEntryOrder(rule.countPeople, peopleEntries) };
-    if (normalized.countShiftTypes === undefined) return normalized;
-    return { ...normalized, countShiftTypes: sortIdsByEntryOrder(normalized.countShiftTypes, shiftTypeEntries) };
-  });
+  return rows.map(rule => rule.type === 'count'
+    ? { ...rule, countPeople: sortIdsByEntryOrder(rule.countPeople, peopleEntries) }
+    : rule);
 }
 
 const LEADING_COLUMN_FIELDS: Record<ExportLeadingColumn['type'] | 'defaults', string[]> = {
