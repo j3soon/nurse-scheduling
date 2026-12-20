@@ -1168,8 +1168,10 @@ export default function ExportFormattingPage() {
     ? draft.requestConditions.find(condition => condition.presence === 'present')
     : undefined;
   const usesRequestStatus = Boolean(presentCondition?.status);
-  // These rules become Excel conditional formats, which support only fill and font here.
+  // These rules become Excel conditional formats, which cannot remove a fixed fill.
   const usesConditionalFormat = usesCountTarget || usesDisplayValues || usesRequestStatus;
+  // Count styles keep side borders. Display-value and request status styles support only fill and font.
+  const supportsSideBorders = !usesDisplayValues && !usesRequestStatus;
   const canAlert = usesCountTarget || usesShiftRequests;
   const usesAlert = canAlert && draft.alert;
 
@@ -1298,8 +1300,8 @@ export default function ExportFormattingPage() {
   const saveStyleRule = () => {
     const description = draft.description.trim();
     const backgroundColor = draft.backgroundColor.trim().toLowerCase();
-    const bottomBorderColor = usesConditionalFormat ? '' : draft.bottomBorderColor.trim().toLowerCase();
-    const rightBorderColor = usesConditionalFormat ? '' : draft.rightBorderColor.trim().toLowerCase();
+    const bottomBorderColor = supportsSideBorders ? draft.bottomBorderColor.trim().toLowerCase() : '';
+    const rightBorderColor = supportsSideBorders ? draft.rightBorderColor.trim().toLowerCase() : '';
     const fontColor = draft.fontColor.trim().toLowerCase();
     // A request status makes the border conditional and enables patterns.
     const borderColor = usesShiftRequests || usesCountTarget ? draft.borderColor.trim().toLowerCase() : '';
@@ -1368,7 +1370,7 @@ export default function ExportFormattingPage() {
     const hasFontOverride = draft.bold !== undefined || draft.underline !== undefined;
     if (
       usesConditionalFormat && !backgroundColor && !fontColor && !borderColor && !patternColor && !hasFontOverride
-      && !usesAlert
+      && !bottomBorderColor && !rightBorderColor && !usesAlert
     ) {
       nextErrors.styleFields ??= usesCountTarget
         ? t("At least one style field is required")
@@ -2590,7 +2592,7 @@ export default function ExportFormattingPage() {
                       <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                         {renderColorField('backgroundColor', t("Background Color"), !usesConditionalFormat)}
                       </div>
-                      {!usesConditionalFormat && (
+                      {supportsSideBorders && (
                         <>
                           <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px]">
                             {renderColorField('bottomBorderColor', t("Bottom Border Color"))}

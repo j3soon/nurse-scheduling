@@ -521,6 +521,82 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(updateExportConfig).toHaveBeenCalledOnce();
   });
 
+  describe('Edit then Update without changes', () => {
+    // An unchanged form must save every key again, including keys that the form does not show.
+    const request = {
+      type: 'shift request', person: ['P1'], date: ['2026-01-01'], shiftType: ['D'], weight: 1, labels: ['vip'],
+    } as const;
+    const requirement = {
+      type: 'shift type requirement', shiftType: ['D'], requiredNumPeople: 1, date: ['ALL'], weight: -1,
+      labels: ['day staffing'],
+    } as const;
+    const exportData: ExportConfig = {
+      columns: [
+        { type: 'person id', header: 'ID', description: 'IDs' },
+        { type: 'history', header: 'Past' },
+        { type: 'people display', header: 'Role', description: 'Roles', peopleDisplay: [
+          { people: ['P1'], displayValue: 'RN', description: 'Nurse' },
+        ] },
+        { type: 'dates', weekdayLabels: 'zh-TW' },
+        { type: 'count', header: 'D days', countDisplayValues: ['D'], countDates: ['2026-01-01'], rightBorderColor: '#000000' },
+      ],
+      rows: [
+        { type: 'header' }, { type: 'people' },
+        {
+          type: 'count', header: 'Day total', countPeople: ['P1'], countDisplayValues: ['D'],
+          countColumnValues: { header: 'Role', values: ['RN'] }, bottomBorderColor: '#111111',
+        },
+      ],
+      formatting: [
+        { type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], bold: true, when: [{ type: 'shiftRequest', labels: ['vip'] }] },
+        {
+          type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], bottomBorderColor: '#123456',
+          borderColor: '#654321', when: [{ type: 'shiftRequest' }],
+        },
+        {
+          type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], underline: true, alert: true, when: [
+            { type: 'shiftRequest', status: 'unmet', weightRange: [-Infinity, -1] },
+            { type: 'shiftRequest', presence: 'absent', matchShift: 'assigned', weightRange: [1, Infinity] },
+          ],
+        },
+        {
+          type: 'cell', people: ['P1'], dates: ['2026-01-01'], shiftTypes: ['D'], patternColor: '#ffffff',
+          backgroundColor: '#abcdef', when: [{ type: 'shiftRequest', status: 'met', requestShape: ['ALL'] }],
+        },
+        { type: 'cell', people: ['P1'], dates: ['2026-01-01'], displayValues: ['D'], fontColor: '#ff0000' },
+        {
+          type: 'row', matchHeader: 'Day total', bold: true, bottomBorderColor: '#00cc00', rightBorderColor: '#0000cc',
+          when: [{ type: 'shiftTypeRequirement', labels: ['day staffing'], compare: 'below', compareTo: 'preferred' }],
+        },
+        { type: 'row', people: ['P1'], rightBorderColor: '#00ff00', bold: false },
+        { type: 'history', people: ['P1'], backgroundColor: 'none' },
+        { type: 'people header', people: ['P1'], fontColor: '#0000ff' },
+        { type: 'column', dates: ['2026-01-01'], backgroundColor: '#eeeeee', bottomBorderColor: '#111111' },
+        { type: 'date header', dates: ['2026-01-01'], underline: false },
+        { type: 'history header', backgroundColor: '#fefce8' },
+      ],
+    };
+
+    it.each([
+      ['Columns', 'columns'], ['Rows', 'rows'], ['Style Rules', 'formatting'],
+    ] as const)('keeps every %s entry', async (heading, key) => {
+      const user = userEvent.setup();
+      renderExportLayoutPage(exportData, [], [], [request, requirement]);
+      const section = () => within(screen.getByRole('heading', { name: heading }).parentElement!.parentElement!);
+      const editCount = section().getAllByRole('button', { name: 'Edit', exact: true }).length;
+      for (let index = 0; index < editCount; index++) {
+        updateExportConfig.mockClear();
+        await user.click(section().getAllByRole('button', { name: 'Edit', exact: true })[index]);
+        await user.click(screen.getByRole('button', { name: 'Update', exact: true }));
+        // The editor closes. A form that has nothing to change may skip the write.
+        expect(screen.queryByRole('button', { name: 'Update', exact: true }), `${heading} entry ${index}`).toBeNull();
+        for (const [saved] of updateExportConfig.mock.calls) {
+          expect(saved[key], `${heading} entry ${index}`).toEqual(exportData[key]);
+        }
+      }
+    }, 30000);
+  });
+
   it('blocks a new condition until its Presence is chosen and leaves the other keys empty', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage();
