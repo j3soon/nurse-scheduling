@@ -54,9 +54,9 @@ Confirm a change to these defaults with the user.
   regression against `dev` or a tagged release.
 - Skip: style, naming, refactoring, extra tests for covered behavior, limits
   that no realistic input reaches, races between separate tabs or terminals,
-  and cosmetic normalization. Give a one-line reason. Do not skip a race that
-  module guidance requires the code to handle, such as Clear history across
-  tabs.
+  and cosmetic normalization. Give a one-line reason. Fix races that can lose
+  data or delete work, and races that repository guidance requires the code to
+  handle, such as Clear history across tabs.
 - Ask: a product, UX, or policy choice that no rule covers.
 
 Split the Fix findings into two levels. The stop rule counts only the first.
@@ -79,8 +79,9 @@ even when it breaks a confirmed rule. Add it to that follow-up.
    the commits after the previous round.
 2. Check the findings that change a decision. Apply the confirmed rules.
 3. Ask the open boundary questions in one short message, then wait.
-4. Apply the [stop rule](#stop-rule) before you fix anything. It decides
-   which findings to fix, or whether to ask a design question instead.
+4. Record minor findings as pending, then apply the [stop rule](#stop-rule)
+   before you fix anything. It decides which findings to fix, or whether to
+   ask a design question instead.
 5. Fix and commit the findings that the stop rule keeps. Give the next review
    agent the declined findings so that it does not report them again.
 
@@ -90,9 +91,9 @@ Apply this rule after each round. Do not ask the user whether to continue.
 
 - **Continue** when the round found at least one blocking finding. Fix those
   findings, then start the next round.
-- **Stop** when the round found no blocking finding. Fix the minor findings
-  that each fit one small commit, report the rest, and end the loop. Do not
-  start another round.
+- **Stop** when the round found no blocking finding. Fix pending minor findings
+  from this and earlier rounds if each fits one small commit. Report the rest
+  and end the loop. Do not start another round.
 - **Stop and ask** when the loop does not converge. That is the case when a
   round finds at least as many blocking findings as the round before, and most
   of them are in code that the previous round's fixes added. The fixes then add
