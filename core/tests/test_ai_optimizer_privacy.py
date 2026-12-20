@@ -67,9 +67,11 @@ def named_schedule() -> str:
         ]
     )
     payload["export"]["formatting"] = [{"type": "row", "people": ["Alice"], "description": "Private formatting note"}]
-    payload["export"]["leadingColumns"] = [
+    payload["export"].pop("extraColumns", None)
+    payload["export"]["columns"] = [
         {"type": "person id"},
         {"type": "people display", "header": "Role", "peopleDisplay": [{"people": ["Bob"], "displayValue": "Lead"}]},
+        {"type": "dates"},
     ]
     payload["export"]["extraRows"] = [
         {"type": "defaults"},
@@ -91,7 +93,7 @@ def test_optimizer_submission_matches_frontend_basic_anonymization() -> None:
     assert outbound["preferences"][3]["people1"] == ["P2"]
     assert outbound["preferences"][3]["people2"] == ["P3"]
     assert outbound["export"]["formatting"][0]["people"] == ["P2"]
-    assert outbound["export"]["leadingColumns"][1]["peopleDisplay"][0]["people"] == ["P3"]
+    assert outbound["export"]["columns"][1]["peopleDisplay"][0]["people"] == ["P3"]
     assert outbound["export"]["extraRows"][0] == {"type": "defaults"}
     assert outbound["export"]["extraRows"][1]["countPeople"] == ["P3"]
     assert "description" not in prepared.submission_yaml
@@ -132,11 +134,20 @@ def test_optimizer_preserves_omitted_and_explicit_export_layouts() -> None:
     custom = parse_schedule(prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000).submission_yaml)
     assert custom["export"] == {"formatting": []}
 
-    payload["export"] = {"leadingColumns": []}
+    payload["export"] = {"columns": [{"type": "dates"}]}
     prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)
     assert prepared.person_id_columns == ()
 
-    payload["export"] = {"leadingColumns": [{"type": "history"}, {"type": "defaults"}, {"type": "person id"}]}
+    payload["export"] = {
+        "columns": [
+            {"type": "history"},
+            {"type": "person id"},
+            {"type": "freeze"},
+            {"type": "history"},
+            {"type": "person id"},
+            {"type": "dates"},
+        ]
+    }
     for person in payload["people"]["items"]:
         person.pop("history", None)
     prepared = prepare_optimizer_spec(schedule_spec_yaml(payload), 1_000_000)

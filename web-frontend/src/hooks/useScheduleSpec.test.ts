@@ -1926,7 +1926,7 @@ describe('useScheduleSpec', () => {
 
   it('keeps leading columns through YAML round trips and updates people references', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    const leadingColumns = [
+    const layoutColumns = [
       { type: 'person id', header: '人員' },
       {
         type: 'people display',
@@ -1942,6 +1942,7 @@ describe('useScheduleSpec', () => {
       // Person ID and History columns can repeat in any order.
       { type: 'person id', header: 'Again' },
       { type: 'history', header: 'Past' },
+      { type: 'dates' },
     ];
     act(() => {
       result.current.loadFromYaml({
@@ -1949,10 +1950,10 @@ describe('useScheduleSpec', () => {
           items: [{ id: 'P1', description: '' }, { id: 'P2', description: '' }],
           groups: [{ id: 'Senior', members: ['P1'], description: '' }],
         },
-        export: { leadingColumns, formatting: [{ type: 'defaults' }], extraColumns: [], extraRows: [] },
+        export: { columns: layoutColumns, formatting: [{ type: 'defaults' }], extraRows: [] },
       });
     });
-    expect(result.current.exportData?.leadingColumns).toEqual(leadingColumns);
+    expect(result.current.exportData?.columns).toEqual(layoutColumns);
     const previous = result.current.exportData;
     const serialized = generateYamlFromState(result.current.savedState);
     act(() => result.current.loadFromYaml(yaml.load(serialized)));
@@ -1960,7 +1961,7 @@ describe('useScheduleSpec', () => {
 
     act(() => result.current.updateGroup(DataType.PEOPLE, result.current.peopleData, 'Senior', 'Lead'));
     act(() => result.current.updateItem(DataType.PEOPLE, result.current.peopleData, 'P2', 'P2X'));
-    expect(result.current.exportData?.leadingColumns?.[1]).toEqual({
+    expect(result.current.exportData?.columns?.[1]).toEqual({
       type: 'people display',
       header: '身分',
       peopleDisplay: [
@@ -1970,13 +1971,13 @@ describe('useScheduleSpec', () => {
       ],
     });
     act(() => result.current.deleteItem(DataType.PEOPLE, result.current.peopleData, 'P2X'));
-    expect(result.current.exportData?.leadingColumns?.[1]).toMatchObject({
+    expect(result.current.exportData?.columns?.[1]).toMatchObject({
       peopleDisplay: [{ people: ['ALL'], displayValue: '一般' }, { people: ['Lead'], displayValue: '資深' }],
     });
 
     for (const [columns, message] of [
-      [[{ type: 'defaults' }, { type: 'defaults' }], 'allows one Defaults entry'],
-      [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'only one freeze entry'],
+      [[{ type: 'defaults' }, { type: 'defaults' }], 'Columns needs one Dates block'],
+      [[{ type: 'person id' }, { type: 'freeze' }, { type: 'freeze' }], 'at most one Freeze'],
       [[{ type: 'person id' }, { type: 'freeze', header: 'F' }], 'Invalid leading column'],
       [[{ type: 'person id' }, { type: 'freeze', description: 'F' }], 'Invalid leading column'],
       [[{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
@@ -1984,26 +1985,27 @@ describe('useScheduleSpec', () => {
       ] }], 'known people or groups'],
       [[{ type: 'person id', extra: true }], 'Invalid leading column'],
     ] as const) {
-      expect(() => result.current.loadFromYaml({ export: { leadingColumns: columns } })).toThrow(message);
+      const withDates = columns.some(column => column.type === 'defaults') ? columns : [...columns, { type: 'dates' }];
+      expect(() => result.current.loadFromYaml({ export: { columns: withDates } })).toThrow(message);
     }
-    expect(result.current.exportData?.leadingColumns?.[0]).toEqual({ type: 'person id', header: '人員' });
+    expect(result.current.exportData?.columns?.[0]).toEqual({ type: 'person id', header: '人員' });
   });
 
   it('round-trips both ordered Defaults lists and keeps them when shift types change', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    const leadingColumns = [{ type: 'defaults' }, { type: 'freeze' }];
+    const columns = [{ type: 'defaults' }, { type: 'freeze' }];
     const shiftDisplay = [{ type: 'defaults' }, { shiftTypes: ['D'], displayValue: 'Day' }];
-    act(() => result.current.loadFromYaml({ shiftTypes: { items: [{ id: 'D' }] }, export: { leadingColumns, shiftDisplay } }));
+    act(() => result.current.loadFromYaml({ shiftTypes: { items: [{ id: 'D' }] }, export: { columns, shiftDisplay } }));
     const serialized = generateYamlFromState(result.current.savedState);
     act(() => result.current.loadFromYaml(yaml.load(serialized)));
-    expect(result.current.exportData).toMatchObject({ leadingColumns, shiftDisplay });
+    expect(result.current.exportData).toMatchObject({ columns, shiftDisplay });
     act(() => result.current.updateItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'D', 'Day'));
     expect(result.current.exportData?.shiftDisplay).toEqual([{ type: 'defaults' }, { shiftTypes: ['Day'], displayValue: 'Day' }]);
     act(() => result.current.deleteItem(DataType.SHIFT_TYPES, result.current.shiftTypeData, 'Day'));
     // Only Defaults remain, so the saved layout leaves the list out.
     expect(result.current.exportData?.shiftDisplay).toBeUndefined();
-    act(() => result.current.updateExportConfig({ ...result.current.exportData, leadingColumns: [] }));
-    expect(result.current.exportData?.leadingColumns).toEqual([]);
+    act(() => result.current.updateExportConfig({ ...result.current.exportData, columns: [{ type: 'dates' }] }));
+    expect(result.current.exportData?.columns).toEqual([{ type: 'dates' }]);
     expect(() => result.current.loadFromYaml({ export: { shiftDisplay: [{ type: 'defaults' }, { type: 'defaults' }] } }))
       .toThrow('allows one Defaults entry');
   });
@@ -2324,8 +2326,8 @@ describe('useScheduleSpec', () => {
         shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
         export: {
           shiftDisplay: [{ description: 'Day', shiftTypes: ['D'], displayValue: 'D' }, { shiftTypes: ['OFF'], displayValue: 'O' }],
-          leadingColumns: [{ type: 'person id' }, roleColumn, { type: 'freeze' }, { type: 'history' }],
-          formatting: [], extraColumns: [], extraRows: [],
+          columns: [{ type: 'person id' }, roleColumn, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }],
+          formatting: [], extraRows: [],
         },
       });
     });
@@ -2358,7 +2360,7 @@ describe('useScheduleSpec', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     const exportConfig = {
       shiftDisplay: [{ description: 'Day shifts', shiftTypes: ['D'], displayValue: 'D' }],
-      leadingColumns: [
+      columns: [
         { description: 'Staff ID', type: 'person id' },
         {
           description: 'Role of each person',
@@ -2367,9 +2369,9 @@ describe('useScheduleSpec', () => {
           peopleDisplay: [{ description: 'Fallback', people: ['ALL'], displayValue: 'Nurse' }],
         },
         { description: 'Past shifts', type: 'history' },
+        { type: 'dates' },
       ],
       formatting: [{ type: 'defaults' }],
-      extraColumns: [],
       extraRows: [],
     };
     act(() => {
@@ -2380,7 +2382,7 @@ describe('useScheduleSpec', () => {
       });
     });
     expect(result.current.exportData?.shiftDisplay).toEqual(exportConfig.shiftDisplay);
-    expect(result.current.exportData?.leadingColumns).toEqual(exportConfig.leadingColumns);
+    expect(result.current.exportData?.columns).toEqual(exportConfig.columns);
     const previous = result.current.exportData;
     act(() => result.current.loadFromYaml(yaml.load(generateYamlFromState(result.current.savedState))));
     expect(result.current.exportData).toEqual(previous);
@@ -2388,10 +2390,10 @@ describe('useScheduleSpec', () => {
     for (const [exportPart, message] of [
       [{ shiftDisplay: [{ description: 1, shiftTypes: ['D'], displayValue: 'D' }] }, 'Invalid shift display rule'],
       [{ shiftDisplay: [{ shiftTypes: ['D'], displayValue: ' ' }] }, 'or an empty one for a blank cell'],
-      [{ leadingColumns: [{ description: 1, type: 'person id' }] }, 'Invalid leading column'],
-      [{ leadingColumns: [{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
+      [{ columns: [{ description: 1, type: 'person id' }, { type: 'dates' }] }, 'Invalid leading column'],
+      [{ columns: [{ type: 'person id' }, { type: 'people display', header: 'R', peopleDisplay: [
         { description: 1, people: ['ALL'], displayValue: 'X' },
-      ] }] }, 'Invalid people display rule'],
+      ] }, { type: 'dates' }] }, 'Invalid people display rule'],
     ] as const) {
       expect(() => result.current.loadFromYaml({ export: exportPart })).toThrow(message);
     }
@@ -5958,7 +5960,7 @@ describe('useScheduleSpec', () => {
     const count = { type: 'count', header: 'Day count', countDates: ['ALL'], countShiftTypes: ['D'] };
     const legacyExport = {
       formatting: [
-        { type: 'cell', when: { shiftRequest: { status: 'unmet' } }, people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
+        { type: 'cell', when: { preference: { types: ['shift request'], satisfied: false } }, people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'] },
         style,
       ],
       extraColumns: [count],

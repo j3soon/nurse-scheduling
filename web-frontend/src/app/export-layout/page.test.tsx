@@ -808,11 +808,14 @@ describe('ExportLayoutPage extra column coefficients', () => {
     });
   });
 
-  it('keeps repeated Person ID columns from older layouts and lets them move, edit, and delete', async () => {
+  it('keeps repeated Person ID columns and lets them move, edit, and delete', async () => {
     const user = userEvent.setup();
     const exportData: ExportConfig = {
-      leadingColumns: [{ type: 'history' }, { type: 'person id', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' }],
-      formatting: [], extraColumns: [], extraRows: [],
+      columns: [
+        { type: 'history' }, { type: 'person id', header: 'A' }, { type: 'freeze' }, { type: 'person id', header: 'B' },
+        { type: 'dates' },
+      ],
+      formatting: [], extraRows: [],
     };
     renderExportLayoutPage(exportData);
     const section = within(screen.getByRole('heading', { name: 'Columns' }).parentElement!.parentElement!);
@@ -869,8 +872,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     const styleRule = { type: 'row' as const, people: ['P1'], backgroundColor: '#ffffff' };
     renderExportLayoutPage({
-      formatting: [styleRule], extraColumns: [], extraRows: [],
-      leadingColumns: [
+      formatting: [styleRule], extraRows: [],
+      columns: [
         { type: 'person id' },
         {
           type: 'people display',
@@ -878,6 +881,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
           peopleDisplay: [{ people: ['P1'], displayValue: 'Nurse' }, { people: ['P1'], displayValue: 'Lead' }],
         },
         { type: 'history' },
+        { type: 'dates' },
       ],
     });
     const style = within(screen.getByRole('heading', { name: 'Style Rules' }).parentElement!.parentElement!);
@@ -939,12 +943,13 @@ describe('ExportLayoutPage extra column coefficients', () => {
   it('lets Enter run a focused editor button instead of saving the draft', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
-      leadingColumns: [
+      columns: [
         { type: 'person id' },
         { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
         { type: 'history' },
+        { type: 'dates' },
       ],
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraRows: [],
     });
     const peopleDisplay = within(screen.getByText('People Display', { exact: true }).closest<HTMLElement>('[draggable]')!);
     await user.click(peopleDisplay.getByRole('button', { name: 'Edit', exact: true }));
@@ -969,9 +974,9 @@ describe('ExportLayoutPage extra column coefficients', () => {
     };
     const shiftDisplayRule = { shiftTypes: ['D'], displayValue: 'D' };
     const exportData: ExportConfig = {
-      leadingColumns: [{ type: 'person id', header: 'Name' }, roleColumn, { type: 'history' }],
+      columns: [{ type: 'person id', header: 'Name' }, roleColumn, { type: 'history' }, { type: 'dates' }],
       shiftDisplay: [shiftDisplayRule],
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraRows: [],
     };
     renderExportLayoutPage(exportData);
     const editButtons = () => screen.getAllByRole('button', { name: 'Edit', exact: true });
@@ -1457,9 +1462,9 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     const shiftDisplayRule = { description: 'Working shifts', shiftTypes: ['WORK'], displayValue: 'W' };
     renderExportLayoutPage({
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraRows: [],
       shiftDisplay: [shiftDisplayRule],
-      leadingColumns: [
+      columns: [
         { type: 'person id' },
         {
           description: 'Role of each person',
@@ -1467,6 +1472,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
           header: 'Role',
           peopleDisplay: [{ description: 'Fallback', people: ['P1'], displayValue: 'Nurse' }],
         },
+        { type: 'dates' },
       ],
     });
     expect(screen.getByRole('heading', { name: 'Working shifts' })).toBeVisible();
@@ -1744,14 +1750,15 @@ describe('ExportLayoutPage extra column coefficients', () => {
   it('duplicates a People Display column and a Shift Display rule', async () => {
     const user = userEvent.setup();
     renderExportLayoutPage({
-      leadingColumns: [
+      columns: [
         { type: 'person id' },
         { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['P1'], displayValue: 'Lead' }] },
         { type: 'freeze' },
         { type: 'history' },
+        { type: 'dates' },
       ],
       shiftDisplay: [{ shiftTypes: ['D'], displayValue: 'D' }],
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraRows: [],
     });
     const section = (title: string) => within(screen.getByRole('heading', { name: title }).parentElement!.parentElement!);
 

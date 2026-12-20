@@ -210,7 +210,6 @@ export interface ExportConfig {
   columns?: ExportColumn[];
   shiftDisplay?: (ExportShiftDisplayRule | ExportDefaults)[];
   // Omit to show person IDs and, when any person has history, the History columns.
-  leadingColumns?: (ExportLeadingColumn | ExportDefaults)[];
   formatting?: (ExportFormatting | ExportDefaults)[];
   extraColumns?: (ExportExtraColumn | ExportDefaults)[];
   rows?: ExportRow[];

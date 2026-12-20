@@ -172,7 +172,6 @@ BACKEND_FIELD_REQUIREMENTS = {
             "template",
             "shiftDisplay",
             "columns",
-            "leadingColumns",
             "formatting",
             "extraColumns",
             "rows",

@@ -74,13 +74,16 @@ shiftTypes:
   groups: [{id: Day, members: [D, D+]}]
 preferences: [{type: at most one shift per day}]
 export:
-  leadingColumns: [{type: person id}, {type: person id, header: Copy}]
   shiftDisplay:
     - {shiftTypes: [Day], displayValue: D}
     - {shiftTypes: [E], displayValue: '1'}
     - {shiftTypes: [N], displayValue: 'Q"*?'}
     - {shiftTypes: ["OFF"], displayValue: ''}
-  extraColumns:
+  columns:
+    - {type: person id}
+    - {type: person id, header: Copy}
+    - {type: dates}
+    - {type: empty}
     - {type: count, header: Days worked, countDisplayValues: [D, D], countDates: ['01', '03']}
     - {type: count, header: Designated D+, countShiftTypes: [D+], countDates: [ALL]}
     - {type: count, header: Literal text, countDisplayValues: ['1', 'Q"*?'], countDates: [ALL]}
@@ -89,6 +92,11 @@ export:
   extraRows:
     - {type: count, header: Seniors on day duty, countDisplayValues: [D], countPeople: [Seniors]}
 """)
+
+
+def _with_dates(columns):
+    """Add the Dates block that a columns list needs, unless a Defaults entry supplies it."""
+    return columns if {"type": "defaults"} in columns else [*columns, {"type": "dates"}]
 
 
 def _export_display_count_spec(payload, path, *, prettify=True):
@@ -277,11 +285,13 @@ def test_display_value_counts_recalculate_after_roster_edits_in_calc(tmp_path, s
 def _role_count_spec():
     payload = _display_count_spec()
     config = payload["export"]
-    del config["extraColumns"]
     roles = [{"people": ["ALL"], "displayValue": "Nurse"}, {"people": ["Seniors"], "displayValue": "Senior"}]
-    config["leadingColumns"] = [
+    config["columns"] = [
         {"type": "person id"},
         {"type": "people display", "header": "Role", "peopleDisplay": roles},
+        {"type": "dates"},
+        {"type": "empty"},
+        {"type": "default counts"},
     ]
     match = {"header": "Role", "values": ["Senior", "Admin"]}
     config["extraRows"] = [
@@ -431,7 +441,6 @@ def _count_alert_spec():
         },
     ]
     layout = payload["export"]
-    layout.pop("extraColumns")
     layout.pop("extraRows")
     layout["columns"] = [
         {"type": "person id"},
@@ -446,7 +455,6 @@ def _count_alert_spec():
         {"type": "dates"},
         {"type": "count", "header": "OFF (Total)", "countDisplayValues": [""], "countDates": ["ALL"]},
     ]
-    layout.pop("leadingColumns")
     layout["rows"] = [
         {"type": "header"},
         {"type": "people"},
@@ -1121,7 +1129,7 @@ def test_default_count_accepts_a_display_label_longer_than_one_excel_text_consta
     payload = _display_count_spec()
     label = "D" * 260
     payload["export"]["shiftDisplay"][0]["displayValue"] = label
-    payload["export"]["extraColumns"] = [{"type": "defaults"}]
+    payload["export"]["columns"][4:] = [{"type": "default counts"}]
     result = _export_display_count_spec(payload, tmp_path / "long-label.xlsx")
     formula = next(
         formula.text
@@ -1135,7 +1143,7 @@ def test_display_count_formula_length_limit_reports_an_input_error(tmp_path):
     from nurse_scheduling.errors import InputValidationError
 
     payload = _display_count_spec()
-    payload["export"]["extraColumns"][0]["countDisplayValues"] = [
+    payload["export"]["columns"][4]["countDisplayValues"] = [
         "D",
         *(f"{index:03d}" + "x" * 248 for index in range(40)),
     ]
@@ -1335,7 +1343,7 @@ shiftTypes:
   items: [{id: D}]
 preferences: [{type: at most one shift per day}]
 export:
-  leadingColumns:
+  columns:
     - {type: person id, header: Name, description: Staff ID}
     - type: people display
       description: Role of each person
@@ -1346,7 +1354,7 @@ export:
         - {people: [P2], displayValue: Lead}
     - {type: freeze}
 %s
-  extraColumns: []
+    - {type: dates}
   extraRows: []
   formatting:
     - {type: history, people: [P1], backgroundColor: "#ffff00"}
@@ -1419,7 +1427,7 @@ shiftTypes:
   items: [{id: D}]
 preferences: [{type: at most one shift per day}]
 export:
-  leadingColumns:
+  columns:
     - type: people display
       header: Role
       peopleDisplay: [{people: [ALL], displayValue: Staff}]
@@ -1428,6 +1436,9 @@ export:
     - {type: history, header: Past}
     - {type: person id, header: Again}
     - {type: history}
+    - {type: dates}
+    - {type: empty}
+    - {type: default counts}
   formatting:
     - {type: people header, people: [P2], backgroundColor: "#ffff00"}
     - {type: history header, backgroundColor: "#00ff00"}
@@ -1471,7 +1482,7 @@ def test_leading_columns_repeat_and_move_person_id_and_history_columns(app_versi
     ],
 )
 def test_leading_columns_freeze_the_columns_before_the_freeze_entry(columns, freeze_panes):
-    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"leadingColumns": columns}}).encode()
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"columns": _with_dates(columns)}}).encode()
     pretty = schedule(content, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
@@ -1700,7 +1711,7 @@ def _conditional_rules_with_fill(sheet):
 
 
 def test_workbook_without_leading_columns_keeps_footer_and_request_review():
-    content = _single_day_spec("P1", "['01']") + b"export: {leadingColumns: [], extraColumns: [], extraRows: []}\n"
+    content = _single_day_spec("P1", "['01']") + b"export: {columns: [{type: dates}], extraRows: []}\n"
     pretty = schedule(content, prettify=True)
     output = BytesIO()
     exporter.export_to_excel(pretty.dataframe, output, pretty.cell_export_info)
@@ -1723,7 +1734,7 @@ def test_workbook_without_leading_columns_keeps_footer_and_request_review():
 @pytest.mark.parametrize(
     ("columns", "message"),
     [
-        ([{"type": "defaults"}, {"type": "defaults"}], "only one defaults entry"),
+        ([{"type": "defaults"}, {"type": "defaults"}], "exactly one Dates block"),
         ([{"type": "person id"}, {"type": "freeze"}, {"type": "freeze"}], "only one 'freeze' entry"),
         (
             [
@@ -1755,7 +1766,7 @@ def test_workbook_without_leading_columns_keeps_footer_and_request_review():
 def test_leading_columns_reject_invalid_layouts(columns, message):
     from nurse_scheduling.loader import load_schedule_spec
 
-    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"leadingColumns": columns}}).encode()
+    content = _single_day_spec("P1", "['01']") + yaml.safe_dump({"export": {"columns": _with_dates(columns)}}).encode()
     with pytest.raises(ValueError, match=message):
         load_schedule_spec(content)
 
@@ -1929,7 +1940,7 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
     payload = _display_count_spec()
     config = payload["export"]
     config.pop("extraRows")
-    config["leadingColumns"] = [
+    config["columns"][:2] = [
         {"type": "person id"} if person_id_column else {"type": "people display", "header": "Team", "peopleDisplay": []}
     ]
     count = {"type": "count", "header": "Days", "countDisplayValues": ["D"], "countPeople": ["ALL"]}
@@ -1984,8 +1995,6 @@ def test_ordered_rows_keep_live_counts_and_request_links(person_id_column):
 def test_rows_keep_the_label_when_dates_start_in_column_a():
     payload = _display_count_spec()
     config = payload["export"]
-    config.pop("leadingColumns")
-    config.pop("extraColumns")
     config.pop("extraRows")
     config["columns"] = [{"type": "dates"}]
     config["rows"] = [
@@ -2051,7 +2060,7 @@ def test_xlsx_header_and_people_can_have_rows_between_them():
     payload = _display_count_spec()
     config = payload["export"]
     config.pop("extraRows")
-    config["leadingColumns"] = [{"type": "person id"}, {"type": "freeze"}]
+    config["columns"][:2] = [{"type": "person id"}, {"type": "freeze"}]
     config["rows"] = [
         {"type": "header"},
         {"type": "freeze"},
@@ -3509,10 +3518,10 @@ def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
 
 
 @pytest.mark.parametrize(
-    ("name", "condition"), [("borderColor", "shiftRequest"), ("patternColor", "shiftRequest.status")]
+    ("name", "condition"), [("borderColor", "shiftRequest condition"), ("patternColor", "shiftRequest status")]
 )
 def test_border_and_pattern_colors_require_a_shift_request(name, condition):
-    with pytest.raises(ValidationError, match=f"{name} needs when.{condition}"):
+    with pytest.raises(ValidationError, match=f"{name} needs a {condition} in 'when'"):
         models.ExportCellFormattingRule(
             type="cell", people=["ALL"], dates=["ALL"], shiftTypes=["ALL"], **{name: "#dc2626"}
         )
@@ -3953,12 +3962,14 @@ preferences:
 """)
     payload["export"] = {
         # Keep a long single-cell history in this print-fit regression.
-        "leadingColumns": [
+        "columns": [
             {"type": "person id"},
             {"type": "freeze"},
             {"type": "history", "displayFormat": "comma-separated"},
+            {"type": "dates"},
+            {"type": "empty"},
+            {"type": "default counts"},
         ],
-        "extraColumns": [{"type": "defaults"}],
         "extraRows": [
             {
                 "type": "count",

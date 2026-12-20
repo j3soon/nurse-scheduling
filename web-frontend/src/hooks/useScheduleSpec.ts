@@ -1012,17 +1012,11 @@ export function useScheduleSpecInternal() {
         }),
       };
     }
-    if (newState.export?.leadingColumns !== undefined) {
-      newState.export = {
-        ...newState.export,
-        leadingColumns: validateLeadingColumnsForImport(newState.export.leadingColumns, newState, t),
-      };
-    }
     if (newState.export?.columns !== undefined) {
       const exportConfig = newState.export;
       const columns = exportConfig.columns;
-      if (!Array.isArray(columns) || exportConfig.leadingColumns !== undefined || exportConfig.extraColumns !== undefined) {
-        throw new Error(t("Use a Columns list without Leading Columns or Extra Columns."));
+      if (!Array.isArray(columns) || exportConfig.extraColumns !== undefined) {
+        throw new Error(t("Use a Columns list without Extra Columns."));
       }
       const types = columns.map(column => column?.type);
       const countType = (type: string) => types.filter(value => value === type).length;

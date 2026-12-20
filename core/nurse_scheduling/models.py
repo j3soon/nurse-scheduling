@@ -335,11 +335,11 @@ class ExportCellFormattingRule(BaseExportFormattingRule):
                     "Export cell formatting with 'displayValues' needs backgroundColor, fontColor, bold or underline"
                 )
         if self.borderColor and self.when is None:
-            raise ValueError("Export cell formatting borderColor needs when.shiftRequest")
+            raise ValueError("Export cell formatting borderColor needs a shiftRequest condition in 'when'")
         if self.patternColor and (trigger is None or trigger.status is None):
-            raise ValueError("Export cell formatting patternColor needs when.shiftRequest.status")
+            raise ValueError("Export cell formatting patternColor needs a shiftRequest status in 'when'")
         if self.alert and (trigger is None or trigger.status != "unmet"):
-            raise ValueError("Export cell formatting alerts need when.shiftRequest.status 'unmet'")
+            raise ValueError("Export cell formatting alerts need a shiftRequest status 'unmet' in 'when'")
         if trigger and trigger.status is not None:
             if self.bottomBorderColor or self.rightBorderColor:
                 raise ValueError(
@@ -581,7 +581,6 @@ class ExportConfig(BaseModel):
     # None uses the Defaults entry of the template.
     shiftDisplay: list[ExportShiftDisplayRule | ExportDefaults] | None = None
     columns: list[ExportColumn] | None = None
-    leadingColumns: list[ExportLeadingColumn | ExportDefaults] | None = None
     formatting: list[ExportFormattingRule | ExportDefaults] = [ExportDefaults(type="defaults")]
     extraColumns: list[ExportExtraColumn | ExportDefaults] = [ExportDefaults(type="defaults")]
     rows: list[ExportRow] | None = None
@@ -591,8 +590,8 @@ class ExportConfig(BaseModel):
     def validate_columns(self) -> Self:
         if self.columns is None:
             return self
-        if self.model_fields_set & {"leadingColumns", "extraColumns"}:
-            raise ValueError("Use columns without leadingColumns or extraColumns")
+        if "extraColumns" in self.model_fields_set:
+            raise ValueError("Use columns without extraColumns")
         types = [column.type for column in self.columns]
         if types.count("dates") + types.count("defaults") != 1:
             raise ValueError("columns must contain exactly one Dates block, either directly or in Defaults")
@@ -629,7 +628,6 @@ class ExportConfig(BaseModel):
         if self.columns is None:
             data.pop("columns", None)
         else:
-            data.pop("leadingColumns", None)
             data.pop("extraColumns", None)
         if self.rows is None:
             data.pop("rows", None)
@@ -637,17 +635,7 @@ class ExportConfig(BaseModel):
             data.pop("extraRows", None)
         return data
 
-    @field_validator("leadingColumns")
-    @classmethod
-    def validate_leading_columns(cls, columns):
-        if columns is None:
-            return columns
-        types = [column.type for column in columns]
-        if types.count("freeze") > 1:
-            raise ValueError("leadingColumns can contain only one 'freeze' entry")
-        return columns
-
-    @field_validator("shiftDisplay", "leadingColumns", "formatting", "extraColumns", "extraRows")
+    @field_validator("shiftDisplay", "formatting", "extraColumns", "extraRows")
     @classmethod
     def validate_single_defaults_entry(cls, entries):
         if entries is not None and sum(isinstance(entry, ExportDefaults) for entry in entries) > 1:
@@ -1387,17 +1375,6 @@ def _expand_export_entries(entries, defaults):
             yield entry.model_copy(deep=True)
 
 
-def resolve_leading_columns(
-    columns: Sequence[ExportLeadingColumn | ExportDefaults] | None,
-    defaults: Sequence[ExportLeadingColumn] = DEFAULT_LEADING_COLUMNS,
-) -> tuple[ExportLeadingColumn, ...]:
-    if columns is None:
-        return tuple(defaults)
-    has_explicit_freeze = any(isinstance(column, ExportFreezeColumn) for column in columns)
-    defaults = tuple(column for column in defaults if column.type != "freeze" or not has_explicit_freeze)
-    return tuple(_expand_export_entries(columns, defaults))
-
-
 def _compile_shift_display(rules, shift_map):
     shift_display = {}
     for rule in rules:
@@ -1553,7 +1530,7 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
     labels = {s: shift_display.get(s, shift_id) for s, shift_id in original_ids.items()}
     # Expand the column Defaults except for the counts, which can depend on the Role column.
     column_entries = (
-        resolve_leading_columns(export.leadingColumns, leading_defaults)
+        leading_defaults
         if export.columns is None
         else [
             column

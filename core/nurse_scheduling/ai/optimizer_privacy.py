@@ -305,7 +305,7 @@ def prepare_optimizer_spec(schedule_spec_yaml: str, max_schedule_bytes: int) -> 
     for rule in export.get("formatting", []):
         if "people" in rule:
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
-    for column in export.get("columns") or export.get("leadingColumns") or []:
+    for column in export.get("columns") or []:
         for rule in column.get("peopleDisplay", []):
             rule["people"] = _map_references(rule["people"], anonymized_id_by_original_id)
     for rule in export.get("rows") or export.get("extraRows") or []:

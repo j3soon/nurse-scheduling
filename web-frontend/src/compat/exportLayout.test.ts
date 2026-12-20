@@ -26,7 +26,6 @@ describe('legacy Export Layout detection', () => {
     { appendText: ' [X]' },
     { note: { text: 'Requested shift: {shiftType}' } },
     { when: { preference: {} } },
-    { when: { shiftRequest: { status: 'unmet' } } },
   ])('detects retired style fields %j', fields => {
     expect(hasLegacyExportLayout({ formatting: [{ type: 'cell', ...fields }] })).toBe(true);
   });

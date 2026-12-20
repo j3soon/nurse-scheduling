@@ -187,7 +187,7 @@ exceeds Excel's length limit, shorten the display values or match fewer values.
 
 If an Export Layout contains retired style rules, the app replaces the entire
 layout with Defaults. This applies to `appendText`, `note`, and the older
-`when.preference` and `when.shiftRequest` mappings. The app warns when it
+`when.preference` mapping. The app warns when it
 loads an affected Schedule Spec or Undo/Redo entry.
 
 ### Alerts during optimization
@@ -438,8 +438,8 @@ one People block respectively. A `type: defaults` entry supplies the required
 block for its list. Set other lists to `[]` to disable them. Remove the
 **Default Counts** card and any custom count rows to omit counts from Rows.
 
-Older `leadingColumns` and `extraColumns` lists retain their order around
-the Dates block. Editing Columns saves that layout as one `columns` list.
+An older `extraColumns` list places its count columns after the Dates block.
+Editing Columns saves that layout as one `columns` list.
 Older custom `extraRows` lists convert to `rows`, keeping their count rows
 after Score and Status. A single Defaults entry uses the current template's
 row order.

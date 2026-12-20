@@ -37,13 +37,12 @@ export function readExportColumns(
   config: ExportConfig | undefined, leadingDefaults: readonly ExportLeadingColumn[] = DEFAULT_LEADING_COLUMNS,
 ): ExportColumn[] {
   if (config?.columns) return config.columns;
-  const leading = config?.leadingColumns ?? [{ type: 'defaults' }];
   const counts = config?.extraColumns ?? [{ type: 'defaults' }];
-  if (leading.length === 1 && leading[0].type === 'defaults' && counts.length === 1 && counts[0].type === 'defaults') {
+  if (counts.length === 1 && counts[0].type === 'defaults') {
     return [{ type: 'defaults' }];
   }
   return [
-    ...leading.flatMap(column => column.type === 'defaults' ? getDefaultLeadingColumns(leading, leadingDefaults) : [column]),
+    ...leadingDefaults,
     { type: 'dates' },
     ...(counts.length ? [{ type: 'empty' } as const] : []),
     ...counts.map((column): ExportColumn => column.type === 'defaults' ? { type: 'default counts' } : column),
@@ -52,7 +51,6 @@ export function readExportColumns(
 
 export function withExportColumns(config: ExportConfig, columns: ExportColumn[]): ExportConfig {
   const next = { ...config, columns };
-  delete next.leadingColumns;
   delete next.extraColumns;
   return next;
 }
@@ -88,7 +86,7 @@ function isRetiredStyleRule(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false;
   const when = (rule as { when?: unknown }).when;
   return 'appendText' in rule || 'note' in rule
-    || (when !== null && typeof when === 'object' && ('preference' in when || 'shiftRequest' in when));
+    || (when !== null && typeof when === 'object' && 'preference' in when);
 }
 
 /** Detect retired style rules so the caller can discard the entire Export Layout. */

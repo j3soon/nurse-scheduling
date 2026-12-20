@@ -144,10 +144,6 @@ export function anonymizeScheduleSpecStateWithMapping(
             ...(exportConfig.columns && { columns: mapPeopleDisplayRules(exportConfig.columns, rule => ({
               ...rule, people: anonymizeIds(rule.people),
             })) }),
-            leadingColumns: mapPeopleDisplayRules(exportConfig.leadingColumns, rule => ({
-              ...rule,
-              people: anonymizeIds(rule.people)
-            })),
             ...(exportConfig.rows && { rows: exportConfig.rows.map(rule => rule.type === 'count'
               ? { ...rule, countPeople: anonymizeIds(rule.countPeople) } : rule) }),
             extraRows: exportConfig.extraRows?.map(rule => rule.type === 'defaults' ? rule : ({

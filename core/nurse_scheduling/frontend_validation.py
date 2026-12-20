@@ -182,10 +182,9 @@ class _FrontendScheduleSpec(ScheduleSpec):
             if isinstance(rule, ExportDefaults):
                 continue
             strings(rule.shiftTypes, f"export.shiftDisplay[{rule_index}].shiftTypes")
-        column_path = "columns" if self.export.columns is not None else "leadingColumns"
-        for column_index, column in enumerate(getattr(self.export, column_path) or []):
+        for column_index, column in enumerate(self.export.columns or []):
             for rule_index, rule in enumerate(getattr(column, "peopleDisplay", [])):
-                strings(rule.people, f"export.{column_path}[{column_index}].peopleDisplay[{rule_index}].people")
+                strings(rule.people, f"export.columns[{column_index}].peopleDisplay[{rule_index}].people")
         for rule_index, rule in enumerate(self.export.formatting):
             for field_name in ("people", "dates", "shiftTypes"):
                 if getattr(rule, field_name, None) is not None:

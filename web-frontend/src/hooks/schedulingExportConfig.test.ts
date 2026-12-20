@@ -27,14 +27,15 @@ describe('workbookPersonIdColumns', () => {
     const state = createDefaultState();
     state.people.items = [{ id: 'P1', description: '', ...(hasHistory ? { history: ['D'] } : {}) }];
     state.export = {
-      leadingColumns: [
+      columns: [
         { type: 'history' },
         { type: 'person id' },
         { type: 'freeze' },
         { type: 'people display', header: 'Role', peopleDisplay: [] },
         { type: 'person id' },
+        { type: 'dates' },
       ],
-      formatting: [], extraColumns: [], extraRows: [],
+      formatting: [], extraRows: [],
     };
     return state;
   };

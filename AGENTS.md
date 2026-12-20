@@ -321,7 +321,9 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   unsupported Python imports, AI protocols, or developer-tool export formats.
 - Add compatibility code only for a tagged release, such as `v0.2.0`, and for
   browser state. The development frontend and backends deploy together, so
-  they need no compatibility with each other's earlier versions.
+  they need no compatibility with each other's earlier versions. A format that
+  existed only in an unmerged branch reached no release and no deployed
+  browser. Remove its compatibility code before the merge.
 - Export Layout is a beta feature. A change can break its Schedule Spec YAML.
   Keep a simple migration, such as a renamed key. Do not add a migration that
   must convert or reinterpret values, because it is hard to maintain and easy

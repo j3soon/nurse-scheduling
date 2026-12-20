@@ -108,7 +108,7 @@ export const zhTW: Catalog = {
   "Column": "欄位",
   "Default Counts": "預設計數",
   "All dates stay together in one block.": "所有日期會連續顯示在同一區塊。",
-  "Use a Columns list without Leading Columns or Extra Columns.": "使用欄位清單時，請勿同時指定前置欄或額外欄。",
+  "Use a Columns list without Extra Columns.": "使用欄位清單時，請勿同時指定額外欄。",
   "Columns needs one Dates block and at most one Freeze and one set of default counts.": "欄位清單必須有一個日期區塊，且最多只能有一個凍結位置和一組預設計數欄。",
   "Invalid Columns entry.": "欄位項目無效。",
   "Dates weekdayLabels must be en or zh-TW.": "日期的 weekdayLabels 必須是 en 或 zh-TW。",

@@ -35,11 +35,7 @@ def _is_retired_style_rule(rule) -> bool:
     if not isinstance(rule, dict):
         return False
     when = rule.get("when")
-    return (
-        "appendText" in rule
-        or "note" in rule
-        or (isinstance(when, dict) and ("preference" in when or "shiftRequest" in when))
-    )
+    return "appendText" in rule or "note" in rule or (isinstance(when, dict) and "preference" in when)
 
 
 def discard_legacy_export_layout(data):

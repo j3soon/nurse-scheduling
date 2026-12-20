@@ -168,13 +168,10 @@ def test_explicit_optimization_results_replaces_the_default_block(template):
     assert types[-1] == "optimization results"
 
 
-@pytest.mark.parametrize("section", ["columns", "leadingColumns"])
-def test_export_rejects_a_freeze_column_description(section):
-    columns = [{"type": "freeze", "description": "Keep IDs visible"}]
-    if section == "columns":
-        columns.append({"type": "dates"})
+def test_export_rejects_a_freeze_column_description():
+    columns = [{"type": "freeze", "description": "Keep IDs visible"}, {"type": "dates"}]
     with pytest.raises(ValidationError, match="description"):
-        ScheduleSpec.model_validate({**_base_payload(), "export": {section: columns}})
+        ScheduleSpec.model_validate({**_base_payload(), "export": {"columns": columns}})
 
 
 def test_export_expands_default_rows_in_place():
@@ -513,9 +510,8 @@ def _request_rule(**fields) -> dict:
         _request_rule(appendText=" [{shiftType}]"),
         _request_rule(bold=True, note={"text": "Requested: {shiftType}"}),
         _request_rule(fontColor="#c00000", when={"preference": {"types": ["shift request"], "satisfied": False}}),
-        _request_rule(fontColor="#c00000", when={"shiftRequest": {"status": "unmet"}}),
     ],
-    ids=["appendText", "note", "when.preference", "when.shiftRequest"],
+    ids=["appendText", "note", "when.preference"],
 )
 def test_export_layout_uses_defaults_when_any_style_is_retired(legacy_rule):
     payload = _base_payload()

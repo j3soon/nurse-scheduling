@@ -31,7 +31,6 @@ Fields:
 - optional `columns`: ordered workbook columns. Include exactly one `{type: dates}` for the contiguous date block, or use `{type: defaults}` for the full default layout. Use `{type: empty}` for a spacer column and `{type: default counts}` for the generated count columns. Do not combine this field with `leadingColumns` or `extraColumns`.
 - optional `formatting`: ordered list of style rules. Omit it to use the template defaults. An empty list adds no styles.
 - optional `rows`: ordered workbook rows. Include one `{type: header}` and one `{type: people}` or use `{type: defaults}` for the full default layout. Do not combine this field with `extraRows`.
-- optional legacy `leadingColumns`: person information columns before the dates in older layouts.
 - optional legacy `extraColumns`: count columns after the dates in older layouts.
 - optional legacy `extraRows`: count rows after Score and Status in older layouts.
 

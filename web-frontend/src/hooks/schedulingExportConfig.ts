@@ -166,7 +166,7 @@ export function validateLeadingColumnsForImport(
   state: ScheduleSpecState,
   t: Translator,
   // The location of each column in the Schedule Spec, for error messages.
-  pathOf = (index: number) => `export.leadingColumns[${index}]`,
+  pathOf: (index: number) => string,
 ): (ExportLeadingColumn | ExportDefaults)[] {
   if (!Array.isArray(columns)) {
     throw new Error(t("Leading columns must be a list."));
@@ -262,10 +262,6 @@ export function normalizeExportConfigOrder(exportConfig: ExportConfig | undefine
       ...rule,
       people: sortIdsByEntryOrder(rule.people, getOrderedEntries(state.people)),
     })) }),
-    leadingColumns: mapPeopleDisplayRules(exportConfig.leadingColumns, rule => ({
-      ...rule,
-      people: sortIdsByEntryOrder(rule.people, getOrderedEntries(state.people)),
-    })),
     formatting: normalizeExportFormattingOrder(exportConfig.formatting, state),
     extraColumns: normalizeExportExtraColumnsOrder(exportConfig.extraColumns, state),
     ...(exportConfig.rows && { rows: normalizeExportRowsOrder(exportConfig.rows, state) }),
@@ -375,7 +371,7 @@ export function usesExportSectionDefaults(config: ExportConfig, section: Exclude
   return entries.length === 1 && 'type' in entries[0] && entries[0].type === 'defaults';
 }
 
-const EXPORT_LISTS = ['shiftDisplay', 'columns', 'leadingColumns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const;
+const EXPORT_LISTS = ['shiftDisplay', 'columns', 'formatting', 'extraColumns', 'rows', 'extraRows'] as const;
 
 // True when every export list uses the selected template's defaults.
 export function usesOnlyTemplateDefaults(config: ExportConfig) {

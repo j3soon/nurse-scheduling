@@ -105,7 +105,7 @@ export const en = {
   "Column": "Column",
   "Default Counts": "Default Counts",
   "All dates stay together in one block.": "All dates stay together in one block.",
-  "Use a Columns list without Leading Columns or Extra Columns.": "Use a Columns list without Leading Columns or Extra Columns.",
+  "Use a Columns list without Extra Columns.": "Use a Columns list without Extra Columns.",
   "Columns needs one Dates block and at most one Freeze and one set of default counts.": "Columns needs one Dates block and at most one Freeze and one set of default counts.",
   "Invalid Columns entry.": "Invalid Columns entry.",
   "Dates weekdayLabels must be en or zh-TW.": "Dates weekdayLabels must be en or zh-TW.",

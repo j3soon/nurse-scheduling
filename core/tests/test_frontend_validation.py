@@ -151,13 +151,15 @@ def test_frontend_model_rejects_numeric_people_display_references():
     payload["people"]["items"][0]["id"] = 1
     payload["people"]["groups"][0]["members"][0] = 1
     payload["preferences"][1]["person"] = ["P2"]
-    payload["export"]["leadingColumns"] = [
+    payload["export"].pop("extraColumns", None)
+    payload["export"]["columns"] = [
         {"type": "person id"},
         {"type": "people display", "header": "Role", "peopleDisplay": [{"people": [1], "displayValue": "Lead"}]},
+        {"type": "dates"},
     ]
     model = _model(payload)
 
-    with pytest.raises(ValidationError, match=r"leadingColumns\[1\]\.peopleDisplay\[0\]\.people\[0\] must be a string"):
+    with pytest.raises(ValidationError, match=r"columns\[1\]\.peopleDisplay\[0\]\.people\[0\] must be a string"):
         validate_frontend_data(model)
 
 
