@@ -762,13 +762,13 @@ seniority and give head or senior nurses a higher `OFF` target than other
 nurses. Run the optimizer and adjust these targets until the resulting
 schedule meets the ward's policy.
 
-![Three workload-balancing count rules](../assets/images/user-guide/build-a-real-schedule/build-real-counts.png)
-
 Add two more Shift Counts for the Compact alerts. Use `x >= T` and weight
 `1` for both. Use `All Nurses w/o Students` with `ALL` dates and target `9`
 for the label `total off target`. Use `Day People`, `Evening People`, and
 `Night People` with `FREEDAY` dates and target `3` for `freeday off target`.
 Both count `OFF`.
+
+![Three workload-balancing count rules and two alert-target counts](../assets/images/user-guide/build-a-real-schedule/build-real-counts.png)
 
 ## 12. Choose the export layout
 

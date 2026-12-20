@@ -14,7 +14,13 @@ empirical starting points for distributing days off fairly, not labor-policy
 constants. Run an initial optimization, inspect the distribution and staffing,
 then adjust the targets for that month and ward.
 
-![Workload-balancing count rules from an anonymized ward](../assets/images/user-guide/16-real-counts.png)
+Two more counts use `x >= T` with weight `1`. They set the alert targets of
+at least 9 `OFF` days and at least 3 freedays, with the labels
+`total off target` and `freeday off target`. The **Nurse ward (compact)**
+workbook shows a count below its target in bold red. See
+[Count alerts](export-layout.md#count-alerts).
+
+![Workload-balancing and alert-target count rules from an anonymized ward](../assets/images/user-guide/16-real-counts.png)
 
 ## Add a count rule
 
