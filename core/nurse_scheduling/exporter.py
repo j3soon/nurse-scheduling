@@ -730,7 +730,9 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
     alerts = {}
     alert_styles = []
     single_target_styles: dict[tuple[int, int, int, str], list[tuple[str, str]]] = {}
-    single_target_sums: dict[tuple[int, int, int, str], list[tuple[str, str]]] = {}
+    # A review row describes its preference, so it can link to a count that a style in either direction selects.
+    review_counts: dict[tuple[int, int, int], list[tuple[str, str]]] = {}
+    review_sums: dict[tuple[int, int, int], list[tuple[str, str]]] = {}
     for compiled_rule in ctx.compiled_schedule_spec.export.formatting:
         rule = compiled_rule.rule
         if not isinstance(rule, models.ExportCountTargetFormattingRule) or not rule.when or rule.matchHeader is None:
@@ -740,14 +742,15 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
             alert_styles.append((compiled_rule, rule, condition))
         if condition.reduction is None:
             for check in compiled_rule.count_checks:
-                key = (check.preference_index, check.index, check.target, condition.compare)
-                single_target_styles.setdefault(key, []).append((rule.type, rule.matchHeader))
+                key = (check.preference_index, check.index, check.target)
+                single_target_styles.setdefault((*key, condition.compare), []).append((rule.type, rule.matchHeader))
+                review_counts.setdefault(key, []).append((rule.type, rule.matchHeader))
         elif review is not None:
             targets_per_cell = Counter(check.index for check in compiled_rule.count_checks)
             for check in compiled_rule.count_checks:
                 if targets_per_cell[check.index] == 1:
-                    key = (check.preference_index, check.index, check.target, condition.compare)
-                    single_target_sums.setdefault(key, []).append((rule.type, rule.matchHeader))
+                    key = (check.preference_index, check.index, check.target)
+                    review_sums.setdefault(key, []).append((rule.type, rule.matchHeader))
     # A target that several styles select counts once. A style that sums targets reports it last,
     # so the review lists a target under the count that compares with it alone, when one exists.
     reviewed: dict[tuple[int, int, int], dict[str, Any]] = {}
@@ -800,7 +803,8 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
             if alert:
                 alerts[key] = entry
             # The review row describes the preference, so styles that compare in either direction share it.
-            if (reviewed_entry := reviewed.get((*key, check.target))) is not None:
+            review_key = (*key, check.target)
+            if (reviewed_entry := reviewed.get(review_key)) is not None:
                 reviewed_entry["alert"] = reviewed_entry["alert"] or alert
                 continue
             if review is not None:
@@ -827,7 +831,7 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
                 row = {
                     **entry,
                     "check": check,
-                    "single_targets": [*single_targets, *single_target_sums.get(target_key, ())],
+                    "single_targets": [*review_counts.get(review_key, ()), *review_sums.get(review_key, ())],
                     "description": pref.description or "",
                     "wanted": wanted,
                     "requested": requested,
@@ -837,7 +841,7 @@ def _find_count_alerts(ctx: Context, review: list[dict[str, Any]] | None = None)
                     "alert": alert,
                 }
                 review.append(row)
-                reviewed[(*key, check.target)] = row
+                reviewed[review_key] = row
     return list(alerts.values()) if alert_styles else None
 
 

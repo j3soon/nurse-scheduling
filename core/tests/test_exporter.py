@@ -1127,6 +1127,29 @@ def test_column_count_review_shows_the_shift_count_expression_and_its_direction(
     assert status == f'=IF(ISNUMBER(H2),IF({formula},"Met","Unmet"),"Unavailable")'
 
 
+def test_count_review_links_a_live_count_that_a_style_in_the_other_direction_selects(tmp_path):
+    payload = _count_alert_spec()
+    layout = payload["export"]
+    off_style = layout["formatting"][1]
+    layout["columns"].append(
+        {"type": "count", "header": "OFF or D", "countDisplayValues": ["", "D"], "countDates": ["ALL"]}
+    )
+    # The first style alerts on a count that also counts D, so only the second style links an exact count.
+    layout["formatting"][1:] = [
+        {**off_style, "matchHeader": "OFF or D"},
+        {**off_style, "when": [{**off_style["when"][0], "compare": "above"}]},
+    ]
+    output = tmp_path / "both directions.xlsx"
+    _export_display_count_spec(payload, output)
+
+    rows = list(load_workbook(output, data_only=True)["Column Count Review"].values)[1:]
+    assert [(row[0], row[3], row[6], row[7], row[8]) for row in rows] == [
+        ("F3", "OFF (Total)", 1, 1, "Met"),
+        ("F4", "OFF (Total)", 0, 0, "Unmet"),
+        ("F5", "OFF (Total)", 0, 0, "Unmet"),
+    ]
+
+
 def test_column_count_review_status_follows_the_preference_and_the_alert_follows_the_style(tmp_path):
     payload = _count_alert_spec()
     payload["preferences"][-2].update(target=0, weight=math.inf)
