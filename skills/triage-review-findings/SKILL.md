@@ -54,7 +54,9 @@ Confirm a change to these defaults with the user.
   regression against `dev` or a tagged release.
 - Skip: style, naming, refactoring, extra tests for covered behavior, limits
   that no realistic input reaches, races between separate tabs or terminals,
-  and cosmetic normalization. Give a one-line reason.
+  and cosmetic normalization. Give a one-line reason. Do not skip a race that
+  module guidance requires the code to handle, such as Clear history across
+  tabs.
 - Ask: a product, UX, or policy choice that no rule covers.
 
 Split the Fix findings into two levels. The stop rule counts only the first.
@@ -77,9 +79,10 @@ even when it breaks a confirmed rule. Add it to that follow-up.
    the commits after the previous round.
 2. Check the findings that change a decision. Apply the confirmed rules.
 3. Ask the open boundary questions in one short message, then wait.
-4. Fix and commit the confirmed findings. Give the next review agent the
-   declined findings so that it does not report them again.
-5. Apply the [stop rule](#stop-rule).
+4. Apply the [stop rule](#stop-rule) before you fix anything. It decides
+   which findings to fix, or whether to ask a design question instead.
+5. Fix and commit the findings that the stop rule keeps. Give the next review
+   agent the declined findings so that it does not report them again.
 
 ## Stop rule
 

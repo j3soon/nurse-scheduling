@@ -85,10 +85,12 @@ Classify each verified finding. Apply the rules and defaults in
 Rank the findings by impact. For each finding, give `path:line`, the failure
 scenario, and the proposed fix.
 
-If the user asked only for a review, stop and report. Otherwise fix the Fix
-findings, and ask about the open boundaries in one short message, as
-[triage-review-findings](../triage-review-findings/SKILL.md) describes. Then
-apply its stop rule. Start another round only when that rule says Continue.
+If the user asked only for a review, stop and report. Otherwise ask about the
+open boundaries in one short message, as
+[triage-review-findings](../triage-review-findings/SKILL.md) describes. Apply
+its stop rule before you fix anything. The rule decides which Fix findings to
+fix, or whether to ask a design question instead. Start another round only
+when that rule says Continue.
 
 ## Fix and commit along the way
 
