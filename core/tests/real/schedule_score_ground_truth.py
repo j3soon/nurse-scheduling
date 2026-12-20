@@ -69,9 +69,10 @@ def test_real_schedule_assignment_has_expected_score(assignment_fixture):
     count_alerts = [alert for alert in result.cell_export_info["alerts"] if "header" in alert]
     assert count_alerts
     assert all(alert["type"] == "shiftCount" for alert in count_alerts)
-    assert {alert["header"] for alert in count_alerts} <= {"OFF (Total)", "OFF (FREEDAY)"}
+    assert {(alert["header"], alert["target"]) for alert in count_alerts} == {("OFF (Total)", 9), ("OFF (FREEDAY)", 3)}
+    assert all(alert["actual"] < alert["target"] for alert in count_alerts)
     # D Count compares with 13 + 3 staff on a FREEDAY and 14 + 3 on a WORKDAY. E Count and N Count use 13 + 3.
     count_targets = {
         style.count_comparison for style in result.cell_export_info["conditional_styles"] if style.count_comparison
     }
-    assert count_targets == {("<", 3), ("<", 4), ("<", 11), ("<", 16), ("<", 17)}
+    assert count_targets == {("<", 3), ("<", 9), ("<", 16), ("<", 17)}

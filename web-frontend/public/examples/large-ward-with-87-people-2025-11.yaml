@@ -1340,7 +1340,7 @@ preferences:
     countDates: [ALL]
     countShiftTypes: [OFF]
     expression: x >= T
-    target: 11
+    target: 9
     weight: 1
     labels: [total off target]
   - type: shift count
@@ -1348,7 +1348,7 @@ preferences:
     countDates: [FREEDAY]
     countShiftTypes: [OFF]
     expression: x >= T
-    target: 4
+    target: 3
     weight: 1
     labels: [freeday off target]
 export:
