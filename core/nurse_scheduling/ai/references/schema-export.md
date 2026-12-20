@@ -525,6 +525,7 @@ Fields:
 
 Rules:
 - `labels` matches a request that has any of the listed labels. `requestShape` matches what the request selects, whatever its labels.
+- The built-in `ALL` people selector has the same request shape as a named people group.
 - `weightRange` must contain exactly [minimum, maximum], with minimum no greater than maximum.
 
 Related paths:

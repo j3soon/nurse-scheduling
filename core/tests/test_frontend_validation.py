@@ -113,6 +113,7 @@ def test_frontend_model_rejects_backend_only_shapes(mutate, message):
         validate_frontend_data(model)
 
 
+@pytest.mark.parametrize("person", ["P1", "ALL"])
 @pytest.mark.parametrize(
     ("dates", "valid"),
     [
@@ -123,8 +124,9 @@ def test_frontend_model_rejects_backend_only_shapes(mutate, message):
         (["ALL", "FIRST"], False),
     ],
 )
-def test_frontend_model_accepts_only_shift_request_dates_that_the_matrix_shows(dates, valid):
+def test_frontend_model_accepts_only_shift_request_dates_that_the_matrix_shows(person, dates, valid):
     payload = deepcopy(_base_payload())
+    payload["preferences"][1]["person"] = [person]
     payload["preferences"][1]["date"] = dates
     model = _model(payload)
 

@@ -1151,7 +1151,7 @@ def _compile_coefficients(entries, selected, shift_map, label, selection_name):
 def _classify_shift_request_shape(data, dates, person_target, date_target, parsed_dates):
     """Classify a request using its original selector granularity."""
     person_item_ids = {str(person.id) for person in data.people.items}
-    people_group_ids = {group.id for group in data.people.groups}
+    people_group_ids = {ALL} | {group.id for group in data.people.groups}
     date_item_ids = {str(date) for date in dates}
     date_group_ids = {group.id for group in data.dates.groups}
     date_keyword_ids = set(MAP_DATE_KEYWORD_TO_FILTER) | set(MAP_WEEKDAY_TO_STR)

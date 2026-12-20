@@ -151,7 +151,8 @@ YAML, and each field edits the key of the same name. With conditions,
 condition to met or unmet requests. **Labels** limits it to requests that have
 any of the selected [labels](shift-requests.md#add-requests). **Request Shape**
 limits it to requests that select people and dates in that way, whatever their
-labels. The two **Weight Range** inputs set the minimum and maximum of
+labels. The built-in `ALL` people group matches the same shapes as named
+people groups. The two **Weight Range** inputs set the minimum and maximum of
 `weightRange`. Select **Choose Labels** or **Choose Request Shape** to change a
 list. Drag the cards to change the order of the `when` list.
 

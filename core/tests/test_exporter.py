@@ -420,6 +420,44 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         assert sheet.cell(total.row + 1, 1).value == "Score"
 
 
+@pytest.mark.parametrize("people_group", ["Team", "ALL"])
+def test_request_shape_matches_builtin_and_named_people_groups(tmp_path, people_group):
+    payload = _display_count_spec()
+    payload["people"]["groups"].append({"id": "Team", "members": ["P1", "P2", "P3"]})
+    payload["preferences"].append(
+        {"type": "shift request", "person": [people_group], "date": ["02"], "shiftType": ["N"], "weight": 1}
+    )
+    payload["export"]["formatting"] = [
+        {
+            "type": "cell",
+            "people": ["ALL"],
+            "dates": ["ALL"],
+            "shiftTypes": ["N"],
+            "fontColor": "#c00000",
+            "alert": True,
+            "when": [
+                {
+                    "type": "shiftRequest",
+                    "status": "unmet",
+                    "requestShape": ["people-group-to-date-item"],
+                }
+            ],
+        },
+    ]
+    path = tmp_path / "group requests.xlsx"
+    result = _export_display_count_spec(payload, path)
+    assert [(entry["person"], entry["date"]) for entry in result.cell_export_info["alerts"]] == [
+        ("P1", "2025-01-02"),
+        ("P2", "2025-01-02"),
+        ("P3", "2025-01-02"),
+    ]
+    workbook = load_workbook(path)
+    [formatting] = workbook["Schedule"].conditional_formatting
+    assert str(formatting.sqref) == "D3:D5"
+    assert formatting.rules[0].dxf.font.color.rgb == "FFC00000"
+    workbook.close()
+
+
 def _count_alert_spec():
     payload = _display_count_spec()
     payload["preferences"] += [
