@@ -2321,6 +2321,34 @@ describe('useScheduleSpec', () => {
     }
   });
 
+  it('reads unquoted dates in an Export Layout like quoted dates', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const load = (date: string) => yaml.load(`
+dates: {range: {startDate: 2026-05-01, endDate: 2026-05-02}}
+shiftTypes: {items: [{id: D}]}
+export:
+  columns:
+    - {type: dates}
+    - {type: count, header: Days, countDisplayValues: [D], countDates: [${date}]}
+  formatting:
+    - {type: cell, people: [ALL], dates: [${date}], shiftTypes: [D], bold: true}
+`);
+    act(() => result.current.loadFromYaml(load("'2026-05-01'")));
+    const quoted = result.current.exportData;
+    // js-yaml reads the unquoted date as a Date object.
+    act(() => result.current.loadFromYaml(load('2026-05-01')));
+    expect(result.current.exportData).toEqual(quoted);
+  });
+
+  it('uses Defaults for a retired style field set to null, as the backend does', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    act(() => result.current.loadFromYaml({
+      export: { formatting: [{ type: 'cell', people: ['ALL'], dates: ['ALL'], shiftTypes: ['ALL'], bold: true, appendText: null }] },
+    }));
+    expect(result.current.exportData).toBeUndefined();
+    expect(result.current.yamlImportWarnings).toEqual([LEGACY_EXPORT_LAYOUT_WARNING]);
+  });
+
   it('round-trips the export template and rejects an unknown one', () => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
     act(() => result.current.loadFromYaml({ export: { template: 'nurse-ward-compact' } }));

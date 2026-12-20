@@ -82,7 +82,8 @@ const NON_NULL_EXPORT_FIELDS = new Set([
 // checks still see a null list entry or a null field from NON_NULL_EXPORT_FIELDS, and reject it.
 function withoutNullExportFields(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutNullExportFields);
-  if (!value || typeof value !== 'object') return value;
+  // Keep other objects, such as the Date that js-yaml reads from an unquoted date.
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
   return Object.fromEntries(Object.entries(value)
     .filter(([key, field]) => field !== null || NON_NULL_EXPORT_FIELDS.has(key))
     .map(([key, field]) => [key, withoutNullExportFields(field)]));
@@ -823,7 +824,8 @@ export function useScheduleSpecInternal() {
       }
     }
     const exportConfig = withoutNullExportFields(data.export) as Partial<ExportConfig> | null | undefined;
-    const legacyExportLayout = hasLegacyExportLayout(exportConfig);
+    // The backend finds a retired field by its key, even when its value is null.
+    const legacyExportLayout = hasLegacyExportLayout(data.export);
     if (legacyExportLayout) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
     // Later steps iterate these sections, so check their shape first.
     for (const key of ['columns', 'rows', 'formatting', 'extraColumns', 'extraRows'] as const) {
