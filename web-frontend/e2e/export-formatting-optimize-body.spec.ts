@@ -68,7 +68,8 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await rowCounts.dragTo(people, { sourcePosition: { x: 26, y: 12 }, targetPosition: { x: 30, y: 4 } });
   await expect(rowCards.nth(2)).toContainText('Default Counts');
   const orderedRows = [
-    { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' }, { type: 'optimization results' },
+    { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' }, { type: 'alert total' },
+    { type: 'optimization results' },
     { type: 'empty' }, { type: 'empty' }, { type: 'legends' },
   ];
 

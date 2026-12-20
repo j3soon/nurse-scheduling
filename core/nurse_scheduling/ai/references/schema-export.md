@@ -596,8 +596,9 @@ Related paths:
 Path: export.rows
 
 Order the row blocks in a prettified workbook. In Standard, `{type: defaults}`
-expands to `header`, `freeze`, `people`, `optimization results`, `empty`, `default counts`,
-`empty` and `legends`. Nurse ward (compact) leaves out `optimization results`. Its `default counts`
+expands to `header`, `freeze`, `people`, `alert total`, `optimization results`, `empty`,
+`default counts`, `empty` and `legends`. Nurse ward (compact) leaves out `optimization results`
+and puts `alert total` after `default counts`. Its `default counts`
 end with an `empty` entry and Senior rows when the `Role` column shows `Senior`, `Admin` or `Head Nurse`.
 With a single `Role` column, the `D Count`, `E Count`, and `N Count` rows count people whose Role shows
 `Nurse`, `Senior`, `Admin`, or `Head Nurse`. With no Role column, these rows count everyone.
@@ -609,12 +610,12 @@ Entries:
   Without a Freeze entry, no rows are frozen.
 - `type: empty`: add one blank row at this position. Use as many as needed.
 - `type: optimization results`: Score and Status together. An explicit block sets the position and replaces the one in Defaults.
-- `type: alert total`: optional export-time alert count. Omit the row when no alert rules apply to the layout.
+- `type: alert total`: export-time alert count. An explicit block sets the position and replaces the one in Defaults. The workbook omits this row when no alert rules apply to the layout.
 - `type: default counts`: template-generated count rows expanded at this position.
 - `type: legends`: legends for the styles used in the workbook.
 - `type: count`: a per-date count across selected people.
 
-Use each named block at most once after applying the Freeze and Optimization Results overrides.
+Use each named block at most once after applying the Freeze, Optimization Results and Alert Total overrides.
 Empty and Count entries can repeat. Move a count before Header to show it above the headers.
 To hide an optional block supplied by Defaults, expand Defaults into individual entries and leave out that block.
 

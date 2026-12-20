@@ -27,7 +27,7 @@ monthly primary shift and includes counts for its shift display values.
 - **Columns** orders person information, the Dates block, and per-person count columns.
 - **Shift Display** changes visible assignments in a prettified workbook.
 - **Style** changes selected cells, rows, columns, or history areas.
-- **Rows** orders the header, people, optimization results, legends, and per-date count rows.
+- **Rows** orders the header, people, Alert Total, Optimization Results, counts, and Legends.
 
 Select **Add Export Rule** and choose a **Rule Kind**, or select **Add** in a
 section header to start with the **Rule Kind** of that section.
@@ -211,9 +211,9 @@ describes. In **Standard**, turn on **Alert** for the rules you want to track.
 In a prettified workbook, filter **Request Review** by **Alert at export** to find
 the requests that triggered alerts. The flag records the solver's assignments at
 export time. The **Status** column continues to update with roster edits.
-Add an **Alert Total** row to show the number on the Schedule sheet. It shows
-zero when alert rules exist and none triggered. Without alert rules, the row is
-omitted.
+The **Alert Total** row shows the number on the Schedule sheet. It shows zero
+when alert rules exist and none triggered. Without alert rules, the row is
+omitted from the workbook.
 
 ### Workbook rows
 
@@ -229,10 +229,13 @@ directly after Header. The other rows go to the end.
 **Optimization Results** shows Score and Status together. The Standard template
 places them above the count rows. Nurse ward (compact) leaves them out.
 An explicit Optimization Results block keeps its position when you switch templates.
+Standard places **Alert Total** above Optimization Results. Nurse ward (compact)
+places it below the count rows, with an empty row before Legends.
 **Legends** explains shift request and count markings in the workbook. Each sample
 looks like the cells it explains, including the styles of broader request
-rules. You can move either block or delete it from the **Schedule** worksheet. The
-Original Assignments worksheet retains the score and status.
+rules. Expand Defaults to move or remove Alert Total, Optimization Results,
+or Legends from the **Schedule** worksheet. Original Assignments retains
+the score and status.
 
 Both templates size the **Schedule** columns to their contents. All dates
 share a width that fits the longest date label, weekday, assignment, or daily

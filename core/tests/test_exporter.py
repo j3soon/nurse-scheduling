@@ -364,7 +364,6 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         {"type": "shift request", "person": "ALL", "date": "ALL", "shiftType": "D+", "weight": -17}
     )
     payload["export"].pop("extraRows")
-    payload["export"]["rows"] = [{"type": "defaults"}, {"type": "alert total"}]
     alert = {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"], "alert": True}
     payload["export"]["formatting"] = [
         {
@@ -415,7 +414,10 @@ def test_alerts_list_unmet_requests_by_the_exact_assignments(prettify):
         assert review["L2"].value == "Yes"
         assert review.auto_filter.ref == review.dimensions
         assert sum(row[-1] == "Yes" for row in review.values) == 6
-        assert any(row[0] == "Alerts at export" and 6 in row for row in workbook["Schedule"].values)
+        sheet = workbook["Schedule"]
+        [total] = [cell for cell in sheet["A"] if cell.value == "Alerts at export"]
+        assert 6 in [cell.value for cell in sheet[total.row]]
+        assert sheet.cell(total.row + 1, 1).value == "Score"
 
 
 def _count_alert_spec():
@@ -653,6 +655,9 @@ def test_compact_count_styles_use_bold_red_text_and_share_a_legend_entry():
         assert dxf.border is None
     [sample] = [cell for cell in sheet["A"] if cell.value == "Count below target"]
     assert (sample.font.color.rgb, sample.font.b, sample.border.left.style) == ("FFDC2626", True, None)
+    [total] = [cell for cell in sheet["A"] if cell.value == "Alerts at export"]
+    assert total.row == sample.row - 2
+    assert all(cell.value is None for cell in sheet[total.row + 1])
 
 
 def _summed_day_staffing_spec(reduction="sum"):

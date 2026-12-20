@@ -134,7 +134,7 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
     assert "export" not in omitted.model_dump(exclude_unset=True)
     assert explicit.model_dump(exclude_unset=True)["export"] == payload["export"]
     assert omitted.compiled_schedule_spec.export == explicit.compiled_schedule_spec.export
-    first_count = explicit.compiled_schedule_spec.export.rows[5]
+    first_count = explicit.compiled_schedule_spec.export.rows[6]
     assert isinstance(first_count, CompiledExportExtraRow)
     assert first_count.rule.header == "D Count"
 
@@ -160,12 +160,13 @@ def test_export_rejects_ambiguous_row_layouts(layout):
 
 
 @pytest.mark.parametrize("template", ["standard", "nurse-ward-compact"])
-def test_explicit_optimization_results_replaces_the_default_block(template):
-    rows = [{"type": "defaults"}, {"type": "optimization results"}]
+@pytest.mark.parametrize("block", ["optimization results", "alert total"])
+def test_explicit_row_block_replaces_the_default_block(template, block):
+    rows = [{"type": "defaults"}, {"type": block}]
     result = ScheduleSpec.model_validate({**_base_payload(), "export": {"template": template, "rows": rows}})
     types = [getattr(row, "type", None) for row in result.compiled_schedule_spec.export.rows]
-    assert types.count("optimization results") == 1
-    assert types[-1] == "optimization results"
+    assert types.count(block) == 1
+    assert types[-1] == block
 
 
 def test_export_rejects_a_freeze_column_description():
@@ -188,6 +189,7 @@ def test_export_expands_default_rows_in_place():
         "header",
         "freeze",
         "people",
+        "alert total",
         "optimization results",
         "empty",
         "D Count",
@@ -216,6 +218,7 @@ def test_compact_default_counts_add_senior_rows_only_with_a_role_column():
         "D Count",
         "empty",
         "Senior D",
+        "alert total",
         "empty",
         "legends",
     ]

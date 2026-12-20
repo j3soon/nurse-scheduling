@@ -565,6 +565,7 @@ ExportRow = ExportExtraRow | ExportRowBlock | ExportDefaultCounts | ExportDefaul
 _HEADER_ROWS = ExportRowBlock(type="header")
 _PEOPLE_ROWS = ExportRowBlock(type="people")
 _OPTIMIZATION_RESULTS_ROWS = ExportRowBlock(type="optimization results")
+_ALERT_TOTAL_ROW = ExportRowBlock(type="alert total")
 _DEFAULT_COUNT_ROWS = ExportDefaultCounts(type="default counts")
 _LEGEND_ROWS = ExportRowBlock(type="legends")
 _EMPTY_ROW = ExportRowBlock(type="empty")
@@ -1631,12 +1632,16 @@ def _compile_export(data, people_map, shift_map, date_map, preferences):
     results_layout = (
         () if export.template == NURSE_WARD_COMPACT or has_explicit_results else (_OPTIMIZATION_RESULTS_ROWS,)
     )
+    alert_layout = () if any(row.type == "alert total" for row in export.rows or ()) else (_ALERT_TOTAL_ROW,)
+    compact = export.template == NURSE_WARD_COMPACT
     default_row_layout = (
         _HEADER_ROWS,
         *freeze_layout,
         _PEOPLE_ROWS,
+        *(() if compact else alert_layout),
         *results_layout,
         *default_count_layout,
+        *(alert_layout if compact else ()),
         _EMPTY_ROW,
         _LEGEND_ROWS,
     )

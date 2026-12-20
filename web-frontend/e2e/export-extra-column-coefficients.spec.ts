@@ -24,7 +24,7 @@ import { disableModalDialogs, seedScheduleSpecState } from './helpers';
 
 test('a fresh layout exposes individual cards only after expanding Defaults', async ({ page }) => {
   await page.goto('/export-layout');
-  for (const [title, firstLabel, blocks] of [['Columns', 'Person ID', 6], ['Rows', 'Header', 8]] as const) {
+  for (const [title, firstLabel, blocks] of [['Columns', 'Person ID', 6], ['Rows', 'Header', 9]] as const) {
     const section = page.getByRole('heading', { name: title, exact: true }).locator('xpath=../..');
     const cards = section.locator('[draggable]');
     const defaults = section.getByRole('heading', { name: 'Defaults', exact: true });

@@ -43,7 +43,7 @@ const expandedColumns: NonNullable<ExportConfig['columns']> = [
   { type: 'person id' }, { type: 'freeze' }, { type: 'history' }, { type: 'dates' }, { type: 'empty' }, { type: 'default counts' },
 ];
 const expandedRows: NonNullable<ExportConfig['rows']> = [
-  { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'optimization results' }, { type: 'empty' },
+  { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'alert total' }, { type: 'optimization results' }, { type: 'empty' },
   { type: 'default counts' }, { type: 'empty' }, { type: 'legends' },
 ];
 
@@ -1073,17 +1073,18 @@ describe('ExportLayoutPage extra column coefficients', () => {
     const user = userEvent.setup();
     renderExportLayoutPage({ template: 'nurse-ward-compact' });
     const section = within(screen.getByRole('heading', { name: 'Rows', exact: true }).parentElement!.parentElement!);
-    await user.click(section.getByRole('button', { name: 'Show Entries (7)' }));
+    await user.click(section.getByRole('button', { name: 'Show Entries (8)' }));
     const previews = section.getAllByRole('listitem');
     expect(previews[0]).toHaveTextContent('Header');
     expect(previews[1]).toHaveTextContent('Freeze Rows');
     expect(previews[2]).toHaveTextContent('People');
     expect(previews[4]).toHaveTextContent('Default Counts');
-    expect(previews[6]).toHaveTextContent('Legends');
+    expect(previews[5]).toHaveTextContent('Alert Total');
+    expect(previews[7]).toHaveTextContent('Legends');
     await user.click(section.getByRole('button', { name: 'Expand', exact: true }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([
       { type: 'header' }, { type: 'freeze' }, { type: 'people' }, { type: 'empty' }, { type: 'default counts' },
-      { type: 'empty' }, { type: 'legends' },
+      { type: 'alert total' }, { type: 'empty' }, { type: 'legends' },
     ]);
   });
 
@@ -1169,7 +1170,7 @@ describe('ExportLayoutPage extra column coefficients', () => {
     expect(screen.getAllByRole('combobox')[0]).toHaveValue('row');
     const rowType = screen.getByRole('combobox', { name: 'Row Type' });
     expect(rowType).toHaveValue('count');
-    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual(['Count', 'Alert Total', 'Empty']);
+    expect(within(rowType).getAllByRole('option').map(option => option.textContent)).toEqual(['Count', 'Empty']);
     await user.selectOptions(rowType, 'empty');
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(updateExportConfig.mock.lastCall![0].rows).toEqual([{ type: 'defaults' }, { type: 'empty' }, { type: 'empty' }]);

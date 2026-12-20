@@ -274,14 +274,18 @@ export function getDefaultRowBlocks(rows: NonNullable<ExportConfig['rows']>, tem
   const empty = { type: 'empty' } as const;
   const counts = { type: 'default counts' } as const;
   const results = { type: 'optimization results' } as const;
-  const showResults = template === 'standard' && !rows.some(row => row.type === 'optimization results');
+  const standard = template === 'standard';
+  const showResults = standard && !rows.some(row => row.type === 'optimization results');
+  const alert = rows.some(row => row.type === 'alert total') ? [] : [{ type: 'alert total' } as const];
   return [
     { type: 'header' },
     ...(!rows.some(row => row.type === 'freeze') ? [{ type: 'freeze' } as const] : []),
     { type: 'people' },
+    ...(standard ? alert : []),
     ...(showResults ? [results] : []),
     empty,
     counts,
+    ...(standard ? [] : alert),
     empty,
     { type: 'legends' },
   ];
