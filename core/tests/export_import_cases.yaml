@@ -322,6 +322,38 @@ cases:
           matchHeader: Days
           bold: true
           when: [{type: shiftCount, labels: [day], compare: above, target: 3}]
+  - name: row style with a false alert but no header
+    accepted: false
+    export:
+      formatting:
+        - {type: row, people: [ALL], bold: true, alert: false}
+  - name: request weight range with the larger number first
+    accepted: false
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          bold: true
+          when: [{type: shiftRequest, presence: present, status: unmet, weightRange: [5, 1]}]
+  - name: style list that is one rule
+    accepted: false
+    export:
+      formatting: {type: defaults}
+  - name: extra rows as text
+    accepted: false
+    export:
+      rows: null
+      extraRows: abc
+  - name: columns as text
+    accepted: false
+    export:
+      columns: abc
+  - name: rows as text
+    accepted: false
+    export:
+      rows: abc
   - name: null template
     accepted: false
     export:

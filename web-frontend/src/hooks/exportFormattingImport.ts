@@ -69,7 +69,8 @@ function validateCountTarget(rule: Rule, path: string, t: Translator): void {
   const selector = rule.type === 'column' || rule.type === 'date header' ? 'dates' : 'people';
   if (rule.matchHeader === undefined) {
     if (rule[selector] === undefined) fail(t("{path} needs {field} or matchHeader.", { path, field: selector }));
-    if (rule.when || rule.borderColor || rule.alert) {
+    // The backend rejects any when or alert value here, even an empty list or false.
+    if (rule.when !== undefined || rule.borderColor || rule.alert !== undefined) {
       fail(t("{path} needs matchHeader for a count condition, a border color or an alert.", { path }));
     }
     return;

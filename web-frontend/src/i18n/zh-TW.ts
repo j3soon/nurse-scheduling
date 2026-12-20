@@ -73,6 +73,7 @@ export const zhTW: Catalog = {
   "{path} must be one of {values}.": "{path} 必須是以下其中之一：{values}。",
   "{path} must list request shapes.": "{path} 必須列出請求類型。",
   "{path} must list two numbers.": "{path} 必須列出兩個數字。",
+  "{path} must list the smaller number first.": "{path} 必須先列出較小的數字。",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels 必須列出不重複的標籤，標籤不可包含逗號，前後也不可有空格。",
   "Labels (optional, comma-separated)": "標籤（選填，以逗號分隔）",
   "Request labels for {value0}": "{value0} 的請求標籤",

@@ -70,6 +70,7 @@ export const en = {
   "{path} must be one of {values}.": "{path} must be one of {values}.",
   "{path} must list request shapes.": "{path} must list request shapes.",
   "{path} must list two numbers.": "{path} must list two numbers.",
+  "{path} must list the smaller number first.": "{path} must list the smaller number first.",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.",
   "Labels (optional, comma-separated)": "Labels (optional, comma-separated)",
   "Request labels for {value0}": "Request labels for {value0}",

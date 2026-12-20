@@ -58,6 +58,9 @@ describe('browser import of Export Layouts', () => {
 
   it.each(cases.filter(testCase => !testCase.accepted))('rejects $name', (testCase) => {
     const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
-    expect(() => result.current.loadFromYaml(scheduleSpec(testCase))).toThrow();
+    // A TypeError means that a later step crashed on the input instead of rejecting it with a message.
+    expect(() => result.current.loadFromYaml(scheduleSpec(testCase))).toThrow(
+      expect.not.objectContaining({ name: 'TypeError' }),
+    );
   });
 });

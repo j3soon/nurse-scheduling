@@ -825,6 +825,13 @@ export function useScheduleSpecInternal() {
     const exportConfig = withoutNullExportFields(data.export) as Partial<ExportConfig> | null | undefined;
     const legacyExportLayout = hasLegacyExportLayout(exportConfig);
     if (legacyExportLayout) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
+    // Later steps iterate these sections, so check their shape first.
+    for (const key of ['columns', 'rows', 'formatting', 'extraColumns', 'extraRows'] as const) {
+      const value: unknown = legacyExportLayout ? undefined : exportConfig?.[key];
+      if (value !== undefined && !Array.isArray(value)) {
+        throw new Error(t("{path} must be a list.", { path: `export.${key}` }));
+      }
+    }
     let newState: ScheduleSpecState = applyEntityDefaults({
       apiVersion: data.apiVersion || API_VERSION,
       description: data.description || '',
@@ -997,12 +1004,6 @@ export function useScheduleSpecInternal() {
         value0: JSON.stringify(template), value1: EXPORT_TEMPLATES.join(', '),
       }));
     }
-    for (const key of ['formatting', 'extraColumns', 'extraRows'] as const) {
-      const value: unknown = newState.export?.[key];
-      if (value !== undefined && !Array.isArray(value)) {
-        throw new Error(t("{path} must be a list.", { path: `export.${key}` }));
-      }
-    }
     if (newState.export?.shiftDisplay !== undefined) {
       const rules = newState.export.shiftDisplay;
       if (!Array.isArray(rules)) {
@@ -1120,6 +1121,9 @@ export function useScheduleSpecInternal() {
           if (weightRange != null && (!Array.isArray(weightRange) || weightRange.length !== 2
             || weightRange.some((value: unknown) => typeof value !== 'number' || Number.isNaN(value)))) {
             throw new Error(t("{path} must list two numbers.", { path: `${path}.weightRange` }));
+          }
+          if (weightRange != null && weightRange[0] > weightRange[1]) {
+            throw new Error(t("{path} must list the smaller number first.", { path: `${path}.weightRange` }));
           }
         });
       }
