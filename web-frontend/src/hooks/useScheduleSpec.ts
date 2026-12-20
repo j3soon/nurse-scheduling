@@ -23,7 +23,7 @@
 import { hasLegacyExportLayout, LEGACY_EXPORT_LAYOUT_WARNING, readExportColumns, readExportRows } from '@/compat/exportLayout';
 import { createContext, createElement, useContext, useMemo, useState, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { useI18n } from '@/i18n/I18nProvider';
-import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow, ExportRow } from '@/types/scheduling';
+import { Item, Group, DateRange, ShiftTypeRequirementsPreference, ShiftTypeSuccessionsPreference, DataType, Preference, SHIFT_TYPE_REQUIREMENT, SHIFT_REQUEST, SHIFT_TYPE_SUCCESSIONS, SHIFT_COUNT, ExportColumn, ExportConfig, ExportExtraColumn, ExportExtraRow, ExportRequestShape, ExportRow } from '@/types/scheduling';
 import { ItemGroupEditorPageData } from '@/components/ItemGroupEditorPage';
 import { isLabelList, isShiftRequestLabelList } from '@/utils/shiftRequestLabels';
 import { isReservedKeyword, API_VERSION, ALL, OFF, AUTO_GENERATED_GROUPS } from '@/utils/keywords';
@@ -66,7 +66,26 @@ const SHIFT_DISPLAY_RULE_FIELDS = ['description', 'shiftTypes', 'displayValue'];
 const COUNT_FIELDS = ['type', 'header', 'description', 'countDisplayValues', 'countDisplayValueCoefficients'];
 const COUNT_COLUMN_FIELDS = [...COUNT_FIELDS, 'countDates', 'rightBorderColor'];
 const COUNT_ROW_FIELDS = [...COUNT_FIELDS, 'countPeople', 'countColumnValues', 'bottomBorderColor'];
+const REQUEST_CONDITION_FIELDS = ['type', 'presence', 'matchShift', 'requestShape', 'labels', 'status', 'weightRange'];
+const REQUEST_SHAPES: readonly ExportRequestShape[] = [
+  'person-item-to-date-item', 'people-group-to-date-item', 'person-item-to-date-group', 'people-group-to-date-group', ALL,
+];
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
+
+// Export Layout fields whose backend default is not null. The backend rejects null for them.
+const NON_NULL_EXPORT_FIELDS = new Set([
+  'template', 'formatting', 'extraColumns', 'extraRows', 'header', 'displayFormat', 'weekdayLabels', 'presence',
+]);
+
+// The backend reads null in any other optional Export Layout field as an omitted field. The import
+// checks still see a null list entry or a null field from NON_NULL_EXPORT_FIELDS, and reject it.
+function withoutNullExportFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNullExportFields);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key, field]) => field !== null || NON_NULL_EXPORT_FIELDS.has(key))
+    .map(([key, field]) => [key, withoutNullExportFields(field)]));
+}
 
 function isTextEditingTarget(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
@@ -802,7 +821,8 @@ export function useScheduleSpecInternal() {
         throw new Error(dateReferenceIssueMessage({ path: `dates.range.${field}`, kind: 'non-ascii-digits' }, t));
       }
     }
-    const legacyExportLayout = hasLegacyExportLayout(data.export);
+    const exportConfig = withoutNullExportFields(data.export) as Partial<ExportConfig> | null | undefined;
+    const legacyExportLayout = hasLegacyExportLayout(exportConfig);
     if (legacyExportLayout) importWarnings.push(LEGACY_EXPORT_LAYOUT_WARNING);
     let newState: ScheduleSpecState = applyEntityDefaults({
       apiVersion: data.apiVersion || API_VERSION,
@@ -821,7 +841,7 @@ export function useScheduleSpecInternal() {
       },
       shiftTypes: data.shiftTypes || { items: [], groups: [] },
       preferences: data.preferences || [],
-      ...(data.export && !legacyExportLayout ? { export: data.export } : {})
+      ...(exportConfig && !legacyExportLayout ? { export: exportConfig } : {})
     });
 
     const dateIssue = findDateReferenceIssue(newState);
@@ -976,6 +996,12 @@ export function useScheduleSpecInternal() {
         value0: JSON.stringify(template), value1: EXPORT_TEMPLATES.join(', '),
       }));
     }
+    for (const key of ['formatting', 'extraColumns', 'extraRows'] as const) {
+      const value: unknown = newState.export?.[key];
+      if (value !== undefined && !Array.isArray(value)) {
+        throw new Error(t("{path} must be a list.", { path: `export.${key}` }));
+      }
+    }
     if (newState.export?.shiftDisplay !== undefined) {
       const rules = newState.export.shiftDisplay;
       if (!Array.isArray(rules)) {
@@ -1070,12 +1096,24 @@ export function useScheduleSpecInternal() {
             throw new Error(t("{value0} must list conditions.", { value0: whenPath }));
           }
           const path = `${whenPath}[${index}]`;
-          const { labels, requestShape, weightRange } = condition as Record<string, unknown>;
+          const fields = condition as Record<string, unknown>;
+          const unknownField = Object.keys(fields).find(field => !REQUEST_CONDITION_FIELDS.includes(field));
+          if (unknownField) {
+            throw new Error(t("{path} has an unknown field {field}.", { path, field: unknownField }));
+          }
+          const { labels, requestShape, weightRange } = fields;
+          for (const [field, values] of [
+            ['status', ['met', 'unmet']], ['presence', ['present', 'absent']], ['matchShift', ['assigned']],
+          ] as const) {
+            if (fields[field] !== undefined && !(values as readonly unknown[]).includes(fields[field])) {
+              throw new Error(t("{path} must be one of {values}.", { path: `${path}.${field}`, values: values.join(', ') }));
+            }
+          }
           if (labels != null && (!isLabelList(labels) || !labels.length)) {
             throw new Error(t("{path} must list labels without commas or surrounding spaces.", { path: `${path}.labels` }));
           }
           if (requestShape != null && (!Array.isArray(requestShape) || !requestShape.length
-            || requestShape.some((value: unknown) => typeof value !== 'string'))) {
+            || requestShape.some((value: unknown) => !REQUEST_SHAPES.includes(value as ExportRequestShape)))) {
             throw new Error(t("{path} must list request shapes.", { path: `${path}.requestShape` }));
           }
           if (weightRange != null && (!Array.isArray(weightRange) || weightRange.length !== 2

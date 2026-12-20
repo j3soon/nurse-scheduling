@@ -2272,12 +2272,52 @@ describe('useScheduleSpec', () => {
       expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: value }] } }))
         .toThrow('export.formatting[0].when must list conditions.');
     }
+    // The backend rejects these values too, so the importer does not keep them.
     for (const [field, value] of [
       ['labels', 'primary'], ['labels', []], ['requestShape', 'ALL'], ['requestShape', []],
-      ['weightRange', 1], ['weightRange', [1]],
+      ['requestShape', ['person-to-date']], ['weightRange', 1], ['weightRange', [1]],
+      ['status', 'Unmet'], ['presence', 'missing'], ['matchShift', 'requested'],
     ] as const) {
       expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: [{ ...when[0], [field]: value }] }] } }))
         .toThrow(`export.formatting[0].when[0].${field}`);
+    }
+    expect(() => result.current.loadFromYaml({ export: { formatting: [{ ...rule, when: [{ ...when[0], weight: 5 }] }] } }))
+      .toThrow('export.formatting[0].when[0] has an unknown field weight.');
+  });
+
+  it('loads null Export Layout fields as omitted fields, as the backend does', () => {
+    const { result } = renderHook(() => useScheduleSpec(), { wrapper: ScheduleSpecProvider });
+    const cell = { type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: ['D'], fontColor: '#123456' };
+    const rows = [{ type: 'header' }, { type: 'people' }, { type: 'count', header: 'Day', countDisplayValues: ['D'], countPeople: ['ALL'] }];
+    act(() => result.current.loadFromYaml({
+      export: {
+        columns: null,
+        rows: [...rows.slice(0, 2), { ...rows[2], description: null, countColumnValues: null }],
+        shiftDisplay: [{ shiftTypes: ['ALL'], displayValue: 'D', description: null }],
+        formatting: [
+          { ...cell, shiftTypes: null, description: null },
+          { type: 'column', matchHeader: 'Day', dates: null, fontColor: '#dc2626',
+            when: [{ type: 'shiftCount', labels: ['day'], compare: 'below', reduction: null }] },
+        ],
+      },
+    }));
+    expect(result.current.exportData).toEqual({
+      rows,
+      shiftDisplay: [{ shiftTypes: ['ALL'], displayValue: 'D' }],
+      formatting: [
+        cell,
+        { type: 'column', matchHeader: 'Day', fontColor: '#dc2626', when: [{ type: 'shiftCount', labels: ['day'], compare: 'below' }] },
+      ],
+    });
+    act(() => result.current.loadFromYaml({ export: { rows: null } }));
+    expect(result.current.exportData).toEqual({});
+    // These fields have a default that is not null, so the backend rejects null.
+    for (const exportConfig of [
+      { template: null }, { formatting: null }, { extraColumns: null }, { extraRows: null },
+      { columns: [{ type: 'person id', header: null }, { type: 'dates' }] },
+      { columns: [{ type: 'dates', weekdayLabels: null }] },
+    ]) {
+      expect(() => result.current.loadFromYaml({ export: exportConfig })).toThrow();
     }
   });
 

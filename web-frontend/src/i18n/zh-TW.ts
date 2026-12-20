@@ -53,6 +53,8 @@ export const zhTW: Catalog = {
   "preferences[{value0}].labels must list labels without commas or surrounding spaces.": "preferences[{value0}].labels 必須列出標籤，標籤不可包含逗號，前後也不可有空格。",
   "{value0} must list conditions.": "{value0} 必須列出條件。",
   "{path} must list labels without commas or surrounding spaces.": "{path} 必須列出標籤，標籤不可包含逗號，前後也不可有空格。",
+  "{path} must be a list.": "{path} 必須是清單。",
+  "{path} must be one of {values}.": "{path} 必須是以下其中之一：{values}。",
   "{path} must list request shapes.": "{path} 必須列出請求類型。",
   "{path} must list two numbers.": "{path} 必須列出兩個數字。",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels 必須列出不重複的標籤，標籤不可包含逗號，前後也不可有空格。",

@@ -50,6 +50,8 @@ export const en = {
   "preferences[{value0}].labels must list labels without commas or surrounding spaces.": "preferences[{value0}].labels must list labels without commas or surrounding spaces.",
   "{value0} must list conditions.": "{value0} must list conditions.",
   "{path} must list labels without commas or surrounding spaces.": "{path} must list labels without commas or surrounding spaces.",
+  "{path} must be a list.": "{path} must be a list.",
+  "{path} must be one of {values}.": "{path} must be one of {values}.",
   "{path} must list request shapes.": "{path} must list request shapes.",
   "{path} must list two numbers.": "{path} must list two numbers.",
   "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.": "preferences[{value0}].labels must list unique labels without commas or surrounding spaces.",
