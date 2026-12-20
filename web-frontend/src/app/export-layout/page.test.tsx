@@ -485,7 +485,8 @@ describe('ExportLayoutPage extra column coefficients', () => {
         { type: 'shiftRequest', labels: ['primary shift'], status: 'unmet', weightRange: [-Infinity, -1] },
         {
           type: 'shiftRequest', presence: 'absent', labels: ['vacation'], requestShape: ['person-item-to-date-item'],
-          weightRange: [1, 5], matchShift: 'assigned',
+          // WeightInput parses typed text to integers, so the page must keep a loaded fractional bound as is.
+          weightRange: [1.5, 5], matchShift: 'assigned',
         },
       ],
     };

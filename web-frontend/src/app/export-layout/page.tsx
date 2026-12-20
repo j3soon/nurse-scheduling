@@ -1275,8 +1275,9 @@ export default function ExportFormattingPage() {
       if (!maxInput) nextErrors.weightRangeMax = t("Weight Range maximum is required when minimum is set");
       return null;
     }
-    const minWeight = parseWeightValue(minInput);
-    const maxWeight = parseWeightValue(maxInput);
+    // WeightInput stores parsed numbers. Keep them, so that a loaded fractional bound survives the save.
+    const minWeight = typeof condition.weightRangeMin === 'number' ? condition.weightRangeMin : parseWeightValue(minInput);
+    const maxWeight = typeof condition.weightRangeMax === 'number' ? condition.weightRangeMax : parseWeightValue(maxInput);
     if (!isValidWeightValue(minWeight) || !isValidWeightValue(maxWeight)) {
       if (!isValidWeightValue(minWeight)) {
         nextErrors.weightRangeMin = t("Minimum Weight must be a valid number, Infinity, or -Infinity");
