@@ -131,9 +131,10 @@ remove one. Count coefficients are optional and default to `1`.
 
 ### Shift request markings
 
-Both templates use bold text and a thick blue border for requests that name one
-person and one date. A thick red border takes priority when an unmet personal
-request has a weight of at least 11 billion in absolute value. The **Request
+Both templates use bold text and a thick blue border for unmet requests that
+name one person and one date. A met request keeps the plain cell. A thick red
+border replaces the blue one when an unmet personal request has a weight of at
+least 11 billion in absolute value. The **Request
 Review** worksheet lists the status and weight of each personal request.
 Nurse ward (compact) also shows the requested shift with a dotted fill for
 unmet personal requests and underlines unmet avoid requests labeled `primary shift`.
@@ -397,7 +398,8 @@ The nurse ward template generates these entries:
   shift, but no dots.
 
 In the example below, each person asks for one shift on every date, and each
-date assigns one shift to everyone. Only the requests on the diagonal are met.
+date assigns one shift to everyone. Only the requests on the diagonal are met,
+so only those cells have no dots and no border.
 
 ![Unmet requests in the nurse ward template, with the requested shift in each row and the assigned shift in each column](../assets/images/user-guide/export-layout-unmet-requests.png)
 

@@ -106,7 +106,14 @@ test('the v0.2.0 exporter restores names in a printable schedule with notes', as
   });
   expect(sheet.pageSetup.printArea).toMatch(/^A1:AK\d+$/);
   expect(sheet.getCell('G3').note).toBeUndefined();
-  expect(sheet.getCell('G3').font?.bold).toBe(true);
+  // The request is unmet, so a conditional format makes it bold with a red border.
+  const requestRule = sheet.conditionalFormattings
+    .flatMap(format => format.rules)
+    .find(rule => 'formulae' in rule && rule.formulae?.includes('NOT(EXACT(G3,""))'));
+  expect(requestRule?.style).toMatchObject({
+    font: { bold: true },
+    border: { left: { style: 'thick', color: { argb: 'FFDC2626' } } },
+  });
   const notes = workbook.getWorksheet('Notes');
   expect(notes?.getCell('A2').hyperlink).toBe("#'Schedule'!G3");
   expect(notes?.getCell('B2').value).toBe('D');

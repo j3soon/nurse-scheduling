@@ -25,7 +25,7 @@
   expected:
     formatting:
     - type: cell
-      description: Personal request
+      description: Unmet personal request
       bold: true
       borderColor: '#2563eb'
       people: [ALL]
@@ -34,6 +34,7 @@
       when:
         - type: shiftRequest
           requestShape: [person-item-to-date-item]
+          status: unmet
     - type: cell
       description: Unmet critical personal request
       borderColor: '#dc2626'
@@ -88,7 +89,7 @@
   expected:
     formatting:
     - type: cell
-      description: Personal request
+      description: Unmet personal request
       bold: true
       borderColor: '#2563eb'
       people: [ALL]
@@ -97,6 +98,7 @@
       when:
         - type: shiftRequest
           requestShape: [person-item-to-date-item]
+          status: unmet
     - type: cell
       description: Unmet critical personal request
       borderColor: '#dc2626'
@@ -169,7 +171,7 @@
   expected:
     formatting:
     - type: cell
-      description: Personal request
+      description: Unmet personal request
       bold: true
       borderColor: '#2563eb'
       people: [ALL]
@@ -178,6 +180,7 @@
       when:
         - type: shiftRequest
           requestShape: [person-item-to-date-item]
+          status: unmet
     - type: cell
       description: Unmet critical personal request
       borderColor: '#dc2626'
@@ -345,16 +348,6 @@
       displayValues: [O]
       backgroundColor: '#fafafa'
     - type: cell
-      description: Personal request
-      bold: true
-      borderColor: '#2563eb'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        - type: shiftRequest
-          requestShape: [person-item-to-date-item]
-    - type: cell
       description: Unmet primary shift
       alert: true
       underline: true
@@ -422,6 +415,17 @@
       people: [ALL]
       dates: [ALL]
       shiftTypes: ['OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
       when:
         - type: shiftRequest
           requestShape: [person-item-to-date-item]
@@ -582,16 +586,6 @@
       displayValues: ['OFF']
       backgroundColor: '#fafafa'
     - type: cell
-      description: Personal request
-      bold: true
-      borderColor: '#2563eb'
-      people: [ALL]
-      dates: [ALL]
-      shiftTypes: [ALL, 'OFF']
-      when:
-        - type: shiftRequest
-          requestShape: [person-item-to-date-item]
-    - type: cell
       description: Unmet primary shift
       alert: true
       underline: true
@@ -626,6 +620,17 @@
       people: [ALL]
       dates: [ALL]
       shiftTypes: ['OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
       when:
         - type: shiftRequest
           requestShape: [person-item-to-date-item]

@@ -61,7 +61,7 @@ the score, so higher is better. Compare scores only between runs of the same mod
 The **Schedule** worksheet shows one person per row. Date cells show shift
 IDs by default and leave days off blank. **Shift Display** rules can change
 those values in a prettified workbook. The default layout uses bold text and
-a thick blue border for requests that name one person and one date. A thick red border marks
+a thick blue border for unmet requests that name one person and one date. A thick red border marks
 an unmet request with a weight of at least 11 billion in absolute value. The
 **Request Review** sheet in the prettified workbook lists each of these requests
 with its weight and status. The **Original Assignments** sheet keeps the exact

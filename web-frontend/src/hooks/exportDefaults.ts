@@ -100,10 +100,6 @@ export function generateExportDefaults(
       type: 'cell', people: ['ALL'], dates: ['ALL'], displayValues: [label], backgroundColor,
     })));
   }
-  formatting.push({
-    type: 'cell', description: 'Personal request', bold: true, borderColor: PERSONAL_REQUEST_BORDER_COLOR,
-    ...selector(), when: [request()],
-  });
   const unmetRequest = () => ([{ ...request(), status: 'unmet' as const }]);
   if (template === 'nurse-ward-compact') {
     // A dotted fill shows the requested shift when a personal request is unmet.
@@ -129,6 +125,12 @@ export function generateExportDefaults(
       requestedFill(offValues[0] || 'OFF', OFF_REQUEST_FILL_COLOR, ['OFF']),
     );
   }
+  // The request rules share one condition, so LibreOffice merges their formats. The critical
+  // border comes last and replaces the blue one.
+  formatting.push({
+    type: 'cell', description: 'Unmet personal request', bold: true, borderColor: PERSONAL_REQUEST_BORDER_COLOR,
+    ...selector(), when: unmetRequest(),
+  });
   for (const weightRange of [[-Infinity, -CRITICAL_REQUEST_WEIGHT], [CRITICAL_REQUEST_WEIGHT, Infinity]] as const) {
     formatting.push({
       type: 'cell', description: 'Unmet critical personal request', borderColor: CRITICAL_REQUEST_BORDER_COLOR,

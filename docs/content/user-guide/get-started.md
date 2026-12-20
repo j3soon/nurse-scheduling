@@ -115,7 +115,8 @@ Open the XLSX and confirm:
 
 - every person and date is present
 - each staffed shift has the required coverage
-- the request from this walkthrough is bold with a thick blue border
+- the request from this walkthrough is met, so its cell has no border. A thick
+  blue border marks an unmet request
 
 ![Optimized XLSX with the schedule, counts, score, and status](../assets/images/user-guide/09-workbook.png)
 

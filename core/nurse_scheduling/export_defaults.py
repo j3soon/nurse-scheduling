@@ -133,16 +133,6 @@ def generate_export_defaults(
             {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": [label], "backgroundColor": color}
             for label, color in fills
         ]
-    formatting.append(
-        {
-            "type": "cell",
-            "description": "Personal request",
-            "bold": True,
-            "borderColor": PERSONAL_REQUEST_BORDER_COLOR,
-            **selector,
-            "when": [request],
-        }
-    )
     unmet_request = [{**request, "status": "unmet"}]
     if template == NURSE_WARD_COMPACT:
         # A dotted fill shows the requested shift when a personal request is unmet.
@@ -188,6 +178,18 @@ def generate_export_defaults(
             }
             for label, color, ids in requested_fills
         ]
+    # The request rules share one condition, so LibreOffice merges their formats. The critical
+    # border comes last and replaces the blue one.
+    formatting.append(
+        {
+            "type": "cell",
+            "description": "Unmet personal request",
+            "bold": True,
+            "borderColor": PERSONAL_REQUEST_BORDER_COLOR,
+            **selector,
+            "when": unmet_request,
+        }
+    )
     formatting += [
         {
             "type": "cell",
