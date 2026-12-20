@@ -1,6 +1,6 @@
 ---
 name: screenshot-xlsx
-description: Render a real XLSX worksheet or selected range as a deterministic PNG preview with spreadsheet chrome, workbook cell values, fills, fonts, alignment, and borders. Use when Codex needs an embeddable screenshot-like image for documentation, review, or examples and a native Excel or LibreOffice window capture is not required.
+description: Render a real XLSX worksheet or selected range as a deterministic PNG preview with spreadsheet chrome, workbook cell values, fills, fonts, alignment, borders, and text-matching conditional formats. Use when Codex needs an embeddable screenshot-like image for documentation, review, or examples and a native Excel or LibreOffice window capture is not required.
 ---
 
 # Screenshot XLSX
@@ -15,8 +15,12 @@ Check `test -f /.dockerenv` and resolve repository paths with
 ## Choose the capture method
 
 - Use the bundled renderer for cell-based schedules, reports, and tables.
+- The renderer applies conditional formats whose formulas use only `EXACT`,
+  `NOT`, `AND`, `OR`, cell references, and text. It merges the true formats by
+  priority as Excel does and approximates Excel's gray fill patterns. It skips
+  other conditional formats with a warning.
 - Use a native spreadsheet application when the user needs application chrome,
-  charts, macros, images, complex merged cells, or exact conditional formatting.
+  charts, macros, images, complex merged cells, or other conditional formats.
 - Use test or anonymized data unless the user authorizes sensitive workbook data.
 
 ## Render a workbook
@@ -35,10 +39,11 @@ Check `test -f /.dockerenv` and resolve repository paths with
 node /path/to/screenshot-xlsx/scripts/render-xlsx.mjs \
   /path/to/input.xlsx /path/to/output.png \
   --module-root /path/to/project-with-node-modules \
-  --sheet Sheet1 \
-  --range A1:M16 \
-  --expect 'B3=D [D]' \
-  --expect 'B14=OPTIMAL'
+  --sheet Schedule \
+  --range A1:M10 \
+  --expect 'B3=D' \
+  --expect 'J3=0' \
+  --expect 'B5=OPTIMAL'
 ```
 
 Use `bun` instead of `node` when that is the repository standard. Pass

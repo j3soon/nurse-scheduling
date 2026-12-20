@@ -35,6 +35,8 @@ Choose commit boundaries by behavior and revertability:
 - Do not force one commit per requested bullet when a smaller coherent grouping
   is easier to review.
 - Keep tests and directly related documentation with the behavior they verify.
+  Update browser tests in the first commit that changes the behavior they
+  check, even if a later commit improves the same UI.
 - Fold minor whitespace, wording, marker, or metadata corrections into their
   related commit rather than making standalone cleanup commits.
 - Keep commit bodies focused on rationale and behavior. Include validation only
@@ -56,6 +58,29 @@ not an approval gate or a replacement for a requested final adversarial review.
 Use the reference branch as source material. Adapt one complete slice with its
 callers and tests instead of copying whole modules whose interfaces differ.
 
+## WIP mode
+
+Use work-in-progress (WIP) mode only when the user opts in for the series.
+Record its starting commit so the next turn can distinguish checkpoints from
+existing work. Save
+small, local `wip:` commits. Inspect the diff and keep the usual attribution.
+Do not run lint or tests just to save a checkpoint. Run a check if the user asks
+or if it is needed to diagnose a failure. Report the checkpoint as unvalidated
+and leave it local.
+
+When the user asks to prepare review commits, switch to the normal validation
+workflow below:
+
+1. Record the checkpoint tip in a temporary recovery reference. Rebuild the
+   series as self-contained commits in an isolated checkout if the user is
+   still reviewing the preview. Keep the tests and documentation with the
+   behavior they cover.
+2. Run full lint for the affected modules and the relevant tests at each
+   proposed review commit. Fix failures in the commit that introduces them.
+3. Compare the final tree with the approved checkpoint. Verify and report any
+   intentional differences. Run the full local validation required for the
+   series on the final tree before pushing. Keep CI enabled.
+
 ## Implement one slice at a time
 
 For each planned commit:
@@ -69,7 +94,10 @@ For each planned commit:
 2. Run the narrow affected checks before committing. Confirm the command
    selected the intended tests because a successful run with every relevant
    test deselected is not validation. Diagnose missing tools or dependencies
-   directly instead of rerunning a broad suite for more output.
+   directly instead of rerunning a broad suite for more output. Use a small
+   fixture for export edge cases. If a presentation change could affect the
+   assignments or score shown in the export, replay a saved representative
+   schedule and verify both without running the optimizer again.
    If checks and committing share a shell command, stop on a failed check.
 3. Review the diff and whitespace. Stage or unstage entries as needed so the
    commit contains only the current slice. Preserve unrelated work.
@@ -89,9 +117,11 @@ browser, or live evaluation run. Do not rerun a broad suite after each individua
 fix. Broaden validation when the slice is coherent or a failure exposes a wider
 dependency. Keep the final affected checks before committing.
 
-Check once whether repository wrapper commands honor path or test filters. If a
-wrapper always runs a broad suite, use an allowed direct narrow command for each
-slice and reserve the broad wrapper for final combined validation.
+While editing, run named tests directly. Use affected wrappers for the finished
+slice and confirm they honor the intended filters. Group related browser specs
+into one invocation to avoid rebuilding between specs. When both frontend
+checks are needed, use the combined command in `web-frontend/AGENTS.md` to run
+dependency reconciliation and lint once.
 
 For AI backend or client changes, use the
 [AI validation ladder](references/ai-validation.md) to choose focused, affected,
@@ -133,6 +163,12 @@ For an authorized local history rewrite:
    the final attribution line.
 6. Report the old-to-new hash mapping because all descendants may change. Remove
    the temporary recovery reference only after verification succeeds.
+
+For a message-only rewrite, verify that each rewritten commit has the same
+file tree as its original. Reuse recorded results for checks that do not
+read Git metadata. When regrouping commits, validate intermediate commits
+whose behavior or test coverage changes. Do not rerun checks on an unchanged
+final tree only because the commit hash changed.
 
 Never force-push rewritten history unless the user separately authorizes that
 external change.

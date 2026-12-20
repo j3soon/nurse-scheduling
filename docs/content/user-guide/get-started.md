@@ -115,13 +115,14 @@ Open the XLSX and confirm:
 
 - every person and date is present
 - each staffed shift has the required coverage
-- the individual request from this walkthrough was satisfied or marked in red
+- the request from this walkthrough is met, so its cell has no border. A thick
+  blue border marks an unmet request
 
 ![Optimized XLSX with the schedule, counts, score, and status](../assets/images/user-guide/09-workbook.png)
 
 Adjust the rules and optimize again when the result needs improvement. See
-[Interpret the result](optimize-and-export.md#interpret-the-result) for cell
-annotations and summaries.
+[Interpret the result](optimize-and-export.md#interpret-the-result) for request
+markings and count summaries.
 
 Next, open the guide for the page you want to refine:
 

@@ -111,8 +111,8 @@ function createState(): ScheduleSpecState {
         {
           type: 'count',
           header: 'D Count',
-          countShiftTypes: ['D', 'N'],
-          countShiftTypeCoefficients: [['D', 1], ['N', 2]],
+          countDisplayValues: ['D', 'N'],
+          countDisplayValueCoefficients: [['D', 1], ['N', 2]],
           countDates: ['2026-01-01'],
         },
       ],
@@ -120,7 +120,7 @@ function createState(): ScheduleSpecState {
         {
           type: 'count',
           header: 'D Count',
-          countShiftTypes: ['D'],
+          countDisplayValues: ['D'],
           countPeople: ['P1'],
         },
       ],
@@ -173,12 +173,12 @@ describe('applyReferencesForIdChange', () => {
       { type: 'column', dates: ['Jan1'] },
     ]);
     expect(state.export?.extraColumns?.[0]).toMatchObject({
-      countShiftTypes: ['Day', 'N'],
-      countShiftTypeCoefficients: [['Day', 1], ['N', 2]],
+      countDisplayValues: ['D', 'N'],
+      countDisplayValueCoefficients: [['D', 1], ['N', 2]],
       countDates: ['Jan1'],
     });
     expect(state.export?.extraRows?.[0]).toMatchObject({
-      countShiftTypes: ['Day'],
+      countDisplayValues: ['D'],
       countPeople: ['Alice'],
     });
   });
@@ -262,7 +262,7 @@ describe('applyReferencesForIdDeletion', () => {
       {
         type: 'count',
         header: 'D Count',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countPeople: ['P1'],
       },
     ]);
@@ -280,8 +280,8 @@ describe('applyReferencesForIdDeletion', () => {
       countShiftTypeCoefficients: [['D', 1]],
     });
     expect(state.export?.extraColumns?.[0]).toMatchObject({
-      countShiftTypes: ['D'],
-      countShiftTypeCoefficients: [['D', 1]],
+      countDisplayValues: ['D', 'N'],
+      countDisplayValueCoefficients: [['D', 1], ['N', 2]],
     });
   });
 
@@ -306,8 +306,8 @@ describe('applyReferencesForIdDeletion', () => {
     initialState.export!.extraColumns![0] = {
       type: 'count',
       header: 'D Count',
-      countShiftTypes: ['D', 'N'],
-      countShiftTypeCoefficients: [['D', 2]],
+      countDisplayValues: ['D', 'N'],
+      countDisplayValueCoefficients: [['D', 2]],
       countDates: ['2026-01-01'],
     };
 
@@ -318,7 +318,7 @@ describe('applyReferencesForIdDeletion', () => {
 
     expect(requirement).not.toHaveProperty('shiftTypeCoefficients');
     expect(count).not.toHaveProperty('countShiftTypeCoefficients');
-    expect(extraColumn).not.toHaveProperty('countShiftTypeCoefficients');
+    expect(extraColumn?.countDisplayValueCoefficients).toEqual([['D', 2]]);
   });
 
   it('removes IDs inside nested preference reference groups', () => {

@@ -57,7 +57,10 @@ test('export formatting reorder and edit can be undone and redone independently'
   });
 
   await page.goto('/export-layout');
-  const cards = page.locator('[draggable="true"]');
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
+  const cards = styleRules.locator('[draggable="true"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText('People: P1');
   await expect(cards.nth(1)).toContainText('Dates: 01');

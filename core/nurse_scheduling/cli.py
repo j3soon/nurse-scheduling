@@ -30,7 +30,6 @@ from .model_build_stats import ModelBuildStatsSummary
 from .solver_interface import (
     SchedulePhaseProgress,
     SolverProgress,
-    count_export_comments,
     serialize_schedule_phase_progress,
     serialize_solver_progress,
 )
@@ -55,22 +54,34 @@ def _create_cli_progress_callback(progress_output_file=None, print_to_stdout: bo
                 progress_output_file.flush()
             return
 
-        progress_payload = serialize_solver_progress(payload, include_export_summary=True)
+        progress_payload = serialize_solver_progress(payload)
         if progress_output_file is not None:
             progress_output_file.write(json.dumps(progress_payload, sort_keys=True) + "\n")
             progress_output_file.flush()
         if print_to_stdout:
-            comment_text = ""
-            if progress_payload["commentCount"] is not None:
-                comment_text = f", comments={progress_payload['commentCount']}"
+            alert_text = ""
+            if progress_payload["alertCount"] is not None:
+                alert_text = f", alerts={progress_payload['alertCount']}"
             print(
                 "[+] NURSE-SCHEDULING PROGRESS "
                 f"(score={payload.currentBestScore}, "
-                f"source={payload.source}, elapsed={payload.elapsedSeconds}s{comment_text})",
+                f"source={payload.source}, elapsed={payload.elapsedSeconds}s{alert_text})",
                 flush=True,
             )
 
     return print_progress
+
+
+def _alert_count(cell_export_info) -> int | None:
+    # The export info lists alerts only when the Export Layout has alert rules.
+    if isinstance(cell_export_info, dict) and "alerts" in cell_export_info:
+        return len(cell_export_info["alerts"])
+    return None
+
+
+def _print_alert_count(cell_export_info) -> None:
+    if (count := _alert_count(cell_export_info)) is not None:
+        print(f"Alerts: {count}")
 
 
 def main():
@@ -191,6 +202,7 @@ def main():
                     elapsedSeconds=round(time.monotonic() - solve_started_at, 3),
                     df=df,
                     cell_export_info=cell_export_info,
+                    alertCount=_alert_count(cell_export_info),
                 )
             )
     finally:
@@ -218,19 +230,13 @@ def main():
         print(f"Results saved to {output_path}")
         print(f"Score: {score}")
         print(f"Status: {status}")
-        comment_count = count_export_comments(cell_export_info)
-        if comment_count is not None:
-            print(f"Comments: {comment_count}")
+        _print_alert_count(cell_export_info)
     elif args.show_model_build_stats:
         print(f"Score: {score}")
         print(f"Status: {status}")
-        comment_count = count_export_comments(cell_export_info)
-        if comment_count is not None:
-            print(f"Comments: {comment_count}")
+        _print_alert_count(cell_export_info)
     else:
-        comment_count = count_export_comments(cell_export_info)
-        if comment_count is not None:
-            print(f"Comments: {comment_count}")
+        _print_alert_count(cell_export_info)
         print(df, solution, score, status)
 
 

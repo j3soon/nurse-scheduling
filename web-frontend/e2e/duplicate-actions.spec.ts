@@ -75,7 +75,7 @@ const baseState = {
         description: '',
         type: 'count',
         header: 'Day Count',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countDates: ['01'],
       },
     ],
@@ -84,7 +84,7 @@ const baseState = {
         description: '',
         type: 'count',
         header: 'Alice Count',
-        countShiftTypes: ['D'],
+        countDisplayValues: ['D'],
         countPeople: ['Alice'],
       },
     ],
@@ -251,15 +251,16 @@ test('export layout duplicate actions insert copied entries for every export lis
   await page.goto('/export-layout');
 
   const styleRules = page.getByRole('heading', { name: 'Style Rules', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
-  const extraColumns = page.getByRole('heading', { name: 'Extra Columns', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
-  const extraRows = page.getByRole('heading', { name: 'Extra Rows', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
+  const extraColumns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
+  const extraRows = page.getByRole('heading', { name: 'Rows', exact: true }).locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
 
   await styleRules.getByRole('button', { name: 'Duplicate' }).first().click();
   await waitForStoredCurrentSchedulingData(page, 'Style day cells copy');
   await expect(styleRules.getByText('Style day cells', { exact: true })).toBeVisible();
   await expect(styleRules.getByText('Style day cells copy', { exact: true })).toBeVisible();
 
-  await extraColumns.getByRole('button', { name: 'Duplicate' }).first().click();
+  await extraColumns.locator('[draggable]').filter({ hasText: 'Header: Day Count' })
+    .getByRole('button', { name: 'Duplicate' }).click();
   await waitForStoredCurrentSchedulingData(page, 'Day Count');
   await expect(extraColumns.getByText('Copy', { exact: true })).toBeVisible();
   await expect(extraColumns.getByText('Header: Day Count')).toHaveCount(2);

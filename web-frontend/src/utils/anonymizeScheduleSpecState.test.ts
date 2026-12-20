@@ -43,7 +43,12 @@ const state: ScheduleSpecState = {
   ],
   export: {
     formatting: [{ type: 'row', description: 'Highlight Alice', people: ['ALL', 'Alice', 'Team'], backgroundColor: '#ffffff' }],
-    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countShiftTypes: ['D'] }]
+    extraRows: [{ type: 'count', description: 'Count people', header: 'People', countPeople: ['ALL', 'Bob', 'Team'], countDisplayValues: ['D'] }],
+    columns: [
+      { type: 'person id' },
+      { type: 'people display', header: 'Role', peopleDisplay: [{ people: ['Team', 'Bob'], displayValue: 'Lead' }] },
+      { type: 'dates' },
+    ],
   }
 };
 
@@ -65,6 +70,7 @@ describe('anonymizeScheduleSpecState', () => {
     ]);
     expect(result.export?.formatting?.[0]).toMatchObject({ people: ['ALL', 'P1', 'Team'] });
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'P2', 'Team'] });
+    expect(result.export?.columns?.[1]).toMatchObject({ peopleDisplay: [{ people: ['Team', 'P2'], displayValue: 'Lead' }] });
     expect(state.people.items.map(item => item.id)).toEqual(['Alice', 'Bob']);
   });
 
@@ -109,6 +115,29 @@ describe('anonymizeScheduleSpecState', () => {
     expect(result.export?.extraRows?.[0]).toMatchObject({ countPeople: ['ALL', 'Bob', 'G1'] });
   });
 
+  it('keeps the template columns that name people groups', () => {
+    const wardState = {
+      ...state,
+      people: { ...state.people, groups: [{ id: 'Senior Nurses', members: ['Alice'] }] },
+      export: { template: 'nurse-ward-compact' as const },
+    };
+    const result = anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: false, anonymizePeopleGroups: true });
+    expect(result.export?.columns).toEqual([
+      { type: 'person id' },
+      { type: 'freeze' },
+      {
+        type: 'people display', header: 'Role',
+        peopleDisplay: [{ people: ['ALL'], displayValue: 'Nurse' }, { people: ['G1'], displayValue: 'Senior' }],
+      },
+      { type: 'history', displayFormat: 'compact' },
+      { type: 'dates' },
+      { type: 'empty' },
+      { type: 'default counts' },
+    ]);
+    expect(anonymizeScheduleSpecState(wardState, { anonymizePeopleItems: true, anonymizePeopleGroups: false }).export)
+      .toEqual({ template: 'nurse-ward-compact' });
+  });
+
   it('returns a reverse mapping for restoring anonymized IDs', () => {
     const result = anonymizeScheduleSpecStateWithMapping(state, {
       anonymizePeopleItems: true,
@@ -148,8 +177,41 @@ describe('anonymizeScheduleSpecState', () => {
       type: 'count',
       header: 'People',
       countPeople: ['ALL', 'P2', 'Team'],
-      countShiftTypes: ['D']
+      countDisplayValues: ['D']
     });
     expect(state.description).toBe('schedule');
+  });
+
+  it('replaces the descriptions that the workbook shows with placeholders', () => {
+    const withLabels = {
+      ...state,
+      preferences: state.preferences.map((pref) => {
+        if (pref.type === 'shift type requirement') return { ...pref, description: 'Staffing note' };
+        if (pref.type === 'shift count') return { ...pref, description: 'Count note' };
+        return pref;
+      }).concat(state.preferences[0]),
+      export: {
+        ...state.export,
+        formatting: [...state.export!.formatting!, { type: 'defaults' as const }, { ...state.export!.formatting![0], description: 'Other' }],
+      },
+    };
+    const result = anonymizeScheduleSpecStateWithMapping(withLabels, {
+      anonymizePeopleItems: true,
+      anonymizePeopleGroups: false,
+      removeDescriptions: true,
+      useWorkbookDescriptionPlaceholders: true,
+    });
+
+    // The same text gets the same placeholder. Other descriptions stay removed.
+    expect(result.state.preferences.map(pref => pref.description))
+      .toEqual(['\u20631\u2063', '\u20632\u2063', undefined, '\u20633\u2063', undefined, '\u20631\u2063']);
+    expect(result.state.export?.formatting?.map(rule => 'description' in rule ? rule.description : undefined))
+      .toEqual(['\u20634\u2063', undefined, '\u20635\u2063']);
+    expect(result.state.export?.extraRows?.[0]).not.toHaveProperty('description');
+    expect(result.state.people.groups[0]).not.toHaveProperty('description');
+    expect(result.originalDescriptionByPlaceholder).toEqual(new Map([
+      ['\u20631\u2063', 'Alice wants day'], ['\u20632\u2063', 'Staffing note'], ['\u20633\u2063', 'Count note'],
+      ['\u20634\u2063', 'Highlight Alice'], ['\u20635\u2063', 'Other'],
+    ]));
   });
 });

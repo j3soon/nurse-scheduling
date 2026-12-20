@@ -70,3 +70,44 @@ test('canceling edit of an existing people group restores persisted values on re
   await expect(page.getByRole('checkbox', { name: 'P1', exact: true })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'P2', exact: true })).not.toBeChecked();
 });
+
+test('blocks deleting the people group behind a matched Role column but allows a rename', async ({ page }) => {
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: '',
+    dates: { range: {}, groups: [] },
+    people: {
+      items: [{ id: 'P1', description: '', history: [] }],
+      groups: [{ id: 'Senior Nurses', members: ['P1'], description: '' }],
+    },
+    shiftTypes: { items: [{ id: 'D', description: '' }], groups: [] },
+    preferences: [],
+    export: {
+      template: 'nurse-ward-compact',
+      rows: [
+        { type: 'header' }, { type: 'people' },
+        { type: 'count', header: 'Senior day', countDisplayValues: ['D'], countPeople: ['ALL'],
+          countColumnValues: { header: 'Role', values: ['Senior'] } },
+      ],
+    },
+  });
+
+  await page.goto('/people');
+  const group = page.getByRole('row', { name: /^Senior Nurses / });
+  const blocked = page.getByText('This change would prevent Senior day from exporting. No People Display column has the header Role.');
+  await expect(group).toBeVisible();
+
+  await group.getByRole('button', { name: 'Delete' }).click();
+  await expect(blocked).toBeVisible();
+  await expect(group).toBeVisible();
+
+  // A rename goes through, and Export Layout reports the count row that lost its Role column.
+  await group.getByRole('button', { name: 'Edit' }).click();
+  await page.getByPlaceholder('Enter group ID').fill('Senior Staff');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(page.getByRole('row', { name: /^Senior Staff / })).toBeVisible();
+  await expect(blocked).toHaveCount(0);
+
+  await page.goto('/export-layout');
+  await expect(page.getByText('Senior day cannot export. No People Display column has the header Role.')).toBeVisible();
+});

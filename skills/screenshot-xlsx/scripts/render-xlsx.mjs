@@ -160,7 +160,9 @@ function borderWidth(style) {
 }
 
 function displayText(cell) {
-  return String(cell.text ?? '').replaceAll('\n', ' ').trim();
+  // exceljs gives empty text for a formula whose cached result is 0.
+  const text = typeof cell.result === 'number' ? String(cell.result) : cell.text;
+  return String(text ?? '').replaceAll('\n', ' ').trim();
 }
 
 function textAnchor(cell) {
@@ -178,6 +180,136 @@ function cellTextX(x, width, anchor) {
 
 function truncateText(value, maximumLength) {
   return value.length <= maximumLength ? value : `${value.slice(0, maximumLength - 3)}...`;
+}
+
+// Pixels of the foreground color in a 4x4 tile at 100% zoom. The layouts approximate Excel's gray patterns.
+const PATTERN_DOTS = {
+  gray0625: [[0, 0]],
+  gray125: [[0, 0], [2, 2]],
+  lightGray: [[0, 0], [2, 0], [1, 2], [3, 2]],
+  mediumGray: [[0, 0], [2, 0], [1, 1], [3, 1], [0, 2], [2, 2], [1, 3], [3, 3]],
+};
+PATTERN_DOTS.darkGray = [0, 1, 2, 3].flatMap(y => [0, 1, 2, 3].map(x => [x, y]))
+  .filter(([x, y]) => !PATTERN_DOTS.lightGray.some(([dotX, dotY]) => dotX === x && dotY === y));
+
+const warnings = new Set();
+function warn(message) {
+  if (!warnings.has(message)) console.error(`warning: ${message}`);
+  warnings.add(message);
+}
+
+function parseCellReference(value) {
+  const match = /^\$?([A-Z]+)\$?(\d+)$/.exec(value);
+  return { column: columnNumber(match[1]), row: Number.parseInt(match[2], 10), absoluteColumn: value.startsWith('$'), absoluteRow: /\$\d/.test(value) };
+}
+
+// Parse the EXACT, NOT, AND and OR formulas that text-matching conditional formats use.
+function parseFormula(formula) {
+  const tokens = formula.match(/"(?:[^"]|"")*"|\$?[A-Z]+\$?\d+|[A-Z]+(?=\()|[(),]|\S/g) ?? [];
+  let position = 0;
+  function expression() {
+    const token = tokens[position++];
+    if (token === undefined) throw new Error('formula ends early');
+    if (token.startsWith('"')) return { type: 'text', value: token.slice(1, -1).replaceAll('""', '"') };
+    if (/^\$?[A-Z]+\$?\d+$/.test(token)) return { type: 'reference', ...parseCellReference(token) };
+    if (!['EXACT', 'NOT', 'AND', 'OR'].includes(token) || tokens[position++] !== '(') throw new Error(`unsupported ${token}`);
+    const argumentsList = [expression()];
+    while (tokens[position] === ',') {
+      position += 1;
+      argumentsList.push(expression());
+    }
+    if (tokens[position++] !== ')') throw new Error('missing )');
+    return { type: 'call', name: token, arguments: argumentsList };
+  }
+  const parsed = expression();
+  if (position !== tokens.length) throw new Error('unexpected text after the formula');
+  return parsed;
+}
+
+function evaluateFormula(node, sheet, rowOffset, columnOffset) {
+  if (node.type === 'text') return node.value;
+  if (node.type === 'reference') {
+    const row = node.absoluteRow ? node.row : node.row + rowOffset;
+    const column = node.absoluteColumn ? node.column : node.column + columnOffset;
+    return displayText(sheet.getCell(row, column));
+  }
+  const values = node.arguments.map(argument => evaluateFormula(argument, sheet, rowOffset, columnOffset));
+  if (node.name === 'EXACT') return String(values[0]) === String(values[1]);
+  if (node.name === 'NOT') return !values[0];
+  if (node.name === 'AND') return values.every(Boolean);
+  return values.some(Boolean);
+}
+
+function compileConditionalFormats(sheet) {
+  const rules = [];
+  for (const format of sheet.conditionalFormattings ?? []) {
+    const ranges = format.ref.split(/\s+/).map(reference => (reference.includes(':') ? parseRange(reference) : parseRange(`${reference}:${reference}`)));
+    for (const rule of format.rules) {
+      if (rule.type !== 'expression' || rule.formulae?.length !== 1) {
+        warn(`skipped a ${rule.type} conditional format at ${format.ref}`);
+        continue;
+      }
+      try {
+        rules.push({ ranges, anchor: ranges[0], formula: parseFormula(rule.formulae[0]), priority: rule.priority ?? 0, style: rule.style ?? {} });
+      } catch (error) {
+        warn(`skipped the conditional format ${rule.formulae[0]} at ${format.ref}: ${error.message}`);
+      }
+    }
+  }
+  return rules.sort((first, second) => first.priority - second.priority);
+}
+
+// Excel takes each property from the true format with the highest priority, including each part of a fill.
+function conditionalStyle(rules, sheet, row, column) {
+  const style = { fill: {}, border: {}, font: {} };
+  for (const rule of rules) {
+    const inRange = rule.ranges.some(range => row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn);
+    if (!inRange || !evaluateFormula(rule.formula, sheet, row - rule.anchor.startRow, column - rule.anchor.startColumn)) continue;
+    const { fill, border, font } = rule.style;
+    if (fill) {
+      style.fill.pattern ??= fill.pattern;
+      style.fill.fgColor ??= fill.fgColor?.argb;
+      style.fill.bgColor ??= fill.bgColor?.argb;
+    }
+    for (const side of ['top', 'left', 'bottom', 'right']) {
+      if (border?.[side]?.style) style.border[side] ??= border[side];
+    }
+    for (const key of ['color', 'bold', 'italic', 'underline']) {
+      const value = key === 'color' ? font?.color?.argb : font?.[key];
+      if (value !== undefined && value !== null) style.font[key] ??= value;
+    }
+  }
+  return style;
+}
+
+// Return the background color and any pattern dots of a cell. A conditional fill without a
+// pattern type is solid, and its solid color is the background color.
+function shownFill(cell, conditional) {
+  const fill = conditional.fill;
+  if (fill.pattern || fill.fgColor || fill.bgColor) {
+    const pattern = fill.pattern ?? 'solid';
+    if (pattern === 'solid') return { background: argbToHex(fill.bgColor ?? fill.fgColor, '#ffffff') };
+    return { background: argbToHex(fill.bgColor, '#ffffff'), pattern, dots: argbToHex(fill.fgColor, '#000000') };
+  }
+  if (cell.fill?.type !== 'pattern' || !cell.fill.pattern || cell.fill.pattern === 'none') return { background: '#ffffff' };
+  if (cell.fill.pattern === 'solid') return { background: argbToHex(cell.fill.fgColor?.argb, '#ffffff') };
+  return { background: argbToHex(cell.fill.bgColor?.argb, '#ffffff'), pattern: cell.fill.pattern, dots: argbToHex(cell.fill.fgColor?.argb, '#000000') };
+}
+
+const patternIds = new Map();
+function patternId(pattern, color, definitions) {
+  if (!PATTERN_DOTS[pattern]) {
+    warn(`drew the ${pattern} fill pattern as its background color`);
+    return undefined;
+  }
+  const key = `${pattern}-${color}`;
+  if (!patternIds.has(key)) {
+    const id = `pattern-${patternIds.size}`;
+    patternIds.set(key, id);
+    const dots = PATTERN_DOTS[pattern].map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${color}"/>`).join('');
+    definitions.push(`<pattern id="${id}" width="4" height="4" patternUnits="userSpaceOnUse">${dots}</pattern>`);
+  }
+  return patternIds.get(key);
 }
 
 const { input, output, options } = parseArguments(process.argv.slice(2));
@@ -282,7 +414,10 @@ for (const row of rows) {
   }
   y += row.height;
 }
-fragments.push('</defs>');
+const conditionalRules = compileConditionalFormats(worksheet);
+const patternDefinitions = [];
+const definitionsEnd = fragments.push('</defs>') - 1;
+const conditionalBorders = [];
 
 let x = left;
 for (const column of columns) {
@@ -298,12 +433,25 @@ for (const row of rows) {
   x = left;
   for (const column of columns) {
     const cell = worksheet.getCell(row.number, column.number);
-    const fill = cell.fill?.type === 'pattern' ? argbToHex(cell.fill.fgColor?.argb, '#ffffff') : '#ffffff';
+    const conditional = conditionalStyle(conditionalRules, worksheet, row.number, column.number);
+    const fill = shownFill(cell, conditional);
     const topBorder = cell.border?.top;
     const leftBorder = cell.border?.left;
     const rightBorderColor = argbToHex(cell.border?.right?.color?.argb, '#d9dedb');
     const bottomBorderColor = argbToHex(cell.border?.bottom?.color?.argb, '#d9dedb');
-    fragments.push(`<rect x="${x}" y="${y}" width="${column.width}" height="${row.height}" fill="${fill}"/>`);
+    fragments.push(`<rect x="${x}" y="${y}" width="${column.width}" height="${row.height}" fill="${fill.background}"/>`);
+    const dotsId = fill.pattern && patternId(fill.pattern, fill.dots, patternDefinitions);
+    if (dotsId) fragments.push(`<rect x="${x}" y="${y}" width="${column.width}" height="${row.height}" fill="url(#${dotsId})"/>`);
+    // Draw conditional borders after all cells, so that the fill of a neighbor cannot cover them.
+    for (const [side, line] of Object.entries(conditional.border)) {
+      const [x1, y1, x2, y2] = {
+        top: [x, y, x + column.width, y],
+        left: [x, y, x, y + row.height],
+        bottom: [x, y + row.height, x + column.width, y + row.height],
+        right: [x + column.width, y, x + column.width, y + row.height],
+      }[side];
+      conditionalBorders.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${argbToHex(line.color?.argb, '#000000')}" stroke-width="${borderWidth(line.style)}" stroke-linecap="square"/>`);
+    }
     if (topBorder?.style) {
       fragments.push(`<line x1="${x}" y1="${y}" x2="${x + column.width}" y2="${y}" stroke="${argbToHex(topBorder.color?.argb, '#d9dedb')}" stroke-width="${borderWidth(topBorder.style)}"/>`);
     }
@@ -315,16 +463,20 @@ for (const row of rows) {
     const text = displayText(cell);
     if (text) {
       const anchor = textAnchor(cell);
-      const color = argbToHex(cell.font?.color?.argb, '#1f2937');
-      const weight = cell.font?.bold ? '600' : '400';
-      const style = cell.font?.italic ? 'italic' : 'normal';
-      fragments.push(`<text x="${cellTextX(x, column.width, anchor)}" y="${y + row.height / 2 + 5}" text-anchor="${anchor}" clip-path="url(#cell-${row.number}-${column.number})" fill="${color}" font-family="Arial, sans-serif" font-size="13" font-weight="${weight}" font-style="${style}">${escapeXml(text)}</text>`);
+      const font = { ...cell.font, ...conditional.font, color: conditional.font.color ?? cell.font?.color?.argb };
+      const color = argbToHex(font.color, '#1f2937');
+      const weight = font.bold ? '600' : '400';
+      const style = font.italic ? 'italic' : 'normal';
+      const decoration = font.underline && font.underline !== 'none' ? ' text-decoration="underline"' : '';
+      fragments.push(`<text x="${cellTextX(x, column.width, anchor)}" y="${y + row.height / 2 + 5}" text-anchor="${anchor}" clip-path="url(#cell-${row.number}-${column.number})" fill="${color}" font-family="Arial, sans-serif" font-size="13" font-weight="${weight}" font-style="${style}"${decoration}>${escapeXml(text)}</text>`);
     }
     x += column.width;
   }
   y += row.height;
 }
 
+fragments.push(...conditionalBorders);
+fragments.splice(definitionsEnd, 0, ...patternDefinitions);
 fragments.push(`<rect x="0" y="${height - 40}" width="100%" height="40" fill="#f5f7f6" stroke="#d5dad7"/>`);
 fragments.push(`<rect x="${left}" y="${height - 39}" width="110" height="38" fill="#ffffff"/>`);
 fragments.push(`<rect x="${left}" y="${height - 3}" width="110" height="3" fill="#217346"/>`);

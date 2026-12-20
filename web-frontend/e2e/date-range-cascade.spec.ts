@@ -113,8 +113,8 @@ test('shrinking the date range removes stale date references from export layout 
         { type: 'cell', people: ['P1'], dates: ['02'], shiftTypes: ['D'], backgroundColor: '#222222' },
       ],
       extraColumns: [
-        { type: 'count', header: 'Both days', countDates: ['01', '02'], countShiftTypes: ['D'] },
-        { type: 'count', header: 'Second day only', countDates: ['02'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'Both days', countDates: ['01', '02'], countDisplayValues: ['D'] },
+        { type: 'count', header: 'Second day only', countDates: ['02'], countDisplayValues: ['D'] },
       ],
     },
   });
@@ -157,7 +157,7 @@ test('date identifier format changes remove stale export layout references', asy
         { type: 'cell', people: ['P1'], dates: ['01'], shiftTypes: ['D'], backgroundColor: '#222222' },
       ],
       extraColumns: [
-        { type: 'count', header: 'Old dates', countDates: ['01', '02'], countShiftTypes: ['D'] },
+        { type: 'count', header: 'Old dates', countDates: ['01', '02'], countDisplayValues: ['D'] },
       ],
     },
   });

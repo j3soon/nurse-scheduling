@@ -37,14 +37,42 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.goto('/save-and-load');
   await expect(page.locator('pre')).not.toContainText('export:');
   await page.goto('/export-layout');
-  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(4);
   const columns = page.locator('div.bg-white').filter({
-    has: page.getByRole('heading', { name: 'Extra Columns', exact: true }),
+    has: page.getByRole('heading', { name: 'Columns', exact: true }),
   });
-  await columns.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(columns.getByRole('heading', { name: 'Defaults', exact: true })).toHaveCount(0);
-  await columns.getByRole('button', { name: 'Add Defaults', exact: true }).click();
-  await expect(columns.getByRole('heading', { name: 'Defaults', exact: true })).toBeVisible();
+  await columns.getByRole('button', { name: 'Expand', exact: true }).click();
+  const defaultCounts = columns.getByRole('heading', { name: 'Default Counts', exact: true });
+  const defaultCountsCard = columns.locator('[draggable="true"]').filter({
+    has: page.getByRole('heading', { name: 'Default Counts', exact: true }),
+  });
+  await defaultCountsCard.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(defaultCounts).toHaveCount(0);
+  await expect(columns.getByText('Person ID', { exact: true })).toBeVisible();
+  await expect(columns.getByText('Dates', { exact: true })).toBeVisible();
+  await columns.getByRole('button', { name: 'Add Default Counts', exact: true }).click();
+  await expect(defaultCounts).toBeVisible();
+  const dates = columns.locator('[draggable="true"]').filter({ has: page.getByText('Dates', { exact: true }) });
+  await dates.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Weekday labels' }).selectOption('zh-TW');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(dates).toContainText('繁體中文');
+  const rows = page.getByRole('heading', { name: 'Rows', exact: true })
+    .locator('xpath=ancestor::div[contains(@class,"bg-white")][1]');
+  await rows.getByRole('button', { name: 'Expand', exact: true }).click();
+  const rowCards = rows.locator('[draggable="true"]');
+  const rowCounts = rowCards.filter({ has: page.getByRole('heading', { name: 'Default Counts', exact: true }) });
+  const people = rowCards.filter({ has: page.getByText('People', { exact: true }) });
+  await people.scrollIntoViewIfNeeded();
+  await rowCounts.scrollIntoViewIfNeeded();
+  await rowCounts.dragTo(people, { sourcePosition: { x: 26, y: 12 }, targetPosition: { x: 30, y: 4 } });
+  await expect(rowCards.nth(2)).toContainText('Default Counts');
+  const orderedRows = [
+    { type: 'header' }, { type: 'freeze' }, { type: 'default counts' }, { type: 'people' }, { type: 'alert total' },
+    { type: 'optimization results' },
+    { type: 'empty' }, { type: 'empty' }, { type: 'legends' },
+  ];
+
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
   await page.getByRole('checkbox', { name: 'P1', exact: true }).check();
@@ -52,19 +80,24 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await page.getByRole('checkbox', { name: 'D', exact: true }).check();
   await page.getByTitle('Enter background color in hex').fill('#00ff00');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const defaults = page.locator('[draggable="true"]').first();
-  const custom = page.locator('[draggable="true"]').filter({ hasText: 'Background: #00ff00' });
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
+  const cards = styleRules.locator('[draggable="true"]');
+  const defaults = cards.first();
+  const custom = cards.filter({ hasText: 'Background: #00ff00' });
   await expect(custom).toBeVisible();
+  await custom.scrollIntoViewIfNeeded();
   const targetY = await custom.evaluate(card => card.getBoundingClientRect().height * 0.75);
   await defaults.dragTo(custom, { targetPosition: { x: 30, y: targetY } });
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Background: #00ff00');
+  await expect(cards.first()).toContainText('Background: #00ff00');
 
   await custom.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByPlaceholder('Optional note for this export rule').fill('Draft after reorder');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Defaults');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('[draggable="true"]').first()).toContainText('Defaults');
+  await expect(cards.first()).toContainText('Defaults');
+  await page.getByPlaceholder('Optional note for this export rule').press('Enter');
+  await expect(cards.first()).toContainText('Defaults');
   const update = page.getByRole('button', { name: 'Update', exact: true });
   await expect(update).toBeDisabled();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('The export layout changed while you were editing.');
@@ -79,8 +112,11 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
       expect.objectContaining({ type: 'cell', backgroundColor: '#00ff00', description: 'Draft after reorder' }),
       { type: 'defaults' },
     ],
-    extraColumns: [{ type: 'defaults' }],
-    extraRows: [{ type: 'defaults' }],
+    columns: [
+      { type: 'person id' }, { type: 'freeze' }, { type: 'history' },
+      { type: 'dates', weekdayLabels: 'zh-TW' }, { type: 'empty' }, { type: 'default counts' },
+    ],
+    rows: orderedRows,
   });
 
   let submittedBody = '';
@@ -90,10 +126,41 @@ test('custom rules and Defaults keep their order in saved and optimizer YAML', a
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toHaveCount(0);
   await page.getByRole('button', { name: 'Optimize and Download' }).click();
   await expect(page.getByText('Schedule optimized and downloaded successfully!')).toBeVisible();
-  expect(submittedBody.match(/type: defaults/g)).toHaveLength(3);
+  expect(submittedBody.match(/type: defaults/g)).toHaveLength(1);
+  expect(submittedBody).toMatch(/rows:[\s\S]*type: default counts[\s\S]*type: people[\s\S]*type: optimization results/);
+  expect(submittedBody).toContain('type: default counts');
+  expect(submittedBody).toContain('weekdayLabels: zh-TW');
   expect(submittedBody).toMatch(/backgroundColor:[^\n]*00ff00[\s\S]*type: defaults/);
   expect(submittedBody).toContain('backgroundColor');
   expect(submittedBody).toContain('00ff00');
   expect(submittedBody).toContain('shiftTypes');
   expect(submittedBody).toContain('D');
+});
+
+test('compact History warns about digit-prefixed display values without blocking save', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'history format seed',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, groups: [] },
+    people: { items: [{ id: 'P1', description: '', history: ['D'] }], groups: [], history: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }, { id: '2D', description: 'Second day shift' }], groups: [] },
+    preferences: [{ type: 'at most one shift per day' }],
+  });
+  await page.goto('/export-layout');
+  const columns = page.getByRole('heading', { name: 'Columns', exact: true }).locator('xpath=../..');
+  await columns.getByRole('button', { name: 'Expand', exact: true }).click();
+  const history = page.locator('[draggable="true"]').filter({ has: page.getByText('History', { exact: true }) });
+  await history.getByRole('button', { name: 'Edit', exact: true }).click();
+  const format = page.getByRole('combobox', { name: 'Display format' });
+  await expect(format).toHaveValue('per-day');
+  const warning = page.getByRole('alert').filter({ hasText: 'Compact history may be ambiguous' });
+  await expect(warning).toHaveCount(0);
+  await format.selectOption('compact');
+  await expect(warning).toContainText('These display values start with a digit: 2D.');
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(history).toContainText('Compact (count before shift)');
+  await expect(warning).toBeVisible();
+  await page.goto('/save-and-load');
+  await expect(page.locator('pre')).toContainText('displayFormat: compact');
 });

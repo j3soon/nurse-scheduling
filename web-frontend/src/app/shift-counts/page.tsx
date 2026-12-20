@@ -49,8 +49,11 @@ import {
   validateCoefficientPairs,
 } from '@/utils/countShiftTypeCoefficients';
 
+import { formatShiftRequestLabels, parseShiftRequestLabels } from '@/utils/shiftRequestLabels';
+
 interface ShiftCountForm {
   description: string;
+  labels: string;
   person: string[];
   count_dates: string[];
   count_shift_types: string[];
@@ -91,6 +94,7 @@ export default function ShiftCountsPage() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [formData, setFormData] = useState<ShiftCountForm>({
     description: '',
+    labels: '',
     person: [],
     count_dates: [],
     count_shift_types: [],
@@ -106,6 +110,7 @@ export default function ShiftCountsPage() {
   const resetForm = () => {
     setFormData({
       description: '',
+      labels: '',
       person: [],
       count_dates: [],
       count_shift_types: [],
@@ -127,6 +132,7 @@ export default function ShiftCountsPage() {
     const shiftCount = shiftCounts[index];
     setFormData({
       description: shiftCount.description ?? '',
+      labels: formatShiftRequestLabels(shiftCount.labels),
       person: shiftCount.person,
       count_dates: shiftCount.countDates,
       count_shift_types: shiftCount.countShiftTypes,
@@ -215,9 +221,11 @@ export default function ShiftCountsPage() {
       shiftTypeData
     );
 
+    const labels = parseShiftRequestLabels(formData.labels);
     return {
       type: SHIFT_COUNT,
       description: formData.description,
+      ...(labels.length ? { labels } : {}),
       person: formData.person,
       countDates: formData.count_dates,
       // updatePreferencesByType normalizes this and countShiftTypeCoefficients to the stored entry order.
@@ -381,6 +389,19 @@ export default function ShiftCountsPage() {
                   placeholder={t("e.g., Working shifts should be close to the average")}
                 />
               </div>
+
+              <label className="block text-sm font-medium text-gray-700">
+                <span className="block mb-2">{t("Labels (comma-separated)")}</span>
+                <input
+                  type="text"
+                  value={formData.labels}
+                  onChange={event => {
+                    const labels = event.target.value;
+                    setFormData(prev => ({ ...prev, labels }));
+                  }}
+                  className="block w-full rounded-lg border border-gray-300 px-4 py-2"
+                />
+              </label>
 
               {/* People */}
               <div>

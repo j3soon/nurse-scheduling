@@ -349,12 +349,12 @@ shiftTypes:
     - id: K
       description: 上課
   groups:
-    - id: Day
+    - id: Daytime Shifts
       members: [D, D+, A, D~, K]
       description: includes special day shifts
-    - id: Day (w/o A, D~, K)
-      members: [D, D+]
-      description: excludes special day shifts
+    - id: Day
+      members: [D, D+, D~]
+      description: ''
     - id: Evening
       members: [E, E+, E~]
       description: ''
@@ -373,6 +373,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [night senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [N]
@@ -381,6 +382,7 @@ preferences:
     preferredNumPeople: 13
     date: [ALL]
     weight: -1000000000000
+    labels: [night regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [E+]
@@ -388,6 +390,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [evening senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [E]
@@ -396,6 +399,7 @@ preferences:
     preferredNumPeople: 13
     date: [ALL]
     weight: -1000000000000
+    labels: [evening regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D+]
@@ -403,6 +407,7 @@ preferences:
     qualifiedPeople: [Senior Nurses]
     date: [ALL]
     weight: -1
+    labels: [day senior staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D]
@@ -411,6 +416,7 @@ preferences:
     preferredNumPeople: 13
     date: [FREEDAY]
     weight: -1000000000000
+    labels: [day regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [D]
@@ -419,6 +425,7 @@ preferences:
     preferredNumPeople: 14
     date: [WORKDAY]
     weight: -1000000000000
+    labels: [day regular staffing]
   - type: shift type requirement
     description: ''
     shiftType: [A]
@@ -436,41 +443,49 @@ preferences:
     date: [Before 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [After 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [After 4]
     shiftType: [Night]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Day People]
     date: [Before 4]
     shiftType: [Night]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [Before 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [After 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [After 4]
     shiftType: [Night]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [Before 4]
     shiftType: [Night]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Evening People]
     date: [ALL]
@@ -479,23 +494,27 @@ preferences:
   - type: shift request
     person: [Night People]
     date: [After 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [Before 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [After 4]
     shiftType: [Evening]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [Before 4]
     shiftType: [Evening]
     weight: -100000000
+    labels: [primary shift]
   - type: shift request
     person: [Night People]
     date: [ALL]
@@ -514,7 +533,7 @@ preferences:
   - type: shift request
     person: [Prev Evening People]
     date: [Before 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -1000
   - type: shift request
     person: [Prev Evening People]
@@ -524,7 +543,7 @@ preferences:
   - type: shift request
     person: [Prev Night People]
     date: [Before 4]
-    shiftType: [Day]
+    shiftType: [Daytime Shifts]
     weight: -1000
   - type: shift request
     person: [Prev Night People]
@@ -561,16 +580,13 @@ preferences:
     date: [ALL]
     shiftType: [K]
     weight: -1000000000
+    labels: [primary shift]
   - type: shift request
     person: [P1]
     date: [ALL]
-    shiftType: [D]
+    shiftType: [Day]
     weight: -.inf
-  - type: shift request
-    person: [P1]
-    date: [ALL]
-    shiftType: [D+]
-    weight: -.inf
+    labels: [primary shift]
   - type: shift request
     person: [P1]
     date: [ALL]
@@ -674,7 +690,7 @@ preferences:
   - type: shift request
     person: [P11]
     date: ['05']
-    shiftType: [D]
+    shiftType: [Day]
     weight: 11000000000
   - type: shift request
     person: [P11]
@@ -819,7 +835,7 @@ preferences:
   - type: shift request
     person: [P30]
     date: ['01']
-    shiftType: [N]
+    shiftType: [Night]
     weight: 11000000000
   - type: shift request
     person: [P30]
@@ -1074,7 +1090,7 @@ preferences:
   - type: shift request
     person: [P67]
     date: ['02', '08', '15']
-    shiftType: [N]
+    shiftType: [Night]
     weight: 11000000000
   - type: shift request
     person: [P67]
@@ -1109,7 +1125,7 @@ preferences:
   - type: shift request
     person: [P72]
     date: ['22']
-    shiftType: [N]
+    shiftType: [Night]
     weight: 11000000000
   - type: shift request
     person: [P72]
@@ -1194,7 +1210,7 @@ preferences:
   - type: shift request
     person: [P85]
     date: ['04']
-    shiftType: [N]
+    shiftType: [Night]
     weight: 11000000000
   - type: shift request
     person: [P85]
@@ -1214,7 +1230,7 @@ preferences:
   - type: shift type successions
     description: Forbid
     person: [ALL]
-    pattern: [Day, Night]
+    pattern: [Daytime Shifts, Night]
     weight: -.inf
     date: [ALL]
   - type: shift type successions
@@ -1226,7 +1242,7 @@ preferences:
   - type: shift type successions
     description: Forbid
     person: [ALL]
-    pattern: [Evening, Day]
+    pattern: [Evening, Daytime Shifts]
     weight: -.inf
     date: [ALL]
   - type: shift type successions
@@ -1244,7 +1260,7 @@ preferences:
   - type: shift type successions
     description: 不要班別跳來跳去
     person: [ALL]
-    pattern: [Day, Day]
+    pattern: [Daytime Shifts, Daytime Shifts]
     weight: 1
     date: [ALL]
   - type: shift type successions
@@ -1268,7 +1284,7 @@ preferences:
   - type: shift type successions
     description: 盡量不要 N -> D
     person: [ALL]
-    pattern: [Night, Day]
+    pattern: [Night, Daytime Shifts]
     weight: -1000000000
     date: [ALL]
   - type: shift type successions
@@ -1280,7 +1296,7 @@ preferences:
   - type: shift type successions
     description: 盡量不要 D -> E
     person: [ALL]
-    pattern: [Day, Evening]
+    pattern: [Daytime Shifts, Evening]
     weight: -1000000000
     date: [ALL]
   - type: shift type successions
@@ -1319,4 +1335,22 @@ preferences:
     expression: '|x - T|^2'
     target: 4
     weight: -1000
+  - type: shift count
+    person: [All Nurses w/o Students]
+    countDates: [ALL]
+    countShiftTypes: [OFF]
+    expression: x >= T
+    target: 9
+    weight: 1
+    labels: [total off target]
+  - type: shift count
+    person: [Day People, Evening People, Night People]
+    countDates: [FREEDAY]
+    countShiftTypes: [OFF]
+    expression: x >= T
+    target: 3
+    weight: 1
+    labels: [freeday off target]
+export:
+  template: nurse-ward-compact
 appVersion: v0.1.1-189-g32fa152

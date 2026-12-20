@@ -1,6 +1,6 @@
-"""Run the scheduler CLI with real-test critical-request comments injected.
+"""Run the scheduler CLI with the real-test critical request alert rules.
 
-This helper always adds the critical-request comment formatting rules used by
+This helper always adds the critical request alert rules used by
 the real-world smoke tests before invoking the normal production CLI in a
 subprocess. All CLI behavior after YAML preprocessing comes from
 ``python -m nurse_scheduling.cli``.
@@ -34,16 +34,16 @@ CORE_ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(CORE_ROOT))
 
 try:
-    from .schedule_real_helper import _add_critical_request_formatting_rules
+    from .schedule_real_helper import add_critical_request_alert_rules
 except ImportError:
-    from schedule_real_helper import _add_critical_request_formatting_rules
+    from schedule_real_helper import add_critical_request_alert_rules
 
 
 def _usage() -> str:
     return (
         "usage: run_schedule.py input_file_path [cli_args...]\n\n"
         "Runs python -m nurse_scheduling.cli after injecting the real-test "
-        "critical-request comment formatting rules."
+        "critical request alert rules."
     )
 
 
@@ -58,7 +58,7 @@ def main() -> int:
         return 1
 
     cli_args = sys.argv[2:]
-    file_content = _add_critical_request_formatting_rules(input_path.read_bytes())
+    file_content = add_critical_request_alert_rules(input_path.read_bytes())
 
     temp_path = None
     try:

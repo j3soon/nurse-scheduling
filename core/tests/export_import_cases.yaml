@@ -1,0 +1,386 @@
+# This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
+#
+# Copyright (C) 2023-2026 Johnson Sun
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# This test is mostly AI generated.
+# Export Layouts that the browser importer and the backend must judge alike.
+# core/tests/test_export_import_cases.py checks that the AI Assistant's validator
+# accepts each accepted case and that the backend rejects each other case.
+# web-frontend/src/hooks/exportImportCases.test.ts checks that the browser importer
+# loads each accepted case with the same meaning and rejects each other case.
+# Each case replaces the keys of baseExport that it names, in baseScheduleSpec.
+baseScheduleSpec:
+  apiVersion: alpha
+  description: ''
+  dates: {range: {startDate: '2025-01-01', endDate: '2025-01-02'}, groups: []}
+  people: {items: [{id: P1, description: '', history: []}], groups: []}
+  shiftTypes: {items: [{id: D, description: ''}], groups: []}
+  preferences:
+    - {type: at most one shift per day}
+    - type: shift type requirement
+      description: ''
+      shiftType: [D]
+      requiredNumPeople: 1
+      qualifiedPeople: [ALL]
+      date: [ALL]
+      weight: -1
+      labels: [day staffing]
+    - type: shift count
+      description: ''
+      person: [ALL]
+      countDates: [ALL]
+      countShiftTypes: [D]
+      expression: x >= T
+      target: 1
+      weight: -1
+      labels: [day]
+baseExport:
+  columns:
+    - {type: person id}
+    - {type: dates}
+    - {type: count, header: Days, countDisplayValues: [D], countDates: [ALL]}
+  rows:
+    - {type: header}
+    - {type: people}
+    - {type: count, header: Staffing, countDisplayValues: [D], countPeople: [ALL]}
+cases:
+  # Style rules that both accept.
+  - name: cell style for shift types
+    accepted: true
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [D], fontColor: '#123456', description: Text}]
+  - name: cell style for display values
+    accepted: true
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: '#fef9c3', bold: true}]
+  - name: fixed cell style that removes a fill
+    accepted: true
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], backgroundColor: none}]
+  - name: fixed request style with a border
+    accepted: true
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          bold: true
+          borderColor: '#2563eb'
+          when: [{type: shiftRequest, requestShape: [person-item-to-date-item]}]
+  - name: unmet request style with dots and an alert
+    accepted: true
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [D]
+          backgroundColor: '#fef7af'
+          patternColor: '#ffffff'
+          borderColor: '#dc2626'
+          alert: true
+          when: [{type: shiftRequest, status: unmet, labels: [vacation], weightRange: [1, .inf]}]
+  - name: unmet avoid request without a positive request for the assigned shift
+    accepted: true
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          underline: true
+          alert: true
+          when:
+            - {type: shiftRequest, labels: [primary shift], status: unmet, weightRange: [-.inf, -1]}
+            - {type: shiftRequest, presence: absent, matchShift: assigned, weightRange: [1, .inf]}
+  - name: roster styles for rows, columns and headers
+    accepted: true
+    export:
+      formatting:
+        - {type: row, people: [ALL], backgroundColor: '#fefce8'}
+        - {type: people header, people: [ALL], bold: true}
+        - {type: history, people: [ALL], backgroundColor: '#fefce8'}
+        - {type: history header, backgroundColor: '#fefce8'}
+        - {type: column, dates: [ALL], rightBorderColor: '#9ca3af', bottomBorderColor: '#9ca3af'}
+        - {type: date header, dates: [ALL], backgroundColor: '#dcfce7'}
+  - name: count styles with a matching header
+    accepted: true
+    export:
+      formatting:
+        - type: row
+          matchHeader: Staffing
+          fontColor: '#dc2626'
+          borderColor: '#dc2626'
+          alert: true
+          when: [{type: shiftTypeRequirement, labels: [day staffing], compare: below, compareTo: required, reduction: sum}]
+        - type: column
+          matchHeader: Days
+          bold: true
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  # Null fields mean omitted fields when their backend default is null.
+  - name: null optional fields
+    accepted: true
+    export:
+      columns: null
+      shiftDisplay: [{shiftTypes: [D], displayValue: D, description: null}]
+      formatting:
+        - {type: cell, people: [ALL], dates: [ALL], displayValues: [D], shiftTypes: null, fontColor: '#123456', when: null}
+        - {type: column, matchHeader: null, dates: [ALL], bold: true}
+  - name: null rows
+    accepted: true
+    export:
+      rows: null
+  # Values that the backend rejects.
+  - name: color name
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], backgroundColor: red}]
+  - name: short color code
+    accepted: false
+    export:
+      formatting: [{type: row, people: [ALL], fontColor: '#abc'}]
+  - name: unknown rule field
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, italic: true}]
+  - name: unknown rule type
+    accepted: false
+    export:
+      formatting: [{type: sheet, bold: true}]
+  - name: cell style without people
+    accepted: false
+    export:
+      formatting: [{type: cell, dates: [ALL], shiftTypes: [ALL], bold: true}]
+  - name: cell style without shift types or display values
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], bold: true}]
+  - name: dots without a request status
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], patternColor: '#ffffff', when: [{type: shiftRequest}]}]
+  - name: border without a request condition
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], borderColor: '#2563eb'}]
+  - name: alert without an unmet request status
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, alert: true, when: [{type: shiftRequest, status: met}]}]
+  - name: removed fill with a request status
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], backgroundColor: none, when: [{type: shiftRequest, status: unmet}]}]
+  - name: removed fill with display values
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], displayValues: [D], backgroundColor: none}]
+  - name: display values with a side border
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], displayValues: [D], bold: true, rightBorderColor: '#000000'}]
+  - name: display values without a format
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], displayValues: [D], description: Empty}]
+  - name: request status with a side border
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bottomBorderColor: '#000000', when: [{type: shiftRequest, status: unmet}]}]
+  - name: request status without a format
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], when: [{type: shiftRequest, status: unmet}]}]
+  - name: two present request conditions
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, when: [{type: shiftRequest}, {type: shiftRequest}]}]
+  - name: assigned shift match on the present condition
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, when: [{type: shiftRequest, matchShift: assigned}]}]
+  - name: absent condition without an assigned shift match
+    accepted: false
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          underline: true
+          when:
+            - {type: shiftRequest, status: unmet, weightRange: [-.inf, -1]}
+            - {type: shiftRequest, presence: absent}
+  - name: absent condition after a met request
+    accepted: false
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          underline: true
+          when:
+            - {type: shiftRequest, status: met, weightRange: [-.inf, -1]}
+            - {type: shiftRequest, presence: absent, matchShift: assigned}
+  - name: absent condition after a positive request
+    accepted: false
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          underline: true
+          when:
+            - {type: shiftRequest, status: unmet, weightRange: [1, .inf]}
+            - {type: shiftRequest, presence: absent, matchShift: assigned}
+  - name: misspelled request status
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, when: [{type: shiftRequest, status: Unmet}]}]
+  - name: unknown request condition field
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, when: [{type: shiftRequest, weight: 5}]}]
+  - name: row style with dates
+    accepted: false
+    export:
+      formatting: [{type: row, people: [ALL], dates: [ALL], bold: true}]
+  - name: row style without people
+    accepted: false
+    export:
+      formatting: [{type: row, bold: true}]
+  - name: date header style without dates
+    accepted: false
+    export:
+      formatting: [{type: date header, bold: true}]
+  - name: history header style with people
+    accepted: false
+    export:
+      formatting: [{type: history header, people: [ALL], bold: true}]
+  - name: row style with a count condition but no header
+    accepted: false
+    export:
+      formatting: [{type: row, people: [ALL], bold: true, when: [{type: shiftTypeRequirement, labels: [day staffing], compare: below, compareTo: required}]}]
+  - name: column style with an alert but no header
+    accepted: false
+    export:
+      formatting: [{type: column, dates: [ALL], bold: true, alert: true}]
+  - name: count style with a roster selector
+    accepted: false
+    export:
+      formatting:
+        - type: row
+          matchHeader: Staffing
+          people: [ALL]
+          bold: true
+          when: [{type: shiftTypeRequirement, labels: [day staffing], compare: below, compareTo: required}]
+  - name: count style on a header row
+    accepted: false
+    export:
+      formatting:
+        - type: date header
+          matchHeader: Days
+          bold: true
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  - name: count style that removes a fill
+    accepted: false
+    export:
+      formatting:
+        - type: column
+          matchHeader: Days
+          backgroundColor: none
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  - name: count style without a format
+    accepted: false
+    export:
+      formatting:
+        - type: column
+          matchHeader: Days
+          description: Empty
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  - name: unknown count condition field
+    accepted: false
+    export:
+      formatting:
+        - type: column
+          matchHeader: Days
+          bold: true
+          when: [{type: shiftCount, labels: [day], compare: above, target: 3}]
+  - name: row style with a false alert but no header
+    accepted: false
+    export:
+      formatting:
+        - {type: row, people: [ALL], bold: true, alert: false}
+  - name: request weight range with the larger number first
+    accepted: false
+    export:
+      formatting:
+        - type: cell
+          people: [ALL]
+          dates: [ALL]
+          shiftTypes: [ALL]
+          bold: true
+          when: [{type: shiftRequest, presence: present, status: unmet, weightRange: [5, 1]}]
+  - name: style list that is one rule
+    accepted: false
+    export:
+      formatting: {type: defaults}
+  - name: extra rows as text
+    accepted: false
+    export:
+      rows: null
+      extraRows: abc
+  - name: columns as text
+    accepted: false
+    export:
+      columns: abc
+  - name: rows as text
+    accepted: false
+    export:
+      rows: abc
+  - name: bold as a number other than 0 or 1
+    accepted: false
+    export:
+      formatting:
+        - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: 2}
+  - name: alert as text that is not a boolean
+    accepted: false
+    export:
+      formatting:
+        - type: column
+          matchHeader: Days
+          alert: maybe
+          when: [{type: shiftCount, labels: [day], compare: above}]
+  - name: description as a number
+    accepted: false
+    export:
+      formatting:
+        - {type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, description: 123}
+  - name: null template
+    accepted: false
+    export:
+      template: null
+  - name: null style list
+    accepted: false
+    export:
+      formatting: null
+  - name: null request presence
+    accepted: false
+    export:
+      formatting: [{type: cell, people: [ALL], dates: [ALL], shiftTypes: [ALL], bold: true, when: [{type: shiftRequest, presence: null}]}]

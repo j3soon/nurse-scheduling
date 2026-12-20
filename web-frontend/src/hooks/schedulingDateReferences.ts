@@ -57,6 +57,8 @@ function mapDateReferences(state: ScheduleSpecState, mapId: (id: string) => stri
         formatting: state.export.formatting?.map(rule => 'dates' in rule
           ? { ...rule, dates: mapIds(rule.dates) }
           : rule),
+        ...(state.export.columns && { columns: state.export.columns.map(rule => rule.type === 'count'
+          ? { ...rule, countDates: mapIds(rule.countDates) } : rule) }),
         extraColumns: state.export.extraColumns?.map(rule => rule.type === 'defaults' ? rule : ({ ...rule, countDates: mapIds(rule.countDates) })),
       },
     }),
@@ -111,9 +113,10 @@ export function findDateReferenceIssue(state: ScheduleSpecState): DateReferenceI
       if (found) return found;
     }
   }
-  for (const [index, column] of (state.export?.extraColumns ?? []).entries()) {
-    if (column.type === 'defaults') continue;
-    const found = find(column.countDates, `export.extraColumns[${index}].countDates`);
+  const columnKey = state.export?.columns ? 'columns' : 'extraColumns';
+  for (const [index, column] of (state.export?.[columnKey] ?? []).entries()) {
+    if (column.type !== 'count') continue;
+    const found = find(column.countDates, `export.${columnKey}[${index}].countDates`);
     if (found) return found;
   }
   return undefined;

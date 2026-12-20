@@ -1762,7 +1762,7 @@ describe('OptimizeAndExportPage error handling', () => {
     );
     expect(submittedState).not.toHaveProperty('description');
     expect(submittedState.people.items[0]).not.toHaveProperty('description');
-    expect(mockRestorePeopleIdsInXlsx).toHaveBeenCalledWith(xlsxBlob, new Map([['P1', 'Alice']]), 1);
+    expect(mockRestorePeopleIdsInXlsx).toHaveBeenCalledWith(xlsxBlob, new Map([['P1', 'Alice']]), 1, [0], new Map());
   });
 
   it('sends and downloads original people IDs when anonymization is disabled', async () => {
@@ -1848,7 +1848,7 @@ describe('OptimizeAndExportPage error handling', () => {
         currentBestScore: 12000,
         elapsedSeconds: 0.1,
         solutionIndex: 2,
-        commentCount: 5,
+        alertCount: 5,
       });
     });
 
@@ -1860,7 +1860,7 @@ describe('OptimizeAndExportPage error handling', () => {
         currentBestScore: 10,
         elapsedSeconds: 0.2,
         solutionIndex: 3,
-        commentCount: 3,
+        alertCount: 3,
       });
       eventSource.emit('job.state_changed', { state: 'completed' });
       eventSource.emit('job.result_available', { outcome: 'optimal', score: 42 });
@@ -1872,7 +1872,7 @@ describe('OptimizeAndExportPage error handling', () => {
     expect(screen.getAllByText('Creating shift variables').length).toBeGreaterThan(0);
     expect(screen.getAllByText('job.progressed')).toHaveLength(2);
     expect(screen.getByText('job.result_available')).toBeInTheDocument();
-    expect(screen.getAllByText(/Comments: 5/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Alerts: 5/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Score: 12,000/).length).toBeGreaterThan(0);
     expect(screen.getByText(/"currentBestScore":12000/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /optimization progress chart/i })).toBeInTheDocument();

@@ -15,6 +15,8 @@ SOURCE = (
     / "docs/content/user-guide/build-a-real-schedule"
 )
 DEFAULT_OUTPUT = SOURCE / "unfilled-ward-schedule-2025-11.xlsx"
+# The ward writes `1` for a day off and the bare code for any shift of a group.
+WARD_NOTATION = {"OFF": "1", "Day": "D", "Evening": "E", "Night": "N"}
 FREEDAY_FILL = PatternFill("solid", fgColor="FFEAF0F7")
 SENIOR_FILL = PatternFill("solid", fgColor="FFFFF0BC")
 STRONG_FONT = Font(name="Calibri", size=11, color="FFC6252F")
@@ -112,7 +114,7 @@ for row, person in enumerate(ordered, 4):
             cell.fill = FREEDAY_FILL
         if not source_value:
             continue
-        cell.value = "1" if source_value == "OFF" else source_value
+        cell.value = WARD_NOTATION.get(source_value, source_value)
         cell.font = STRONG_FONT if strong_value else NORMAL_FONT
         strong_count += bool(strong_value)
         moderate_count += bool(moderate_value)

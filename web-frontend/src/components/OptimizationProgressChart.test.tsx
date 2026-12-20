@@ -62,7 +62,7 @@ vi.mock('recharts', () => ({
           payload: {
             currentBestScore: 12000,
             elapsedSeconds: 0.5,
-            commentCount: 4,
+            alertCount: 4,
             solutionIndex: 2,
             source: 'ortools/cp-sat:solution-callback',
           },
@@ -80,14 +80,14 @@ const points = [
   {
     currentBestScore: 12,
     elapsedSeconds: 0.5,
-    commentCount: 4,
+    alertCount: 4,
     solutionIndex: 2,
     source: 'ortools/cp-sat:solution-callback',
   },
   {
     currentBestScore: 9,
     elapsedSeconds: 1,
-    commentCount: 2,
+    alertCount: 2,
     solutionIndex: 3,
     source: 'ortools/cp-sat:solution-callback',
   },
@@ -103,9 +103,9 @@ describe('OptimizationProgressChart', () => {
     expect(screen.getAllByTestId('composed-chart')[0]).toHaveAttribute('data-accessibility-layer', 'false');
     expect(screen.getAllByTestId('composed-chart')[0]).toHaveStyle({ userSelect: 'none', outline: 'none' });
     expect(screen.getByTestId('score-line')).toHaveAttribute('data-type', 'stepAfter');
-    expect(screen.getByTestId('comments-line')).toHaveAttribute('data-type', 'stepAfter');
+    expect(screen.getByTestId('alerts-line')).toHaveAttribute('data-type', 'stepAfter');
     expect(screen.getByLabelText('Latest score')).toBeInTheDocument();
-    expect(screen.getByLabelText('Latest comments')).toBeInTheDocument();
+    expect(screen.getByLabelText('Latest alerts')).toBeInTheDocument();
     expect(screen.getByText(/higher scores are better/i)).toBeInTheDocument();
     expect(screen.getByText('0.5s elapsed')).toBeInTheDocument();
     expect(screen.getByText('12,000')).toBeInTheDocument();
@@ -113,14 +113,22 @@ describe('OptimizationProgressChart', () => {
     expect(screen.getByText('ortools/cp-sat:solution-callback')).toBeInTheDocument();
   });
 
-  it('can hide comments while keeping elapsed time visible on the score chart', async () => {
+  it('can hide alerts while keeping elapsed time visible on the score chart', async () => {
     const user = userEvent.setup();
     render(<OptimizationProgressChart points={points} />);
 
-    await user.click(screen.getByRole('button', { name: 'Hide comments' }));
+    await user.click(screen.getByRole('button', { name: 'Hide alerts' }));
 
-    expect(screen.queryByTestId('comments-line')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show comments' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('alerts-line')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show alerts' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('elapsed-axis')).toBeInTheDocument();
+  });
+
+  it('hides the alert chart when the Schedule Spec has no alert rules', () => {
+    render(<OptimizationProgressChart points={points.map(point => ({ ...point, alertCount: null }))} />);
+
+    expect(screen.queryByTestId('alerts-line')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hide alerts' })).not.toBeInTheDocument();
     expect(screen.getByTestId('elapsed-axis')).toBeInTheDocument();
   });
 
@@ -152,8 +160,8 @@ describe('OptimizationProgressChart', () => {
 
   it('keeps a finite x-axis span when a range contains only the latest point', () => {
     render(<OptimizationProgressChart points={[
-      { currentBestScore: 12, elapsedSeconds: 1, commentCount: 4 },
-      { currentBestScore: 9, elapsedSeconds: 120, commentCount: 2 },
+      { currentBestScore: 12, elapsedSeconds: 1, alertCount: 4 },
+      { currentBestScore: 9, elapsedSeconds: 120, alertCount: 2 },
     ]} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Last 1 min' }));
@@ -171,12 +179,12 @@ describe('OptimizationProgressChart', () => {
     const densePoints = Array.from({ length: 31 }, (_, index) => ({
       currentBestScore: 1000 - index,
       elapsedSeconds: index,
-      commentCount: 31 - index,
+      alertCount: 31 - index,
     }));
 
     render(<OptimizationProgressChart points={densePoints} />);
     expect(screen.getByTestId('score-line')).toHaveAttribute('data-dots', 'hidden');
-    expect(screen.getByTestId('comments-line')).toHaveAttribute('data-dots', 'hidden');
+    expect(screen.getByTestId('alerts-line')).toHaveAttribute('data-dots', 'hidden');
     expect(screen.getByText(/points hidden/i)).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Improvement' })).not.toBeInTheDocument();
@@ -193,7 +201,7 @@ describe('OptimizationProgressChart', () => {
     expect(screen.getAllByTestId('composed-chart')[0]).toHaveAttribute('data-first-elapsed', '21');
     expect(screen.getAllByTestId('composed-chart')[0]).toHaveAttribute('data-first-score', '979');
     expect(screen.getByTestId('score-line')).toHaveAttribute('data-dots', 'shown');
-    expect(screen.getByTestId('comments-line')).toHaveAttribute('data-dots', 'shown');
+    expect(screen.getByTestId('alerts-line')).toHaveAttribute('data-dots', 'shown');
 
     await user.click(screen.getByRole('button', { name: 'Last 50' }));
     expect(screen.getByTestId('elapsed-axis')).toHaveAttribute('data-domain-min', '0');

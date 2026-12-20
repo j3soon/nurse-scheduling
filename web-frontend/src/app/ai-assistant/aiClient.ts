@@ -775,7 +775,7 @@ export function decodeEvent(eventType: string, payload: SsePayload): SessionEven
           point: {
             currentBestScore: point.currentBestScore,
             elapsedSeconds: point.elapsedSeconds,
-            commentCount: typeof point.commentCount === 'number' ? point.commentCount : null,
+            alertCount: typeof point.alertCount === 'number' ? point.alertCount : null,
             solutionIndex: typeof point.solutionIndex === 'number' ? point.solutionIndex : null,
             source: typeof point.source === 'string' ? point.source : undefined,
           },

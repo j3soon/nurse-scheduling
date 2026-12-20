@@ -25,7 +25,7 @@
 // - In drag-selection mode, toggles happen on mouse enter; mouse up only ends the gesture.
 // - Re-entering a checkbox during the same drag gesture toggles it again, so one checkbox may be toggled multiple times.
 // - Mouse up anywhere, including outside this component, ends the current gesture via the global mouseup listener.
-// - Native checkbox onChange is intentionally suppressed so all toggles follow the custom mouse gesture rules.
+// - Native checkbox changes from keyboard or assistive activation also toggle the item.
 import { CSSProperties, useCallback, useEffect, useId, useRef } from 'react';
 
 interface CheckboxItem {
@@ -166,7 +166,13 @@ export function CheckboxList({
               type={inputType}
               name={radioInputName}
               checked={resolvedSelectedIds.includes(item.id)}
-              onChange={inputType === 'radio' ? () => handleToggle(item.id) : () => {}} // Keep native checkbox changes disabled so gesture logic stays fully in mouse handlers.
+              onChange={event => {
+                const activation = event.nativeEvent;
+                // A click without a click count activates the input without a mouse gesture.
+                if (inputType === 'radio' || (activation instanceof MouseEvent && activation.detail === 0)) {
+                  handleToggle(item.id);
+                }
+              }}
               className={resolvedInputClassName}
             />
             <span className={textClassName}>{item.label ?? item.id}</span>

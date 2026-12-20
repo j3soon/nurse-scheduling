@@ -11,7 +11,7 @@ with the **AI Assistant (AI 助理)**. The steps start from an empty Schedule Sp
 example (`large-ward-with-87-people-2025-11.yaml`). The exported YAML is not
 byte-for-byte identical: the running app stamps `appVersion` and can write
 requests or fields in a different order. See
-[Validate the result](#12-validate-the-result).
+[Validate the result](#13-validate-the-result).
 
 People are anonymized as `P1` through `P87`. Most group descriptions keep the
 original ward's mix of English and Chinese labels. The imported calendar groups
@@ -59,7 +59,10 @@ example's inputs and outputs relate to those tasks.
   strength in a separate CSV, preserving person rows and date columns and leaving other
   cells blank, so each GUI upload can apply its own weight. The supplied
   strong and moderate request CSVs emulate this extraction. The app does
-  not interpret Excel colors or ward shorthand.
+  not interpret Excel colors or ward shorthand. A ward code such as `N`
+  usually accepts any Night slot that the person can work, so the CSV names
+  the group `Night` instead. A senior who requests `Night` may then work `N`
+  or `N+`. In the same way, `D` becomes `Day` and `E` becomes `Evening`.
 - **Schedule Spec and schedule:** The GUI exports the Schedule Spec
   as YAML. The optimizer uses it to produce daily assignments. In the real
   workflow, these assignments must then be converted back to the ward's
@@ -375,31 +378,31 @@ Evening and Night. If the distinction changes staffing, requests, or rest
 rules, confirm it with the user rather than guessing from the symbol.
 
 Then create the 5 shift-type groups listed under `shiftTypes.groups` in
-`reference.yaml`, in that order: `Day`, `Day (w/o A, D~, K)`, `Evening`,
+`reference.yaml`, in that order: `Daytime Shifts`, `Day`, `Evening`,
 `Night`, and `Student Shifts`. Select **Add Group**, enter the ID and
 description, select the member shift types, and select **Add**.
 
 Define each shift-type group according to the policy it represents:
 
-`Day` contains `A`, `D`, `D+`, `D~`, and `K`, while
-`Day (w/o A, D~, K)` contains only `D` and `D+`.
+`Daytime Shifts` contains `A`, `D`, `D+`, `D~`, and `K`, while `Day`
+contains only `D`, `D+`, and `D~`.
 
-- `Day`, `Evening`, and `Night` collect assignments with similar working
-  hours. Administrative shift `A`, class `K`, and learning shift `D~` are
-  included in `Day` when defining rest policies with shift-type successions.
-  For example, the forbidden `Evening → Day` succession also forbids
-  `Evening → K`, since class attendance occupies the following daytime.
-- `Day (w/o A, D~, K)` identifies only ordinary and senior Day staffing.
-  It excludes administrative work, classes, and student learning. This
-  distinction allows a rule to select only `D` and `D+`. The current example
-  intentionally uses the broader `Day` group in its requests and has no
-  rule selecting this narrower group.
+- `Daytime Shifts`, `Evening`, and `Night` collect assignments with similar
+  working hours for rest policies with shift-type successions and for the
+  monthly primary-shift requests. Administrative shift `A`, class `K`, and
+  learning shift `D~` are included in `Daytime Shifts`. For example, the
+  forbidden `Evening → Daytime Shifts` succession also forbids `Evening → K`,
+  since class attendance occupies the following daytime.
+- `Day`, `Evening`, and `Night` each collect the ordinary, senior, and
+  learning slots of one shift. Personal requests for one date name these
+  groups, so any slot that the person can work meets the request. `Day`
+  excludes administrative work and classes.
 - `Student Shifts` collects `D~`, `E~`, and `N~` so one request can
   forbid all three learning shifts for non-student nurses.
 
-For example, `D~` belongs to both `Day` and `Student Shifts`. The `Day`
-group includes it in succession rules, while `Student Shifts` restricts it
-to students through shift requests.
+For example, `D~` belongs to `Daytime Shifts`, `Day`, and `Student Shifts`.
+`Daytime Shifts` includes it in succession rules, while `Student Shifts`
+restricts it to students through shift requests.
 
 ![Eleven shift types and five shift-type groups with their members](../assets/images/user-guide/build-a-real-schedule/build-real-shift-types.png)
 
@@ -611,7 +614,12 @@ and weight of each entry:
   the monthly primary shift and allow other assignments only when staffing
   or individual requests make them necessary. When a change is unavoidable,
   the lower penalties favor `Day People` working Evening or `Evening People`
-  working Day.
+  working Day. Add the label `primary shift` to these twelve requests. For
+  example, open the cell in the `Day People` row and the `Before 4` column. The
+  workbook then underlines a cell where a nurse works outside the monthly
+  primary shift. Label the ward-wide
+  request to avoid `K` as `primary shift` too. A personal request that includes
+  `K` on the assigned date excuses the mismatch.
 
 - Each `Prev Day People w/o A`, `Prev Evening People`, and `Prev Night People`
   group has two `-1k` requests against shift types outside the previous monthly primary shift on
@@ -635,7 +643,8 @@ and weight of each entry:
   person-date request for `K` in the strong CSV earns `11b`, which outweighs
   that penalty and allows the requested class assignment.
 - The ward sets separate requests for the head nurse `P1`, deputy head
-  nurse `P2`, and senior nurse `P3`. `P1` cannot work `D` or `D+` and should
+  nurse `P2`, and senior nurse `P3`. Add one hard avoid request for `P1` and
+  the `Day` shift group. Give it the label `primary shift`. `P1` should
   focus on administrative shift `A`. An `A` or `OFF` assignment earns `10k`
   for `P1`, `1k` for `P2`, and `100` for `P3`. These descending weights express
   the ward's priority for assigning these people to administrative work.
@@ -667,12 +676,12 @@ order. Repeated pattern members require repeated clicks. Check `ALL` under
 pattern means any working shift. Previous-shift history from step 7 lets a
 pattern crossing November 1 be checked.
 
-![Succession form forbidding Evening followed by Day for everyone on all dates](../assets/images/user-guide/build-a-real-schedule/build-real-succession-form.png)
+![Succession form forbidding Evening followed by Daytime Shifts for everyone on all dates](../assets/images/user-guide/build-a-real-schedule/build-real-succession-form.png)
 
 In the following patterns, `ALL` means any working shift, not the
 `WORKDAY` date group. An arrow separates consecutive dates.
 
-- **`Day → Night`, `Evening → Night`, `Evening → Day` (`-inf`):**
+- **`Daytime Shifts → Night`, `Evening → Night`, `Evening → Daytime Shifts` (`-inf`):**
   Forbid transitions with insufficient rest. The ward treats these as
   physically unsafe.
 - **`ALL → ALL → ALL → ALL → ALL → ALL` (`-inf`):**
@@ -680,10 +689,10 @@ In the following patterns, `ALL` means any working shift, not the
 - **`OFF → ALL → OFF` (`-100`):** Discourage an isolated
   working day between days off. The ward generally prefers work to occur in
   consecutive days.
-- **`Day → Day`, `Evening → Evening`, `Night → Night`,
+- **`Daytime Shifts → Daytime Shifts`, `Evening → Evening`, `Night → Night`,
   `OFF → OFF` (`1` each):** Reward consecutive assignments in the same
   shift-type group or consecutive days off.
-- **`Night → Day`, `Night → Evening`, `Day → Evening`
+- **`Night → Daytime Shifts`, `Night → Evening`, `Daytime Shifts → Evening`
   (`-1b` each):** Strongly discourage these changes in sleeping hours.
   They should occur only when staffing or other requirements make them
   necessary. When changing a nurse's sleeping hours, schedule `OFF` between
@@ -755,7 +764,38 @@ schedule meets the ward's policy.
 
 ![Three workload-balancing count rules](../assets/images/user-guide/build-a-real-schedule/build-real-counts.png)
 
-## 12. Validate the result
+Add two more Shift Counts for the Compact alerts. Use `x >= T` and weight
+`1` for both. Use `All Nurses w/o Students` with `ALL` dates and target `9`
+for the label `total off target`. Use `Day People`, `Evening People`, and
+`Night People` with `FREEDAY` dates and target `3` for `freeday off target`.
+Both count `OFF`.
+
+## 12. Choose the export layout
+
+Open **Export Layout (匯出版面)** and set **Template** to **Nurse ward
+(compact)**. The ward's groups already use the names that this template reads.
+The workbook shows the `Day`, `Evening`, and `Night` groups as `D`, `E`, and
+`N`, and days off as `O`. It adds **Role** and **Shift** columns from
+groups such as `Senior Nurses` and `Day People`, shows History in compact form,
+and gives each shift letter and `O` its own fill. An underlined cell shows a
+nurse who works outside the monthly primary shift. A thick blue border marks an
+unmet personal request. A thick red border marks an unmet personal request with an
+absolute weight of at least 11 billion. A dotted fill shows the requested
+shift when a personal request is unmet. See
+[Templates](export-layout.md#templates).
+
+Label the existing `D+`, `E+`, and `N+` staffing requirements
+`day senior staffing`, `evening senior staffing`, and `night senior staffing`.
+Compact then checks the existing Senior count rows against those targets.
+It uses the required staffing count when there is no preferred count.
+Label both `D` requirements `day regular staffing`, and label the `E` and `N`
+requirements `evening regular staffing` and `night regular staffing`. Senior
+shifts also show as `D`, `E`, and `N`, so Compact compares **D Count**,
+**E Count**, and **N Count** with the sum of the regular and senior targets.
+For example, **N Count** needs 13 + 3 = 16 nurses. These rows leave out
+students. A count below its target is bold red.
+
+## 13. Validate the result
 
 1. Open **Save and Load** and select **Download**.
 2. Check that it has 87 people, 5 ward date groups, 13 ward people groups,
@@ -765,8 +805,8 @@ schedule meets the ward's policy.
    and `After 4`, plus the `11b` and `11m` CSV tiers. The downloaded YAML
    stores these weights as `11,000,000,000` and `11,000,000`.
 3. Compare the values in the downloaded YAML with the bundled example. The
-   `apiVersion`, `description`, `dates`, `people`, and `shiftTypes` sections
-   should match. All 183 preferences should have the same values, although
+   `apiVersion`, `description`, `dates`, `people`, `shiftTypes`, and `export`
+   sections should match. All 183 preferences should have the same values, although
    requests and fields can appear in a different order. `appVersion` records
    the running app version and can also differ.
 
@@ -779,7 +819,7 @@ schedule meets the ward's policy.
 
 ![Downloaded Schedule Spec YAML](../assets/images/user-guide/build-a-real-schedule/build-real-final-yaml.png)
 
-## 13. Optimize and review the schedule
+## 14. Optimize and review the schedule
 
 Before optimizing, have the person preparing the schedule review the roster and
 group memberships, the dates in `WORKDAY` and `FREEDAY`, previous-shift history, staffing levels,
@@ -798,9 +838,10 @@ when the schedule is crowded. Review every staffing coverage warning.
    timeout settings, and download options.
 3. Review the downloaded workbook with the person preparing the schedule. Check
    daily ordinary and senior staffing, unmet requests, and each person's total and freeday
-   `OFF` counts. In the default output, a blank assignment cell means `OFF`,
-   and red text marks an unmet individual person-date request. Open the **Notes**
-   worksheet to see each marked cell and the unmet request's weight.
+   `OFF` counts. With the nurse ward template, `O` marks a day off, each shift
+   letter has its own fill, a blue border marks an unmet request, and a red
+   border marks an unmet critical request. Open the **Request Review** worksheet to see each request, its
+   weight, and whether the current cell text meets it.
 4. A feasible schedule should normally be found for this example. If none is
    found, check hard staffing counts, qualifications, mandatory requests,
    and forbidden successions for conflicts. A common beginner error is to

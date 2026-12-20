@@ -19,8 +19,46 @@
 
 // This test is mostly AI generated.
 
+import ExcelJS from 'exceljs';
 import { expect, test } from './test';
 import { disableModalDialogs, mockOptimizeAndExport, seedScheduleSpecState, setDateRange } from './helpers';
+
+test('restores names after Default Counts for a shift group containing ALL', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'default counts before person IDs',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, groups: [] },
+    people: { items: [{ id: 'Alicia', description: '', history: [] }], groups: [], history: [] },
+    shiftTypes: {
+      items: [{ id: 'D', description: '' }],
+      groups: [{ id: 'Work', members: ['ALL'], description: '' }],
+    },
+    preferences: [{ type: 'at most one shift per day' }],
+    export: { columns: [{ type: 'dates' }, { type: 'default counts' }, { type: 'person id' }] },
+  });
+  const workbook = new ExcelJS.Workbook();
+  const schedule = workbook.addWorksheet('Schedule');
+  schedule.addRows([
+    [1],
+    ['Fri', 'OFF (Total)', 'OFF (Weekday)', 'OFF (Weekend)', 'D Count', 'Work Count', 'Person ID'],
+    ['D', 0, 0, 0, 1, 1, 'P1'],
+  ]);
+  workbook.addWorksheet('Original Assignments').addRows([['Person ID', 1], ['P1', 'D']]);
+  workbook.addWorksheet('Request Review').getCell('B2').value = { formula: `'Schedule'!G3&""`, result: 'P1' };
+  await mockOptimizeAndExport(page, { body: Buffer.from(await workbook.xlsx.writeBuffer()) });
+
+  await page.goto('/optimize-and-export');
+  const optimize = page.getByRole('button', { name: 'Optimize and Download', exact: true });
+  await expect(optimize).toBeEnabled();
+  await page.getByRole('checkbox', { name: /anonymize Schedule Spec/i }).check();
+  const downloadPromise = page.waitForEvent('download');
+  await optimize.click();
+  const download = await downloadPromise;
+  const exported = await new ExcelJS.Workbook().xlsx.readFile((await download.path())!);
+  expect(exported.getWorksheet('Schedule')?.getCell('G3').value).toBe('Alicia');
+  expect(exported.getWorksheet('Request Review')?.getCell('B2').result).toBe('Alicia');
+});
 
 test('optimize and export submits YAML to the backend and renders success metadata', async ({ page }) => {
   /*

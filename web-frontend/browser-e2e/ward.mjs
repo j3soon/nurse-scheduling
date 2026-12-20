@@ -17,31 +17,29 @@ export async function validateWorkbook(path, exampleYaml) {
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(path);
-  const sheet = workbook.worksheets[0];
-  assert.ok(sheet, 'The workbook must have a Schedule worksheet');
-
-  // The formatted export includes Shift History before the November dates.
-  const firstDay = sheet.getCell(1, 2).text === 'History' ? 3 : 2;
+  // The roster can show display values and move with the export layout.
+  // Original Assignments keeps the person and shift type IDs in fixed positions.
+  const sheet = workbook.getWorksheet('Original Assignments');
+  assert.ok(sheet, 'The workbook must have an Original Assignments worksheet');
+  assert.equal(sheet.getCell(1, 1).text, 'Person ID');
   const assignments = new Map();
   for (const [index, person] of people.entries()) {
-    const row = index + 3;
+    const row = index + 2;
     assert.equal(sheet.getCell(row, 1).text, person, `Person at row ${row}`);
     assignments.set(person, days.map(day => {
-      const cell = sheet.getCell(row, firstDay + day - 1);
-      // Formatted exports can append request labels such as "D [O]" or " [A]".
-      const shift = cell.text.replace(/(?:\s*\[[^\]]*\])+\s*$/, '').trim();
-      assert.ok(!shift || shiftTypes.has(shift), `Invalid shift for ${person} on November ${day}`);
+      const shift = sheet.getCell(row, day + 1).text;
+      assert.ok(shift === 'OFF' || shiftTypes.has(shift), `Invalid shift for ${person} on November ${day}`);
       return shift;
     }));
   }
 
+  // A blank row separates the assignments from Score, Status and Full dates.
+  const scoreRow = people.length + 3;
+  const fullDatesRow = scoreRow + 2;
+  assert.equal(sheet.getCell(fullDatesRow, 1).text, 'Full dates');
   for (const day of days) {
-    const column = firstDay + day - 1;
-    const weekday = new Date(Date.UTC(2025, 10, day)).toLocaleDateString('en-US', {
-      timeZone: 'UTC', weekday: 'short',
-    });
-    assert.equal(sheet.getCell(1, column).text, String(day), 'November day header');
-    assert.equal(sheet.getCell(2, column).text, weekday, `Weekday for November ${day}`);
+    assert.equal(sheet.getCell(1, day + 1).text, String(day), 'November day header');
+    assert.equal(sheet.getCell(fullDatesRow, day + 1).text, `2025-11-${String(day).padStart(2, '0')}`, 'Full date');
 
     for (const rule of staffing) {
       const applies = rule.date.includes('ALL') || example.dates.groups.some(group => (
@@ -60,9 +58,8 @@ export async function validateWorkbook(path, exampleYaml) {
     }
   }
 
-  const scoreRow = people.length + 3;
-  const score = sheet.getCell(scoreRow, firstDay).value;
-  const status = sheet.getCell(scoreRow + 1, firstDay).text;
+  const score = sheet.getCell(scoreRow, 2).value;
+  const status = sheet.getCell(scoreRow + 1, 2).text;
   assert.equal(sheet.getCell(scoreRow, 1).text, 'Score');
   assert.equal(sheet.getCell(scoreRow + 1, 1).text, 'Status');
   assert.ok(Number.isFinite(score), 'The schedule must have a numeric score');

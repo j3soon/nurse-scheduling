@@ -19,15 +19,18 @@
 
 # This test is mostly AI generated.
 
+import csv
 import hashlib
+import json
 from collections.abc import Mapping
 from datetime import timedelta
-from typing import Any
+from pathlib import Path
 
 from nurse_scheduling.constants import OFF
 from nurse_scheduling.loader import load_schedule_spec
 
-ASSIGNMENT_FIXTURE_SCHEMA_VERSION = 1
+ASSIGNMENT_FIXTURE_SCHEMA_VERSION = 2
+PERSON_ID_HEADER = "Person ID"
 
 
 def _scenario_sha256(file_content: bytes) -> str:
@@ -35,16 +38,18 @@ def _scenario_sha256(file_content: bytes) -> str:
     return hashlib.sha256(file_content.replace(b"\r\n", b"\n")).hexdigest()
 
 
-def serialize_assignment_fixture(
+def write_assignment_fixture(
+    path: Path,
     file_content: bytes,
     solution: Mapping[tuple[int, int, int], int],
     score: int,
-) -> dict[str, Any]:
-    """Return a portable fixture for a complete indexed scheduler solution."""
+) -> Path:
+    """Write an assignment grid and return the path to its replay metadata."""
     scenario = load_schedule_spec(file_content)
     start_date = scenario.dates.range.startDate
     n_days = (scenario.dates.range.endDate - start_date).days + 1
-    n_shift_types = len(scenario.shiftTypes.items)
+    shift_ids = [str(shift_type.id) for shift_type in scenario.shiftTypes.items]
+    n_shift_types = len(shift_ids)
     n_people = len(scenario.people.items)
     expected_keys = {
         (day, shift_type, person)
@@ -60,7 +65,7 @@ def serialize_assignment_fixture(
             f"{len(provided_keys - expected_keys)} unexpected."
         )
 
-    assignments = []
+    rows = []
     for person, person_item in enumerate(scenario.people.items):
         shifts = []
         for day in range(n_days):
@@ -73,49 +78,59 @@ def serialize_assignment_fixture(
                     selected_shift_types.append(shift_type)
             if len(selected_shift_types) > 1:
                 raise ValueError(f"Person index {person} has multiple shifts on day index {day}.")
-            shifts.append(OFF if not selected_shift_types else scenario.shiftTypes.items[selected_shift_types[0]].id)
-        assignments.append({"person": person_item.id, "shifts": shifts})
+            shifts.append(shift_ids[selected_shift_types[0]] if selected_shift_types else OFF)
+        rows.append([str(person_item.id), *shifts])
 
-    return {
+    dates = [str(start_date + timedelta(days=day)) for day in range(n_days)]
+    with path.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.writer(csv_file, lineterminator="\n")
+        writer.writerow([PERSON_ID_HEADER, *dates])
+        writer.writerows(rows)
+
+    metadata_path = path.with_suffix(".meta.json")
+    metadata = {
         "schemaVersion": ASSIGNMENT_FIXTURE_SCHEMA_VERSION,
         "scenarioSha256": _scenario_sha256(file_content),
         "capturedScore": score,
-        "dates": [str(start_date + timedelta(days=day)) for day in range(n_days)],
-        "assignments": assignments,
     }
+    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    return metadata_path
 
 
-def deserialize_assignment_fixture(
+def read_assignment_fixture(
+    path: Path,
     file_content: bytes,
-    fixture: Mapping[str, Any],
 ) -> tuple[dict[tuple[int, int, int], int], int]:
     """Return a complete indexed solution and expected score from a fixture."""
-    if fixture.get("schemaVersion") != ASSIGNMENT_FIXTURE_SCHEMA_VERSION:
-        raise ValueError(f"Unsupported assignment fixture schema version: {fixture.get('schemaVersion')!r}")
-    scenario_sha256 = _scenario_sha256(file_content)
-    if fixture.get("scenarioSha256") != scenario_sha256:
+    metadata = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict):
+        raise TypeError("Assignment fixture metadata must be an object.")
+    if metadata.get("schemaVersion") != ASSIGNMENT_FIXTURE_SCHEMA_VERSION:
+        raise ValueError(f"Unsupported assignment fixture schema version: {metadata.get('schemaVersion')!r}")
+    if metadata.get("scenarioSha256") != _scenario_sha256(file_content):
         raise ValueError("Assignment fixture does not match the scenario content.")
+    expected_score = metadata.get("expectedScore", metadata.get("capturedScore"))
+    if not isinstance(expected_score, int) or isinstance(expected_score, bool):
+        raise TypeError("Assignment fixture score must be an integer.")
 
     scenario = load_schedule_spec(file_content)
     start_date = scenario.dates.range.startDate
     n_days = (scenario.dates.range.endDate - start_date).days + 1
-    expected_dates = [str(start_date + timedelta(days=day)) for day in range(n_days)]
-    if fixture.get("dates") != expected_dates:
-        raise ValueError("Assignment fixture dates do not match the scenario dates.")
-
-    assignment_rows = fixture.get("assignments")
-    if not isinstance(assignment_rows, list):
-        raise TypeError("Assignment fixture assignments must be a list.")
+    expected_header = [PERSON_ID_HEADER, *(str(start_date + timedelta(days=day)) for day in range(n_days))]
     rows_by_person = {}
-    for row in assignment_rows:
-        if not isinstance(row, dict) or "person" not in row or "shifts" not in row:
-            raise ValueError("Each assignment row must contain person and shifts.")
-        person_id = row["person"]
-        if person_id in rows_by_person:
-            raise ValueError(f"Duplicate assignment row for person: {person_id!r}")
-        rows_by_person[person_id] = row["shifts"]
+    with path.open(encoding="utf-8", newline="") as csv_file:
+        reader = csv.reader(csv_file, strict=True)
+        if next(reader, None) != expected_header:
+            raise ValueError("Assignment fixture header must contain Person ID and the scenario dates in order.")
+        for row in reader:
+            if len(row) != len(expected_header):
+                raise ValueError(f"Assignment row {reader.line_num} must contain one person ID and {n_days} shifts.")
+            person_id, *shifts = row
+            if person_id in rows_by_person:
+                raise ValueError(f"Duplicate assignment row for person: {person_id!r}")
+            rows_by_person[person_id] = shifts
 
-    expected_people = {person.id for person in scenario.people.items}
+    expected_people = {str(person.id) for person in scenario.people.items}
     provided_people = set(rows_by_person)
     if provided_people != expected_people:
         raise ValueError(
@@ -124,7 +139,7 @@ def deserialize_assignment_fixture(
             f"{len(provided_people - expected_people)} unexpected."
         )
 
-    shift_type_indices = {shift_type.id: index for index, shift_type in enumerate(scenario.shiftTypes.items)}
+    shift_type_indices = {str(shift_type.id): index for index, shift_type in enumerate(scenario.shiftTypes.items)}
     n_shift_types = len(shift_type_indices)
     solution = {
         (day, shift_type, person): 0
@@ -133,17 +148,11 @@ def deserialize_assignment_fixture(
         for person in range(len(scenario.people.items))
     }
     for person, person_item in enumerate(scenario.people.items):
-        shifts = rows_by_person[person_item.id]
-        if not isinstance(shifts, list) or len(shifts) != n_days:
-            raise ValueError(f"Assignment row for person {person_item.id!r} must contain {n_days} shifts.")
-        for day, shift_type_id in enumerate(shifts):
+        for day, shift_type_id in enumerate(rows_by_person[str(person_item.id)]):
             if shift_type_id == OFF:
                 continue
             if shift_type_id not in shift_type_indices:
                 raise ValueError(f"Unknown shift type in assignment fixture: {shift_type_id!r}")
             solution[(day, shift_type_indices[shift_type_id], person)] = 1
 
-    expected_score = fixture.get("expectedScore", fixture.get("capturedScore"))
-    if not isinstance(expected_score, int) or isinstance(expected_score, bool):
-        raise TypeError("Assignment fixture score must be an integer.")
     return solution, expected_score

@@ -20,6 +20,7 @@
 // This test is mostly AI generated.
 
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { CheckboxList } from '@/components/CheckboxList';
 
 describe('CheckboxList', () => {
@@ -54,7 +55,8 @@ describe('CheckboxList', () => {
     expect(onToggle).toHaveBeenCalledWith('person-item-to-date-item');
   });
 
-  it('toggles one item on normal click sequence', () => {
+  it('toggles once per click on an input or its label', async () => {
+    const user = userEvent.setup();
     const onToggle = vi.fn();
 
     render(
@@ -66,12 +68,10 @@ describe('CheckboxList', () => {
       />,
     );
 
-    const labelA = screen.getByText('A').closest('label') as HTMLLabelElement;
-    fireEvent.mouseEnter(labelA);
-    fireEvent.mouseDown(labelA, { button: 0 });
-    fireEvent.mouseUp(labelA, { button: 0 });
+    await user.click(screen.getByRole('checkbox', { name: 'A' }));
+    await user.click(screen.getByText('B'));
 
-    expect(onToggle).toHaveBeenCalledWith('A');
+    expect(onToggle.mock.calls).toEqual([['A'], ['B']]);
   });
 
   it('supports drag multi-select toggle across items', () => {
@@ -163,6 +163,7 @@ describe('CheckboxList', () => {
     fireEvent.mouseLeave(labelA);
 
     fireEvent.mouseUp(labelA, { button: 0 });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'A' }), { detail: 1 });
 
     expect(onToggle).toHaveBeenCalledTimes(3);
     expect(onToggle).toHaveBeenNthCalledWith(1, 'A');

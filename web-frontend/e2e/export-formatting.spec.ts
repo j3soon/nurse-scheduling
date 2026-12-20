@@ -52,8 +52,11 @@ test('export formatting rules can be added, edited, and deleted through the page
   });
 
   await page.goto('/export-layout');
+  const styleRules = page.locator('div.bg-white').filter({
+    has: page.getByRole('heading', { name: 'Style Rules', exact: true }),
+  });
   await expect(page.getByRole('heading', { name: 'Export Layout' })).toBeVisible();
-  await expect(page.getByText('No style rules defined yet. Click "Add Export Rule" to get started.')).toBeVisible();
+  await expect(page.getByText('Cells use the base workbook style when no style rule applies.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add Export Rule' }).click();
   await page.getByRole('main').locator('select').nth(1).selectOption('cell');
@@ -66,13 +69,46 @@ test('export formatting rules can be added, edited, and deleted through the page
   await expect(page.getByText('Shift Types: D')).toBeVisible();
   await expect(page.getByText('Background: #00ff00')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await styleRules.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByTitle('Enter bottom border color in hex').fill('#ff0000');
   await page.getByRole('button', { name: 'Update', exact: true }).click();
 
   await expect(page.getByText('Background: #00ff00')).toBeVisible();
   await expect(page.getByText('Bottom Border: #ff0000')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Delete' }).click();
-  await expect(page.getByText('No style rules defined yet. Click "Add Export Rule" to get started.')).toBeVisible();
+  await styleRules.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Cells use the base workbook style when no style rule applies.')).toBeVisible();
+});
+
+test('warns at the top of Export Layout about count styles with a missing count or label', async ({ page }) => {
+  await disableModalDialogs(page);
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'count style warnings',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-07' }, groups: [] },
+    people: { items: [{ id: 'P1', description: '', history: [] }], groups: [], history: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }], groups: [] },
+    preferences: [{
+      type: 'shift type requirement', labels: ['day regular staffing'], shiftType: ['D'], requiredNumPeople: 1,
+      date: ['ALL'], weight: -1,
+    }],
+    export: {
+      template: 'nurse-ward-compact',
+      formatting: [{ type: 'defaults' }, {
+        type: 'row', matchHeader: 'Senior D', fontColor: '#dc2626',
+        when: [{ type: 'shiftTypeRequirement', labels: ['day senior staffing'], compare: 'below', compareTo: 'required' }],
+      }],
+    },
+  });
+
+  await page.goto('/export-layout');
+  const warnings = page.getByRole('region', { name: 'Count style warnings' });
+  await expect(warnings).toContainText('Optimization and export stop with an error until you fix these style rules:');
+  await expect(warnings).toContainText('These style rules compare each count with only some of its targets:');
+  await expect(warnings.getByRole('listitem')).toHaveText([
+    "Style rule for count row 'Senior D': no count row has this header.",
+    "Style rule for count row 'Senior D': no shift type requirement has any of these labels: day senior staffing.",
+    "Style rule for count row 'D Count' from the Nurse ward (compact) defaults: no shift type requirement has any of "
+      + 'these labels: day senior staffing.',
+  ]);
 });

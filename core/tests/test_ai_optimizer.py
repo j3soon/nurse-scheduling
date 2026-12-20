@@ -98,14 +98,14 @@ def test_completion_reports_score_direction_without_mutating_input(score) -> Non
     assert "score_direction" not in result
 
 
-@pytest.mark.parametrize("custom_export_text", [False, True], ids=["bracketed-annotations", "custom-export-text"])
-def test_completion_audits_restored_workbook_against_submitted_snapshot(custom_export_text) -> None:
+@pytest.mark.parametrize("edited_roster", [False, True], ids=["exported-roster", "edited-roster"])
+def test_completion_audits_restored_workbook_against_submitted_snapshot(edited_roster) -> None:
     async def scenario() -> None:
         source = FIXTURE.read_text()
         content, _ = completion_result("request-audit", source)
         workbook = load_workbook(BytesIO(content))
-        if custom_export_text:
-            # appendText can add an arbitrary suffix to an otherwise valid assignment.
+        if edited_roster:
+            # The audit reads the Original Assignments worksheet, so roster text cannot change it.
             workbook.active.cell(3, 5).value = "D requested: OFF"
         for index in range(1, 4):
             workbook.active.cell(index + 2, 1).value = f"P{index}"
@@ -130,19 +130,16 @@ def test_completion_audits_restored_workbook_against_submitted_snapshot(custom_e
             backend.release.set()
             await asyncio.wait_for(completed.wait(), timeout=5)
             assert result["source_sha256"] == hashlib.sha256(source.encode()).hexdigest()
-            if custom_export_text:
-                assert "Custom export appendText" in result["request_audit"]["unavailable"]
-                assert "summary" not in result["request_audit"]
+            assert result["request_audit"]["source_sha256"] == result["source_sha256"]
+            assert result["request_audit"]["summary"][0] == {
+                "weight": 11_000_000_000,
+                "total": 4,
+                "satisfied": 3,
+                "unmet": 1,
+            }
+            if edited_roster:
                 artifact = await optimizer.result_artifact("session", result["job_id"])
                 assert load_workbook(BytesIO(artifact.content)).active.cell(3, 5).value == "D requested: OFF"
-            else:
-                assert result["request_audit"]["source_sha256"] == result["source_sha256"]
-                assert result["request_audit"]["summary"][0] == {
-                    "weight": 11_000_000_000,
-                    "total": 4,
-                    "satisfied": 3,
-                    "unmet": 1,
-                }
             assert result["download_available"]
             assert not optimizer._jobs[result["job_id"]].schedule_spec_yaml
         finally:
@@ -397,7 +394,7 @@ def test_http_backend_resumes_optimizer_progress_with_its_server_side_token() ->
                 200,
                 text=(
                     'id: 2\nevent: job.progressed\ndata: {"currentBestScore": 18, "elapsedSeconds": 2, '
-                    '"source": "solver", "solutionIndex": 2, "commentCount": 1}\n\n'
+                    '"source": "solver", "solutionIndex": 2, "alertCount": 1}\n\n'
                     'id: 3\nevent: job.state_changed\ndata: {"state": "completed", "terminal": true}\n\n'
                 ),
             )
@@ -409,13 +406,13 @@ def test_http_backend_resumes_optimizer_progress_with_its_server_side_token() ->
         await backend.close()
 
         assert points == [
-            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "commentCount": None},
+            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "alertCount": None},
             {
                 "currentBestScore": 18,
                 "elapsedSeconds": 2,
                 "source": "solver",
                 "solutionIndex": 2,
-                "commentCount": 1,
+                "alertCount": 1,
             },
         ]
         assert requests[0].headers["authorization"] == "Bearer optimizer-token"
@@ -454,8 +451,8 @@ def test_http_backend_replays_an_optimizer_event_cut_off_before_its_delimiter() 
         await backend.close()
 
         assert points == [
-            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "commentCount": None},
-            {"currentBestScore": 9, "elapsedSeconds": 2, "solutionIndex": None, "commentCount": None},
+            {"currentBestScore": 12, "elapsedSeconds": 1, "solutionIndex": None, "alertCount": None},
+            {"currentBestScore": 9, "elapsedSeconds": 2, "solutionIndex": None, "alertCount": None},
         ]
         assert requests[1].headers["last-event-id"] == "1"
 

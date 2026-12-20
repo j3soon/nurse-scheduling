@@ -959,7 +959,7 @@ describe('AI client', () => {
     expect(events).toEqual([
       { type: 'optimization', activity: { jobId: 'opt-1', state: 'running', terminal: false, downloadable: false, earlyCompletionAvailable: false } },
       { type: 'optimization_progress', activity: {
-        jobId: 'opt-1', point: { currentBestScore: 23, elapsedSeconds: 2, source: 'solver', solutionIndex: null, commentCount: null },
+        jobId: 'opt-1', point: { currentBestScore: 23, elapsedSeconds: 2, source: 'solver', solutionIndex: null, alertCount: null },
       } },
       { type: 'run_context', runId: 'background-1' },
       { type: 'run_start', runId: 'background-1', trigger: 'optimizer' },

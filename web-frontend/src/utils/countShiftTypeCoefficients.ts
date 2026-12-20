@@ -18,6 +18,7 @@
  */
 
 import { Group, Item, ShiftCountTypeCoefficient } from '@/types/scheduling';
+import { ALL, OFF } from '@/utils/keywords';
 
 export type DraftShiftCountTypeCoefficient = [string, number | string];
 
@@ -34,10 +35,13 @@ export function getCoefficientForShiftType(
   return coefficients.find(([id]) => id === shiftTypeId)?.[1] ?? '';
 }
 
-function getExpandedShiftTypeIdsById(shiftTypeData: { items: Item[]; groups: Group[] }): Map<string, readonly string[]> {
+export function getExpandedShiftTypeIdsById(shiftTypeData: { items: Item[]; groups: Group[] }): Map<string, readonly string[]> {
   const expanded = new Map<string, readonly string[]>(
     shiftTypeData.items.map(shiftType => [shiftType.id, [shiftType.id]])
   );
+  // Saved Schedule Specs omit the generated selectors that groups can reference.
+  expanded.set(ALL, shiftTypeData.items.map(shiftType => shiftType.id).filter(id => id !== OFF));
+  expanded.set(OFF, [OFF]);
   const groupsById = new Map(shiftTypeData.groups.map(group => [group.id, group]));
   const visiting = new Set<string>();
 

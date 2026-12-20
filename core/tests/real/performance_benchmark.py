@@ -41,7 +41,7 @@ from nurse_scheduling.solver_interface import (
     serialize_solver_progress,
 )
 
-from .assignment_fixture import serialize_assignment_fixture
+from .assignment_fixture import write_assignment_fixture
 from .schedule_real_helper import REAL_TESTCASE
 
 COMPUTE_MODE = "compute"
@@ -176,20 +176,23 @@ def _write_schedule_artifacts(run_dir: Path, file_content: bytes, result: Any) -
     if result.dataframe is None or result.solution is None or result.score is None:
         return {}
     schedule_filename = "schedule.csv"
-    assignment_filename = "assignment.json"
+    assignment_filename = "assignment.csv"
     result.dataframe.to_csv(
         run_dir / schedule_filename,
         index=False,
         header=False,
         lineterminator="\n",
     )
-    _write_json(
+    metadata_path = write_assignment_fixture(
         run_dir / assignment_filename,
-        serialize_assignment_fixture(file_content, result.solution, result.score),
+        file_content,
+        result.solution,
+        result.score,
     )
     return {
         "scheduleArtifact": schedule_filename,
         "assignmentArtifact": assignment_filename,
+        "assignmentMetadataArtifact": metadata_path.name,
     }
 
 

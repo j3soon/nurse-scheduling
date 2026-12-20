@@ -176,7 +176,11 @@ assert_line "$output" 'tests: primary core suite (CP-SAT and CBC)'
 write_fixture core/tests/test_scheduler.py
 
 # The ordinary pytest discovery omits the fixed assignment replay.
-for path in core/tests/testcases/real/ward.yaml core/tests/testcases/real/ward.assignment-01.json core/tests/real/assignment_fixture.py; do
+for path in \
+  core/tests/testcases/real/ward.yaml \
+  core/tests/testcases/real/ward.assignment-01.csv \
+  core/tests/testcases/real/ward.assignment-01.meta.json \
+  core/tests/real/assignment_fixture.py; do
   write_fixture "$path"
   output="$("$fixture_root/scripts/test_core_affected.sh" --list)"
   assert_line "$output" 'test: tests/real/schedule_score_ground_truth.py'
@@ -357,7 +361,7 @@ if [[ $status -ne 2 ]]; then
   printf 'Expected zero related tests to fail with 2, got %d\n' "$status" >&2
   exit 1
 fi
-assert_line "$output" 'mock bun: run lint'
+assert_line "$output" 'mock bun: run lint --concurrency 2'
 assert_line "$output" 'No related Vitest tests passed. Pass test paths explicitly or use --full.'
 
 set +e
@@ -374,16 +378,54 @@ assert_line "$output" 'No related Vitest tests passed. Pass test paths explicitl
 printf '%s\n' \
   '#!/usr/bin/env bash' \
   'printf "mock bunx: %s; reuse=%s\n" "$*" "${E2E_REUSE_EXISTING_SERVER:-unset}"' \
+  'if [[ $1 == vitest ]]; then' \
+  '  if [[ ${MOCK_VITEST_FAIL:-} == 1 ]]; then exit 17; fi' \
+  '  for arg in "$@"; do' \
+  '    if [[ $arg == --outputFile.json=* ]]; then' \
+  '      printf "{\"numPassedTests\":1}\n" > "${arg#--outputFile.json=}"' \
+  '    fi' \
+  '  done' \
+  'elif [[ ${MOCK_PLAYWRIGHT_FAIL:-} == 1 ]]; then exit 18' \
+  'fi' \
   > "$fixture_root/bin/bunx"
 output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_e2e_affected.sh" \
   web-frontend/e2e/page.spec.ts)"
-assert_line "$output" 'mock bun: run lint'
+assert_line "$output" 'mock bun: run lint --concurrency 2'
 assert_line "$output" 'mock bunx: playwright test --reporter=dot --quiet --max-failures=1 e2e/page.spec.ts; reuse=unset'
 output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_e2e_affected.sh" \
   web-frontend/e2e/page.spec.ts -g 'one test' --reporter=line)"
 assert_line "$output" 'mock bunx: playwright test --reporter=dot --quiet --max-failures=1 -g one test --reporter=line e2e/page.spec.ts; reuse=unset'
 output="$("$fixture_root/scripts/test_frontend_e2e_affected.sh" --list --full -g 'one test')"
 assert_line "$output" 'playwright args: -g one test'
+
+combined_args=(web-frontend/src/app/page.tsx --e2e web-frontend/e2e/page.spec.ts -g 'one test')
+output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_affected.sh" --list "${combined_args[@]}")"
+assert_line "$output" 'related: src/app/page.tsx'
+assert_line "$output" 'spec: e2e/page.spec.ts'
+assert_line "$output" 'playwright args: -g one test'
+assert_no_line "$output" 'mock bun: run lint --concurrency 2'
+output="$(PATH="$fixture_root/bin:$PATH" "$fixture_root/scripts/test_frontend_affected.sh" "${combined_args[@]}")"
+[[ $(rg -Fxc 'mock bun: install --frozen-lockfile --silent' <<< "$output") == 1 ]]
+[[ $(rg -Fxc 'mock bun: run lint --concurrency 2' <<< "$output") == 1 ]]
+rg -q '^mock bunx: vitest related .* src/app/page\.tsx; reuse=unset$' <<< "$output"
+assert_line "$output" 'mock bunx: playwright test --reporter=dot --quiet --max-failures=1 -g one test e2e/page.spec.ts; reuse=unset'
+
+set +e
+output="$(MOCK_VITEST_FAIL=1 PATH="$fixture_root/bin:$PATH" \
+  "$fixture_root/scripts/test_frontend_affected.sh" "${combined_args[@]}" 2>&1)"
+status=$?
+set -e
+[[ $status == 17 ]]
+if rg -q '^mock bunx: playwright ' <<< "$output"; then
+  echo 'Expected combined check to stop after Vitest failed.' >&2
+  exit 1
+fi
+set +e
+output="$(MOCK_PLAYWRIGHT_FAIL=1 PATH="$fixture_root/bin:$PATH" \
+  "$fixture_root/scripts/test_frontend_affected.sh" "${combined_args[@]}" 2>&1)"
+status=$?
+set -e
+[[ $status == 18 ]]
 
 printf 'change\n' >> "$fixture_root/web-frontend/src/app/page.tsx"
 git -C "$fixture_root" add web-frontend/src/app/page.tsx

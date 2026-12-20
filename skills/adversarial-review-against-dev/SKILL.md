@@ -73,9 +73,11 @@ Verify every finding before you report it. Reproduce it with a concrete input,
 a focused failing test, or a code trace through all callers. Drop a finding
 that you cannot support.
 
-Classify each verified finding:
+Classify each verified finding. Apply the rules and defaults in
+[triage-review-findings](../triage-review-findings/SKILL.md):
 
-- Fix: a clear defect or leftover with one reasonable fix.
+- Fix: a clear defect or leftover with one reasonable fix. Mark it blocking
+  or minor.
 - Ask: a behavior, product, or policy choice, or a finding that can be
   intended. Give the options and recommend one.
 - Skip: a style preference or noise. Give a one-line reason.
@@ -83,8 +85,12 @@ Classify each verified finding:
 Rank the findings by impact. For each finding, give `path:line`, the failure
 scenario, and the proposed fix.
 
-If the user asked only for a review, stop and report. Otherwise fix the Fix
-findings, and ask about all Ask findings in one question.
+If the user asked only for a review, stop and report. Otherwise ask about the
+open boundaries in one short message, as
+[triage-review-findings](../triage-review-findings/SKILL.md) describes. Apply
+its stop rule before you fix anything. The rule decides which Fix findings to
+fix, or whether to ask a design question instead. Start another round only
+when that rule says Continue.
 
 ## Fix and commit along the way
 
@@ -114,6 +120,7 @@ commit with the same steps.
    E2E suite when `web-frontend/` changed. Run long checks in the background.
 2. Run `git diff --check base..HEAD` and confirm that the worktree is clean.
 3. Report these items:
+   - the stop decision and its reason, first
    - each new commit and the finding that it fixes
    - the skipped findings and open questions, with reasons
    - the validation results, with correctness separate from performance

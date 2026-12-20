@@ -113,6 +113,30 @@ def test_frontend_model_rejects_backend_only_shapes(mutate, message):
         validate_frontend_data(model)
 
 
+@pytest.mark.parametrize("person", ["P1", "ALL"])
+@pytest.mark.parametrize(
+    ("dates", "valid"),
+    [
+        (["FIRST"], True),
+        (["ALL"], True),
+        (["2026-01-01", "2026-01-02"], True),
+        (["FIRST", "2026-01-02"], False),
+        (["ALL", "FIRST"], False),
+    ],
+)
+def test_frontend_model_accepts_only_shift_request_dates_that_the_matrix_shows(person, dates, valid):
+    payload = deepcopy(_base_payload())
+    payload["preferences"][1]["person"] = [person]
+    payload["preferences"][1]["date"] = dates
+    model = _model(payload)
+
+    if valid:
+        validate_frontend_data(model)
+    else:
+        with pytest.raises(ValidationError, match="must contain one date group or only dates"):
+            validate_frontend_data(model)
+
+
 def test_frontend_model_rejects_numeric_ids_and_scalar_references():
     payload = _base_payload()
     payload["people"]["items"][0]["id"] = 1
@@ -121,6 +145,23 @@ def test_frontend_model_rejects_numeric_ids_and_scalar_references():
     model = _model(payload)
 
     with pytest.raises(ValidationError, match=r"people.items\[0\].id must be a string"):
+        validate_frontend_data(model)
+
+
+def test_frontend_model_rejects_numeric_people_display_references():
+    payload = _base_payload()
+    payload["people"]["items"][0]["id"] = 1
+    payload["people"]["groups"][0]["members"][0] = 1
+    payload["preferences"][1]["person"] = ["P2"]
+    payload["export"].pop("extraColumns", None)
+    payload["export"]["columns"] = [
+        {"type": "person id"},
+        {"type": "people display", "header": "Role", "peopleDisplay": [{"people": [1], "displayValue": "Lead"}]},
+        {"type": "dates"},
+    ]
+    model = _model(payload)
+
+    with pytest.raises(ValidationError, match=r"columns\[1\]\.peopleDisplay\[0\]\.people\[0\] must be a string"):
         validate_frontend_data(model)
 
 
@@ -158,7 +199,7 @@ preferences:
         ),
         (
             lambda spec: spec["export"]["extraColumns"].append(
-                {"type": "count", "header": "Days", "countDates": ["01~02"], "countShiftTypes": ["D"]}
+                {"type": "count", "header": "Days", "countDates": ["01~02"], "countDisplayValues": ["D"]}
             ),
             ("export", "extraColumns", 0, "countDates", 0),
         ),
@@ -173,6 +214,24 @@ def test_date_range_expressions_are_backend_only(change, path):
         validate_frontend_data(model)
 
     assert error.value.errors()[0]["loc"] == path
+
+
+@pytest.mark.parametrize(
+    ("section", "rule"),
+    [
+        ("formatting", {"type": "column", "dates": ["01~02"], "backgroundColor": "#ffffff", "note": "retired"}),
+        (
+            "extraColumns",
+            {"type": "count", "header": "Legacy count", "countDates": ["01~02"], "countShiftTypes": ["D"]},
+        ),
+    ],
+)
+def test_frontend_validation_ignores_dates_in_a_discarded_export_layout(section, rule):
+    # The browser replaces a layout with retired rules by Defaults before it checks dates.
+    payload = _base_payload()
+    payload["export"][section] = [rule]
+    spec = load_frontend_data(json.dumps(payload).encode())
+    assert spec.export == ScheduleSpec.model_validate({**payload, "export": {}}).export
 
 
 @pytest.mark.parametrize("group_id", ["3~4", "2026-01-01"])

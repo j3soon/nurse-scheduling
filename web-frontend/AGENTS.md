@@ -19,16 +19,22 @@ the other commands.
   run tests related to uncommitted `src/` changes with compact output. Shared
   config and deleted source files trigger the full unit/component suite. An
   unmatched source path fails instead of passing with zero tests.
-- `bun run test`: run the full unit/component suite.
+- `bun run test`: run the full unit/component suite, or pass a test file for a
+  focused run while editing.
 - `bun run test:e2e`: run Playwright integration tests.
 - `bun run test:e2e:affected`: lint the full frontend and run changed or
   explicitly provided E2E specs with compact output on an isolated server.
   Stop after the first failure.
+- `bun run test:affected --e2e e2e/NAME.spec.ts`: run both affected checks
+  with one dependency reconciliation and lint run. Arguments before `--e2e`
+  select unit tests. Arguments after it select browser tests.
 
-Use `bun run test:affected` for routine changes. Run the full unit/component
-and browser suites when checking the full app or broad shared behavior.
-Run affected unit and browser commands sequentially in one checkout. They share
-a dependency-reconciliation lock, so parallel invocations wait on each other.
+Use focused tests while editing and the affected commands to validate the
+finished change before committing. The affected commands run full lint with two
+workers. Use the combined command when both test suites are needed. The unit and
+browser commands share a dependency lock, so running them in parallel does not
+save time. Run the full suites when checking
+the full app or broad shared behavior.
 After a large frontend change, such as a commit series or a change to shared
 components, layout, or global CSS, run `bun run test:e2e:affected --full` once
 before the branch is pushed. Changed-spec runs miss other specs that the change
@@ -57,8 +63,9 @@ preparation and download errors on the chat page. Test both failure paths in
 Chrome and Firefox. Keep large archives out of browser Blobs. Retain the frame
 until the next export, conversation reset, or page unmount.
 
-For row reorder tests, drop inside the intended half of the target row. Its
-midpoint separates insertion before and after, so center drops are ambiguous.
+For row reorder tests, scroll both rows into view before dragging. Scrolling
+mid-drag can cancel the drop. Drop inside the intended half of the target row.
+Its midpoint separates insertion before and after.
 
 For clipboard transformations, test a real browser paste and native text undo.
 Preserve table cell separators and preformatted indentation. Use the clipboard's
@@ -76,7 +83,10 @@ For native selects, choose values with `selectOption`. Test that picker keys
 keep native defaults and do not reach page shortcuts.
 Before interacting with statically rendered controls or capturing a preview, wait
 for an observable result of client initialization, such as seeded content or
-loaded backend options enabling Optimize.
+loaded backend options enabling Optimize. An action before hydration is lost.
+When the page shows no such result, repeat the action in `expect(...).toPass()`
+until a result that only React renders appears, as `openAddForm` in
+`e2e/duplicate-actions.spec.ts` does.
 In component tests, wait for effect-owned side effects such as listener cleanup
 with `waitFor`, even after the related DOM update has appeared.
 Keep independent page checks in separate Playwright tests so each page has its
@@ -273,9 +283,8 @@ preflight coverage. Keep object URLs for chat and workbook downloads alive until
 download is replaced or the page unmounts.
 
 Use the shared `savedState` for AI input, Save and Load YAML, and optimizer
-submissions. Keep export Defaults markers in list order. An omitted `export`
-uses all three sets of defaults. Within an explicit `export` mapping, omitted
-and empty lists have no entries. Generate workbook defaults in the backend.
+submissions. Generate workbook defaults in the backend. Follow the root
+requirements for ordered Defaults markers and optional Person ID columns.
 
 For reconnect tests, verify that the active HTTP stream actually closes. Browser
 offline emulation alone can leave an existing stream open. Assert that reconnect
@@ -346,6 +355,44 @@ To test specific source files from the repository root, run:
 ```sh
 ./scripts/test_frontend_affected.sh web-frontend/src/path/to/file.ts
 ```
+
+## Editor Forms
+
+- Order the fields of a rule editor as the description, then the source
+  selection, then the target values that the rule sets. For example, a shift
+  display rule shows Shift Types before Display Value.
+- Reorder list items by dragging with a mouse. Show move buttons only for coarse
+  pointers, as `DraggableCardList` and `DataTable` do.
+- Mark a card region with `data-card-no-drag` when it has its own drag gesture.
+  Include the whole checkbox list so its labels and gaps cannot start a reorder.
+- Keep a form close to the Schedule Spec YAML, so that users can infer the YAML
+  from the form. Map each field to one YAML key and name it after that key.
+  Show each item of a YAML list, such as each condition of a `when` list, as
+  its own editable card. Do not combine several keys into one option or hide a
+  value behind a checkbox. Show a value that the form sets from other fields,
+  such as the `type` of a count style condition, as a read-only field.
+- Build a new form section from the closest existing pattern on the same page.
+  Use a pattern from another page only when the page has none. Reuse its
+  component and classes. For example, show a list of items with
+  `DraggableCardList` and the label grid of People Display Rules. Render the
+  section in the preview at 1280 px and 390 px wide, and compare the
+  screenshots with that pattern. Check alignment, gaps, padding, margins, and
+  control heights before committing.
+- Give a new list item safe defaults. Leave a required choice empty, with a
+  `Choose …` option, so that an item added by mistake can't be saved. Leave
+  optional keys empty, so that the YAML omits them.
+- Show an add or edit form above the data management panels of a page, such as
+  **Clear Data**.
+- In an empty list, describe what the empty list does in the result, such as
+  the workbook, instead of telling the user which button to select.
+- Prefer user control over safeguards. Let an edit make the Schedule Spec
+  invalid and report the problem with a page warning or a validation error.
+  Never block an edit that the user needs to reach a valid state. Block an
+  edit only when the user can first change the dependent entry and keep
+  their work. Compare the state before and after the edit, so that an entry
+  that is already invalid does not block other edits. Allow renames that a
+  dependent entry cannot follow beforehand. For example, a count style can
+  match only a count header that exists, so it follows a rename afterward.
 
 ## Localization
 

@@ -181,6 +181,28 @@ describe('DraggableCardList', () => {
     expect(onReorder).toHaveBeenCalledWith([{ title: 'A' }, { title: 'B' }, { title: 'C' }]);
   });
 
+  it('keeps a card in place while a text field in it is pressed', () => {
+    const { container } = render(
+      <DraggableCardList<Card>
+        title="Rules"
+        items={[{ title: 'A' }, { title: 'B' }]}
+        emptyMessage="No rules"
+        renderContent={(item) => <input aria-label={item.title} defaultValue={item.title} />}
+        onDelete={vi.fn()}
+        onReorder={vi.fn()}
+      />,
+    );
+
+    const card = screen.getByRole('textbox', { name: 'B' }).closest('[draggable]');
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'B' }));
+    expect(card).toHaveAttribute('draggable', 'false');
+    expect(container.querySelectorAll('[draggable="true"]')).toHaveLength(1);
+    fireEvent.pointerDown(card!);
+    expect(card).toHaveAttribute('draggable', 'true');
+    // Without onEdit, the cards are edited in place and show no Edit button.
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+  });
+
   it('renders cards as non-draggable when onReorder is missing', () => {
     const items: Card[] = [{ title: 'A' }, { title: 'B' }];
 

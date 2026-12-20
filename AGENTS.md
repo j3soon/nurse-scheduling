@@ -99,7 +99,8 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - When resuming another agent's session, verify compatibility claims and pending
   check results against current code, configuration, and saved outputs. Treat
   the handoff summary as a lead to investigate.
-- Run affected tests and lint checks before finishing.
+- Run affected tests and lint checks before finishing, except when saving a
+  local commit in the user-selected WIP mode described under [Git](#git).
 - Check changed shell scripts with `shellcheck` and changed GitHub workflows
   with `actionlint` from the repository root. Core's `lint` uv group installs
   both tools. Lint changed Python files outside `core/` with
@@ -187,10 +188,17 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
 - Commit validated implementation work as part of the task unless the user asks
   to leave it uncommitted. Inspection and planning requests do not authorize
   implementation changes.
-- For a series of independent improvements, commit each completed improvement
-  after its affected checks pass and any required evaluation evidence is saved.
-  Create that self-contained commit before starting the next improvement,
-  unless the user asks to leave changes uncommitted.
+- By default, commit each completed improvement after its affected checks pass
+  and any required evaluation evidence is saved. Create that self-contained
+  commit before starting the next improvement, unless the user asks to leave
+  changes uncommitted.
+- Use work-in-progress (WIP) mode only when the user selects it for a series.
+  Save local `wip:` commits without routine lint or tests. Report them as
+  unvalidated and keep them off the remote. When the user asks to prepare
+  review commits, regroup them using [WIP mode in implement-change-series](skills/implement-change-series/SKILL.md#wip-mode).
+  Run full lint for the affected modules and the relevant tests at each review
+  commit. Run the full local validation required for the series on the final
+  tree before pushing. Keep CI enabled.
 - Inspect staged and unstaged changes before committing. Stage or unstage entries
   as needed to keep the commit within the task's scope. Preserve unrelated work.
 - Keep each commit self-contained. Include one complete change with its necessary
@@ -244,8 +252,10 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   Pi, Claude Code, and Antigravity CLI must use their own active harness and
   model names. If the active model is unclear, verify it before committing.
   Never substitute a shortened family name such as `GPT-5`.
-- When a commit ports or reworks another agent's change, name each harness in
-  the same line, such as `by Antigravity (Gemini 4 Neon) and Claude Code (Opus 5.5)`.
+- When more than one agent contributes to a commit, list them in the order
+  they first contributed. Put the agent who wrote the original change before
+  later editors, such as `by Antigravity (Gemini 4 Neon) and Claude Code (Opus 5.5)`.
+  Preserve this order when porting, reworking, or combining commits.
 - Include validation details in a commit body only when they materially help a
   reviewer assess the change, such as a regression reproduction, an unusual check,
   or a known limitation. Omit routine successful-test and lint summaries. Keep
@@ -309,6 +319,17 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   current names and formats. Keep legacy fixtures in their original format.
   Test migration failure and preservation of user content. Avoid adapters for
   unsupported Python imports, AI protocols, or developer-tool export formats.
+- Add compatibility code only for a tagged release, such as `v0.2.0`, and for
+  browser state. The development frontend and backends deploy together, so
+  they need no compatibility with each other's earlier versions. A format that
+  existed only in an unmerged branch reached no release and no deployed
+  browser. Remove its compatibility code before the merge.
+- Export Layout is a beta feature. A change can break its Schedule Spec YAML.
+  Keep a simple migration, such as a renamed key. Do not add a migration that
+  must convert or reinterpret values, because it is hard to maintain and easy
+  to get wrong. Where an earlier layout no longer validates, use the default
+  layout instead. The optimizer still accepts the Schedule Spec of a tagged
+  frontend and replaces only the beta section.
 - When reporting validation, lead with what passed. Separate correctness checks
   from performance measurements, and limit each caveat to the claim it affects.
   If test input changed, say which checks were repeated and which measurements
@@ -320,7 +341,25 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   wrote does not earn one.
 
 ## Cross-Module Requirements
+- Allow one ordered `type: defaults` marker per export list. Add keeps the
+  marker in place. Expand replaces it with editable entries. Delete removes
+  the marker when the remaining layout is valid. Columns require Dates, and
+  Rows require Header and People. When Defaults supplies required blocks,
+  expand it before removing individual entries. An omitted list uses defaults.
+  Validate an explicit empty list as empty.
+  Person ID columns are optional in the prettified roster.
+  Original Assignments retains the IDs for workbook review and name restoration.
 - When renaming or deleting frontend people, dates, or shift types, sync all references, including preferences and export layout entries.
+- The browser importer rejects each Export Layout that the backend rejects and
+  loads each one that the AI Assistant's validator accepts. Change an Export
+  Layout check in `core/nurse_scheduling/models.py` together with the importer
+  in `web-frontend/src/hooks/`, and add a case to
+  `core/tests/export_import_cases.yaml`.
+- The nurse ward template's staff counts include only the Role values
+  `Nurse`, `Senior`, `Admin`, and `Head Nurse`. A ward can add roles that it
+  does not count, such as `Student`, and `countColumnValues` has no exclusion.
+  Keep this inclusion list in both Defaults generators. Do not count every
+  Role value except `Student` instead.
 - Change Python dependencies with `uv add`, `uv remove`, or
   `uv lock --upgrade-package NAME` in the module directory. Commit
   `pyproject.toml` with its `uv.lock`. Installers read the lock, so a version

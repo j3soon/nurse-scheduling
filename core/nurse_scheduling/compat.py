@@ -1,0 +1,121 @@
+"""Compatibility for earlier Schedule Spec export rules and tagged frontends."""
+
+# This file is part of Nurse Scheduling Project, see <https://github.com/j3soon/nurse-scheduling>.
+#
+# Copyright (C) 2023-2026 Johnson Sun
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# This file is mostly AI generated.
+
+from typing import TYPE_CHECKING, Any
+
+from openpyxl.utils.cell import quote_sheetname
+
+if TYPE_CHECKING:
+    from openpyxl import Workbook
+    from openpyxl.worksheet.worksheet import Worksheet
+    from pandas import DataFrame
+
+_TAGGED_APP_VERSION = "v0.2.0"
+
+
+def _is_retired_style_rule(rule) -> bool:
+    if not isinstance(rule, dict):
+        return False
+    when = rule.get("when")
+    return "appendText" in rule or "note" in rule or (isinstance(when, dict) and "preference" in when)
+
+
+def _is_retired_count_rule(rule) -> bool:
+    return (
+        isinstance(rule, dict)
+        and rule.get("type") == "count"
+        and ("countShiftTypes" in rule or "countShiftTypeCoefficients" in rule)
+    )
+
+
+def discard_legacy_export_layout(data):
+    """Use the default Export Layout if the supplied layout contains retired rules."""
+    export = data.get("export") if isinstance(data, dict) else None
+    if not isinstance(export, dict):
+        return data
+    formatting = export.get("formatting")
+    retired_styles = isinstance(formatting, list) and any(_is_retired_style_rule(rule) for rule in formatting)
+    retired_counts = any(
+        isinstance(entries := export.get(section), list) and any(_is_retired_count_rule(rule) for rule in entries)
+        for section in ("columns", "rows", "extraColumns", "extraRows")
+    )
+    if retired_styles or retired_counts:
+        return {key: value for key, value in data.items() if key != "export"}
+    return data
+
+
+def keep_page_setup_readable_by_exceljs(worksheet) -> None:
+    """Drop the unused outline properties of a worksheet.
+
+    ExcelJS 4.4 in tagged frontends writes `outlinePr` after `pageSetUpPr` when it
+    restores names, and Excel rejects that order.
+    """
+    worksheet.sheet_properties.outlinePr = None
+
+
+def minimum_restored_name_width(app_version: str | None) -> int:
+    """The v0.2.0 frontend restores names without widening their columns."""
+    return 10 if app_version == _TAGGED_APP_VERSION else 0
+
+
+def adapt_tagged_workbook_info(info: dict[str, Any], roster: "DataFrame", app_version: str | None) -> dict[str, Any]:
+    """Use the tagged release's Notes sheet shape with one entry per unmet request cell."""
+    if app_version != _TAGGED_APP_VERSION:
+        return info
+
+    # The tagged name restorer only replaces IDs on the first worksheet.
+    weights: dict[tuple[int, int], int | float] = {}
+    for request in info.pop("request_review", ()):
+        if request.get("alert_only"):
+            continue
+        row, col = request["cell"]
+        matches = roster.iat[row - 1, col - 1] in request["display_values"]
+        if matches != request["wanted"]:
+            cell = (row, col)
+            weights[cell] = weights.get(cell, 0) + abs(request["weight"])
+    info.pop("original_assignments", None)
+    info.pop("count_review", None)
+    info["tagged_request_notes"] = weights
+    return info
+
+
+def write_tagged_notes_sheet(
+    workbook: "Workbook", roster: "Worksheet", weights: dict[tuple[int, int], int | float] | None
+) -> None:
+    if not weights:
+        return
+    notes = workbook.create_sheet("Notes")
+    notes.append(["Cell", "Schedule Value", "Note"])
+    notes.freeze_panes = "A2"
+    notes.column_dimensions["A"].width = 14
+    notes.column_dimensions["B"].width = 24
+    notes.column_dimensions["C"].width = 80
+    roster_name = quote_sheetname(roster.title)
+    for (row, col), weight in weights.items():
+        cell = roster.cell(row, col)
+        notes.append([cell.coordinate, cell.value, f"Weight of unmet single-style request: {weight}"])
+        notes.cell(notes.max_row, 1).hyperlink = f"#{roster_name}!{cell.coordinate}"
+    notes.auto_filter.ref = notes.dimensions
+
+
+def tagged_progress_fields(cell_export_info: Any) -> dict[str, int]:
+    weights = cell_export_info.get("tagged_request_notes") if isinstance(cell_export_info, dict) else None
+    return {"commentCount": len(weights)} if isinstance(weights, dict) else {}

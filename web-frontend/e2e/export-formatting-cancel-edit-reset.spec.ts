@@ -53,7 +53,8 @@ test('canceling export layout style edits restores persisted rule values on reop
   await expect(page.getByText('Background: #00ff00')).toBeVisible();
   await expect(page.getByText('Bottom Border: #0000ff')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  const styleCard = page.locator('[draggable="true"]').filter({ hasText: 'Background: #00ff00' });
+  await styleCard.getByRole('button', { name: 'Edit' }).click();
   await page.getByTitle('Enter background color in hex').fill('#ff0000');
   await page.getByTitle('Enter bottom border color in hex').fill('#ffff00');
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -62,7 +63,51 @@ test('canceling export layout style edits restores persisted rule values on reop
   await expect(page.getByText('Bottom Border: #0000ff')).toBeVisible();
   await expect(page.getByText('Background: #ff0000')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await styleCard.getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByTitle('Enter background color in hex')).toHaveValue('#00ff00');
   await expect(page.getByTitle('Enter bottom border color in hex')).toHaveValue('#0000ff');
+});
+
+test('dragging across people labels selects people and leaves rule reordering available', async ({ page }) => {
+  await seedScheduleSpecState(page, {
+    apiVersion: 'test',
+    description: 'people display drag seed',
+    dates: { range: { startDate: '2026-05-01', endDate: '2026-05-01' }, groups: [] },
+    people: { items: [{ id: 'P1', description: 'First nurse' }, { id: 'P2', description: 'Second nurse' }], groups: [] },
+    shiftTypes: { items: [{ id: 'D', description: 'Day' }], groups: [] },
+    preferences: [{ type: 'at most one shift per day' }],
+  });
+
+  await page.goto('/export-layout');
+  await page.getByRole('button', { name: 'Add Column', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Column Type' }).selectOption('people display');
+  const values = page.getByRole('textbox', { name: 'Display Value' });
+  await values.first().fill('First');
+  await page.getByRole('button', { name: 'Add Rule', exact: true }).click();
+  await values.last().fill('Second');
+
+  const cards = page.locator('[draggable]').filter({ has: values });
+  const first = cards.first();
+  await first.getByRole('button', { name: 'Choose People' }).click();
+  const p1 = first.getByText('P1', { exact: true });
+  const p2 = first.getByText('P2', { exact: true });
+  await p1.scrollIntoViewIfNeeded();
+  const start = (await p1.boundingBox())!;
+  const end = (await p2.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await expect(first).toHaveAttribute('draggable', 'false');
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(first.getByRole('checkbox', { name: 'P1', exact: true })).toBeChecked();
+  await expect(first.getByRole('checkbox', { name: 'P2', exact: true })).toBeChecked();
+  await expect(values.first()).toHaveValue('First');
+
+  await first.getByRole('button', { name: 'Hide People' }).click();
+  const second = cards.last();
+  await second.scrollIntoViewIfNeeded();
+  await first.scrollIntoViewIfNeeded();
+  await second.dragTo(first, { sourcePosition: { x: 5, y: 5 }, targetPosition: { x: 5, y: 5 } });
+  await expect(values.first()).toHaveValue('Second');
+  await expect(values.last()).toHaveValue('First');
 });

@@ -39,6 +39,7 @@ import { ERROR_SHOULD_NOT_HAPPEN } from '@/constants/errors';
 import { dateStrToDate } from '@/utils/dateParsing';
 import { DataType } from '@/types/scheduling';
 import { useTabSwitchWarning } from '@/utils/unsavedEditingState';
+import { shiftRequestLabelKey } from '@/utils/shiftRequestLabels';
 
 function addShiftRequest(
   requests: ShiftRequestPreference[],
@@ -53,6 +54,7 @@ function addShiftRequest(
       candidate.shiftType.length === 1 && candidate.shiftType[0] === request.shiftType[0] &&
       candidate.weight === request.weight &&
       (candidate.description || '') === (request.description || '') &&
+      shiftRequestLabelKey(candidate.labels) === shiftRequestLabelKey(request.labels) &&
       candidate.date.every(id => dateItemIds.has(id) && !request.date.includes(id))
     )
     : -1;
@@ -793,10 +795,6 @@ export default function ShiftRequestsPage() {
 
   // Clear functions for different types of requests and history
   const clearAllPeopleHistory = () => {
-    if (!confirm(t("Are you sure you want to clear all people history?"))) {
-      return;
-    }
-
     const updatedPeopleData = {
       ...peopleData,
       items: peopleData.items.map(person => ({
@@ -809,10 +807,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearIndividualPersonDateRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between individual people and individual dates?"))) {
-      return;
-    }
-
     // Filter out preferences where both person and date are individual items (not groups)
     const individualPeopleIds = new Set(peopleData.items.map(p => p.id));
     const individualDateIds = new Set(dateData.items.map(d => d.id));
@@ -830,10 +824,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearGroupToIndividualDateRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between people groups and individual dates?"))) {
-      return;
-    }
-
     // Filter out preferences where person is a group and dates are individual
     const peopleGroupIds = new Set(peopleData.groups.map(g => g.id));
     const individualDateIds = new Set(dateData.items.map(d => d.id));
@@ -851,10 +841,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearIndividualPersonToDateGroupRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between individual people and date groups?"))) {
-      return;
-    }
-
     // Filter out preferences where person is individual and dates include groups
     const individualPeopleIds = new Set(peopleData.items.map(p => p.id));
     const dateGroupIds = new Set(dateData.groups.map(g => g.id));
@@ -872,10 +858,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearGroupToGroupRequests = () => {
-    if (!confirm(t("Are you sure you want to clear all requests between people groups and date groups?"))) {
-      return;
-    }
-
     // Filter out preferences where both person and dates are groups
     const peopleGroupIds = new Set(peopleData.groups.map(g => g.id));
     const dateGroupIds = new Set(dateData.groups.map(g => g.id));
@@ -893,9 +875,6 @@ export default function ShiftRequestsPage() {
   };
 
   const clearAllRequests = () => {
-    if (!confirm(t("Are you sure you want to clear ALL shift requests?"))) {
-      return;
-    }
     updateShiftRequestPreferences([]);
   };
 
@@ -949,6 +928,7 @@ export default function ShiftRequestsPage() {
           shiftTypeId: pref.shiftType[0],
           weight: pref.weight,
           description: pref.description,
+          labels: pref.labels,
         }));
 
       if (!clearFirst) {
@@ -978,6 +958,7 @@ export default function ShiftRequestsPage() {
           shiftType: [preference.shiftTypeId],
           weight: preference.weight,
           ...(preference.description?.trim() ? { description: preference.description } : {}),
+          ...(preference.labels?.length ? { labels: preference.labels } : {}),
         }, dateItemIds);
       }
     }
@@ -1088,6 +1069,10 @@ export default function ShiftRequestsPage() {
     }
     setDescriptionEdit(null);
   };
+
+  // Suggest the labels that other requests use, so the same label keeps one spelling.
+  const labelSuggestions = [...new Set(shiftRequestPreferences.flatMap(pref => pref.labels ?? []))]
+    .sort((a, b) => a.localeCompare(b, 'en'));
 
   const editorRequests = editorState.isOpen ? getShiftPreferences(editorState.personId, editorState.dateId) : [];
   const editableRequests = editorRequests.filter(canEditInCell);
@@ -1960,6 +1945,14 @@ export default function ShiftRequestsPage() {
                           </div>
                         </div>
                       </div>
+                      {preference.labels && preference.labels.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-blue-600">
+                          <span className="font-medium">{t("Labels:")}</span>
+                          {preference.labels.map(label => (
+                            <span key={label} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-900">{label}</span>
+                          ))}
+                        </div>
+                      )}
                     </article>
                   );
                 })}
@@ -2058,9 +2051,10 @@ export default function ShiftRequestsPage() {
         dateId={editorState.dateId}
         shiftTypes={getAllShiftTypes()}
         initialPreferences={editableRequests.map(p => ({
-          shiftTypeId: p.shiftType[0], weight: p.weight, description: p.description,
+          shiftTypeId: p.shiftType[0], weight: p.weight, description: p.description, labels: p.labels,
         }))}
         hasOtherRequests={editableRequests.length !== editorRequests.length}
+        labelSuggestions={labelSuggestions}
       />
 
       {/* History Editor Modal */}

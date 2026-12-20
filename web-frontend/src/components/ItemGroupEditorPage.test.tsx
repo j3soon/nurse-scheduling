@@ -36,6 +36,7 @@ function ItemGroupEditorHarness({
   documentationHref = '/docs/user-guide/people/',
   extraButtons,
   children,
+  blockedError,
 }: {
   initialData?: ItemGroupEditorPageData;
   itemsReadOnly?: boolean;
@@ -43,6 +44,8 @@ function ItemGroupEditorHarness({
   documentationHref?: string;
   extraButtons?: ReactNode;
   children?: ReactNode;
+  // Returned by add and remove like the Schedule Spec hook when an edit would break a count match.
+  blockedError?: string;
 }) {
   const [mode, setMode] = useState(Mode.NORMAL);
   const [data, setData] = useState<ItemGroupEditorPageData>({
@@ -54,6 +57,7 @@ function ItemGroupEditorHarness({
   });
 
   const addItem = (_dataType: DataType, prev: ItemGroupEditorPageData, id: string, groupIds: string[], description?: string) => {
+    if (blockedError) return blockedError;
     setData({
       ...prev,
       items: [...prev.items, { id, description: description || '', history: [] }],
@@ -160,6 +164,7 @@ function ItemGroupEditorHarness({
   };
 
   const removeItemFromGroup = (_dataType: DataType, prev: ItemGroupEditorPageData, itemId: string, groupId: string) => {
+    if (blockedError) return blockedError;
     setData({
       ...prev,
       groups: prev.groups.map(group =>
@@ -765,6 +770,23 @@ describe('ItemGroupEditorPage', () => {
 
     expect(screen.getByText('0 groups')).toBeInTheDocument();
     expect(screen.getByText('0 members')).toBeInTheDocument();
+  });
+
+  it('keeps the added item draft and shows the error when an add or a removal is blocked', async () => {
+    const user = userEvent.setup();
+    const error = 'Update the style that matches Team A Count before changing that count.';
+    render(<ItemGroupEditorHarness blockedError={error} />);
+
+    await user.click(screen.getByRole('button', { name: /add person/i }));
+    await user.type(screen.getByPlaceholderText('Enter person ID'), 'Person 2');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText(error)).toBeVisible();
+    expect(screen.getByDisplayValue('Person 2')).toBeVisible();
+
+    await user.click(screen.getByTitle('Remove "Team A"'));
+    expect(screen.getByText(error)).toBeVisible();
+    expect(screen.getByDisplayValue('Person 2')).toBeVisible();
+    expect(screen.getByText('1 group')).toBeInTheDocument();
   });
 
   it('dismisses an added item draft before removing membership via removable tag action', async () => {

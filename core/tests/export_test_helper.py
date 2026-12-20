@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
+from openpyxl.worksheet.formula import ArrayFormula
 from pydantic import ValidationError
 
 import nurse_scheduling
@@ -84,6 +85,13 @@ def _print_frame_sides(ws):
     return sides
 
 
+def _normalize_value(value):
+    # openpyxl compares array formulas by identity, so compare their range and text.
+    if isinstance(value, ArrayFormula):
+        return {"array": value.ref, "text": value.text}
+    return value
+
+
 def _normalize_worksheet(ws, print_frame_sides):
     normalized_cells = []
     for row in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
@@ -91,7 +99,7 @@ def _normalize_worksheet(ws, print_frame_sides):
         for cell in row:
             normalized_row.append(
                 {
-                    "value": cell.value,
+                    "value": _normalize_value(cell.value),
                     "number_format": cell.number_format,
                     "font": {
                         "name": cell.font.name,
@@ -143,6 +151,9 @@ def _assert_workbook_matches_golden(generated_xlsx: bytes, golden_xlsx_path: str
     assert generated_sheet_names == golden_sheet_names
 
     for sheet_name in generated_sheet_names:
+        if sheet_name == "Version":
+            # The build version changes with every commit.
+            continue
         generated_ws = generated_wb[sheet_name]
         golden_ws = golden_wb[sheet_name]
         print_frame_sides = _print_frame_sides(generated_ws)

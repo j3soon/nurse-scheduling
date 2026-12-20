@@ -32,7 +32,13 @@ from pydantic import ValidationError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from nurse_scheduling.context import Context
-from nurse_scheduling.models import CompiledShiftTypeRequirements, ScheduleSpec
+from nurse_scheduling.models import (
+    CompiledExportExtraRow,
+    CompiledShiftTypeRequirements,
+    ExportDateFormattingRule,
+    ExportPersonFormattingRule,
+    ScheduleSpec,
+)
 
 
 def _base_payload() -> dict:
@@ -82,7 +88,7 @@ def test_model_compiles_reusable_schedule_indices_for_runtime_phases():
             {
                 "type": "count",
                 "header": "Work",
-                "countShiftTypes": ["work"],
+                "countDisplayValues": ["D", "E"],
                 "countDates": ["firstTwo"],
             }
         ],
@@ -101,7 +107,7 @@ def test_model_compiles_reusable_schedule_indices_for_runtime_phases():
     assert requirement.dates == (0, 1, 2)
     assert requirement.qualified_people == (0, 1)
     assert compiled.export.formatting[0].people == (0, 1)
-    assert compiled.export.extra_columns[0].dates == (0, 1)
+    assert compiled.export.columns[-1].dates == (0, 1)
 
     ctx = Context.from_validated(data)
 
@@ -128,7 +134,126 @@ def test_omitted_export_matches_explicit_defaults_without_materializing_rules():
     assert "export" not in omitted.model_dump(exclude_unset=True)
     assert explicit.model_dump(exclude_unset=True)["export"] == payload["export"]
     assert omitted.compiled_schedule_spec.export == explicit.compiled_schedule_spec.export
-    assert explicit.compiled_schedule_spec.export.extra_rows[0].rule.header == "D Count"
+    first_count = explicit.compiled_schedule_spec.export.rows[6]
+    assert isinstance(first_count, CompiledExportExtraRow)
+    assert first_count.rule.header == "D Count"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"rows": []},
+        {"rows": [{"type": "people"}]},
+        {"rows": [{"type": "header"}, {"type": "header"}, {"type": "people"}]},
+        {"rows": [{"type": "defaults"}, {"type": "people"}]},
+        {"rows": [{"type": "defaults"}, {"type": "header"}]},
+        {"rows": [{"type": "header"}, {"type": "people"}, {"type": "legends"}, {"type": "legends"}]},
+        {"rows": [{"type": "defaults"}, {"type": "default counts"}]},
+        {"rows": [{"type": "defaults"}, {"type": "optimization results"}, {"type": "optimization results"}]},
+        {"rows": [{"type": "header"}, {"type": "people"}, {"type": "freeze"}, {"type": "freeze"}]},
+        {"rows": [{"type": "header"}, {"type": "people"}], "extraRows": []},
+    ],
+)
+def test_export_rejects_ambiguous_row_layouts(layout):
+    with pytest.raises(ValidationError, match="rows"):
+        ScheduleSpec.model_validate({**_base_payload(), "export": layout})
+
+
+@pytest.mark.parametrize("template", ["standard", "nurse-ward-compact"])
+@pytest.mark.parametrize("block", ["optimization results", "alert total"])
+def test_explicit_row_block_replaces_the_default_block(template, block):
+    rows = [{"type": "defaults"}, {"type": block}]
+    result = ScheduleSpec.model_validate({**_base_payload(), "export": {"template": template, "rows": rows}})
+    types = [getattr(row, "type", None) for row in result.compiled_schedule_spec.export.rows]
+    assert types.count(block) == 1
+    assert types[-1] == block
+
+
+def test_export_rejects_a_freeze_column_description():
+    columns = [{"type": "freeze", "description": "Keep IDs visible"}, {"type": "dates"}]
+    with pytest.raises(ValidationError, match="description"):
+        ScheduleSpec.model_validate({**_base_payload(), "export": {"columns": columns}})
+
+
+def test_export_expands_default_rows_in_place():
+    payload = _base_payload()
+    count = {"type": "count", "header": "Custom", "countPeople": ["ALL"], "countDisplayValues": ["D"]}
+    rows = [count, {"type": "defaults"}]
+    result = ScheduleSpec.model_validate({**payload, "export": {"rows": rows}})
+    assert result.model_dump(exclude_unset=True)["export"] == {"rows": rows}
+    assert [
+        row.rule.header if isinstance(row, CompiledExportExtraRow) else row.type
+        for row in result.compiled_schedule_spec.export.rows
+    ] == [
+        "Custom",
+        "header",
+        "freeze",
+        "people",
+        "alert total",
+        "optimization results",
+        "empty",
+        "D Count",
+        "empty",
+        "legends",
+    ]
+
+
+def _compiled_row_names(spec: ScheduleSpec) -> list[str]:
+    return [
+        row.rule.header if isinstance(row, CompiledExportExtraRow) else row.type
+        for row in spec.compiled_schedule_spec.export.rows
+    ]
+
+
+def test_compact_default_counts_add_senior_rows_only_with_a_role_column():
+    payload = _base_payload()
+    payload["people"] = {"items": [{"id": "n1"}], "groups": [{"id": "Senior Nurses", "members": ["n1"]}]}
+    payload["export"] = {"template": "nurse-ward-compact"}
+    spec = ScheduleSpec.model_validate(payload)
+    assert _compiled_row_names(spec) == [
+        "header",
+        "freeze",
+        "people",
+        "empty",
+        "D Count",
+        "empty",
+        "Senior D",
+        "alert total",
+        "empty",
+        "legends",
+    ]
+    senior = spec.compiled_schedule_spec.export.rows[6]
+    assert isinstance(senior, CompiledExportExtraRow)
+    assert senior.rule.countColumnValues.model_dump() == {"header": "Role", "values": ["Senior"]}
+
+    payload["export"]["columns"] = [{"type": "person id"}, {"type": "dates"}, {"type": "default counts"}]
+    assert "Senior D" not in _compiled_row_names(ScheduleSpec.model_validate(payload))
+
+
+_ROLE_COLUMN = {"type": "people display", "header": "Role", "peopleDisplay": [{"people": ["ALL"], "displayValue": "A"}]}
+
+
+@pytest.mark.parametrize(
+    ("columns", "condition", "message"),
+    [
+        ([{"type": "defaults"}], {"header": "Role", "values": ["A"]}, "no People Display column has this header"),
+        ([_ROLE_COLUMN, _ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": ["A"]}, "2 People Display"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": " ", "values": ["A"]}, "Name the People Display column"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": []}, "at least 1 item"),
+        ([_ROLE_COLUMN, {"type": "defaults"}], {"header": "Role", "values": [" "]}, "nonblank"),
+    ],
+)
+def test_export_rejects_a_count_row_without_one_matched_column(columns, condition, message):
+    row = {
+        "type": "count",
+        "header": "Senior D",
+        "countPeople": ["ALL"],
+        "countDisplayValues": ["D"],
+        "countColumnValues": condition,
+    }
+    payload = {**_base_payload(), "export": {"columns": columns, "rows": [{"type": "defaults"}, row]}}
+    with pytest.raises(ValidationError, match=message):
+        ScheduleSpec.model_validate(payload)
 
 
 @pytest.mark.parametrize("section", ["formatting", "extraColumns", "extraRows"])
@@ -371,11 +496,98 @@ def _weight_range_payload(weight_range: list[int | float]) -> dict:
                 "dates": ["ALL"],
                 "shiftTypes": ["ALL"],
                 "backgroundColor": "#ffffff",
-                "when": {"preference": {"types": ["shift request"], "weightRange": weight_range}},
+                "when": [{"type": "shiftRequest", "weightRange": weight_range}],
             }
         ]
     }
     return payload
+
+
+def _request_rule(**fields) -> dict:
+    return {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL"], **fields}
+
+
+@pytest.mark.parametrize(
+    "legacy_rule",
+    [
+        _request_rule(appendText=" [{shiftType}]"),
+        _request_rule(bold=True, note={"text": "Requested: {shiftType}"}),
+        _request_rule(fontColor="#c00000", when={"preference": {"types": ["shift request"], "satisfied": False}}),
+    ],
+    ids=["appendText", "note", "when.preference"],
+)
+def test_export_layout_uses_defaults_when_any_style_is_retired(legacy_rule):
+    payload = _base_payload()
+    current_rule = _request_rule(bold=True, when=[{"type": "shiftRequest", "status": "unmet"}])
+    count = {"type": "count", "header": "Days", "countDates": ["ALL"], "countDisplayValues": ["D"]}
+    payload["export"] = {
+        "template": "nurse-ward-compact",
+        "formatting": [current_rule, legacy_rule],
+        "extraColumns": [count],
+        "extraRows": [],
+    }
+    spec = ScheduleSpec.model_validate(payload)
+    assert spec.export == ScheduleSpec.model_validate(_base_payload()).export
+    assert spec.people.items[0].id == payload["people"]["items"][0]["id"]
+    assert payload["export"]["formatting"][1] == legacy_rule
+
+
+def test_export_layout_keeps_current_request_condition_lists():
+    rule = _request_rule(bold=True, when=[{"type": "shiftRequest"}])
+    payload = _base_payload()
+    payload["export"] = {"formatting": [rule]}
+    spec = ScheduleSpec.model_validate(payload)
+    assert spec.model_dump(exclude_unset=True)["export"]["formatting"] == [rule]
+
+
+@pytest.mark.parametrize("field", ["labels", "requestShape"])
+def test_shift_request_conditions_reject_empty_filter_lists(field):
+    # An omitted filter matches any request, so an empty list would be a second, opposite spelling.
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(bold=True, when=[{"type": "shiftRequest", field: []}])]}
+    with pytest.raises(ValidationError, match="at least 1 item"):
+        ScheduleSpec.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"bottomBorderColor": "#000000", "fontColor": "#c00000"}, "supports only"),
+        ({}, "needs backgroundColor, fontColor, bold, underline, borderColor, patternColor or alert"),
+    ],
+)
+def test_shift_request_status_rules_allow_only_conditional_styles(fields, message):
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(when=[{"type": "shiftRequest", "status": "unmet"}], **fields)]}
+    with pytest.raises(ValidationError, match=message):
+        ScheduleSpec.model_validate(payload)
+
+
+def test_shift_request_rules_accept_bold_and_status_styles():
+    payload = _base_payload()
+    payload["export"] = {
+        "formatting": [
+            _request_rule(bold=True, when=[{"type": "shiftRequest"}]),
+            _request_rule(bold=True, backgroundColor="#ffffff", when=[{"type": "shiftRequest", "status": "met"}]),
+            {"type": "cell", "people": ["ALL"], "dates": ["ALL"], "displayValues": ["D"], "bold": True},
+        ]
+    }
+    rules = ScheduleSpec.model_validate(payload).export.formatting
+    assert [rule.bold for rule in rules] == [True, True, True]
+
+
+def test_alerts_need_an_unmet_shift_request_status():
+    payload = _base_payload()
+    payload["export"] = {"formatting": [_request_rule(alert=True, when=[{"type": "shiftRequest", "status": "unmet"}])]}
+    assert ScheduleSpec.model_validate(payload).export.formatting[0].alert is True
+
+    for when in ([{"type": "shiftRequest"}], [{"type": "shiftRequest", "status": "met"}]):
+        payload["export"] = {"formatting": [_request_rule(alert=True, bold=True, when=when)]}
+        with pytest.raises(ValidationError, match="alerts need"):
+            ScheduleSpec.model_validate(payload)
+    payload["export"] = {"formatting": [{"type": "row", "people": ["ALL"], "alert": True}]}
+    with pytest.raises(ValidationError, match="alerts are only supported"):
+        ScheduleSpec.model_validate(payload)
 
 
 def test_export_weight_range_rejects_nan():
@@ -395,3 +607,15 @@ def test_schedule_spec_rejects_item_ids_that_cannot_be_written_to_xlsx(section, 
     payload[section]["items"].append({"id": payload[section]["items"][0]["id"] + character})
     with pytest.raises(ValidationError, match="XLSX cannot store"):
         ScheduleSpec.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("model", "fields"),
+    [
+        (ExportDateFormattingRule, {"type": "column", "dates": ["ALL"]}),
+        (ExportPersonFormattingRule, {"type": "row", "people": ["ALL"]}),
+    ],
+)
+def test_count_style_cannot_select_a_header_and_a_roster_axis(model, fields):
+    with pytest.raises(ValidationError, match="selects a .* by itself"):
+        model(matchHeader="Existing count", **fields)

@@ -69,13 +69,15 @@ Request one shift type for one person over one or more dates.
 Fields:
 - write `type`: shift request
 - required `person`: flat list containing exactly one person or people-group ID
-- required `date`: flat list of date or date-group IDs
+- required `date`: flat list containing one date-group ID or only date IDs
 - required `shiftType`: flat list containing exactly one shift-type ID
 - optional `weight`: integer or infinity, default 1
 - optional `description`: string
+- optional `labels`: flat list of free-text labels
 
 Rules:
 - A positive `weight` encourages the requested assignment and a negative weight discourages it.
+- Omit `labels` unless the user names a label. Export style rules can select requests by label.
 - A person, date, and shift type supplied by the user map directly to `person`, `date`, and `shiftType`. Confirm those selectors and any matching existing request in one focused search.
 - For ordinary language such as wants or prefers without a specified strength, omit `weight` to use the soft default 1. Do not infer a stronger weight from unrelated requests.
 - Use the user's exact weight when provided. `.inf` requires the assignment and `-.inf` forbids it.
@@ -153,6 +155,7 @@ Fields:
 - optional `preferredNumPeople`: integer
 - optional `weight`: integer or infinity, default -1
 - optional `description`: string
+- optional `labels`: layout labels used to select this target for count alerts
 
 Rules:
 - Separate entries in `shiftType` create separate staffing requirements.
@@ -202,6 +205,7 @@ Fields:
 - optional `countShiftTypeCoefficients`: [shift-type or group ID, positive integer] pairs, for example [[D, 1], [N, 2]]
 - optional `weight`: integer or infinity, default -1
 - optional `description`: string
+- optional `labels`: layout labels used to select this target for count alerts
 
 Rules:
 - `countShiftTypes` must resolve to at least one shift type.

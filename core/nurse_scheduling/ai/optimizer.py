@@ -138,6 +138,8 @@ class SessionOptimization:
     original_id_by_anonymized_id: dict[str, str]
     people_count: int
     schedule_spec_yaml: str
+    person_id_columns: tuple[int, ...] = (1,)
+    original_description_by_placeholder: dict[str, str] = field(default_factory=dict)
     submitted_yaml: str = ""
     model_selection: dict[str, str] | None = None
     backend: dict[str, Any] = field(default_factory=dict)
@@ -426,6 +428,8 @@ class SessionOptimizer:
             payload=payload,
             original_id_by_anonymized_id=prepared.original_id_by_anonymized_id,
             people_count=prepared.people_count,
+            person_id_columns=prepared.person_id_columns,
+            original_description_by_placeholder=prepared.original_description_by_placeholder,
             schedule_spec_yaml=schedule_spec_yaml,
             submitted_yaml=prepared.submission_yaml,
             model_selection=model_selection,
@@ -639,6 +643,8 @@ class SessionOptimizer:
                     artifact.content,
                     job.original_id_by_anonymized_id,
                     job.people_count,
+                    job.person_id_columns,
+                    job.original_description_by_placeholder,
                 )
                 if len(restored_content) > self._max_result_bytes:
                     raise OptimizerResultError("The restored workbook exceeded the assistant download limit.")

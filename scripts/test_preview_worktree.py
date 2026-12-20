@@ -44,6 +44,32 @@ echo 'Dev stack ready.'
 wait
 """
 
+# Use the real start_dev.sh, but hold each service until all three launchers run.
+FAKE_DEV_SERVICE = """#!/usr/bin/env bash
+set -euo pipefail
+name=${0##*/}
+port=${@PORT@}
+printf '%s\\n' "$port" > "artifacts/$name.port"
+deadline=$((SECONDS + 8))
+for peer in start_backend.sh start_ai_backend.sh start_frontend.sh; do
+  until [[ -s "artifacts/$peer.port" ]]; do
+    if ((SECONDS >= deadline)); then
+      echo "Timed out waiting for $peer to launch." >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+done
+if [[ ${PREVIEW_TEST_FAIL_LAUNCHER:-} == "$name" ]]; then exit 23; fi
+exec python3 -m http.server --bind 127.0.0.1 --directory artifacts/service-http "$port"
+"""
+
+DEV_SERVICE_PORTS = {
+    "start_backend.sh": "DEV_OPTIMIZER_PORT",
+    "start_ai_backend.sh": "DEV_AI_PORT",
+    "start_frontend.sh": "DEV_FRONTEND_PORT",
+}
+
 FAKE_COMPOSE_CONFIG_ID = """#!/bin/sh
 if [ "$1" = config-id ]; then
     printf '%s\\0' "$BROWSER_E2E_PROVIDER" "$E2E_AI_TOKEN" "$AI_PROVIDER_BASE_URL" "$AI_PROVIDER_MODEL" \
@@ -409,6 +435,31 @@ class PreviewCommandTests(unittest.TestCase):
         for checkout in (self.root, other):
             status = self.run_preview(checkout, "status")
             self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
+
+    def install_dev_service_fixtures(self):
+        launcher = (ROOT / "scripts/start_dev.sh").read_text(encoding="utf-8")
+        self.write(self.root, "scripts/start_dev.sh", launcher, executable=True)
+        for name, port_var in DEV_SERVICE_PORTS.items():
+            self.write(self.root, f"scripts/{name}", FAKE_DEV_SERVICE.replace("@PORT@", port_var), executable=True)
+        for endpoint in ("ready", "health", "ai-assistant"):
+            self.write(self.root, f"artifacts/service-http/{endpoint}", "ready\n")
+
+    def test_dev_launcher_starts_all_services_before_waiting_for_readiness(self):
+        self.install_dev_service_fixtures()
+        state = self.start(self.root)
+        self.assertTrue(all(listening(port) for port in state["ports"].values()))
+
+    def test_dev_launcher_stops_other_services_when_one_exits_during_startup(self):
+        self.install_dev_service_fixtures()
+        self.env["PREVIEW_TEST_FAIL_LAUNCHER"] = "start_ai_backend.sh"
+        self.addCleanup(self.run_preview, self.root, "down")
+        result = self.run_preview(self.root, "up")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Preview ready:", result.stdout)
+        self.assertIn("AI backend exited during startup.", result.stderr)
+        for name in DEV_SERVICE_PORTS:
+            port = int((self.root / f"artifacts/{name}.port").read_text(encoding="utf-8"))
+            self.assertFalse(listening(port))
 
     def test_readiness_line_without_listeners_does_not_report_success(self):
         self.write(

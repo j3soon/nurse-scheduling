@@ -8,8 +8,12 @@ prefix so that the default test suite does not collect them.
 
 Routine CI replays a saved assignment with
 `pytest tests/real/schedule_score_ground_truth.py` to verify its exact score.
-Assignment fixtures hash Schedule Spec text with LF line endings so that Windows
-checkouts can replay them. Other content changes invalidate the fixture.
+The assignment CSV uses the Original Assignments layout. Each row starts with a
+person ID, and each ISO date column contains the original shift ID or `OFF`.
+Keep the matching `.meta.json` file next to the CSV. It records the score and
+a hash of the Schedule Spec with LF line endings so Windows checkouts can
+replay it. Other changes to the Schedule Spec invalidate the fixture.
+The benchmark writes both files alongside its display schedule.
 
 Run real-world checks explicitly:
 
@@ -82,8 +86,8 @@ python -m nurse_scheduling.cli \
   --show-model-build-stats
 ```
 
-To record a score/comment-count curve for later plotting, write progress events
-to JSON Lines:
+To record a score curve for later plotting, write progress events to JSON
+Lines:
 
 ```sh
 cd core
@@ -94,14 +98,13 @@ python -m nurse_scheduling.cli \
   --progress-output progress.jsonl
 ```
 
-To record the same progress JSONL while injecting the real-test critical-request
-comment formatting rules, use the real CLI wrapper:
+To also record the alert count for unmet requests of critical weight, use the
+real CLI wrapper. It adds the critical request alert rules of the smoke tests:
 
 ```sh
 cd core
 python tests/real/run_schedule.py \
   tests/testcases/real/large-ward-with-87-people-2025-11.yaml \
-  --prettify \
   --solver ortools/cp-sat \
   --timeout 180 \
   --progress-output progress.jsonl
