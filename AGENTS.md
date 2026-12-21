@@ -374,5 +374,9 @@ Before modifying `core/` or `web-frontend/`, read its `AGENTS.md`.
   lists. CI rejects conflicting pins.
 
 ## Pull Requests
+- Follow [Review and Merge Guidelines](docs/content/developer-guide/review-and-merge.md)
+  for review tiers and merge readiness. For large multi-commit branches, list
+  changed Tier 1 and Tier 2 files, compatibility or privacy impact, and any
+  manual checks not covered by CI.
 - Include scope and rationale, linked issues when applicable, test/lint evidence, and screenshots for frontend UI changes.
 - Keep the description free of harness-generated footers and agent trailers.

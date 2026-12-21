@@ -50,10 +50,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from nurse_scheduling import exporter, models, schedule
 from nurse_scheduling.errors import InputValidationError
 from nurse_scheduling.export_defaults import (
-    K_FILL_COLOR,
-    K_REQUEST_FILL_COLOR,
     OFF_FILL_COLOR,
     OFF_REQUEST_FILL_COLOR,
+    PINNED_SHIFT_FILL_COLORS,
+    PINNED_SHIFT_REQUEST_FILL_COLORS,
     SHIFT_FILL_COLORS,
     SHIFT_REQUEST_FILL_COLORS,
 )
@@ -1976,9 +1976,9 @@ def test_nurse_ward_template_reads_ward_groups_and_keeps_plain_output():
     assert sheet.freeze_panes == "B3"
     fills = sorted((rule.formula[0], rule.dxf.fill.fgColor.rgb) for rule in _conditional_rules_with_fill(sheet))
     assert fills == [
-        ('EXACT(E3,"A")', "FFE0E7FF"),
+        ('EXACT(E3,"A")', "FFF3E8FF"),
         ('EXACT(E3,"D")', "FFFEF9C3"),
-        ('EXACT(E3,"N")', "FFFFEDD5"),
+        ('EXACT(E3,"N")', "FFE0E7FF"),
         ('EXACT(E3,"O")', "FFFAFAFA"),
     ]
     # Shift fills cover the roster, so FREEDAY fills only the date headers.
@@ -3591,9 +3591,9 @@ export: {{template: {template}}}
         assert (pixels.count(bytes.fromhex("2563eb")) > 100) == (label == "E" and not critical)
         if compact:
             # Calc can render the requested shift's plain fill in place of the dots.
-            fills = [SHIFT_FILL_COLORS[0]]
+            fills = [PINNED_SHIFT_FILL_COLORS["D"]]
             if label == "E":
-                fills.append(SHIFT_REQUEST_FILL_COLORS[0])
+                fills.append(PINNED_SHIFT_REQUEST_FILL_COLORS["D"])
             assert any(pixels.count(bytes.fromhex(fill[1:])) > 100 for fill in fills)
         elif fill:
             assert pixels.count(bytes.fromhex(fill[1:])) > 100
@@ -3619,8 +3619,8 @@ export: {template: nurse-ward-compact}
     result = schedule(content, prettify=True, forced_solution=assignments)
     unmet = [style for style in result.cell_export_info["conditional_styles"] if style.status == "unmet"]
     assert [(style.ranges, style.background_color, style.border_color) for style in unmet] == [
-        (((3, 2, 3, 2),), SHIFT_REQUEST_FILL_COLORS[0], "#dc2626"),
-        (((4, 2, 4, 2),), SHIFT_REQUEST_FILL_COLORS[0], "#2563eb"),
+        (((3, 2, 3, 2),), PINNED_SHIFT_REQUEST_FILL_COLORS["D"], "#dc2626"),
+        (((4, 2, 4, 2),), PINNED_SHIFT_REQUEST_FILL_COLORS["D"], "#2563eb"),
     ]
 
 
@@ -3803,14 +3803,8 @@ def test_nurse_ward_template_marks_each_cell_of_the_unmet_request_matrix():
     sheet = load_workbook(output).active
 
     shifts = ["D", "E", "N", "O", "A", "K"]
-    fills = dict(zip(["D", "E", "N", "A", "K", "O"], [*SHIFT_FILL_COLORS[:4], "#c7f4f2", OFF_FILL_COLOR], strict=True))
-    request_fills = dict(
-        zip(
-            ["D", "E", "N", "A", "K", "O"],
-            [*SHIFT_REQUEST_FILL_COLORS[:4], "#b4f0ee", OFF_REQUEST_FILL_COLOR],
-            strict=True,
-        )
-    )
+    fills = {**PINNED_SHIFT_FILL_COLORS, "O": OFF_FILL_COLOR}
+    request_fills = {**PINNED_SHIFT_REQUEST_FILL_COLORS, "O": OFF_REQUEST_FILL_COLOR}
 
     def argb(color):
         return f"FF{color[1:].upper()}"
@@ -3835,9 +3829,13 @@ def test_ward_request_fills_average_with_their_dots_to_the_shift_fills():
         return [int(color[i : i + 2], 16) for i in (1, 3, 5)]
 
     pairs = [
+        *zip(
+            PINNED_SHIFT_FILL_COLORS.values(),
+            PINNED_SHIFT_REQUEST_FILL_COLORS.values(),
+            strict=True,
+        ),
         *zip(SHIFT_FILL_COLORS, SHIFT_REQUEST_FILL_COLORS, strict=True),
         (OFF_FILL_COLOR, OFF_REQUEST_FILL_COLOR),
-        (K_FILL_COLOR, K_REQUEST_FILL_COLOR),
     ]
     for fill, request_fill in pairs:
         # The 25% gray pattern draws white over a quarter of the cell.

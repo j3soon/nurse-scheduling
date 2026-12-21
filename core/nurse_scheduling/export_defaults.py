@@ -44,15 +44,63 @@ WARD_SENIOR_ROLES = ("Senior", "Admin", "Head Nurse")
 # Student, and countColumnValues can only include values. Do not exclude Student instead.
 WARD_STAFF_ROLES = ("Nurse", *WARD_SENIOR_ROLES)
 
-# Light fills for working shift display values, in shift type order. FREEDAY
-# headers use green and History uses pale yellow, so the list avoids green.
-SHIFT_FILL_COLORS = ("#fef9c3", "#ffedd5", "#e0e7ff", "#f3e8ff", "#fce7f3", "#e0f2fe")
-K_FILL_COLOR = "#c7f4f2"
+# Pinned light fills for standard ward shift display values so their colors stay
+# fixed regardless of shift-type declaration order or palette position.
+PINNED_SHIFT_FILL_COLORS: dict[str, str] = {
+    "D": "#fef9c3",
+    "E": "#ffedd5",
+    "N": "#e0e7ff",
+    "A": "#f3e8ff",
+    "K": "#c7f4f2",
+}
+# Light fills for unpinned working shift display values, in shift-type order,
+# cycling after the list ends. FREEDAY headers use green (#dcfce7) and History
+# uses pale yellow (#fefce8), so the list avoids bright green and duplicates of
+# the pinned colors.
+SHIFT_FILL_COLORS = (
+    "#fce7f3",
+    "#e0f2fe",
+    "#fecdd3",
+    "#e7f5c4",
+    "#fed7aa",
+    "#f5d0fe",
+    "#c6dffe",
+    "#fdeb9e",
+    "#ddd6fe",
+    "#e8d5bd",
+    "#bae8f8",
+    "#fcc2ba",
+    "#cfd9e5",
+    "#dce6c3",
+    "#e2cadb",
+)
 OFF_FILL_COLOR = "#fafafa"
 # An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
 # so that it averages with the dots to the fill of the requested shift or day off.
-SHIFT_REQUEST_FILL_COLORS = ("#fef7af", "#ffe7c7", "#d6dfff", "#efe0ff", "#fbdfef", "#d6eefe")
-K_REQUEST_FILL_COLOR = "#b4f0ee"
+PINNED_SHIFT_REQUEST_FILL_COLORS: dict[str, str] = {
+    "D": "#fef7af",
+    "E": "#ffe7c7",
+    "N": "#d6dfff",
+    "A": "#efe0ff",
+    "K": "#b4f0ee",
+}
+SHIFT_REQUEST_FILL_COLORS = (
+    "#fbdfef",
+    "#d6eefe",
+    "#febcc4",
+    "#dff2b0",
+    "#feca8e",
+    "#f2c0fe",
+    "#b3d4fe",
+    "#fce47e",
+    "#d2c8fe",
+    "#e0c7a7",
+    "#a3e0f6",
+    "#fbaea3",
+    "#bfccdc",
+    "#d0deaf",
+    "#d8b8cf",
+)
 OFF_REQUEST_FILL_COLOR = "#f8f8f8"
 REQUEST_PATTERN_COLOR = "#ffffff"
 PERSONAL_REQUEST_BORDER_COLOR = "#2563eb"
@@ -99,6 +147,20 @@ def generate_default_leading_columns(template: str, people_group_ids: list[int |
     return [*columns, {"type": "history", "displayFormat": "compact"}]
 
 
+def _shift_fill_colors(fill_labels: list[str]) -> list[tuple[str, str, str]]:
+    """Assign pinned or cycling solid and unmet-request fills to working display values."""
+    palette_index = 0
+    assigned: list[tuple[str, str, str]] = []
+    for label in fill_labels:
+        if label in PINNED_SHIFT_FILL_COLORS:
+            assigned.append((label, PINNED_SHIFT_FILL_COLORS[label], PINNED_SHIFT_REQUEST_FILL_COLORS[label]))
+        else:
+            slot = palette_index % len(SHIFT_FILL_COLORS)
+            assigned.append((label, SHIFT_FILL_COLORS[slot], SHIFT_REQUEST_FILL_COLORS[slot]))
+            palette_index += 1
+    return assigned
+
+
 def generate_export_defaults(
     shift_type_ids: list[int | str],
     shift_group_ids: list[str],
@@ -122,13 +184,12 @@ def generate_export_defaults(
     selector = {"people": ["ALL"], "dates": ["ALL"], "shiftTypes": ["ALL", "OFF"]}
     request = {"type": "shiftRequest", "requestShape": ["person-item-to-date-item"]}
     formatting: list[dict] = []
+    assigned_fills: list[tuple[str, str, str]] = []
     if template == NURSE_WARD_COMPACT:
         # Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
         fill_labels = [label for label in item_labels if label and label not in off_values and len(label) <= 255]
-        fills = [
-            (label, K_FILL_COLOR if label == "K" else color)
-            for label, color in zip(fill_labels, SHIFT_FILL_COLORS, strict=False)
-        ]
+        assigned_fills = _shift_fill_colors(fill_labels)
+        fills = [(label, color) for label, color, _ in assigned_fills]
         if off_values[0] and len(off_values[0]) <= 255:
             fills.append((off_values[0], OFF_FILL_COLOR))
         formatting = [
@@ -161,10 +222,10 @@ def generate_export_defaults(
         requested_fills = [
             (
                 label,
-                K_REQUEST_FILL_COLOR if label == "K" else color,
+                request_color,
                 [shift_id for shift_id in shift_type_ids if values.get(str(shift_id), [str(shift_id)])[0] == label],
             )
-            for label, color in zip(fill_labels, SHIFT_REQUEST_FILL_COLORS, strict=False)
+            for label, _, request_color in assigned_fills
         ]
         requested_fills.append((off_values[0] or "OFF", OFF_REQUEST_FILL_COLOR, ["OFF"]))
         formatting += [

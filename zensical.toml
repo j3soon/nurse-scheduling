@@ -42,6 +42,7 @@ nav = [
     "Developer Guide" = [
       { "Overview" = "developer-guide/index.md" },
       { "Software Factory" = "developer-guide/software-factory.md" },
+      { "Review and Merge" = "developer-guide/review-and-merge.md" },
       { "Compatibility" = "developer-guide/compatibility.md" },
       { "Reproduce" = [
         { "Setup and run" = "developer-guide/reproduce/setup.md" },

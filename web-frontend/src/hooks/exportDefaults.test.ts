@@ -50,20 +50,38 @@ describe('generateExportDefaults', () => {
       .toEqual(expected);
   });
 
-  it('fills each working display value of the nurse ward template until the palette ends', () => {
-    const shiftTypeIds = ['D', 'D+', 'X', 'B', 'L', ...'PQRSTU'];
+  it('pins standard ward shifts and cycles the general palette without stopping', () => {
+    const customIds = Array.from({ length: 16 }, (_, index) => `S${index + 1}`);
+    const shiftTypeIds = ['P', 'D', 'D+', 'X', 'B', 'L', ...customIds, 'E', 'N', 'A', 'K'];
     const labelsById = new Map<string, string[]>([
-      ['OFF', ['O']], ['D', ['D']], ['D+', ['D']], ['X', ['O']], ['B', ['']], ['L', ['L'.repeat(256)]],
-      ...[...'PQRSTU'].map((id): [string, string[]] => [id, [id]]),
+      ['OFF', ['O']], ['P', ['P']], ['D', ['D']], ['D+', ['D']], ['X', ['O']], ['B', ['']], ['L', ['L'.repeat(256)]],
+      ...[...customIds, 'E', 'N', 'A', 'K'].map((id): [string, string[]] => [id, [id]]),
     ]);
     const { formatting } = generateExportDefaults(shiftTypeIds, [], new Set(), { labelsById, template: 'nurse-ward-compact' });
-    // D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
-    // Days off keep their own gray fill.
+    const generalColors = [
+      '#fce7f3', '#e0f2fe', '#fecdd3', '#e7f5c4', '#fed7aa', '#f5d0fe', '#c6dffe', '#fdeb9e',
+      '#ddd6fe', '#e8d5bd', '#bae8f8', '#fcc2ba', '#cfd9e5', '#dce6c3', '#e2cadb',
+    ];
+    const customExpected = ['P', ...customIds].map((label, index): [string[], string] => [
+      [label], generalColors[index % generalColors.length],
+    ]);
+    // Pinned shifts keep their fixed fills regardless of position and do not consume general palette slots.
+    // Unpinned values cycle through the 15-color general palette instead of stopping.
     expect(formatting.filter(rule => 'displayValues' in rule).map(rule => [rule.displayValues, rule.backgroundColor]))
       .toEqual([
-        [['D'], '#fef9c3'], [['P'], '#ffedd5'], [['Q'], '#e0e7ff'], [['R'], '#f3e8ff'], [['S'], '#fce7f3'], [['T'], '#e0f2fe'],
+        customExpected[0],
+        [['D'], '#fef9c3'],
+        ...customExpected.slice(1),
+        [['E'], '#ffedd5'],
+        [['N'], '#e0e7ff'],
+        [['A'], '#f3e8ff'],
+        [['K'], '#c7f4f2'],
         [['O'], '#fafafa'],
       ]);
+    expect(formatting.find(rule => rule.description === 'Unmet request for K'))
+      .toMatchObject({ shiftTypes: ['K'], backgroundColor: '#b4f0ee', patternColor: '#ffffff' });
+    expect(formatting.find(rule => rule.description === 'Unmet request for S16'))
+      .toMatchObject({ shiftTypes: ['S16'], backgroundColor: '#d6eefe', patternColor: '#ffffff' });
     expect(generateExportDefaults(shiftTypeIds, [], new Set()).formatting.some(rule => 'displayValues' in rule)).toBe(false);
   });
 

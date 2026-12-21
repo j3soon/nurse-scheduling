@@ -24,6 +24,10 @@ import yaml
 
 from nurse_scheduling.export_defaults import (
     NURSE_WARD_COMPACT,
+    PINNED_SHIFT_FILL_COLORS,
+    PINNED_SHIFT_REQUEST_FILL_COLORS,
+    SHIFT_FILL_COLORS,
+    SHIFT_REQUEST_FILL_COLORS,
     generate_default_leading_columns,
     generate_default_shift_display,
     generate_export_defaults,
@@ -59,25 +63,37 @@ def test_generated_defaults_match_the_cases_that_the_frontend_shares(case):
     )
 
 
-def test_ward_template_fills_skip_blank_and_long_values_and_stop_after_the_palette():
-    shift_type_ids = ["D", "D+", "X", "B", "L", *"PQRSTU"]
-    values = {"OFF": ["O"], "D": ["D"], "D+": ["D"], "X": ["O"], "B": [""], "L": ["L" * 256]}
-    values.update({shift_id: [shift_id] for shift_id in "PQRSTU"})
+def test_ward_template_fills_pin_standard_shifts_and_cycle_general_palette():
+    custom_ids = [f"S{index}" for index in range(1, len(SHIFT_FILL_COLORS) + 2)]
+    shift_type_ids = ["P", "D", "D+", "X", "B", "L", *custom_ids, "E", "N", "A", "K"]
+    values = {"OFF": ["O"], "P": ["P"], "D": ["D"], "D+": ["D"], "X": ["O"], "B": [""], "L": ["L" * 256]}
+    values.update({shift_id: [shift_id] for shift_id in [*custom_ids, "E", "N", "A", "K"]})
     defaults = generate_export_defaults(
         shift_type_ids, [], set(), display_values_by_id=values, template=NURSE_WARD_COMPACT
     )
     fills = [rule for rule in defaults["formatting"] if "displayValues" in rule]
-    # D and D+ share one display value. X shows like a day off, and U is past the end of the palette.
-    # Days off keep their own gray fill.
+    unmet = {
+        rule["description"]: rule["backgroundColor"]
+        for rule in defaults["formatting"]
+        if str(rule.get("description", "")).startswith("Unmet request for ")
+    }
+    # Pinned shifts keep their fixed fills regardless of position and do not consume general palette slots.
+    # Unpinned values cycle through the 15-color general palette instead of stopping.
+    expected_custom = [
+        ([label], SHIFT_FILL_COLORS[index % len(SHIFT_FILL_COLORS)]) for index, label in enumerate(["P", *custom_ids])
+    ]
     assert [(rule["displayValues"], rule["backgroundColor"]) for rule in fills] == [
-        (["D"], "#fef9c3"),
-        (["P"], "#ffedd5"),
-        (["Q"], "#e0e7ff"),
-        (["R"], "#f3e8ff"),
-        (["S"], "#fce7f3"),
-        (["T"], "#e0f2fe"),
+        expected_custom[0],
+        (["D"], PINNED_SHIFT_FILL_COLORS["D"]),
+        *expected_custom[1:],
+        (["E"], PINNED_SHIFT_FILL_COLORS["E"]),
+        (["N"], PINNED_SHIFT_FILL_COLORS["N"]),
+        (["A"], PINNED_SHIFT_FILL_COLORS["A"]),
+        (["K"], PINNED_SHIFT_FILL_COLORS["K"]),
         (["O"], "#fafafa"),
     ]
+    assert unmet["Unmet request for K"] == PINNED_SHIFT_REQUEST_FILL_COLORS["K"]
+    assert unmet[f"Unmet request for {custom_ids[-1]}"] == SHIFT_REQUEST_FILL_COLORS[1]
     assert defaults["formatting"][: len(fills)] == fills
     assert not any(
         "displayValues" in rule for rule in generate_export_defaults(shift_type_ids, [], set())["formatting"]

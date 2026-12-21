@@ -1,0 +1,47 @@
+# This file is part of Nurse Scheduling Project.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This test is mostly AI generated.
+apiVersion: alpha
+dates:
+  range:
+    startDate: '2026-11-02'
+    endDate: '2026-11-04'
+people:
+  items:
+    - id: P1
+    - id: P2
+    - id: P3
+    - id: P4
+  groups:
+    - id: Senior Nurses
+      members: [P1]
+    - id: Day People
+      members: [P1, P2]
+    - id: Evening People
+      members: [P3]
+    - id: Night People
+      members: [P4]
+shiftTypes:
+  items:
+    - id: D
+    - id: D+
+    - id: E
+    - id: N
+    - id: K
+  groups:
+    - id: Day
+      members: [D, D+]
+    - id: Evening
+      members: [E]
+    - id: Night
+      members: [N]
+preferences:
+  - type: at most one shift per day
+  - type: shift type requirement
+    shiftType: [D]
+    qualifiedPeople: [ALL]
+    date: [ALL]
+    requiredNumPeople: 1
+    weight: -1
+export:
+  template: nurse-ward-compact

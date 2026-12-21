@@ -683,3 +683,270 @@
       countDisplayValues: [D]
       countPeople: [ALL]
       bottomBorderColor: '#000000'
+# Custom shifts before D/E/N/A/K take the general palette while pinned shifts keep fixed fills.
+- template: nurse-ward-compact
+  shiftTypeIds: [P, Q, D, E, N, A, K]
+  shiftGroupIds: []
+  peopleGroupIds: []
+  dateGroups: []
+  expected:
+    shiftDisplay:
+    - shiftTypes: ['OFF']
+      displayValue: O
+    leadingColumns:
+    - {type: person id}
+    - {type: freeze}
+    - {type: history, displayFormat: compact}
+    formatting:
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [P]
+      backgroundColor: '#fce7f3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [Q]
+      backgroundColor: '#e0f2fe'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [D]
+      backgroundColor: '#fef9c3'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [E]
+      backgroundColor: '#ffedd5'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [N]
+      backgroundColor: '#e0e7ff'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [A]
+      backgroundColor: '#f3e8ff'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [K]
+      backgroundColor: '#c7f4f2'
+    - type: cell
+      people: [ALL]
+      dates: [ALL]
+      displayValues: [O]
+      backgroundColor: '#fafafa'
+    - type: cell
+      description: Unmet primary shift
+      alert: true
+      underline: true
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          labels: [primary shift]
+          status: unmet
+          weightRange: [-.inf, -1]
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          weightRange: [1, .inf]
+          matchShift: assigned
+          presence: absent
+    - type: cell
+      description: Unmet request for P
+      backgroundColor: '#fbdfef'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [P]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for Q
+      backgroundColor: '#d6eefe'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [Q]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for D
+      backgroundColor: '#fef7af'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [D]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for E
+      backgroundColor: '#ffe7c7'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [E]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for N
+      backgroundColor: '#d6dfff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [N]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for A
+      backgroundColor: '#efe0ff'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [A]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for K
+      backgroundColor: '#b4f0ee'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [K]
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet request for O
+      backgroundColor: '#f8f8f8'
+      patternColor: '#ffffff'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: ['OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet personal request
+      bold: true
+      borderColor: '#2563eb'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [-.inf, -11000000000]
+    - type: cell
+      description: Unmet critical personal request
+      alert: true
+      borderColor: '#dc2626'
+      people: [ALL]
+      dates: [ALL]
+      shiftTypes: [ALL, 'OFF']
+      when:
+        - type: shiftRequest
+          requestShape: [person-item-to-date-item]
+          status: unmet
+          weightRange: [11000000000, .inf]
+    - {type: history header, backgroundColor: '#fefce8'}
+    - type: history
+      people: [ALL]
+      backgroundColor: '#fefce8'
+    - type: column
+      dates: [FRIDAY, SUNDAY]
+      rightBorderColor: '#9ca3af'
+    extraColumns:
+    - type: count
+      header: OFF (Total)
+      countDisplayValues: [O]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    - type: count
+      header: P Count
+      countDisplayValues: [P]
+      countDates: [ALL]
+    - type: count
+      header: Q Count
+      countDisplayValues: [Q]
+      countDates: [ALL]
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countDates: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countDates: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countDates: [ALL]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countDates: [ALL]
+    - type: count
+      header: K Count
+      countDisplayValues: [K]
+      countDates: [ALL]
+      rightBorderColor: '#000000'
+    extraRows:
+    - type: count
+      header: P Count
+      countDisplayValues: [P]
+      countPeople: [ALL]
+    - type: count
+      header: Q Count
+      countDisplayValues: [Q]
+      countPeople: [ALL]
+    - type: count
+      header: D Count
+      countDisplayValues: [D]
+      countPeople: [ALL]
+    - type: count
+      header: E Count
+      countDisplayValues: [E]
+      countPeople: [ALL]
+    - type: count
+      header: N Count
+      countDisplayValues: [N]
+      countPeople: [ALL]
+    - type: count
+      header: A Count
+      countDisplayValues: [A]
+      countPeople: [ALL]
+    - type: count
+      header: K Count
+      countDisplayValues: [K]
+      countPeople: [ALL]
+      bottomBorderColor: '#000000'
