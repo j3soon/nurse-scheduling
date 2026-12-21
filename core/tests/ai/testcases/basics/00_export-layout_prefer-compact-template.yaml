@@ -1,0 +1,14 @@
+# This file is part of Nurse Scheduling Project.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# This test is mostly AI generated.
+steps:
+  - yaml: ward-basic.yaml
+  - user: >-
+      Update the export layout to use a compact nurse ward style with Role and
+      Shift columns, compact history, short D/E/N shift letters, and colored
+      shift cells. Apply directly without asking for confirmation. Do not
+      optimize.
+  - schedule:
+      equals: ward-basic-compact.yaml
+  - optimizer:
+      invoked: false
