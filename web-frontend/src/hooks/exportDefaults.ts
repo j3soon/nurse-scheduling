@@ -31,13 +31,59 @@ import type {
 import { generateDefaultShiftDisplay, WARD_ROLE_HEADER, WARD_SHIFT_VALUES } from './exportTemplates';
 import { getDefaultRowBlocks, getShiftDisplayValues, isStyleDisplayValue } from './schedulingExportConfig';
 
-const SHIFT_FILL_COLORS = ['#fef9c3', '#ffedd5', '#e0e7ff', '#f3e8ff', '#fce7f3', '#e0f2fe'];
-const K_FILL_COLOR = '#c7f4f2';
+// Pinned light fills for standard ward shift display values so their colors stay
+// fixed regardless of shift-type declaration order or palette position.
+const PINNED_SHIFT_FILL_COLORS: Record<string, string> = {
+  D: '#fef9c3',
+  E: '#ffedd5',
+  N: '#e0e7ff',
+  A: '#f3e8ff',
+  K: '#c7f4f2',
+};
+const SHIFT_FILL_COLORS = [
+  '#fce7f3',
+  '#e0f2fe',
+  '#fecdd3',
+  '#e7f5c4',
+  '#fed7aa',
+  '#f5d0fe',
+  '#c6dffe',
+  '#fdeb9e',
+  '#ddd6fe',
+  '#e8d5bd',
+  '#bae8f8',
+  '#fcc2ba',
+  '#cfd9e5',
+  '#dce6c3',
+  '#e2cadb',
+];
 const OFF_FILL_COLOR = '#fafafa';
 // An unmet personal request shows the requested shift's fill with 25% white dots. Each fill is darker,
 // so that it averages with the dots to the fill of the requested shift or day off.
-const SHIFT_REQUEST_FILL_COLORS = ['#fef7af', '#ffe7c7', '#d6dfff', '#efe0ff', '#fbdfef', '#d6eefe'];
-const K_REQUEST_FILL_COLOR = '#b4f0ee';
+const PINNED_SHIFT_REQUEST_FILL_COLORS: Record<string, string> = {
+  D: '#fef7af',
+  E: '#ffe7c7',
+  N: '#d6dfff',
+  A: '#efe0ff',
+  K: '#b4f0ee',
+};
+const SHIFT_REQUEST_FILL_COLORS = [
+  '#fbdfef',
+  '#d6eefe',
+  '#febcc4',
+  '#dff2b0',
+  '#feca8e',
+  '#f2c0fe',
+  '#b3d4fe',
+  '#fce47e',
+  '#d2c8fe',
+  '#e0c7a7',
+  '#a3e0f6',
+  '#fbaea3',
+  '#bfccdc',
+  '#d0deaf',
+  '#d8b8cf',
+];
 const OFF_REQUEST_FILL_COLOR = '#f8f8f8';
 const REQUEST_PATTERN_COLOR = '#ffffff';
 const PERSONAL_REQUEST_BORDER_COLOR = '#2563eb';
@@ -73,6 +119,19 @@ const joinWords = (words: string[]) => words.length < 3
   ? words.join(' and ')
   : `${words.slice(0, -1).join(', ')}, and ${words.at(-1)}`;
 
+const assignShiftFillColors = (fillLabels: string[]): [string, string, string][] => {
+  let paletteIndex = 0;
+  return fillLabels.map((label) => {
+    const pinned = Object.hasOwn(PINNED_SHIFT_FILL_COLORS, label);
+    if (pinned) {
+      return [label, PINNED_SHIFT_FILL_COLORS[label], PINNED_SHIFT_REQUEST_FILL_COLORS[label]];
+    }
+    const slot = paletteIndex % SHIFT_FILL_COLORS.length;
+    paletteIndex += 1;
+    return [label, SHIFT_FILL_COLORS[slot], SHIFT_REQUEST_FILL_COLORS[slot]];
+  });
+};
+
 export function generateExportDefaults(
   shiftTypeIds: string[],
   shiftGroupIds: string[],
@@ -90,11 +149,11 @@ export function generateExportDefaults(
   const request = () => ({ type: 'shiftRequest' as const, requestShape: ['person-item-to-date-item'] as ExportShiftRequestCondition['requestShape'] });
   const formatting: ExportFormatting[] = [];
   // Days off use gray, and blank cells keep no fill. Style rules match at most 255 characters.
-  const fillLabels = template === 'nurse-ward-compact'
-    ? itemLabels.filter(label => !offValues.includes(label) && isStyleDisplayValue(label)).slice(0, SHIFT_FILL_COLORS.length)
+  const assignedFills = template === 'nurse-ward-compact'
+    ? assignShiftFillColors(itemLabels.filter(label => !offValues.includes(label) && isStyleDisplayValue(label)))
     : [];
   if (template === 'nurse-ward-compact') {
-    const fills = fillLabels.map((label, index) => [label, label === 'K' ? K_FILL_COLOR : SHIFT_FILL_COLORS[index]]);
+    const fills: [string, string][] = assignedFills.map(([label, backgroundColor]) => [label, backgroundColor]);
     if (isStyleDisplayValue(offValues[0])) {
       fills.push([offValues[0], OFF_FILL_COLOR]);
     }
@@ -120,8 +179,8 @@ export function generateExportDefaults(
           { ...request(), weightRange: [1, Infinity], matchShift: 'assigned', presence: 'absent' },
         ],
       },
-      ...fillLabels.map((label, index) => requestedFill(
-        label, label === 'K' ? K_REQUEST_FILL_COLOR : SHIFT_REQUEST_FILL_COLORS[index],
+      ...assignedFills.map(([label, , requestColor]) => requestedFill(
+        label, requestColor,
         shiftTypeIds.filter(id => (labelsById.get(id)?.[0] ?? id) === label),
       )),
       requestedFill(offValues[0] || 'OFF', OFF_REQUEST_FILL_COLOR, ['OFF']),

@@ -417,9 +417,11 @@ The nurse ward template generates these entries:
   Role column, the Senior rows are left out.
 - **Rows** leaves out Optimization Results. The Original Assignments worksheet
   keeps the score and status.
-- **Style** gives each working display value its own light fill, up to six
-  values. Class `K` uses teal and days off use very light gray. Gray right
-  borders on Friday and Sunday columns frame the weekend.
+- **Style** pins `D` (yellow), `E` (peach), `N` (indigo), `A` (lavender), and
+  `K` (teal) to fixed light fills. Other working display values take 15
+  distinct light fills in shift-type declaration order and repeat after 15.
+  Days off use very light gray. Gray right borders on Friday and Sunday
+  columns frame the weekend.
   The `FREEDAY` date headers are pale green. An unmet personal request's fill
   shows the requested shift with white dots.
   An `E` on dotted yellow, for example, means that the nurse asked for `D`. A
